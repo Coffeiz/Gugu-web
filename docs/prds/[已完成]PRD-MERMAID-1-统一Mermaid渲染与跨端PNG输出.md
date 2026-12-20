@@ -225,13 +225,13 @@ backend/
 ### Phase 0：实现路径与资源边界验证
 
 - 时间：实施前技术验证。
-- 范围：检查集成镜像和非集成部署的 Node/浏览器运行时；非集成部署以 devserver 的独立前后端服务为准，不以 Compose 作为前提。用锁定 Mermaid 版本生成静态 PNG；确认 worker/subprocess 可设定超时、并发、像素与字节上限，并能禁止网络访问。
+- 范围：检查集成镜像和非集成部署的 Node/浏览器运行时；非集成部署以测试环境的独立前后端服务为准，不以 Compose 作为前提。用锁定 Mermaid 版本生成静态 PNG；确认 worker/subprocess 可设定超时、并发、像素与字节上限，并能禁止网络访问。
 - 交付物：短验证记录，给出依赖体积、启动耗时、内存/CPU上限、部署可用性及是否需改部署文件，见 [`docs/devlog/2026-10-13-PRD-MERMAID-1-Phase0运行时验证.md`](../devlog/2026-10-13-PRD-MERMAID-1-Phase0运行时验证.md)。
 - 验收：两种受支持部署都能执行或明确指出阻塞项；不新增常驻服务。若不满足则停止 IM renderer 实施并复审本 PRD。
 
 #### Phase 0 验证结论（2026-10-13）
 
-- devserver 的前后端为独立部署，后端及相关 worker/gateway 由 systemd 管理；不是 Compose 部署。集成镜像内置 Node，无需新增常驻服务或部署文件。
+- 测试环境的前后端为独立部署，后端及相关 worker/gateway 由 systemd 管理；不是 Compose 部署。集成镜像内置 Node，无需新增常驻服务或部署文件。
 - 两端 Node 运行时版本不同（宿主 Node 22、集成镜像 Node 20），但 Mermaid 11.17.2 在两端均能生成 PNG。服务端应复用前端锁定版本，不依赖浏览器或 Headless Chromium。
 - 临时依赖探针总量约 197 MiB；含 Mermaid、DOM 实现与 Resvg，不含浏览器。`isomorphic-mermaid` 虽可运行，但声明 Node >=22，不作为 Node 20 集成镜像的运行时依赖；Phase 3 使用项目自有的最小 Node 启动层，并在锁文件中统一 Mermaid 版本。
 - 默认容器 bridge 网络下，seccomp 拒绝渲染子进程的网络系统调用（返回 `EPERM`），渲染仍成功。宿主与集成镜像均验证了超时后子进程终止。探针使用 1 CPU、512 MiB 内存上限；代表性 flow/sequence/class 三图批次约 1.5 秒，峰值 RSS 约 162 MiB。
@@ -249,7 +249,7 @@ backend/
 
 - `MarkdownView`、GuguChat 流式代码块和 `TextViewer` 共用 Mermaid 占位节点处理、懒加载渲染、安全消毒、异步代际保护及交互清理；主题与语言配置由统一模块提供。原生 DOM 弹层和 PNG 导出分别由可清理的共享模块负责。
 - PNG 使用当前主题的实色背景，按 SVG 比例导出，并限制 SVG/PNG 字节、输出像素和边长；拒绝外部 SVG 图片资源，文件名使用安全时间戳。
-- 验证在 devserver 独立前后端工作树完成（无 Compose）：Markdown/图表与样式相关 5 个测试文件 115 项通过，PNG 导出测试 3 项通过；前端 typecheck、i18n 静态扫描、生产构建通过。
+- 验证在测试环境中独立前后端工作树完成（无 Compose）：Markdown/图表与样式相关 5 个测试文件 115 项通过，PNG 导出测试 3 项通过；前端 typecheck、i18n 静态扫描、生产构建通过。
 - 构建仅有现存 Vite 配置、chunk 大小及 highlight.js 动态导入提示；本阶段未修改部署配置或运行服务。
 
 ### Phase 2：架构回答提示词
@@ -275,7 +275,7 @@ backend/
 
 - 新增短生命周期 Node renderer：复用锁定的 Mermaid 版本，使用 SVGDOM 与 Resvg 输出 PNG；Python 侧限制并发、源长度、CPU/超时、文件大小和进程回收，seccomp 禁止 renderer 网络系统调用；SVG 输出通过元素、属性、命名空间和外部引用校验后才栅格化。
 - 回复处理只转换完整 Mermaid fence，限制每轮图表数；文本与图片按回复顺序呈现。QQ 使用流式占位和相邻图片消息；飞书流式卡片收尾时在原卡片位置以内嵌图片组件；各平台现有图片 Gateway 均有行为测试。渲染或发图失败保留源码/正文回退，不影响 Run 完成。
-- devserver 定向回归 38 项通过（2 项现有依赖弃用警告）；冻结锁文件安装校验通过。真实 renderer 对 flowchart、sequence、class 三类图产出有效 PNG；click 链接、HTML label 和外部 CSS URL 输入均被拒绝并回退。Node 子进程峰值 RSS 约 193 MiB。
+- 测试环境定向回归 38 项通过（2 项现有依赖弃用警告）；冻结锁文件安装校验通过。真实 renderer 对 flowchart、sequence、class 三类图产出有效 PNG；click 链接、HTML label 和外部 CSS URL 输入均被拒绝并回退。Node 子进程峰值 RSS 约 193 MiB。
 - 自动化验证覆盖四个平台 Gateway 的图片载荷派发，但本阶段未用真实平台账号发消息；逐平台人工收件验证及集成镜像体积复核列入 Phase 4。
 
 ### Phase 4：整体回归与发布准备
@@ -287,10 +287,10 @@ backend/
 
 #### Phase 4 自动化与镜像复核（2026-10-13）
 
-- 完成 PRD、前端行为测试、后端 Gateway 契约与 renderer 资源/安全边界的交叉复查；没有新增数据库 migration 或运行配置迁移。devserver 定向测试 38 项通过。
-- devserver 前端全量 Vitest 通过：150 个测试文件、769 项；Chromium 窄屏 E2E 使用真实 Mermaid renderer 和 Canvas，验证弹层边界、PNG 文件签名及 Escape 关闭/焦点恢复。
+- 完成 PRD、前端行为测试、后端 Gateway 契约与 renderer 资源/安全边界的交叉复查；没有新增数据库 migration 或运行配置迁移。测试环境定向测试 38 项通过。
+- 测试环境前端全量 Vitest 通过：150 个测试文件、769 项；Chromium 窄屏 E2E 使用真实 Mermaid renderer 和 Canvas，验证弹层边界、PNG 文件签名及 Escape 关闭/焦点恢复。
 - 复核发现容器运行时必须显式提供 `libseccomp2`，否则 Python 无法在 exec 前安装禁网过滤器；两个 Dockerfile 已显式安装，并在镜像构建时断言动态库可加载。测试也保护“隔离安装失败时绝不启动 Node”的失败关闭行为。
-- devserver 成功构建集成镜像与独立生产镜像，大小分别约 910 MB、571 MB。两种镜像均在 `--network none`、512 MiB、1 CPU 容器限制下真实渲染出 PNG；两个验收临时镜像已移除，既有构建缓存未清理。
+- 测试环境成功构建集成镜像与独立生产镜像，大小分别约 910 MB、571 MB。两种镜像均在 `--network none`、512 MiB、1 CPU 容器限制下真实渲染出 PNG；两个验收临时镜像已移除，既有构建缓存未清理。
 - 集成镜像首次构建发现 Mermaid 依赖检查用了错误工作目录，修正后复建通过。`docker build --check` 仅报告 Dockerfile 原有的空密码/密钥 `ENV` 静态警告，没有与本次新增语句相关的新警告。
 - 用户于 2026-10-14 确认 IM 与 Mermaid 已完成真实客户端手测；人工验收不再待办。具体手测结果已由用户确认，本文不记录账号、消息正文或其他敏感数据。
 - 图表覆盖升级：前端与 IM renderer 统一锁定 Mermaid 12.1.0，并注册官方 `@mermaid-js/mermaid-zenuml` 1.0.1；运行时基线为 Node >=22.12。用户确认 Mermaid 跨端手测完成。

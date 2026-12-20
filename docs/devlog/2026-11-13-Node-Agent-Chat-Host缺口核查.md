@@ -4,8 +4,8 @@
 
 ## 当前证据
 
-- devserver Node `/health` 返回 200，Vite 代理的合成 `POST /api/v1/agent/chat` 返回 404；当前 Host 没有注册聊天入口，请求未创建会话、未写数据库、未调用模型。
-- Python 参考行为 `backend/tests/agent/chat/` 在 devserver 串行复验 **230 passed、0 failed、1 条第三方弃用警告**，可作为 Node 对照基线。此前临时测试环境缺少 `aiohttp`；切换到 devserver 已具备完整依赖的环境后通过，未修改仓库依赖。
+- 测试环境 Node `/health` 返回 200，Vite 代理的合成 `POST /api/v1/agent/chat` 返回 404；当前 Host 没有注册聊天入口，请求未创建会话、未写数据库、未调用模型。
+- Python 参考行为 `backend/tests/agent/chat/` 在测试环境中串行复验 **230 passed、0 failed、1 条第三方弃用警告**，可作为 Node 对照基线。此前临时测试环境缺少 `aiohttp`；切换到测试环境已具备完整依赖的环境后通过，未修改仓库依赖。
 - `gugu-core/src/agent/harness/` 的单元测试只证明编排契约，不能证明生产 PostgreSQL RunStore、跨进程 Lease/Cancellation、Provider、Tools 或 HTTP/SSE 已接通。
 
 ## 尚需实现

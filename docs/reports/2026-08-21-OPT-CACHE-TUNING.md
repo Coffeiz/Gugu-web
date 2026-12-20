@@ -148,7 +148,7 @@ run-7ef71b6…cc93
 2. 检查是否发生了 system reminder 的全量重建，而不是尾部 diff。
 3. 检查是否切换了 provider、模型或 API 格式。
 4. 检查两轮间隔是否超过供应商缓存 TTL。
-5. 检查 devserver 是否运行了旧 worker、旧 Python bytecode 或未同步的工作树。
+5. 检查测试环境是否运行了旧 worker、旧 Python bytecode 或未同步的工作树。
 6. 最后才考虑模型侧缓存策略差异。
 
 ## 验证与回归

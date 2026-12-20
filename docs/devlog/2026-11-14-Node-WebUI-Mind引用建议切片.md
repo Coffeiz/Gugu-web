@@ -11,7 +11,7 @@
 
 ## 验证
 
-- devserver Node 路由、PG adapter 行为及生产 Vite→`main.ts`→Node Host→随机 schema 集成：`4/4` 通过，0 失败、0 跳过。
+- 测试环境 Node 路由、PG adapter 行为及生产 Vite→`main.ts`→Node Host→随机 schema 集成：`4/4` 通过，0 失败、0 跳过。
 - Python Mind API 与引用建议 folder/Skill/MCP/task 对照：`39 passed`。
 - `@gugu/webui` typecheck 通过。
 - 真实 Vite/PG 集成覆盖最近项目/文件/活动、项目关键词搜索、逐条消息建议和跨 owner 隔离。用例首次发现消息 bigint ID 为文本造成 API 响应类型偏差，映射已修复并由同一集成回归锁定。

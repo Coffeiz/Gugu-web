@@ -11,7 +11,7 @@
 
 ## 验证
 
-- devserver Node pending queue 与 Host 定向集合：34 通过、0 失败、5 个隔离 PostgreSQL 用例跳过。
-- devserver Node WebUI typecheck 通过。
-- devserver Python `tests/agent/chat/test_chat_pending_queue.py`：13/13 通过。
+- 测试环境 Node pending queue 与 Host 定向集合：34 通过、0 失败、5 个隔离 PostgreSQL 用例跳过。
+- 测试环境 Node WebUI typecheck 通过。
+- 测试环境 Python `tests/agent/chat/test_chat_pending_queue.py`：13/13 通过。
 - 5 个 PostgreSQL 用例因未配置 `GUGU_WEBUI_TEST_DATABASE_URL` 跳过；不能据此视为真实 PostgreSQL 行为验收。

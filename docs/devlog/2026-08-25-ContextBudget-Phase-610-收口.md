@@ -7,7 +7,7 @@
 - 统一 90% 观察线由 provider usage 驱动，core 不再复制预算比例常量。
 - 删除 `select_history_window`、历史读取 `token_budget` 兼容参数及其旧裁剪测试，避免 ContextBudget 之外残留第二套历史窗口语义。
 - 完成 ContextBudget、压缩 cap、provider overflow retry、baseline 提交、session gate/pending 的专项回归。
-- 上下文专项测试通过 64 项；devserver 上下文专项测试通过 67 项。本地全量 1419 项通过、1 项 knowledge 内容换行断言失败，属于本次范围外的工作区改动。
+- 上下文专项测试通过 64 项；测试环境中下文专项测试通过 67 项。本地全量 1419 项通过、1 项 knowledge 内容换行断言失败，属于本次范围外的工作区改动。
 
 ### 验收边界
 

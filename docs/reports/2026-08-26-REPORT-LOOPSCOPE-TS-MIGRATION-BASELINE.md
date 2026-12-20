@@ -84,5 +84,5 @@ Phase 0 已完成。Phase 1 已提取 Storage Core，LoopScope 后端迁移不�
 Phase 1：提取 TypeScript Storage Core
 Phase 2：补齐 HTTP API 兼容
 Phase 3：Python/TypeScript 双实现对照
-Phase 4：Docker、devserver 切换与 Python 清理
+Phase 4：Docker、测试环境切换与 Python 清理
 ```

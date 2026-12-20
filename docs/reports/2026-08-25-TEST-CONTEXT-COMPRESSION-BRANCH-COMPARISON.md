@@ -6,7 +6,7 @@
 
 ## 测试范围
 
-使用 devserver 的真实 provider，对现有 `session=388` 做只读测试。脚本读取 session snapshot、baseline 水位和 history，但没有调用生产压缩入口，也没有写入 `ConversationSession`、`ConversationMessage` 或更新 baseline。
+使用测试环境的真实 provider，对现有 `session=388` 做只读测试。脚本读取 session snapshot、baseline 水位和 history，但没有调用生产压缩入口，也没有写入 `ConversationSession`、`ConversationMessage` 或更新 baseline。
 
 压缩边界保持一致：
 
@@ -77,7 +77,7 @@ provider 这次只返回了每个请求 128 个 cache read token，缓存量过�
 
 ## MiniMax-M3 历史 session 复测
 
-在 devserver 当前激活的 `MiniMax-M3`（上下文上限 80,000）上，使用同一个历史 QQ session `388` 复测。测试前先执行一轮只读对话预热，测试结束后确认 session 的 baseline 水位仍为 `20190`，状态为 `idle`，没有写回压缩结果。
+在测试环境中当前激活的 `MiniMax-M3`（上下文上限 80,000）上，使用同一个历史 QQ session `388` 复测。测试前先执行一轮只读对话预热，测试结束后确认 session 的 baseline 水位仍为 `20190`，状态为 `idle`，没有写回压缩结果。
 
 | 指标 | 普通滚动 | 分支式 |
 | --- | ---: | ---: |

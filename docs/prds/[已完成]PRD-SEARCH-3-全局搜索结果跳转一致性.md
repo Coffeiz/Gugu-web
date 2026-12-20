@@ -2,7 +2,7 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：实现完成；devserver Playwright E2E 通过（搜索与便签接口使用 mock）
+> 状态：实现完成；测试环境 Playwright E2E 通过（搜索与便签接口使用 mock）
 > 创建：2026-10-12
 > 最近更新：2026-10-12
 > 关联模块：`frontend/src/components/common/layout/GlobalSearch.vue`、`frontend/src/router/index.ts`、`frontend/src/views/Mind/`、`frontend/src/components/common/gugu-chat/`、`frontend/src/views/Schedules/`、`frontend/src/views/Skills/`
@@ -99,11 +99,11 @@
 | 定时任务 | 传入 `task`，目标页读取 `object_id` | 使用 `object_id`；目标缺失或加载失败时反馈并清除参数 | Playwright E2E 验证能打开对应编辑弹窗并消费参数 |
 | MCP / 技能 | MCP 参数无人消费；技能目标依赖已加载列表且缺失状态不明确 | MCP 读取 `server` 并选中；技能按 slug/ID 打开，缺失时反馈并清理 query | 前端类型检查与构建通过 |
 
-### 自动化与 devserver 验证
+### 自动化与 验证
 
 - 前端目标定向测试：3 个文件、17 项通过；相邻技能/MCP loader 测试：2 个文件、3 项通过；`vue-tsc --noEmit` 通过；生产构建通过。
-- devserver Playwright Chromium E2E：2 个搜索导航用例和登录 setup 均通过（3 项通过）。便签用例把首屏列表请求保持 pending，目标仍成功选中；首次跳转 233 ms，SPA 返回后重复热跳转 38 ms，按 ID 请求一次。定时任务用例验证搜索能打开对应编辑弹窗并清除 `object_id`。搜索、便签列表、便签按 ID 及定时任务列表 API 均使用 mock；便签耗时只反映浏览器/前端路由链路，不代表真实后端搜索或数据库延迟。
+- 测试环境 Playwright Chromium E2E：2 个搜索导航用例和登录 setup 均通过（3 项通过）。便签用例把首屏列表请求保持 pending，目标仍成功选中；首次跳转 233 ms，SPA 返回后重复热跳转 38 ms，按 ID 请求一次。定时任务用例验证搜索能打开对应编辑弹窗并清除 `object_id`。搜索、便签列表、便签按 ID 及定时任务列表 API 均使用 mock；便签耗时只反映浏览器/前端路由链路，不代表真实后端搜索或数据库延迟。
 - 后端 mind API：隔离数据库测试 36 项通过，覆盖便签读取的用户归属、软删除边界。
-- devserver：相同后端测试 36 项通过；服务处于 active，新按 ID 路由已载入；前端入口返回 HTTP 200。
+- 测试环境：相同后端测试 36 项通过；服务处于 active，新按 ID 路由已载入；前端入口返回 HTTP 200。
 - 真实搜索索引和数据库延迟未纳入 E2E，因为搜索及便签 API 被 mock；如需衡量后端搜索性能，应单独对真实接口做冷/热基准。
 - 一次全量前端测试结果为 752/753；唯一失败是既有文件卡片视觉回归断言与工作区中已有的 `FolderCard.vue` token 改动不一致，与本 PRD 改动无关。

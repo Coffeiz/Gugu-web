@@ -11,7 +11,7 @@
 | design | `agentskills/design/SKILL.md` | UI 视觉与交互规范 |
 | testing | `agentskills/testing/SKILL.md` | 写/改测试 |
 | release | `agentskills/release/SKILL.md` | 发版、PR 合并、版本 tag、CHANGELOG、生产部署 |
-| local | `agentskills/local/SKILL.md` | 使用本地开发机、代理和 devserver 连接信息 |
+| local | `agentskills/local/SKILL.md` | 本地开发环境与代理配置 |
 | loopscope | `agentskills/loopscope/SKILL.md` | LoopScope trace、Collector、上下文观测与脱敏边界 |
 
 完整设计文档见 `agentskills/design/references/`。历史开发文档见 `docs/development/`。
@@ -24,8 +24,8 @@
 
 ## 本地开发机信息
 
-- 本地开发机、devserver、代理、Mutagen 和权限操作相关信息统一以 `agentskills/local/SKILL.md` 为准，不在本文件或其他 Git 跟踪文件中重复记录。
-- Git 跟踪文件中的报告、开发记录、PRD、测试说明和示例不得包含本机或服务器的详细环境信息：包括真实 IP/内网 IP、用户名、SSH 登录目标、绝对家目录/工作区/数据目录、代理地址及可定位到具体机器的主机名与端口组合。需要描述环境时统一使用 `devserver`、`本地测试环境`、`测试代理` 等代称；路径使用仓库相对路径或 `<devserver仓库根目录>`、`<devserver数据目录>` 等占位符。测试网络地址仅可使用明确的合成示例值，不得复用真实环境地址。
+- 个人开发环境、代理、同步工具和权限操作相关信息统一以 `agentskills/local/SKILL.md` 为准，不在本文件或其他 Git 跟踪文件中重复记录。
+- Git 跟踪文件中的报告、开发记录、PRD、测试说明和示例不得包含本机或服务器的详细环境信息：包括真实 IP/内网 IP、用户名、SSH 登录目标、绝对家目录/工作区/数据目录、代理地址及可定位到具体机器的主机名与端口组合。需要描述环境时统一使用 `隔离测试环境`、`本地测试环境`、`测试代理` 等代称；路径使用仓库相对路径或 `<仓库根目录>`、`<数据目录>` 等占位符。测试网络地址仅可使用明确的合成示例值，不得复用真实环境地址。
 - 密码、Token、API Key 等凭据只从本机安全存储或用户临时提供的环境变量读取，不写入仓库、命令、日志、提交记录或同步文件；本地运行信息不会作为凭据保存到 Git。
 
 ## Admin 前端拆分约定
@@ -73,7 +73,7 @@
 
 ## 用户运行配置保护
 
-- `apps/web-host/config.override.json`、`apps/web-host/.env`、Desktop 的运行配置及 devserver 上对应配置属于用户数据，默认只读。历史安装遗留在工作区的配置、数据和密钥同样受保护，不得随源码清理。
+- `apps/web-host/config.override.json`、`apps/web-host/.env`、Desktop 的运行配置及其他环境中的对应配置属于用户数据，默认只读。历史安装遗留在工作区的配置、数据和密钥同样受保护，不得随源码清理。
 - Agent、测试脚本、诊断脚本、Mutagen 同步和部署流程不得擅自创建、清空、重写或用本地副本覆盖这些文件；测试必须使用临时目录或显式 mock 配置路径。
 - 用户明确要求修改运行配置时，只修改指定字段，保留其他字段；写入必须使用原子替换并先校验 JSON，禁止把解析失败当成空对象继续写回。
 - 任何配置迁移、恢复或重建操作都必须先生成带时间戳的备份，并在完成后校验数据库、LLM 预设和其他配置段仍然存在；不得在日志中输出密码、Token 或 API Key。

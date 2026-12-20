@@ -20,7 +20,7 @@
 | Phase 3：建立 IM Loop | ✅ 已完成 | 已完成 Owner/Member Loop 门面、上下文与权限编排、session 路由、显式 Web session 绑定、统一回复和 worker 职责收口。 |
 | Phase 4：收窄 Gateway | ✅ 已完成 | owner 绑定、身份协议、shortcut 和出站能力门禁已收口；三平台收发/引用/附件/群聊身份/重连已人工验收（2026-08-04）；平台媒体 API、即时 ack/reaction/typing 作为纯协议适配仍保留在 Gateway。 |
 | Phase 5：隔离修复与编排清理 | ✅ 已完成 | 已完成 Bot/session scope 隔离、平台身份归一化、owner/member 安全边界、worker 编排收口、统一 Loop 门面和出站能力审查。 |
-| Phase 6：群组与成员记忆 | ✅ 已完成 | PRD-IM-3 的 Phase 1～4 已完成代码实现、自动化测试和职责审查，并已在 devserver 完成真实 QQ/飞书/微信消息、空闲窗口、压缩、删除和重建 scope 的人工验收。 |
+| Phase 6：群组与成员记忆 | ✅ 已完成 | PRD-IM-3 的 Phase 1～4 已完成代码实现、自动化测试和职责审查，并已在测试环境中完成真实 QQ/飞书/微信消息、空闲窗口、压缩、删除和重建 scope 的人工验收。 |
 
 ## 0.1 当前实现基线与代码审查
 
@@ -587,7 +587,7 @@ Phase 4 收口：owner 绑定、身份协议、shortcut、出站能力门禁和�
 
 ### Phase 6：群组与成员记忆
 
-执行计划、数据格式、文件职责、上下文策略和验收清单已迁移到 [`[已完成]PRD-IM-3-群组与成员记忆.md`](%5B已完成%5DPRD-IM-3-群组与成员记忆.md)。该 PRD Phase 1～4 的代码实现和 devserver 真实多平台人工验收均已完成，group/member 记忆已达到生产验收标准。
+执行计划、数据格式、文件职责、上下文策略和验收清单已迁移到 [`[已完成]PRD-IM-3-群组与成员记忆.md`](%5B已完成%5DPRD-IM-3-群组与成员记忆.md)。该 PRD Phase 1～4 的代码实现和测试环境真实多平台人工验收均已完成，group/member 记忆已达到生产验收标准。
 
 每个阶段单独提交。任一阶段出现 owner 权限、群回复路由或上下文差异时，不进入下一阶段。
 

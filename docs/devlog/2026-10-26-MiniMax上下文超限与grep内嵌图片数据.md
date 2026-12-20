@@ -141,7 +141,7 @@ provider 上一轮回报的 usage，本轮新追加的工具结果在下一次�
 
 ## 验证
 
-后端定向回归（devserver 串行）：
+后端定向回归（测试环境串行）：
 
 ```text
 PYTHONPATH=. .venv/bin/pytest -q \
@@ -157,7 +157,7 @@ PYTHONPATH=. .venv/bin/pytest -q \
 - `test_minimax_error_details.py` 覆盖 2013 的两种分支：上下文超限走专用文案，
   其它 2013（例如 thinking 相关）仍保持通用参数错误文案。
 
-后端全量回归（`tests/agent`，devserver 低负载串行）：
+后端全量回归（`tests/agent`，测试环境低负载串行）：
 
 ```text
 2409 passed, 1 skipped, 74 warnings in 1411.91s
@@ -166,7 +166,7 @@ PYTHONPATH=. .venv/bin/pytest -q \
 前端 i18n 三语 key 一致性扫描（`node scripts/check-i18n-static.mjs`）通过；
 改动文件单独类型检查（`tsc --noEmit` 指向 `src/i18n/sections/chat.ts`）通过。
 
-全量 `vue-tsc --noEmit` 未取到结论：共享 devserver 当时负载冲到 150+，
+全量 `vue-tsc --noEmit` 未取到结论：共享测试环境当时负载冲到 150+，
 在 25 分钟预算内未跑完（exit 124）。本次前端改动只涉及 i18n 文案表新增一个 key，
 未触及组件与类型定义；全量类型检查留待 CI 的 frontend typecheck 复验。
 

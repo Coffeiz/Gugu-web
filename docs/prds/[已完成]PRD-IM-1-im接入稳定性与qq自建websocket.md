@@ -16,27 +16,27 @@
 | 阶段 | 状态 | 说明 |
 |---|---|---|
 | Phase 1：飞书稳定性补强 | ✅ 已完成 | 已实现 `app_id` 错投保护、`message_id` LRU 去重、stale retry 丢弃，并补充网关入口测试。 |
-| FR-FS-4：飞书流式收尾 | ✅ 已完成 | 流式卡片最终 patch 成功后调用 CardKit settings 接口关闭 `streaming_mode` 并设置 summary；finalize 失败不触发重复普通文本。收尾另调一次 `_do_update_card`（独立失败域）把标题从「咕咕思考中」改成「咕咕」——**devserver 实测踩坑**：整卡 PUT 起初用了独立的 sequence 计数器，报 `300317 sequence number compare failed`；CardKit 对同一 card_id 的 sequence 是跨端点（element content / settings / 整卡 PUT）共享同一套单调序列，改成复用 `_stream_seq_key` 计数器后修复。QwenPaw 没有这个功能——他们的流式卡片压根不设 `header`，没有"思考中"标题可改。**已在 devserver 用户实测确认标题正确改成「咕咕」。** |
+| FR-FS-4：飞书流式收尾 | ✅ 已完成 | 流式卡片最终 patch 成功后调用 CardKit settings 接口关闭 `streaming_mode` 并设置 summary；finalize 失败不触发重复普通文本。收尾另调一次 `_do_update_card`（独立失败域）把标题从「咕咕思考中」改成「咕咕」——**测试环境实测踩坑**：整卡 PUT 起初用了独立的 sequence 计数器，报 `300317 sequence number compare failed`；CardKit 对同一 card_id 的 sequence 是跨端点（element content / settings / 整卡 PUT）共享同一套单调序列，改成复用 `_stream_seq_key` 计数器后修复。QwenPaw 没有这个功能——他们的流式卡片压根不设 `header`，没有"思考中"标题可改。**已在测试环境中用户实测确认标题正确改成「咕咕」。** |
 | Phase 2：QQ 自建 WebSocket 接收侧 | ✅ 已完成 | `serve()` 走 raw WebSocket；支持 C2C 与群 @ raw event、引用文本/引用附件解析、现有 worker payload 兼容。 |
 | Phase 3：QQ raw HTTP 发送侧 | ✅ 代码已完成（未按 3-7 天灰度期提前实施） | `send_c2c`/`send_group`/`send_file`/短路回复/ack 全部改 raw HTTP 直连 QQ Bot API，按 channel_id 缓存 access_token 并在过期前刷新；markdown 无权限回退纯文本、401 清缓存重试逻辑保留。**真实 QQ 环境端到端验证与 `_send_tokens` 并发加锁抽出为独立 PRD**，见 [`PRD-IM-4`](%5B已完成%5DPRD-IM-4-QQ-raw-HTTP发送侧生产验证.md)。 |
 | 清理：完全移除 botpy | ✅ 已完成 | `_GuguQQClient`（botpy `Client` 子类）、monkey patch、`QQ_RAW_WS_ENABLED` 回退开关、`qq-botpy` 依赖全部删除；本地已 `pip uninstall qq-botpy` 验证 83 个测试仍全过。QQ 群聊 raw event 已在后续联调中继续扩展。 |
 | Phase 4：QQ 群聊普通消息读取 | ✅ 已完成 | 支持 `GROUP_MESSAGE_CREATE`；未 @ 消息可按 bot 开关只记录、不调用模型、不回复；按群共享会话，数据库每群最多保留最近 2000 条消息，每次上下文最多取最近 50 条。 |
 | Phase 5：QQ 身份采集与 Bot owner 绑定 | ✅ 已完成 | 每个 Gugu 账号只绑定一个 Bot；网页生成 6 位、10 分钟有效的一次性验证码，用户在 QQ C2C 私聊发送“绑定 6 位验证码”后原子保存 owner `sender_id`。不做跨 Bot QQ 身份自动合并，群消息不能自动抢占 owner。 |
 | Phase 6：群成员权限隔离与工具白名单 | ✅ 已完成 | 已按当前 Bot 的 `owner_platform_user_id` 解析 `owner/member/unknown`；owner 使用完整工具集，群成员/未知身份只使用 Bot 级白名单，默认开放网页搜索；runner 提供工具集过滤，dispatch 再做服务端拦截；个人设置可切换网页搜索和当前群上下文搜索。当前方案不按群单独绑定 owner，`im_chats` 群级开关作为后续独立需求保留。 |
-| Phase 7：群聊短期/长期记忆 | ✅ 已完成 | 作用域、活跃窗口、group/member 反思、daily 压缩和删除屏障已按 [`[已完成]PRD-IM-3-群组与成员记忆.md`](%5B已完成%5DPRD-IM-3-群组与成员记忆.md) 实现，并已在 devserver 完成真实多平台人工验收。 |
+| Phase 7：群聊短期/长期记忆 | ✅ 已完成 | 作用域、活跃窗口、group/member 反思、daily 压缩和删除屏障已按 [`[已完成]PRD-IM-3-群组与成员记忆.md`](%5B已完成%5DPRD-IM-3-群组与成员记忆.md) 实现，并已在测试环境中完成真实多平台人工验收。 |
 | 飞书多媒体入站补齐 post/media/interactive | ✅ 已完成 | `post`（图文）拼接段落文字+下载内嵌图片/视频；`media`（视频消息）复用单附件下载逻辑；`interactive`（用户转发卡片）抽取可读文字，不下载卡片内嵌媒体（组件结构太杂，价值有限）。`_fetch_quoted_text` 引用反查同步支持这三种类型的占位/文字提取。 |
-| 修复：引用咕咕自己的流式卡片回复反查失败 | ✅ 已完成并经用户 devserver 实测确认（两轮踩坑才修好） | **devserver 实测踩坑 #1**：不带 `card_msg_content_type=user_card_content` 查询参数时反查拿到的是飞书兼容性占位文案「请升级至最新版本客户端，以查看内容」，不是卡片真实内容；对照 QwenPaw 同款逻辑补上参数后修复。**踩坑 #2**：补完参数后又变成反查出「[空消息]」——`_extract_card_text` 一直只从 `content["elements"]` 起步找文字，但咕咕流式卡片是 CardKit schema 2.0，elements 实际嵌在 `content["body"]["elements"]` 里一层，旧代码假设的是非流式卡片那种扁平 `{"elements":[...]}` 结构。改成直接从整个 `content` 递归（两种结构都能兼容）后才真正修好。**用户实测确认引用文字和引用图片都恢复正常。** |
-| 修复：只发文件不说话时飞书卡片是空的 | ✅ 已完成 | **devserver 实测踩坑**：用户让咕咕发个 md 文件，模型调 `send_file` 工具没配任何文字说明，`AgentResponse.text` 是空串——流式卡片的 `_patch`/`_do_finalize_streaming_card`/`_do_update_card` 全部拿这个空串去更新，卡片正文真的是空的，用户得追问「发了吗」模型才在下一轮正常说话。worker.py 非流式路径本来就有「有文件配一句给你～」的兜底，但只在 `not (platform == "feishu" and stream_sent)` 时才发送，飞书流式成功时被跳过，所以两边逻辑没对齐。新增 `_stream_fallback_text()`，在流式路径的三处 final 处理（两个 create_card/send_card_message 失败的 fallback 分支 + 主路径）都补上同款兜底文案。 |
+| 修复：引用咕咕自己的流式卡片回复反查失败 | ✅ 已完成并经用户测试环境实测确认（两轮踩坑才修好） | **测试环境实测踩坑 #1**：不带 `card_msg_content_type=user_card_content` 查询参数时反查拿到的是飞书兼容性占位文案「请升级至最新版本客户端，以查看内容」，不是卡片真实内容；对照 QwenPaw 同款逻辑补上参数后修复。**踩坑 #2**：补完参数后又变成反查出「[空消息]」——`_extract_card_text` 一直只从 `content["elements"]` 起步找文字，但咕咕流式卡片是 CardKit schema 2.0，elements 实际嵌在 `content["body"]["elements"]` 里一层，旧代码假设的是非流式卡片那种扁平 `{"elements":[...]}` 结构。改成直接从整个 `content` 递归（两种结构都能兼容）后才真正修好。**用户实测确认引用文字和引用图片都恢复正常。** |
+| 修复：只发文件不说话时飞书卡片是空的 | ✅ 已完成 | **测试环境实测踩坑**：用户让咕咕发个 md 文件，模型调 `send_file` 工具没配任何文字说明，`AgentResponse.text` 是空串——流式卡片的 `_patch`/`_do_finalize_streaming_card`/`_do_update_card` 全部拿这个空串去更新，卡片正文真的是空的，用户得追问「发了吗」模型才在下一轮正常说话。worker.py 非流式路径本来就有「有文件配一句给你～」的兜底，但只在 `not (platform == "feishu" and stream_sent)` 时才发送，飞书流式成功时被跳过，所以两边逻辑没对齐。新增 `_stream_fallback_text()`，在流式路径的三处 final 处理（两个 create_card/send_card_message 失败的 fallback 分支 + 主路径）都补上同款兜底文案。 |
 | 修复：IM 引用消息在网页显示成一堆原始 markdown + 微信引用图片下不了 | ✅ 已完成 | 引用原文之前拼进用户消息正文一起存/一起显示，网页气泡纯文本渲染，引用一条带表格的历史回复就整段 markdown 摊平显示。改成 `ConversationMessage.quoted_text` 单独一列存（`agent/models.py`/`app/models`/alembic 迁移/`agent/runner.py` 的 `_with_quoted_context`），完整内容仍喂给模型，展示层单独渲染成浅色预览条。顺带发现微信 iLink 的 `quoted_text` payload 字段此前一直没被 `worker.py` 读进 `AgentRequest`（字段压根不存在），等于微信引用从没真正喂给模型过。**微信引用图片本身也下载不到**：对照 QwenPaw 实现确认，引用/回复里带的图片没有 `media.full_url`，只有 `media.encrypt_query_param`，需要另外拼 CDN 下载地址（`https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=...`），之前只认 `full_url` 导致引用图片一律被跳过。 |
 
 已验证：
 
 - 本地专项测试：`15 passed`
 - 本地后端全量：`74 passed`
-- devserver 专项测试：`15 passed`
-- devserver 后端全量：`74 passed`
+- 测试环境专项测试：`15 passed`
+- 测试环境后端全量：`74 passed`
 - Phase 3 本地全量：`83 passed`（新增 `tests/test_qq_raw_send.py` 覆盖 markdown 回退、401 重试清缓存、token 缓存复用、URL 模式发文件）
-- 飞书多媒体补齐后本地全量：`89 passed`（新增 `tests/test_feishu_media.py` 覆盖 post 段落拼接+媒体下载、卡片文字抽取、视频消息）；devserver 待部署后跑一遍全量确认。
+- 飞书多媒体补齐后本地全量：`89 passed`（新增 `tests/test_feishu_media.py` 覆盖 post 段落拼接+媒体下载、卡片文字抽取、视频消息）；测试环境待部署后跑一遍全量确认。
 
 ---
 
@@ -97,7 +97,7 @@
 | `app_id` 错投保护 | ✅ 已实现 | 检查 event header `app_id` | 已补齐 |
 | stale retry 丢弃 | ✅ 已实现 | 基于 event `create_time` + server Date offset | 已补齐（首期用本机时间，保留校时扩展点） |
 | `message_id` 去重 | ✅ 已实现 | OrderedDict LRU | 已补齐 |
-| 引用消息 | ✅ 支持 `parent_id` 反查文字/interactive card 文本/流式卡片文本，引用图片可正常识别（见 FR-FS-5） | 支持文字和引用媒体 | 已完成并经 devserver 实测确认 |
+| 引用消息 | ✅ 支持 `parent_id` 反查文字/interactive card 文本/流式卡片文本，引用图片可正常识别（见 FR-FS-5） | 支持文字和引用媒体 | 已完成并经测试环境实测确认 |
 | 多媒体入站 | ✅ text/post/image/file/media/audio/interactive | text/post/image/file/media/audio/interactive | 已补齐 `post`（图文拼段落+内嵌图片/视频下载）、`media`（视频）、`interactive`（转发卡片抽取文字，不下载内嵌媒体） |
 | 流式回复 | ✅ raw httpx CardKit，失败回落普通文本，成功后 finalize | SDK CardKit hook | 已补 finalize |
 
@@ -190,7 +190,7 @@ Desktop 与 WebHost 在共享 Gateway 入站时把已确认的显示名写入 `q
 - 可以确认是当前机器人时标为「咕咕（自己）」。其他机器人不按当前机器人处理。昵称仅作展示，限制长度并处理换行和引用边界，不授予任何 Owner 或工具权限。
 - 文字、语音、图片共用引用区，原作者标识不改变附件读取权限。即使只有媒体占位，也可标注已知原作者。是否取得媒体本身仍取决于平台和原有附件授权。
 
-#### FR-FS-5：引用消息识别（✅ 已完成，已用户 devserver 实测确认）
+#### FR-FS-5：引用消息识别（✅ 已完成，已用户测试环境实测确认）
 
 飞书引用/回复历史消息时，`_fetch_quoted_text` 按 `parent_id` 反查原消息内容；引用咕咕自己发的
 CardKit 流式卡片回复时，需要额外处理两个坑：
@@ -207,8 +207,8 @@ CardKit 流式卡片回复时，需要额外处理两个坑：
 验收标准：
 
 - 引用普通文字消息：反查出真实文字。✅
-- 引用咕咕自己的流式卡片回复：反查出真实正文，不是占位文案/空消息。✅ devserver 实测确认。
-- 引用图片：识别出附件并进入模型输入。✅ devserver 实测确认。
+- 引用咕咕自己的流式卡片回复：反查出真实正文，不是占位文案/空消息。✅ 测试环境实测确认。
+- 引用图片：识别出附件并进入模型输入。✅ 测试环境实测确认。
 - 网页聊天记录里引用原文单独一条预览展示，不与正文混在一起摊平显示。✅
 
 ### 5.2 QQ 自建 WebSocket 接收侧
@@ -382,7 +382,7 @@ WebChat 和 IM 使用两套不同的身份语义：
 - 群级长期记忆：当前群的称呼、角色、关系、分工、决定和协作事项；群特定信息不能通过 platform-user scope 跨群传播。
 - 群级/平台用户长期记忆：经过信息分流、压缩和来源追踪后保留的稳定信息。
 
-可见范围、owner 删除权、个人信息提取规则、记忆清理和墓碑流程已在 PRD-IM-3 固定并实现；当前 50 条消息上限仍只解决数据库增长，不替代 daily/memory 文件策略。已在 devserver 完成真实多平台人工验收。
+可见范围、owner 删除权、个人信息提取规则、记忆清理和墓碑流程已在 PRD-IM-3 固定并实现；当前 50 条消息上限仍只解决数据库增长，不替代 daily/memory 文件策略。已在测试环境中完成真实多平台人工验收。
 
 ---
 
@@ -515,13 +515,13 @@ worker.py/logsafe.py/runner.py 的每一条 print/log）：
 
 ### 8.2 集成验证（待人工端到端）
 
-在 devserver 验证：
+在测试环境中验证：
 
 1. ✅ `mutagen sync flush gugu-web`
-2. ✅ QQ 子进程已随部署重启，raw WebSocket 网关实际运行中（devserver 日志可见多次 READY/RESUMED）。
-3. ✅ QQ 私聊发送普通文本，回复正常（devserver 日志实测 `att=1`/`att=0` 正常收发）。
+2. ✅ QQ 子进程已随部署重启，raw WebSocket 网关实际运行中（测试环境日志可见多次 READY/RESUMED）。
+3. ✅ QQ 私聊发送普通文本，回复正常（测试环境日志实测 `att=1`/`att=0` 正常收发）。
 4. ✅ QQ 私聊引用一条历史文本，咕咕理解引用内容（用户最初反馈即确认文字引用可用）。
-5. ✅ QQ 私聊引用图片，附件暂存并进入模型输入（devserver 日志实测 `att=1` 成功下载暂存；用户本人重新测试引用图片确认成功；仅「引用太久的消息」因 QQ 平台自身上下文窗口限制会拿不到附件，见 §12）。
+5. ✅ QQ 私聊引用图片，附件暂存并进入模型输入（测试环境日志实测 `att=1` 成功下载暂存；用户本人重新测试引用图片确认成功；仅「引用太久的消息」因 QQ 平台自身上下文窗口限制会拿不到附件，见 §12）。
 6. ✅ QQ 群聊 @ 咕咕，确认群聊回复仍发回群。
 7. ✅ QQ 群聊开启“读取普通群消息”后，未 @ 消息不触发回复、后续 @ 能读取近期群上下文。
 8. 🔲 QQ 群聊关闭开关后，确认群消息不入队 —— 需在目标 bot 的真实群权限下补测。
@@ -530,7 +530,7 @@ worker.py/logsafe.py/runner.py 的每一条 print/log）：
 ### 8.3 回归测试（✅ 已完成）
 
 - ✅ 本地 `backend/.venv/bin/python -m pytest -q`：`74 passed`
-- ✅ devserver `backend/.venv/bin/python -m pytest -q`：`74 passed`
+- ✅ 测试环境 `backend/.venv/bin/python -m pytest -q`：`74 passed`
 - ✅ 未变更前端，不需要跑 typecheck。
 - ✅ 未变更 `requirements.txt`，不需要安装新依赖。
 
@@ -603,7 +603,7 @@ worker.py/logsafe.py/runner.py 的每一条 print/log）：
 | QQ Gateway 协议字段与 QwenPaw 观察不一致 | 引用识别失败 | 单测覆盖已知 raw payload，真实联调时保留短期结构日志，只打印 keys 和指纹 |
 | raw WS 重连不如 botpy 稳 | QQ 掉线 | 实现 heartbeat、resume、invalid session token refresh、指数退避 |
 | 发送侧仍依赖 botpy，接收侧已 raw | 代码短期并存复杂 | ~~Phase 2 明确只改接收侧~~ Phase 3 已把发送侧也改成 raw HTTP，`send_*` 对外签名不变；接收侧 botpy 回退路径暂保留 |
-| Phase 3 未按建议等 3-7 天灰度就直接实施 | 若 Phase 2 接收侧仍有未暴露的问题，发送侧同时变更放大排查难度 | 发送侧改动与接收侧解耦（各自独立函数），出问题可单独定位；本地/devserver 需各跑一遍全量再上线 |
+| Phase 3 未按建议等 3-7 天灰度就直接实施 | 若 Phase 2 接收侧仍有未暴露的问题，发送侧同时变更放大排查难度 | 发送侧改动与接收侧解耦（各自独立函数），出问题可单独定位；本地/测试环境需各跑一遍全量再上线 |
 | 飞书 stale 阈值误杀正常消息 | 用户消息无回复 | 阈值先保守，日志记录 age；必要时做配置项 |
 | raw event 日志泄露正文 | 隐私风险 | 默认禁止打印 raw payload，测试中也断言日志不含正文 |
 
@@ -613,7 +613,7 @@ worker.py/logsafe.py/runner.py 的每一条 print/log）：
 
 - ✅ QQ raw WS 已按 `QQ_SANDBOX` 切 `api.sgroup.qq.com` / `sandbox.api.sgroup.qq.com`，仍需真实 sandbox/生产各测一次。
 - 🔲 QQ `GROUP_AT_MESSAGE_CREATE` raw payload 中引用消息的 `msg_elements` 是否在所有群类型都稳定提供。
-- ✅ QQ 引用图片 attachments URL 可直接沿用现有 `_ingest_qq_media()` 下载逻辑（devserver 日志实测 `att=1` 成功下载暂存）。引用消息 `msg_elements=0` 的已知限制（疑似平台时效窗口）详见 [`docs/ops/KNOWN-ISSUES.md`](../ops/known-issues.md)。
+- ✅ QQ 引用图片 attachments URL 可直接沿用现有 `_ingest_qq_media()` 下载逻辑（测试环境日志实测 `att=1` 成功下载暂存）。引用消息 `msg_elements=0` 的已知限制（疑似平台时效窗口）详见 [`docs/ops/KNOWN-ISSUES.md`](../ops/known-issues.md)。
 - ✅ 飞书 stale retry 首期使用本机时间，后续如遇误杀再补平台 Date header 校时。
 - ✅ Phase 2 原计划保留 botpy 接收路径开关至少一个小版本，实际因功能验证完成、决定直接全部移除（`_GuguQQClient`/monkey patch/`QQ_RAW_WS_ENABLED`/`qq-botpy` 依赖），不再保留回退路径。
 - Phase 3 raw HTTP 发送侧的真实环境端到端验证与 `_send_tokens` 并发加锁已抽出为独立 PRD，见 [`PRD-IM-4-QQ-raw-HTTP发送侧生产验证.md`](%5B已完成%5DPRD-IM-4-QQ-raw-HTTP发送侧生产验证.md)。

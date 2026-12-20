@@ -10,7 +10,7 @@
 
 ## Python 行为基准
 
-devserver 原生串行 pytest：
+测试环境原生串行 pytest：
 
 - `backend/tests/platform/auth/test_auth_cookies.py`
 - `backend/tests/platform/auth/test_account_status.py`
@@ -23,7 +23,7 @@ devserver 原生串行 pytest：
 - Node `auth-login.test.ts`、`auth-route.test.ts`、`auth-logout.test.ts`：**9/9 通过**。
 - `auth-revocation.test.ts` + Vite → Node Host → 随机 PostgreSQL schema 登录/会话/退出集成：**2/2 通过，0 跳过**。
 - `@gugu/webui` typecheck：通过。
-- 测试均在 devserver 原生运行；未使用 Docker、未触及运行配置、未触发 CI、未提交。
+- 测试均在测试环境中原生运行；未使用 Docker、未触及运行配置、未触发 CI、未提交。
 
 Vite 启动时版本脚本在无 `.git` 元数据的同步目录打印 Git 错误后回退时间戳；不影响测试。Vite 项目配置属于另一会话当前改动范围，本切片没有改动该配置。
 

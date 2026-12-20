@@ -251,7 +251,7 @@ Phase 5 的上线收口范围是 Admin 观测、对账/恢复确认、可靠 out
 - UI：File 页面、ProjectModal、Dashboard FilePanel 和其他在线标签页在收到事件后更新；断线重连后能通过 revision 补偿。
 - 下游：RAG、缩略图、配额和回收站消费同步事件失败时可重试，且不阻塞文件主事务。
 
-代码验证至少包括后端 pytest、ownership/confirm gate、compileall、TS watcher typecheck、TS watcher 单测、前端 typecheck、前端测试和 build。性能验收必须使用临时目录对比事件监听空闲 CPU、事件延迟和 1k/10k/50k 文件规模；不能只验证“能收到事件”。具备 Docker 的环境还需运行 sandbox 安全回归；OSS 和本地目录真实 smoke 需在 devserver 执行。上线采用按同步模式和用户范围的 feature flag 灰度，默认不自动接管已有目录。
+代码验证至少包括后端 pytest、ownership/confirm gate、compileall、TS watcher typecheck、TS watcher 单测、前端 typecheck、前端测试和 build。性能验收必须使用临时目录对比事件监听空闲 CPU、事件延迟和 1k/10k/50k 文件规模；不能只验证“能收到事件”。具备 Docker 的环境还需运行 sandbox 安全回归；OSS 和本地目录真实 smoke 需在测试环境中执行。上线采用按同步模式和用户范围的 feature flag 灰度，默认不自动接管已有目录。
 
 回滚时关闭同步 feature flag，停止新的 watcher worker，保留 journal、冲突记录和用户物理文件；不能通过删除 DB 记录或 `down -v` 回滚。恢复前先用 Admin 对账确认 DB、物理对象和 OSS 对象状态。
 
@@ -298,7 +298,7 @@ Phase 5 的上线收口范围是 Admin 观测、对账/恢复确认、可靠 out
 - [x] `FS3-016` 在 `backend/ts/packages/filesync-watcher` 建立独立 TS sidecar，直接声明并锁定文件系统事件依赖；支持文件/文件夹新增、修改、移动、重命名、删除、目录递归和优雅关闭。
 - [x] `FS3-017` 为 Python worker 增加版本化 NDJSON supervisor 通道；处理 sidecar 重启、断线、队列溢出、异常状态和 binding 生命周期，禁止启动第二个 watcher 实例。
 - [x] `FS3-018` 将候选事件接入现有 `reconcile_local_directory()`；保留 Python 60 秒全量补偿，删除生产路径中的 2 秒全量轮询，避免双重监听和重复投影。
-- [x] `FS3-019` 完成 TS watcher 的 typecheck、单测、1k/10k/50k 性能基准、devserver smoke 和完整 CI；确认空闲 CPU、事件延迟、批量变化、重启恢复与 UI canonical event 均达标。当前仓库已完成本地验证，devserver smoke 按部署环境执行。
+- [x] `FS3-019` 完成 TS watcher 的 typecheck、单测、1k/10k/50k 性能基准、测试环境 smoke 和完整 CI；确认空闲 CPU、事件延迟、批量变化、重启恢复与 UI canonical event 均达标。当前仓库已完成本地验证，测试环境 smoke 按部署环境执行。
 
 ### Phase 4：OSS 模式边界收口
 
@@ -308,11 +308,11 @@ Phase 5 的上线收口范围是 Admin 观测、对账/恢复确认、可靠 out
 ### Phase 5：管理、观测与上线收口
 
 - [x] `FS3-010` 扩展 Admin 同步状态、对账、冲突处理和恢复入口；状态只返回脱敏运行信息，绑定支持 dry-run/执行对账，冲突和现有孤儿导入/删除均逐项经过确认，原有存储对账入口保留。
-- [x] `FS3-011` 接入 outbox 后台重试、`filesync.enabled` 灰度开关和可回滚文档；开关位于 Admin「存储对账」，worker 热读取配置，无需重启即可生效。旧 `sandbox.file_sync_enabled` 已移除且不再读取；现有运行配置需显式使用 `filesync.enabled`。专项回归、完整 CI 门禁、OSS 隔离和确认门验证通过。devserver 真实目录/OSS smoke 仍按上线环境执行，不自动修改生产配置。
+- [x] `FS3-011` 接入 outbox 后台重试、`filesync.enabled` 灰度开关和可回滚文档；开关位于 Admin「存储对账」，worker 热读取配置，无需重启即可生效。旧 `sandbox.file_sync_enabled` 已移除且不再读取；现有运行配置需显式使用 `filesync.enabled`。专项回归、完整 CI 门禁、OSS 隔离和确认门验证通过。测试环境真实目录/OSS smoke 仍按上线环境执行，不自动修改生产配置。
 
 ### Phase 6：实时自动同步与文件夹树投影
 
 - [x] `FS3-012` 实现 worker 单实例 owner 的 Local watcher manager，监听所有 active 本地绑定；由 TS 事件驱动并加入稳定读取、临时文件过滤和 60 秒周期全量补偿。worker 本身是唯一同步消费者，避免 web 多进程重复投影。
 - [x] `FS3-013` 完成文件夹作为一等同步对象的投影：创建、重命名、移动和删除会更新活动 `Folder` 树；同一 reconcile 事务内重算后代文件归属，旧路径按现有软删语义失效，并写入 folder journal。
 - [x] `FS3-014` 移除 Shell 命令前基线、命令后 reconcile 和 Shell 专用同步事件；Shell 只保留执行、权限和审计职责，Shell 产生的变化由 watcher 自动发现。
-- [x] `FS3-015` 补充自动同步回归：外部移动文件夹无需 Admin 即进入 DB、文件夹树级删除、目录候选、稳定读取、重复扫描和 watcher 生命周期补偿均有覆盖；完整 devserver smoke 仍按上线环境执行。
+- [x] `FS3-015` 补充自动同步回归：外部移动文件夹无需 Admin 即进入 DB、文件夹树级删除、目录候选、稳定读取、重复扫描和 watcher 生命周期补偿均有覆盖；完整测试环境 smoke 仍按上线环境执行。

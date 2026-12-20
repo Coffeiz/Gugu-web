@@ -34,14 +34,14 @@ sidecar/缓存都是进程本地，请求落到冷进程就要全量 DB 装载 4
      模板加 `Wants/After` 软依赖 + 注入 `SEARCH__TS_SIDECAR_SOCKET`；start.sh
      SYSTEMD_SERVICES、Makefile uninstall、docker-entrypoint（embedded supervisord
      `[program:rag-sidecar]` + 默认应用服务 monitored_pids，`GUGU_ENABLE_RAG_SIDECAR=0` 可关）。
-3. **devserver 启用**：unit 安装 + `config.override.json` 加
+3. **测试环境启用**：unit 安装 + `config.override.json` 加
    `search.ts_sidecar_socket=/run/user/1000/gugu-rag-sidecar.sock` 单键
    （备份 `config.override.json.bak-sidecar-20260913-003310`）。
 
-## devserver 落地踩坑
+## 测试环境落地踩坑
 
-- **ReadWritePaths 路径不存在 → 226/NAMESPACE**：devserver 存储真根在仓库内
-  `Gugu-web/Gugu-data/users`（start.sh 取 `../Gugu-data`），不是 `<devserver仓库根目录>/Gugu-data/users`。
+- **ReadWritePaths 路径不存在 → 226/NAMESPACE**：测试环境存储真根在仓库内
+  `Gugu-web/Gugu-data/users`（start.sh 取 `../Gugu-data`），不是 `<仓库根目录>/Gugu-data/users`。
   systemd 226 报错只会给一行 namespace 失败，路径核对要去机器上看。
 - **启动限流**：连续失败 5 次后 `systemctl restart` 会被 "Start request repeated too
   quickly" 拒绝，必须先 `systemctl reset-failed`。
@@ -57,7 +57,7 @@ sidecar/缓存都是进程本地，请求落到冷进程就要全量 DB 装载 4
   注：test_rag_batch_protocol/ts_projection/batch_retriever 当下红，是并行会话
   未提交的 TS worker/batch_retriever 半成品（strip-types 语法、`_load_memory` 移除），
   与本改动无关。
-- devserver：宿主 `active`，socket `/run/user/1000/gugu-rag-sidecar.sock` 0600；
+- 测试环境：宿主 `active`，socket `/run/user/1000/gugu-rag-sidecar.sock` 0600；
   冒烟 `SocketSidecarClient → reuse_if_current` 打通真 TS worker（False/空索引为预期）；
   重启 backend/worker/gateway 后无「sidecar socket 不可达」回退警告。
 - 待真实流量确认：下一次对话查询应命中宿主热索引（`index_cache_get` 从 ~5s 降为
@@ -84,7 +84,7 @@ worker/gateway 即回到进程内 spawn；`systemctl disable --now gugu-rag-side
   全链拉起：postgres/redis healthy、两个迁移 job Exited(0)、backend healthy 且
   容器内 `/health` 通过。分离模式下 backend 容器无 `SEARCH__TS_SIDECAR_SOCKET`，
   按设计回退进程内 spawn。
-- **构建环境备忘**：devserver rootless dockerd 无代理，Docker Hub 直连超时；
+- **构建环境备忘**：测试环境 rootless dockerd 无代理，Docker Hub 直连超时；
   基础镜像与 buildkit 前端用 `docker.1ms.run` 预拉后 retag（`python:3.14-slim-trixie`、
   `node:22-trixie`、`docker/dockerfile:1`）。
 - 验证镜像/容器/临时卷已清理。
@@ -113,7 +113,7 @@ worker 直连 PG、owner-bound 环境通道；提交 308dc601d）。
   可整体回滚到 full。
 - **墓碑 GC**：写路径顺路清理 30 天前的软删行。
 
-### 效果（devserver 实测）
+### 效果（测试环境实测）
 - 漂移后（每轮对话的 conversation 来源级重建）查询从 **5–10s 全量装载 → 63ms**
   （增量同步或复用）；文档级写后查询 26ms 且 worker 复用。
 - 首次同步水位未知自动回退一次全量，属预期迁移成本，之后纯增量。
@@ -122,6 +122,6 @@ worker 直连 PG、owner-bound 环境通道；提交 308dc601d）。
 
 ### 踩坑备忘
 - `npm install --no-save` 会修剪 bin/node_modules、ts/node_modules 里的「extraneous」
-  包（esbuild/@node-rs/jieba 被剪掉），devserver 手工重建制品后要逐个补装；
+  包（esbuild/@node-rs/jieba 被剪掉），测试环境手工重建制品后要逐个补装；
   正确顺序：ts 下装 prod 依赖 → 补 esbuild → build.mjs → bin 下补 ali-oss/jieba。
 - revision 口径变更（v4）会让现网 worker 一次性判定落后触发全量装载，属预期迁移成本。

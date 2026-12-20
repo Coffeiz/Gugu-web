@@ -14,7 +14,7 @@
 
 ## 验证
 
-所有验证均在 devserver 完成：
+所有验证均在测试环境中完成：
 
 - Node 偏好定向套件：**16 通过、0 失败、1 个隔离 PostgreSQL 用例跳过**；跳过原因是未配置隔离测试数据库 URL。
 - `npm run typecheck` 与 `npm run build` 通过。

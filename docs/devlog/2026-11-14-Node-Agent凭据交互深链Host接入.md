@@ -11,8 +11,8 @@
 
 ## 验证
 
-- devserver Node route、lookup adapter 和 Host 测试：29 通过、0 失败、2 跳过。本模块的真实 PostgreSQL lookup 集成测试因未配置 `GUGU_WEBUI_TEST_DATABASE_URL` 跳过，另 1 项为 Host 套件既有环境门控用例；跳过项均不计为通过。
-- devserver Node WebUI TypeScript typecheck 通过。
+- 测试环境 Node route、lookup adapter 和 Host 测试：29 通过、0 失败、2 跳过。本模块的真实 PostgreSQL lookup 集成测试因未配置 `GUGU_WEBUI_TEST_DATABASE_URL` 跳过，另 1 项为 Host 套件既有环境门控用例；跳过项均不计为通过。
+- 测试环境 Node WebUI TypeScript typecheck 通过。
 - Python 兼容基线 `test_web_secret_link_and_submit_are_owner_scoped_for_group_session`：1 通过。
-- devserver Node `/health`、Vite 首页返回 200；经 Vite 请求该 API 未认证时返回 401。
+- 测试环境 Node `/health`、Vite 首页返回 200；经 Vite 请求该 API 未认证时返回 401。
 - 没有执行认证态真实数据库查询；Vite 401 仅验证 Host 路由、认证守卫与代理链。

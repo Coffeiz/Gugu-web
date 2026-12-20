@@ -11,7 +11,7 @@
 
 ## 验证
 
-- devserver 关系行为单测与生产 Vite/隔离 PostgreSQL 集成：`6/6` 通过，0 失败、0 跳过。
+- 测试环境关系行为单测与生产 Vite/隔离 PostgreSQL 集成：`6/6` 通过，0 失败、0 跳过。
 - `@gugu/webui` typecheck 通过。
 - 测试使用随机隔离 schema，结束时由用例删除。
 - 测试进程有非致命的 Git 元数据探测 stderr 与 Node `module.register()` 弃用提示；未影响结果。

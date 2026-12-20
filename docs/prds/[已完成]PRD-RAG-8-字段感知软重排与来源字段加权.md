@@ -248,9 +248,9 @@ speedream frontend
 - [x] 对真实 run 执行 `p=1` 与 `p=2` 对比，统计 Top-1/Top-3 变化。
 - [x] 通过逐项贡献和完整内容报告检查高 IDF 单 token、泛词多 token 与正文长度归一化的排序变化。
 - [x] 复核泛查询样本，未发现仅凭单个偶然高 IDF token 把无关候选抬到 Top-1 的情况；保留 bounded 权重作为风险边界。
-- [x] 生产链保留 `rescore_version`/`idf_source`/`contribution_exponent` 诊断；未完成 devserver 核验前不宣称最终启用。
+- [x] 生产链保留 `rescore_version`/`idf_source`/`contribution_exponent` 诊断；未完成测试环境核验前不宣称最终启用。
 
-### Phase 3：devserver 验证与启用
+### Phase 3：验证与启用
 
 - [x] 使用固定账号、固定 scope 和固定 index revision 验证冷/热索引。
 - [x] 验证 BM25-only、hybrid、embedding 不可用和索引重建场景。
@@ -325,4 +325,4 @@ BM25 单 token 贡献
 
 离线真实索引验证表明，`蒙扎的 T6 叫什么` 中 Knowledge 文档能够从第 3 位升到第 1 位，说明该算法可以突出 `t6` 这类高信息实体，同时保留 `蒙`、`扎` 等辅助命中。
 
-Phase 1 已接入生产 scorer/ranker，Phase 2 已完成 12 条真实查询的 p=1/p=2 shadow 回放；报告显示 Top-1 变化 4/12、Top-3 集合变化 11/12，`蒙扎的 T6 叫什么` 的 Knowledge 结果由第 3 位升至第 1 位。Phase 3 已在 devserver 完成固定 revision 的冷/热索引、BM25-only、hybrid、embedding 不可用与索引重建验证；LoopScope 受控 trace 同时记录 `fused_score`、`confidence`、`rank_score`、IDF 基线和逐 token 贡献，生产默认使用 `p=2`。后续仅保留 Phase 4 的参数稳定性和过滤策略评估。
+Phase 1 已接入生产 scorer/ranker，Phase 2 已完成 12 条真实查询的 p=1/p=2 shadow 回放；报告显示 Top-1 变化 4/12、Top-3 集合变化 11/12，`蒙扎的 T6 叫什么` 的 Knowledge 结果由第 3 位升至第 1 位。Phase 3 已在测试环境中完成固定 revision 的冷/热索引、BM25-only、hybrid、embedding 不可用与索引重建验证；LoopScope 受控 trace 同时记录 `fused_score`、`confidence`、`rank_score`、IDF 基线和逐 token 贡献，生产默认使用 `p=2`。后续仅保留 Phase 4 的参数稳定性和过滤策略评估。

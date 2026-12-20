@@ -21,13 +21,13 @@ Node Host 接入画布列表、创建和更新链路：
 
 ## Python 行为基准
 
-兼容基准为 `backend/app/api/v1/mind.py` 中的 `list_canvases`、`create_canvas`、`update_canvas`，以及 `backend/tests/mind/test_mind_api.py` 的画布归属、默认值、live event 和持久化回归。本轮 Python Mind 模块在 devserver **36/36 通过**。
+兼容基准为 `backend/app/api/v1/mind.py` 中的 `list_canvases`、`create_canvas`、`update_canvas`，以及 `backend/tests/mind/test_mind_api.py` 的画布归属、默认值、live event 和持久化回归。本轮 Python Mind 模块在测试环境中 **36/36 通过**。
 
 Node 行为还覆盖：未认证拒绝、按已验证 owner 查询、隐藏其他用户画布、写入 Undo 快照、提交后发布，以及更新时间和视图数据重读。
 
 ## 验证
 
-所有测试均在 devserver 原生运行，未使用 Docker：
+所有测试均在测试环境中原生运行，未使用 Docker：
 
 - Mind Node 定向套件：**14/14 通过，0 跳过**。
 - 其中 `tests/host/vite/mind/canvas.integration.test.ts` 通过 Vite 代理、Node Host 和随机 PostgreSQL schema，覆盖创建、更新、列表重读、owner 隔离和 Undo 落库。

@@ -235,7 +235,7 @@ docs/development/DEEPSEEK-CACHE-BREAKPOINT-REPORT-YYYYMMDD.md
 ### Phase 0：依赖与基线
 
 - [ ] 完成 LLM-11 Phase 1 的 Canonical Context 和 History contract。
-- [ ] 确认当前 devserver 使用的 DeepSeek 预设、模型、API 格式和 thinking 配置。
+- [ ] 确认当前测试环境使用的 DeepSeek 预设、模型、API 格式和 thinking 配置。
 - [ ] 使用同一真实 session 完成 native DeepSeek 3-run、10-run、20-run 基线。
 - [ ] 同时记录 messages、tools schema、dynamic tail 三条 digest 链。
 - [ ] 明确区分 cold cache、warm cache 和 Provider cache TTL 过期。

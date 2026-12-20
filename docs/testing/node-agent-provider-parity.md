@@ -21,7 +21,7 @@ Harness 固定 18 文件树保持原样；本轮只在既定职责文件补充�
 
 ## 已执行的验证
 
-- Python：原 **43 完整文件 517 通过**，另选 `test_io_retry_contract.py` 中 **9 条 ASR 定义 9 通过**，共 **526 通过、0 失败/错误/跳过**。普通 Linux 原生串行分别 13.75 秒及 0.789 秒；新增文件其余 14 条 IO/Tools 定义不在本专题。初次缺 ffprobe 的跳过已经补依赖后实际消除。隔离配置、SQLite/fake 服务，不改用户运行配置、不调用生产 Provider、不用 Docker/xdist；未在 devserver 复验。
+- Python：原 **43 完整文件 517 通过**，另选 `test_io_retry_contract.py` 中 **9 条 ASR 定义 9 通过**，共 **526 通过、0 失败/错误/跳过**。普通 Linux 原生串行分别 13.75 秒及 0.789 秒；新增文件其余 14 条 IO/Tools 定义不在本专题。初次缺 ffprobe 的跳过已经补依赖后实际消除。隔离配置、SQLite/fake 服务，不改用户运行配置、不调用生产 Provider、不用 Docker/xdist；未在测试环境中复验。
 - Core：在 `gugu-core/` 使用 Node 26 执行 `node scripts/run-tests.ts unit`，**36 文件、943 通过、0 失败/跳过**，包含共享 Harness 和 6 个快速 Provider 文件。
 - Provider：`node node_modules/vitest/vitest.mjs run tests/agent/providers`，**7 文件、457 通过、0 失败/跳过**；其中真实网络文件按 `external_service` 归慢层。该集合与快速层重叠，不能相加冒充新增测试数。
 - 严格检查与构建：`node scripts/build.ts` 后执行 `tsc -p tsconfig.tests.json --noEmit` 均通过。部分测试引用构建声明，不能与清理 `dist` 的构建同时运行。

@@ -6,7 +6,7 @@
 
 接入只读 `POST /api/v1/files/check-conflicts`。Host 从认证请求取 owner，PostgreSQL 按 owner、空间、项目、文件夹及 Workspace 目录匹配，按输入顺序返回，并保留 Python 对点文件和无扩展名文件的命名拆分规则。冲突响应中的现有文件使用 Python `model_dump()` 的 snake_case 字段。未改项目/日历或 OSS 路径。
 
-## devserver 验证
+## 验证
 
 - Node 26 `@gugu/webui` typecheck：通过。
 - Node 文件域 `tests/files/*.test.ts`：**60/60 通过，0 跳过**，含隔离 PostgreSQL、Host 认证及非法输入用例。

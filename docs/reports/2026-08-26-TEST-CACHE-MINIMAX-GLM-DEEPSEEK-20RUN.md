@@ -4,7 +4,7 @@
 
 ## 1. 测试结论（不计首轮）
 
-使用 devserver 真实配置，分别对 MiniMax-M3、GLM（glm-4.5-air）和 DeepSeek（deepseek-v4-flash）连续执行 20 个 run。每个 run 真实调用一次 provider，并发送真实工具 schema；工具 dispatch 按脚本安全模式关闭。MiniMax/GLM 测试使用 session 503，DeepSeek 补充测试使用 session 505。
+使用测试环境真实配置，分别对 MiniMax-M3、GLM（glm-4.5-air）和 DeepSeek（deepseek-v4-flash）连续执行 20 个 run。每个 run 真实调用一次 provider，并发送真实工具 schema；工具 dispatch 按脚本安全模式关闭。MiniMax/GLM 测试使用 session 503，DeepSeek 补充测试使用 session 505。
 
 稳定缓存率只统计每个模型的 Round 2–20，共 57 个有效 run。每组 Round 1 保留在逐轮明细中，但作为预热/冷启动样本，不纳入下表和结论。
 
@@ -23,7 +23,7 @@
 
 ## 2. 测试条件
 
-- 环境：devserver。
+- 环境：测试环境。
 - 三组真实预设与 session：
 
   | Provider | Model | Session | Run 数 |
@@ -32,7 +32,7 @@
   | GLM | `glm-4.5-air` | 503 | 20 |
   | DeepSeek | `deepseek-v4-flash` | 505 | 20 |
 
-- 每个模型使用对应 devserver 真实 session 的 snapshot/history，连续 20 个 run。
+- 每个模型使用对应测试环境真实 session 的 snapshot/history，连续 20 个 run。
 - 执行顺序：先完成 MiniMax/GLM 矩阵的第二次有效执行，再单独补测 DeepSeek；因此三组的 Round 1 预热状态不同。
 - 每个 run 只有 1 次 provider 请求，发送 `call_tool`、`use_skill`、`ask_user` 工具 schema。
 - 工具 dispatch：关闭；模型返回的 tool call 只追加脱敏 diagnostic tool result，不执行真实业务工具。
@@ -137,6 +137,6 @@
 
 ## 7. 原始数据与脚本
 
-- devserver 原始 JSON：[MiniMax/GLM](./backend/TEST-Cache-MiniMax-GLM-20run-20260826.json)。
+- 测试环境原始 JSON：[MiniMax/GLM](./backend/TEST-Cache-MiniMax-GLM-20run-20260826.json)。
 - DeepSeek 原始 JSON：[DeepSeek](./backend/TEST-Cache-DeepSeek-20run-20260826.json)。
 - 执行脚本：`backend/scripts/diagnostics/probe_real_session_20_run_cache_matrix.py`。

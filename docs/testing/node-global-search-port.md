@@ -8,7 +8,7 @@ Core `src/search/query.ts`提供现有Web参数解析与类型；`global-search.
 
 Host `domains/search/search.ts`保留 HTTP 路由及认证 owner 注入，生产入口直接将 Host 的 Pool 注入 Core 搜索来源和用例；Web `/api/v1/search` 和 Mind 引用建议继续使用原接口，委托同一公共业务。不在工具层复制 SQL，不引入 Agent 或 Provider 搜索框架；这属于站内结构化搜索，不等同于 RAG 迁移。
 
-移除 Host 内部搜索工厂转发后，devserver 上搜索定向测试 4/4 通过，包含隔离 PostgreSQL 下的用户隔离和认证搜索；本轮未重新验证生产启动入口或真实部署。
+移除 Host 内部搜索工厂转发后，测试环境中搜索定向测试 4/4 通过，包含隔离 PostgreSQL 下的用户隔离和认证搜索；本轮未重新验证生产启动入口或真实部署。
 
 来源能力由可信 Host 装配；`availableTypes` 和 `missingTypes` 均为必填的只读冻结数组，分别列出已装配和缺失的来源。非空默认查询要求全部来源就绪；存在缺项时在查询任何来源之前抛出 `GlobalSearchUnavailableError`，其 `code` 为 `conflict`，`missingTypes` 给出缺失类型。显式指定已装配来源可查询，显式请求已知但未装配来源同样报 `conflict`；空关键词仍返回空结果，原未知 types 过滤为空列表的语义保留。现有 HTTP 错误映射为 409，没有任何后端时拒绝创建服务。
 

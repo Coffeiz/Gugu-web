@@ -248,7 +248,7 @@ provider system / stable prompt
 - [x] scope 与 revision 仅进入审计元数据，不进入 provider user 输入，RAG revision 更新不污染主 history 或前缀缓存。
 - [x] 增加跨 scope 前缀稳定、失败重试、provider error 和旧结果不覆盖回归测试。
 
-完成记录（2026-08-28）：Knowledge 反思已迁移到 `ContextBranch`；新增 `scope_revision` 审计字段。组装器不再将 scope/revision 写入模型正文，保证不同 scope 的相同 system+delta 保持相同输入前缀；回归测试覆盖跨 scope 指纹稳定与失败分类。三组 devserver 真实会话的反思/压缩 A/B 结果见 `docs/reports/2026-08-28-TEST-CONTEXTBRANCH-PHASE4-AB.md`；未脱敏正文仅保存在本机 `/tmp/ContextBranch-Phase4-AB-20260828-未脱敏.md` 与同名 JSON。
+完成记录（2026-08-28）：Knowledge 反思已迁移到 `ContextBranch`；新增 `scope_revision` 审计字段。组装器不再将 scope/revision 写入模型正文，保证不同 scope 的相同 system+delta 保持相同输入前缀；回归测试覆盖跨 scope 指纹稳定与失败分类。三组测试环境真实会话的反思/压缩 A/B 结果见 `docs/reports/2026-08-28-TEST-CONTEXTBRANCH-PHASE4-AB.md`；未脱敏正文仅保存在本机 `/tmp/ContextBranch-Phase4-AB-20260828-未脱敏.md` 与同名 JSON。
 
 ### Phase 5：清理重复实现与上线验证
 
@@ -256,14 +256,14 @@ provider system / stable prompt
 - [x] 删除旧的独立分支入口、无效兼容参数、进程内 task 事实状态和重复常量。
 - [x] 保留必要的领域兼容导出，但在迁移完成后移除并更新所有调用方。
 - [x] 更新 PRD-AGENT-4、PRD-MEM-2、PRD-IM-11 及上下文架构文档的交叉引用。
-- [x] 完成 backend 全量测试、分支专项测试、LoopScope 输入顺序对照和 devserver 验证。
+- [x] 完成 backend 全量测试、分支专项测试、LoopScope 输入顺序对照和 验证。
 
 完成记录（2026-08-28）：删除 `agent/memory/_llm.py`，反思、事件记忆压缩、会话压缩和
 Knowledge 反思均直接通过 `ContextBranch` 的唯一 provider runner；测试与维护脚本同步切换
 到 `agent.context.provider_runner`。移除了领域侧重复的 provider wrapper/JSON 入口和显式
 runner 绑定，保留 `ContextBranch.run(..., runner=...)` 作为测试注入 seam，不作为生产分支。
 同步补充了 AGENT-4、MEM-2、IM-11 和上下文架构文档的交叉引用。专项回归 119 项全部通过；
-devserver 全量测试共 1601 项，其中 1584 项通过，17 项为当前工作树中既有的消息 canonical
+测试环境全量测试共 1601 项，其中 1584 项通过，17 项为当前工作树中既有的消息 canonical
 格式与时间上下文断言失败，未涉及 ContextBranch 改动，已单独记录，不能作为本次迁移的通过依据。
 
 ## 9. 清理清单
@@ -290,7 +290,7 @@ devserver 全量测试共 1601 项，其中 1584 项通过，17 项为当前工�
 - 旧 baseline、旧 memory 在分支失败时保持不变。
 - 连续 run 的稳定前缀不因分支诊断字段、RAG revision 或 reflection 输出而无故断裂。
 - 迁移后重复 provider wrapper、重复预算逻辑和死代码被删除，代码量不因复制兼容层持续增长。
-- backend 专项和全量测试通过，并在 devserver 完成至少一轮 owner、群组、platform-user、overflow 压缩和反思持久化验收。
+- backend 专项和全量测试通过，并在测试环境中完成至少一轮 owner、群组、platform-user、overflow 压缩和反思持久化验收。
 
 ## 11. 非目标
 

@@ -1769,6 +1769,6 @@
 - 前端聊天 Markdown 卡片测试 8 passed，前端生产构建通过。
 - 后端全量测试 `1777 passed`；Ownership 守卫、Confirm gate 守卫和 Python 编译检查通过。
 - 前端 `npm run typecheck` 通过；Shell 相关回归测试 `40 passed`。
-- 补充 ContextBudget、压缩重试、baseline 生命周期、session pending gate 与 provider usage 阈值回归测试；上下文专项测试 64 passed，devserver 专项测试 67 passed。
+- 补充 ContextBudget、压缩重试、baseline 生命周期、session pending gate 与 provider usage 阈值回归测试；上下文专项测试 64 passed，测试环境专项测试 67 passed。
 - 补充上下文快照、压缩后前缀一致性、Provider cache capability、LoopScope usage、IM identity、流式脱敏和 Agent loop 的回归测试，并保留缓存调优实测报告：[`2026-08-21-OPT-CACHE-TUNING.md`](docs/reports/2026-08-21-OPT-CACHE-TUNING.md)。
 - 补充相似图 `image_url` 解析、网络图片读取次数限制、工具意图守卫和纯进度回复重试回归测试。

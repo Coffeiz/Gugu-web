@@ -8,7 +8,7 @@
 
 ## 1. 简介
 
-本次在 devserver 使用当前已配置的 MiniMax、GLM、DeepSeek、Qwen 预设，复测生产中的两种工具 Schema 注入模式：
+本次在测试环境中使用当前已配置的 MiniMax、GLM、DeepSeek、Qwen 预设，复测生产中的两种工具 Schema 注入模式：
 
 - **简介模式**：注入固定适配器 Schema 和工具目录，需要时通过 `get_tool_schema` 获取目标工具 Schema。
 - **全量模式**：每轮直接注入完整工具 Schema。
@@ -88,5 +88,5 @@ PYTHONPATH=. .venv/bin/python -m scripts.diagnostics.probe_schema_accumulation_5
   --rounds 20 --case-timeout 180 --output <脱敏结果路径>
 ```
 
-原始聚合结果暂存于 devserver：`/tmp/gugu-5tools-20260901/<preset>.json`。仓库仅保留本报告的聚合数字和脱敏失败分类，不提交原始模型响应、聊天正文、用户标识或凭据。
+原始聚合结果暂存于测试环境：`/tmp/gugu-5tools-20260901/<preset>.json`。仓库仅保留本报告的聚合数字和脱敏失败分类，不提交原始模型响应、聊天正文、用户标识或凭据。
 

@@ -4,7 +4,7 @@
 
 - Put all Vitest tests under `apps/ui/tests/<feature-domain>/`, grouping pure functions, stores, composables, InteractionSync, race logic, and style regressions by product feature or cross-module domain. Keep `apps/ui/src/shared/` for production code only.
 - Test cross-component page flows with Playwright under apps/ui/e2e/. Deterministic paths belong to test:e2e:stable. Filesystem cases must create unique fixtures and clean up only those fixtures after each test; they must not depend on existing test-account content.
-- E2E uses an already running devserver by default. Change the environment with PLAYWRIGHT_BASE_URL instead of starting another frontend/backend inside the test.
+- E2E uses a running instance of the app by default. Change the environment with PLAYWRIGHT_BASE_URL instead of starting another frontend/backend inside the test.
 
 ## Common Commands
 
@@ -37,7 +37,7 @@ Run the smallest set for the changed area, but always run typecheck before commi
 
 ## CI Language Convention
 
-- Playwright E2E in CI uses Simplified Chinese as the default locale (`zh-CN`) and explicitly sets the test user's language preference. The main flow must not depend on the browser or devserver system language.
+- Playwright E2E in CI uses Simplified Chinese as the default locale (`zh-CN`) and explicitly sets the test user's language preference. The main flow must not depend on the browser or host language settings.
 - Prefer stable `data-testid`, role, aria-label, form name, and URL selectors. Do not use visible Chinese copy as the only selector.
 - When text must be asserted, the main CI flow asserts Chinese resources. English and Japanese run in a separate locale matrix or smoke suite instead of sharing fragile text selectors.
 - For every new page, component, or visible string, make the `zh-CN` E2E path pass first, then add overflow, missing-translation, and critical-path checks for other locales.

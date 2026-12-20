@@ -109,4 +109,4 @@ PYTHONPATH=. .venv/bin/python scripts/diagnostics/probe_forced_tool_choice.py \
     --allow-real-llm --warmup 2 --prefix-chars 30000
 ```
 
-可在 devserver 或本地测试环境运行；部分 provider 需要该环境自身的凭据与额度。本地与 devserver 的 `config.override.json` 是各自独立的一份，凭据不通用。
+可在测试环境中或本地测试环境运行；部分 provider 需要该环境自身的凭据与额度。本地与测试环境的 `config.override.json` 是各自独立的一份，凭据不通用。

@@ -2,7 +2,7 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：Phase 1、Phase 2、Phase 3、Phase 4（代码部分）已完成；devserver/生产手工验收待执行。2026-09-11 产品定案：workspace 绑定与完整沙箱授权只约束 Shell，文件工具不再按绑定拦截（见 §0「文件工具写入围栏」）
+> 状态：Phase 1、Phase 2、Phase 3、Phase 4（代码部分）已完成；测试环境/生产手工验收待执行。2026-09-11 产品定案：workspace 绑定与完整沙箱授权只约束 Shell，文件工具不再按绑定拦截（见 §0「文件工具写入围栏」）
 > 创建：2026-09-05
 > 最近更新：2026-09-11
 > 关联模块：`backend/app/services/filesystem_authorization.py`、`backend/app/security/events.py`、`backend/app/core/opsmetrics.py`、`backend/agent/commands/workspace.py`、`backend/agent/tools/shell.py`、`backend/agent/sandbox/`、`backend/app/api/v1/agent.py`、`backend/app/api/v1/scheduled_tasks.py`、`frontend/src/components/common/filesystem/`、`frontend/src/components/common/gugu-chat/`、`frontend/src/views/Schedules/`
@@ -425,6 +425,6 @@ Phase 3 收窄验证（2026-09-11）：移除文件库写入围栏后，后端�
 
 - [x] `SHELL4-012` 增加授权审计事件、指标和灰度开关；开关默认关闭，关闭时后端强制维持只读边界。
 - [x] `SHELL4-013` 完成会话/定时任务权限摘要、独立公共授权弹窗与多语言文案；会话和任务共用可注入授权 composable。
-- [ ] `SHELL4-014` 完成 devserver/生产迁移、手工验收和回滚演练。
+- [ ] `SHELL4-014` 完成测试环境/生产迁移、手工验收和回滚演练。
 
 Phase 4 代码验证：后端全量 pytest `2024 passed, 3 warnings`，其中 Phase 3/4 授权、命令、任务和策略回归 `48 passed, 2 warnings`，能力目录回归 `8 passed, 2 warnings`；前端全量 Vitest `446 passed`，授权 composable/UI 回归 `29 passed`，`vue-tsc --noEmit` 通过，Python compileall 和 `git diff --check` 通过。剩余 `SHELL4-014` 只涉及真实部署环境的开关配置、手工验收和回滚演练，本地未修改运行配置。

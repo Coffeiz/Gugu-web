@@ -28,7 +28,7 @@
 1. 用 pnpm 作为仓库 JavaScript/TypeScript 项目的统一包管理器。
 2. 通过 pnpm workspace 管理仓库内可共享的前端、LoopScope、TypeScript worker 和共享包。
 3. 保持现有 Vue/Vite 构建产物、开发端口、运行时行为和 `gugu-interaction-runtime` 的版本边界不变。
-4. 让本地开发、Docker 构建、devserver 部署和 CI 使用同一套安装与锁定规则。
+4. 让本地开发、Docker 构建、测试环境部署和 CI 使用同一套安装与锁定规则。
 5. 将依赖安装和构建失败变成明确错误，不用兼容脚本掩盖 workspace 或锁文件问题。
 
 ### 2.2 非目标
@@ -153,7 +153,7 @@ packages:
 ### Phase 0：基线与回滚点
 
 - [ ] 记录当前各项目 Node、npm、锁文件版本和成功构建命令。
-- [ ] 确认 devserver、CI、Docker 使用的 Node 主版本；统一到已验证版本。
+- [ ] 确认测试环境、CI、Docker 使用的 Node 主版本；统一到已验证版本。
 - [ ] 备份现有 lock 文件和构建产物，不修改用户运行配置。
 - [ ] 建立迁移分支和回滚说明；迁移期间不改业务逻辑。
 
@@ -170,16 +170,16 @@ packages:
 
 验收：干净目录执行 frozen install 后，三个现有项目均可 typecheck/build。
 
-### Phase 2：迁移 Docker 与 devserver
+### Phase 2：迁移 Docker 与测试环境
 
 - [x] 更新 `frontend/Dockerfile`、`frontend/Dockerfile.prod`、`loopscope/frontend/Dockerfile`。
 - [x] 在 Docker 中启用固定 pnpm 版本和 frozen install。
 - [x] 保持开发 Compose 的源码挂载、匿名 `node_modules` 卷和端口不变。
 - [x] 更新 `backend/Makefile`、`backend/deploy.sh` 中的 RAG 构建命令。
-- [x] 保留 devserver 对运行配置和生成目录的保护边界。
+- [x] 保留测试环境对运行配置和生成目录的保护边界。
 - [x] 保持 RAG worker 的 `backend/bin` 输出路径和执行权限。
 
-验收：Docker Compose 开发环境、生产构建和 devserver 部署结果一致。
+验收：Docker Compose 开发环境、生产构建和测试环境部署结果一致。
 
 ### Phase 3：迁移 CI 与文档
 
@@ -206,7 +206,7 @@ packages:
 | 场景 | 必须验证 |
 |---|---|
 | macOS arm64 | 主前端、LoopScope、RAG native jieba、Runtime 链接 |
-| Linux x64 devserver | frozen install、RAG worker、Vite 构建、SSE/LoopScope 联调 |
+| Linux x64 测试环境 | frozen install、RAG worker、Vite 构建、SSE/LoopScope 联调 |
 | Docker 开发 | 源码挂载、匿名 node_modules 卷、后端代理、热更新 |
 | Docker 生产 | Runtime 外部依赖、静态产物、Nginx 镜像、无源码泄漏 |
 | CI 干净环境 | pnpm store cache、所有 typecheck/test/build job |
@@ -236,7 +236,7 @@ Phase 1 只允许生成根 `pnpm-lock.yaml`。发现新的 `package-lock.json` �
 
 1. 仓库内所有 JS/TS 包都由 pnpm workspace 管理。
 2. 只保留根 `pnpm-lock.yaml`，没有业务目录 lock 文件。
-3. 主前端、LoopScope、RAG worker 在本地、Docker、devserver 和 CI 的安装/构建均通过。
+3. 主前端、LoopScope、RAG worker 在本地、Docker、测试环境和 CI 的安装/构建均通过。
 4. `gugu-interaction-runtime` 的边界和失败行为有明确文档与测试。
 5. 没有修改或覆盖 `backend/config.override.json`、`.env`、数据库和用户运行数据。
 6. 新开发者按 README 操作即可完成安装、测试和构建。

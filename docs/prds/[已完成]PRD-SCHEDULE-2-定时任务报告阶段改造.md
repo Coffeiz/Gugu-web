@@ -29,7 +29,7 @@
 
 PRD-SCHEDULE-1 引入了「execution + report」两阶段架构：
 
-- **execution 阶段**（`run_scheduled_execution`）：完整 AgentLoop + 全部工具，模型执行任务、调工具，产出 `execution_text` + `files`（附件）。耗时重（devserver 日志显示约 2 分钟）。
+- **execution 阶段**（`run_scheduled_execution`）：完整 AgentLoop + 全部工具，模型执行任务、调工具，产出 `execution_text` + `files`（附件）。耗时重（测试环境日志显示约 2 分钟）。
 - **report 阶段**（`run_scheduled_report`）：又一次完整 LLM 调用（无工具、`minimal_context=True`），用 `build_prompt` 把 `task_prompt + execution_text + files` 拼成 prompt，让模型**再生成一遍**投递正文。耗时轻（约 9 秒），但**每次定时任务都多一次 LLM 调用 + 成本**。
 
 report 阶段当初的设计理由（PRD-SCHEDULE-1 §1）：把 execution 的原始产出**转述成更合适的措辞**，避免把工具过程和不必要的中间输出直接投递给用户。
@@ -146,7 +146,7 @@ status = schema.get("status", "success")
 
 ## 4. 验证与上线
 
-1. **execution 产出 schema**：在 devserver 跑真实定时任务，确认 execution 阶段模型最后一轮输出合法 JSON schema（含 `summary` / `context` / `status`）。
+1. **execution 产出 schema**：在测试环境中跑真实定时任务，确认 execution 阶段模型最后一轮输出合法 JSON schema（含 `summary` / `context` / `status`）。
 2. **单次 LLM 调用**：日志确认每次定时任务只出现一次 `execution-start` / `execution-finish`，不再有 `report-start`。
 3. **附件投递**：确认 `files` 仍能随正文发到 IM 群。
 4. **status 措辞**：确认 `partial` / `failed` 时投递正文带对应前缀。
@@ -174,7 +174,7 @@ status = schema.get("status", "success")
 待确认问题：
 
 - ✅ **execution 阶段模型当前产出质量是否够？** 结论：`_collect` 已只取最后一轮文本，丢弃工具调用间旁白；本次改造让最后一轮输出 JSON schema，进一步约束。
-- 🔲 **模型是否稳定遵守「最后一轮输出 JSON」指令？** 待 devserver 实测后确认。
+- 🔲 **模型是否稳定遵守「最后一轮输出 JSON」指令？** 待测试环境实测后确认。
 - 🔲 **`_parse_json` 对 execution 输出的解析成功率？** 待实测后确认。
 
 ## 6. 实施步骤

@@ -347,7 +347,7 @@ Runtime Group Session 的主卡 + 后置修饰卡表现、卡片间偏移、玻�
   Action 继续作为唯一卡片拖动入口，上传区域的原生 `dragging` 状态保留。
 - 更新文件拖拽 E2E 的描述，明确单卡和多卡均走 Runtime；未把文件 API、权限、选择框、工具栏
   或 optimistic mutation 搬入 Runtime。
-- Runtime 端的 Group Session 与 Gugu-web 端 typecheck、单测已通过；远程 devserver 真实账号
+- Runtime 端的 Group Session 与 Gugu-web 端 typecheck、单测已通过；远程测试环境真实账号
   已通过文件库网格/列表单卡、多选、面包屑落点、项目文件区网格单卡/多选，以及底部卡片抓取
   滚动位置回归。文件库与项目文件区 Runtime 拖拽 E2E 当前 9/9 通过（2026-08-11），其中
   包含 409、403 和批量部分失败的缓存回滚验证。

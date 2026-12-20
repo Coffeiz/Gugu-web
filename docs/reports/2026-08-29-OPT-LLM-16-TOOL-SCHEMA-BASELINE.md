@@ -21,11 +21,11 @@ Phase 0-1 已完成第一批落地。全量工具基线为 100 个工具、完�
 
 新增 `backend/tests/test_tool_schema_security_contract.py`，与现有 Schema validator、HTTP URL 约束测试合计通过 28 项。测试覆盖合法调用、空对象、互斥来源、条件字段、旧 `update_todo` 调用和最近对话无参数分支。
 
-Phase 3-4 定向回归在 devserver 通过 13 项；能力注入、LoopScope trace 和 HTTP Schema 相关回归通过 40 项。当前工作区未提交，待后续 Phase 5 A/B 测试统一提交报告。
+Phase 3-4 定向回归在测试环境中通过 13 项；能力注入、LoopScope trace 和 HTTP Schema 相关回归通过 40 项。当前工作区未提交，待后续 Phase 5 A/B 测试统一提交报告。
 
 ## Phase 5 description 优化
 
-通过 `backend/scripts/checks/audit_tool_descriptions.py` 对 devserver 的 101 个注册工具进行审计，并压缩第一批高成本工具的顶层说明：`move_items`、定时任务、`call_tool`、`create_skill`、画布创建/更新工具。工具级 description 当前均不超过 100 字符；字段 description 保留日期格式、清空语义、资源边界和确认要求等不可由 Schema 结构推断的信息。下一阶段进入 Phase 6 A/B，比较完整 Schema 的 token 与工具准确性。
+通过 `backend/scripts/checks/audit_tool_descriptions.py` 对测试环境的 101 个注册工具进行审计，并压缩第一批高成本工具的顶层说明：`move_items`、定时任务、`call_tool`、`create_skill`、画布创建/更新工具。工具级 description 当前均不超过 100 字符；字段 description 保留日期格式、清空语义、资源边界和确认要求等不可由 Schema 结构推断的信息。下一阶段进入 Phase 6 A/B，比较完整 Schema 的 token 与工具准确性。
 
 ## 后续边界
 
@@ -33,7 +33,7 @@ Phase 3-4 定向回归在 devserver 通过 13 项；能力注入、LoopScope tra
 
 ## Phase 2 更新
 
-已完成 `all_day`、附件 `source`、复制 `destination`、发送 `source_type`、提醒活动定位和 `update_todo.action` 的 Schema/handler 改造。旧调用仍保留兼容分支；新字段进入调用时由 Schema 与 handler 双重校验。devserver 定向回归测试通过 29 项。
+已完成 `all_day`、附件 `source`、复制 `destination`、发送 `source_type`、提醒活动定位和 `update_todo.action` 的 Schema/handler 改造。旧调用仍保留兼容分支；新字段进入调用时由 Schema 与 handler 双重校验。测试环境定向回归测试通过 29 项。
 ## Phase 3-4 实施更新（2026-08-29）
 
 - `create_project` 已改为要求 `start_date` 与 `deadline`，不再在 handler 中生成今天/一周后的隐式日期。
@@ -47,11 +47,11 @@ Phase 3-4 定向回归在 devserver 通过 13 项；能力注入、LoopScope tra
 
 ## Phase 6 完整 Schema 前后对照
 
-按 Git 基线与当前 devserver 版本，仅比较两版共同存在的 71 个工具，避免工具数量变化污染结果：旧版完整 OpenAI Schema 为 42,712 字符（约 10,678 token），当前版为 41,126 字符（约 10,281 token），减少 1,586 字符，约 3.71%。这只是结构/token 对照，不等同于模型准确率；旧版 20-case 真实模型脚本源码当前不在工作树，准确率、恢复轮数和真实业务成功率仍待用同一批脱敏 case 补测。
+按 Git 基线与当前测试环境版本，仅比较两版共同存在的 71 个工具，避免工具数量变化污染结果：旧版完整 OpenAI Schema 为 42,712 字符（约 10,678 token），当前版为 41,126 字符（约 10,281 token），减少 1,586 字符，约 3.71%。这只是结构/token 对照，不等同于模型准确率；旧版 20-case 真实模型脚本源码当前不在工作树，准确率、恢复轮数和真实业务成功率仍待用同一批脱敏 case 补测。
 
 ## Phase 6 完整 Schema A/B（2026-08-29）
 
-已用 devserver 的真实 provider 配置，对固定 20 个复杂脱敏场景执行 shadow A/B。两组都注入全量工具 Schema；`prd_compact_full` 仅移除 `description`、`title`、`default`、`example/examples` 等结构可表达或非必要元数据，工具执行统一拦截为 no-op，不写入真实数据。
+已用测试环境的真实 provider 配置，对固定 20 个复杂脱敏场景执行 shadow A/B。两组都注入全量工具 Schema；`prd_compact_full` 仅移除 `description`、`title`、`default`、`example/examples` 等结构可表达或非必要元数据，工具执行统一拦截为 no-op，不写入真实数据。
 
 测试口径已更新为**每个策略一个连续会话**：先用 case 1 执行一次 warmup，再在同一份 `PromptMessages` 历史中依次输入 case 1、case 2，直到 case 20。warmup 单独记录，不计入正式准确率和 token 汇总；每个正式 case 保留两轮之间的 assistant 回复、工具调用和工具结果。这样缓存率按真实连续对话测量，而不是把每个 case 当成独立冷启动请求。
 
@@ -86,7 +86,7 @@ Phase 3-4 定向回归在 devserver 通过 13 项；能力注入、LoopScope tra
 | 缓存读取 token | 1,509,248 | 1,195,008 | 下降 20.82% |
 | 缓存率 | 99.38% | 99.16% | 下降 0.22 个百分点 |
 
-本轮两组工具准确率相同，均未发现 Schema 错误；精简全量的主要收益是减少输入和缓存读取量，而不是提高准确率。缓存率差异仅 0.22 个百分点，不能抵消输入量下降带来的收益。原始日志保留在 devserver：`/tmp/schema-ab-model-20260829.log`、`/tmp/schema-compact-seq-glm-20260829.log`。
+本轮两组工具准确率相同，均未发现 Schema 错误；精简全量的主要收益是减少输入和缓存读取量，而不是提高准确率。缓存率差异仅 0.22 个百分点，不能抵消输入量下降带来的收益。原始日志保留在测试环境：`/tmp/schema-ab-model-20260829.log`、`/tmp/schema-compact-seq-glm-20260829.log`。
 
 ## 两种生产模式的边界（2026-08-29）
 
@@ -99,7 +99,7 @@ Phase 3-4 定向回归在 devserver 通过 13 项；能力注入、LoopScope tra
 
 ## 简介模式补测（2026-08-29）
 
-本轮使用模型 `glm-4.5-air` 和 devserver 真实 provider 配置，按连续会话方式先预热 1 轮，再执行 20 个脱敏 case。测试按生产实现组装 `build_fixed_adapter_context()` 与 `catalog_block()`：目录提供工具名称、短描述和紧凑字段签名，工具 Schema 通过 `get_tool_schema` 按需回注；工具 dispatch 统一 no-op，不访问或写入真实业务数据。
+本轮使用模型 `glm-4.5-air` 和测试环境真实 provider 配置，按连续会话方式先预热 1 轮，再执行 20 个脱敏 case。测试按生产实现组装 `build_fixed_adapter_context()` 与 `catalog_block()`：目录提供工具名称、短描述和紧凑字段签名，工具 Schema 通过 `get_tool_schema` 按需回注；工具 dispatch 统一 no-op，不访问或写入真实业务数据。
 
 | 指标 | 简介模式 |
 | --- | ---: |
@@ -116,11 +116,11 @@ Phase 3-4 定向回归在 devserver 通过 13 项；能力注入、LoopScope tra
 
 此前的 45% 结果以及随后 5% 左右的结果均为无效探针数据：前者错误地丢失了 properties 字段名，后者的评估器没有解包模型返回的 `{name, arguments}` 包装。两轮数据不作为生产模式指标，本报告只采用本轮修正后的 v3 结果。
 
-测试脚本：[`compare_full_schema_compaction.py`](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/compare_full_schema_compaction.py)。实际命令为 `--allow-real-llm --mode description --case-timeout 180 --output /tmp/schema-description-catalog-20260829-v3.json`；使用 devserver 真实 provider 配置，工具 dispatch 为 no-op，测试进程已清理。
+测试脚本：[`compare_full_schema_compaction.py`](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/compare_full_schema_compaction.py)。实际命令为 `--allow-real-llm --mode description --case-timeout 180 --output /tmp/schema-description-catalog-20260829-v3.json`；使用测试环境真实 provider 配置，工具 dispatch 为 no-op，测试进程已清理。
 
 ## 简介模式与全量模式复测（2026-08-29）
 
-本轮使用 devserver 当前 provider 配置，先预热 1 轮，再在同一会话连续执行 20 个脱敏 case；两组均使用相同 case 顺序，工具 dispatch 为 no-op，不写入真实数据。Schema token 为运行时序列化文本的本地 token 估算，provider usage 仍以真实返回为准。当前模型走 OpenAI 兼容协议，`input` 已包含缓存命中量，因此缓存率按 `cache_read / provider_input_total` 计算；总 token 为 provider 输入加输出。
+本轮使用测试环境当前 provider 配置，先预热 1 轮，再在同一会话连续执行 20 个脱敏 case；两组均使用相同 case 顺序，工具 dispatch 为 no-op，不写入真实数据。Schema token 为运行时序列化文本的本地 token 估算，provider usage 仍以真实返回为准。当前模型走 OpenAI 兼容协议，`input` 已包含缓存命中量，因此缓存率按 `cache_read / provider_input_total` 计算；总 token 为 provider 输入加输出。
 
 | 指标 | 简介模式 | 全量模式 | 全量相对简介 |
 | --- | ---: | ---: | ---: |
@@ -206,11 +206,11 @@ Phase 3-4 定向回归在 devserver 通过 13 项；能力注入、LoopScope tra
 
 本轮完成确认字段的统一处理：删除类工具的 `confirm/confirm_token` 已全部改为无重复说明的基础类型，确认流程继续由工具级描述、handler 和确认门共同约束。最终审计剩余 5 条字段级说明，分别用于永久删除的 `all`、文件夹跨项目定位以及 shell 的 `network/scope` 安全边界；这 5 条属于必要语义，不再机械删除。测试仍为 37 项通过。
 
-本轮完成 Phase 8 的源码一致性收尾：`rename_folder`、`delete_folder`、`permanent_delete` 和 `shell` 的必要语义已全部移到工具级短描述。当前 101 个注册工具均满足 `input_schema == _compact_schema(input_schema)`，Schema 审计为 `issues=0`，一致性检查 `noncanonical=0`，37 项 Schema 回归测试通过。随后已完成运行时兼容精简器降级、devserver 注册/注入/dispatch 回归和 README 收尾。
+本轮完成 Phase 8 的源码一致性收尾：`rename_folder`、`delete_folder`、`permanent_delete` 和 `shell` 的必要语义已全部移到工具级短描述。当前 101 个注册工具均满足 `input_schema == _compact_schema(input_schema)`，Schema 审计为 `issues=0`，一致性检查 `noncanonical=0`，37 项 Schema 回归测试通过。随后已完成运行时兼容精简器降级、测试环境注册/注入/dispatch 回归和 README 收尾。
 
 运行时收尾已完成：provider 的 `to_openai()` 与 `to_anthropic()` 现在直接深拷贝源码 Schema，不再调用 `_compact_schema`；该函数仅保留为迁移期审计辅助。新增测试验证 provider 序列化不会触发 compactor；当前回归测试为 38 项通过，审计 `issues=0`、`noncanonical=0`。
 
-Phase 8 devserver 回归已完成。同步后的在线版本通过全量 Schema 注册、能力快照、固定 Adapter、目录注入和双 provider 序列化检查：工具数 101、能力快照工具数 101、Adapter 工具数 101、目录长度 14,900 字符、Anthropic/OpenAI Schema 各 101 个，`noncanonical=0`、短描述超长数为 0、审计 `issues=0`。本阶段完成。
+Phase 8 测试环境回归已完成。同步后的在线版本通过全量 Schema 注册、能力快照、固定 Adapter、目录注入和双 provider 序列化检查：工具数 101、能力快照工具数 101、Adapter 工具数 101、目录长度 14,900 字符、Anthropic/OpenAI Schema 各 101 个，`noncanonical=0`、短描述超长数为 0、审计 `issues=0`。本阶段完成。
 
 Phase 8 checklist 收尾：关键业务语义已改为显式字段、枚举、`oneOf`、条件 Schema 或 action；可选字段已按独立状态、行为影响、默认安全性和低风险便利参数分类复核；日期/时间 pattern、全天 `all_day`、嵌套结构和互斥输入均有结构约束。正例、缺字段、互斥、嵌套和历史兼容覆盖在 `test_tool_schema_security_contract.py` 与 `test_tool_schema_validation.py`，最新 38 项通过。此前未勾选项属于文档状态滞后，现已同步完成。
 

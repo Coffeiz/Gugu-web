@@ -462,13 +462,13 @@ Phase 5 已完成：预算、压缩、snapshot、baseline 的旧兼容 wrapper �
 
 ### Phase 6：测试、压测、部署与收口
 
-Phase 6 自动化与 devserver 收口已完成：本次清理后的上下文/压缩/baseline/gate/诊断专项 `64 passed`；devserver 上下文专项 `67 passed`。本地全量为 `1419 passed、1 failed`，唯一失败来自其他工作区改动的 knowledge 内容换行断言，不涉及本 PRD；排除该用例后其余 `1413 passed`。此前 devserver 全量历史中的 4 个失败同样属于能力目录、飞书降级和 Rust sidecar 配置等其他模块，不纳入本 PRD 的阻断条件。
+Phase 6 自动化与测试环境收口已完成：本次清理后的上下文/压缩/baseline/gate/诊断专项 `64 passed`；测试环境中下文专项 `67 passed`。本地全量为 `1419 passed、1 failed`，唯一失败来自其他工作区改动的 knowledge 内容换行断言，不涉及本 PRD；排除该用例后其余 `1413 passed`。此前测试环境全量历史中的 4 个失败同样属于能力目录、飞书降级和 Rust sidecar 配置等其他模块，不纳入本 PRD 的阻断条件。
 
 - [x] 单元测试：ContextBudget、消息原子组、压缩 cap、硬截断、重试。
 - [x] 集成回归：统一历史窗口、baseline 更新、session gate、provider usage 和上下文快照。
 - [x] 并发状态回归：同 session 的 active/pending 持久状态、canonical session 锁键和 drain 释放路径。
 - [x] 回归测试：工具调用、图片/动态尾部保护、provider usage、压缩结果和模型适配器入口。
-- [x] devserver 已同步当前代码，并通过上下文专项测试；服务重启由现有部署流程负责，不新增迁移。
+- [x] 测试环境已同步当前代码，并通过上下文专项测试；服务重启由现有部署流程负责，不新增迁移。
 - [x] 清理本 PRD 范围内的探针、临时预算比例、重复 baseline 语义和兼容 wrapper。
 - [x] 更新 changelog、devlog 和本 PRD 状态，并完成专项 pytest/compileall；全量测试中的外部 knowledge 失败已单独记录。
 - [ ] 真实脱敏 LoopScope 长群 trace 的 cache/响应顺序对比：作为上线后观察项，不阻断自动化收口。

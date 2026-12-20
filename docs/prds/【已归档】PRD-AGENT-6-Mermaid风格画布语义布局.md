@@ -329,7 +329,7 @@ canvas_apply_layout(plan_id: string, confirm_token: string)
 - 将模型的画布整理流程切换为“读取 → 计划 → 确认 → 应用 → 复查”；
 - 在工具描述中只暴露语义结构和布局意图；
 - 对旧版直接 `canvas_connect` 调用保留兼容；
-- 完成 devserver 实际画布回归。
+- 完成测试环境实际画布回归。
 
 ## 9. 测试与验收
 
@@ -382,4 +382,4 @@ canvas_apply_layout(plan_id: string, confirm_token: string)
 - 现有手动拖拽、缩放、关系保存和多线语义保持兼容；
 - 只读检查不会修改画布；
 - 布局应用前后都有可核对的计划和结果；
-- 相关后端、前端和 devserver 回归通过。
+- 相关后端、前端和测试环境回归通过。

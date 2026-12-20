@@ -3,7 +3,7 @@
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 > 测试日期：2026-09-01
-> 测试环境：devserver `<测试网络地址>`，使用当前运行配置中的真实 provider
+> 测试环境：测试环境 `<测试网络地址>`，使用当前运行配置中的真实 provider
 > 测试对象：MiniMax、GLM、DeepSeek、Qwen；description/full 两种 Schema 注入模式
 > 测试目的：复核注入模式更新后，5 个目标工具的连续 session、缓存、token 和工具调用表现
 
@@ -12,7 +12,7 @@
 
 ## 1. 测试范围
 
-本次按照 [`2026-09-01-OPT-LLM-16-5TOOLS-MULTI-MODEL.md`](2026-09-01-OPT-LLM-16-5TOOLS-MULTI-MODEL.md) 的口径重测，但使用注入模式更新后的代码和当前 devserver 模型配置。
+本次按照 [`2026-09-01-OPT-LLM-16-5TOOLS-MULTI-MODEL.md`](2026-09-01-OPT-LLM-16-5TOOLS-MULTI-MODEL.md) 的口径重测，但使用注入模式更新后的代码和当前测试环境模型配置。
 
 测试目标工具固定为：
 
@@ -136,10 +136,10 @@ PYTHONPATH=. .venv/bin/python -m scripts.diagnostics.probe_schema_accumulation_5
   --output /tmp/gugu-5tools-20260901-retest/<preset>.json
 ```
 
-- 真实 provider：是，读取 devserver 当前配置；没有把 API key 写入命令或结果。
+- 真实 provider：是，读取测试环境当前配置；没有把 API key 写入命令或结果。
 - 真实数据库：否；脚本未建立业务写入链路，`registry.dispatch` 被替换为诊断 no-op。
 - 真实用户数据：否；测试使用合成工具参数和固定脱敏 case。
-- 原始脱敏结果：devserver `/tmp/gugu-5tools-20260901-retest/{minimax,glm,deepseek,qwen}.json`，未纳入仓库，当前未清理，供复核本报告数字；DeepSeek、Qwen、GLM description 已分别由对应的 `*-description-optimized.json` 替换。
-- 测试过程日志：devserver `/tmp/gugu-5tools-20260901-retest/run.log`，仅用于执行排障，不作为报告数据源。
+- 原始脱敏结果：测试环境 `/tmp/gugu-5tools-20260901-retest/{minimax,glm,deepseek,qwen}.json`，未纳入仓库，当前未清理，供复核本报告数字；DeepSeek、Qwen、GLM description 已分别由对应的 `*-description-optimized.json` 替换。
+- 测试过程日志：测试环境 `/tmp/gugu-5tools-20260901-retest/run.log`，仅用于执行排障，不作为报告数据源。
 
 本报告只保留结构化统计和失败类别，没有写入模型正文、真实用户标识、附件名、API key、Cookie 或登录 Token。

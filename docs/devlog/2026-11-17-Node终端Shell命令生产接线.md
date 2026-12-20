@@ -25,7 +25,7 @@ MXC 官方 Bubblewrap 文档明确代理专用模式只允许 loopback endpoint�
 
 - Node 终端命令、Shell 配置与 MXC 策略定向回归：24 通过、1 个 Linux 目录句柄用例在 macOS 跳过。测试覆盖 egress loopback 配置消费、远端/凭据代理拒绝、代理专用 spawn 请求保持 deny-by-default，以及配置缺失/能力缺失时 fail-closed。
 - `@gugu/sandbox` typecheck、Web Host production TypeScript build 检查通过。Web Host 全量 typecheck 仍被其他并行测试类型错误阻断；Node 核心测试 runner 当前也因并行修改后的 `packages/core/tests/suites.json` 与磁盘测试发现清单不一致而无法启动，因此未声称 Core vitest 套件通过。
-- Python 基线已核对 `backend/app/api/v1/terminals.py`、`backend/agent/tools/shell.py`、`backend/agent/sandbox/docker_runtime.py` 与 `backend/tests/terminal/test_terminal_access.py`、`backend/tests/terminal/test_terminal_confirm_input.py`；本机无 pytest 模块，devserver Mutagen 会话配置指向另一工作树，未 flush 或远程冒充验证。
+- Python 基线已核对 `backend/app/api/v1/terminals.py`、`backend/agent/tools/shell.py`、`backend/agent/sandbox/docker_runtime.py` 与 `backend/tests/terminal/test_terminal_access.py`、`backend/tests/terminal/test_terminal_confirm_input.py`；本机无 pytest 模块，测试环境的同步会话配置指向另一工作树，未 flush 或远程冒充验证。
 - 对 Web Host 执行全量 `tsc --noEmit` 仍有并行未提交文件与测试的既有类型诊断；按 `src/main.ts` 和终端 runtime 源文件筛选后，本切片没有诊断。其他文件上的全量检查失败不计为本切片全绿。
 - 生产入口代码已接通，但没有接真实 PostgreSQL、Redis、Linux MXC Bubblewrap 或 Host 回环代理服务；当前本机 macOS 只验证了发给 SDK 的请求策略，未执行沙盒命令。未测试 Docker、外部服务或真实部署。sandbox admin egress config/validate API 仍未接，远端 Docker proxy 的 host-local 转发器也仍缺。
 

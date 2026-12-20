@@ -16,7 +16,7 @@
 
 ## 验证
 
-所有验证均在 devserver 原生运行，未使用 Docker：
+所有验证均在测试环境中原生运行，未使用 Docker：
 
 - Python 授权与 Agent 命令行为基线：`75 passed`。
 - Node 路由、确认码、PostgreSQL 和真实 Redis 测试：`9 passed`、`0 failed`、`0 skipped`。

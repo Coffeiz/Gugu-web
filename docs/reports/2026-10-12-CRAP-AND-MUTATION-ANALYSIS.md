@@ -17,15 +17,15 @@
 
 ### 后续复核更新（2026-10-12）
 
-按后续要求，先清理了 devserver 上确认无用的进程，再修复测试失败项并完成隔离变异测试：
+按后续要求，先清理了测试环境中确认无用的进程，再修复测试失败项并完成隔离变异测试：
 
 - 仅终止 4 个已运行数日、无活跃连接的孤立 Vite preview 进程组；应用、Loopscope、容器服务和 Mutagen 均保留。清理后可用内存从约 2.6 GiB 升至约 3.3 GiB，swap 使用量从约 3.7 GiB 降至约 3.0 GiB。临时隔离副本随后已删除，回收约 376 MB。
 - 两个前端失败项确认为过时测试契约：FolderCard 断言改为验证当前动态 accent token；主题测试改为验证品牌色 token 与 mask 的契约。相关两个测试文件 71/71 通过，完整 Vitest 在最多 2 个 worker 下 753/753 通过。
-- 修正了 mutmut 的测试选择和副本目录复制配置，并更新 Stryker 测试路径。随后在 devserver 的隔离临时副本执行变异：Python 60/60 被杀死；TypeScript 29/29 个有效变异被杀死，另 1 个编译错误变异由 TypeScript 检查器拦截。两个目标范围的有效 mutation score 均为 100%。
+- 修正了 mutmut 的测试选择和副本目录复制配置，并更新 Stryker 测试路径。随后在测试环境的隔离临时副本执行变异：Python 60/60 被杀死；TypeScript 29/29 个有效变异被杀死，另 1 个编译错误变异由 TypeScript 检查器拦截。两个目标范围的有效 mutation score 均为 100%。
 - 变异期间固定单 CPU，使用低调度与最低 I/O 优先级；Python、TypeScript 工具并发分别限制为 2、2。整轮约 4 分钟，未在 Mutagen 实时同步目录中改写源文件，结束后没有残留测试/变异进程。
 - **CRAP 未在修复测试契约后重跑。** 初始 CRAP 原始报告仍如实保留当时 Vitest 失败状态；全套 Vitest 已经复核通过，但不能据此推断新的 coverage/CRAP 数值。
 
-详细复测数据见 [`2026-10-12-DEVSERVER-MUTATION-PHASE2.md`](2026-10-12-DEVSERVER-MUTATION-PHASE2.md)。devserver 的 Git 元数据不作为基线依据；结果对应 Mutagen 同步后的文件快照。
+详细复测数据见 [`2026-10-12-MUTATION-PHASE2.md`](2026-10-12-MUTATION-PHASE2.md)。测试环境的 Git 元数据不作为基线依据；结果对应 Mutagen 同步后的文件快照。
 
 ## 执行范围与资源控制
 
@@ -36,7 +36,7 @@
 | Python 变异 | scope 登记的 7 个精确目标，mutmut 配置最多 2 个子进程；失败后以 1 个子进程复核 | 失败于变异测试收集阶段，0 个 mutant | 首轮 25.3 秒；复核约 30 秒 |
 | TypeScript 变异 | `frontend/src/utils/optimisticMutation.ts` 及对应单元测试 | 29/29 有效 mutant 被杀死，1 个编译错误 mutant | 8.3 秒 |
 
-CRAP 主扫描曾使用 Vitest 默认 worker 数。发现 CPU 使用偏高后，将测试进程树调至最低 nice 优先级；随后使用 `--maxWorkers=2` 低并发复跑以复核前端失败，约 60 秒。Python 变异问题复核使用 1 个 worker。未在 devserver 的 Mutagen 同步目录执行变异：检查时 devserver swap 几乎耗尽，且变异器会改写源文件，直接运行有资源压力与同步污染风险。后续如需在 devserver 复跑，应先安排低负载窗口，并在与 Mutagen 同步树隔离的临时副本内执行。
+CRAP 主扫描曾使用 Vitest 默认 worker 数。发现 CPU 使用偏高后，将测试进程树调至最低 nice 优先级；随后使用 `--maxWorkers=2` 低并发复跑以复核前端失败，约 60 秒。Python 变异问题复核使用 1 个 worker。未在测试环境的文件同步 同步目录执行变异：检查时测试环境 swap 几乎耗尽，且变异器会改写源文件，直接运行有资源压力与同步污染风险。后续如需在测试环境中复跑，应先安排低负载窗口，并在与 Mutagen 同步树隔离的临时副本内执行。
 
 ## CRAP 指标
 
@@ -90,7 +90,7 @@ CRAP 高值同时受复杂度与覆盖率影响。比如 `run_loop` 的 CC 为 3
 
 - 7 个 scope 目标未开始变异，mutmut 在创建隔离测试副本后收集 `tests/test_context_budget.py` 失败：旧副本测试导入 `agent.context.assembly.PromptMessages`，但当前 `agent.context.assembly` 不导出该名称。
 - 全量 pytest 已通过，说明问题集中在 mutmut 的 `also_copy`/测试选择配置仍复制旧测试文件，而不是本轮全套 Python 测试失败。
-- 由于目标没有生成 mutant，初始 Python mutation score 不可用；不能把报告中的 0% 当作测试质量分数。后续已修复 harness，并在隔离 devserver 副本完成 60 个 Python mutant 的复测，结果见“后续复核更新”。
+- 由于目标没有生成 mutant，初始 Python mutation score 不可用；不能把报告中的 0% 当作测试质量分数。后续已修复 harness，并在隔离测试环境副本完成 60 个 Python mutant 的复测，结果见“后续复核更新”。
 - 初始复核将 mutmut 子进程降至 1，确认错误仍可复现；随后修正了选择路径与副本目录配置。
 
 ## 优化方案

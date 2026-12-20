@@ -19,18 +19,18 @@
 
 | 阶段 | 状态 | 说明 |
 |---|---|---|
-| 现状摸底 | ✅ 已完成 | devserver 实际预设为 `Bailian / qwen3.6-flash`，已确认使用百炼 OpenAI 兼容接口，现有链路支持流式、多轮消息、Function Calling 和多轮工具循环。 |
+| 现状摸底 | ✅ 已完成 | 测试环境实际预设为 `Bailian / qwen3.6-flash`，已确认使用百炼 OpenAI 兼容接口，现有链路支持流式、多轮消息、Function Calling 和多轮工具循环。 |
 | Provider 能力建模 | ✅ 已完成 | `QwenAdapter` 按 `qwen3*` 模型族开启思考、JSON Object/Schema 能力；并行工具保持保守关闭。 |
 | Qwen 实时参数适配 | ✅ 已完成 | `disabled` 发送 `extra_body.enable_thinking=false`，自适应模式发送 `preserve_thinking=true`；后台探测和正式 OpenAI 请求复用同一参数构造。 |
 | 结构化输出适配 | ✅ 已完成 | 统一支持 `json_object`，并兼容完整或裸 JSON Schema 输入；调用方仍需按任务关闭思考。 |
-| 工具与多模态验证 | 🟡 部分完成 | devserver 已实测普通请求、流式、单工具、JSON Object/Schema；并行工具、图片/视频仍按模型能力后置验证。 |
+| 工具与多模态验证 | 🟡 部分完成 | 测试环境已实测普通请求、流式、单工具、JSON Object/Schema；并行工具、图片/视频仍按模型能力后置验证。 |
 | 百炼 Batch 独立服务 | 🔲 后置 | 不进入实时 AgentLoop，另建批量任务服务。 |
 
 ## 1. 背景与目标
 
 ### 现状
 
-咕咕已经通过 OpenAI 兼容接口接入百炼模型。当前 devserver 的主要百炼预设为 `qwen3.6-flash`，实际链路已经支持：
+咕咕已经通过 OpenAI 兼容接口接入百炼模型。当前测试环境的主要百炼预设为 `qwen3.6-flash`，实际链路已经支持：
 
 - `messages` 历史传入的多轮对话；
 - 流式响应和 usage 统计；
@@ -101,7 +101,7 @@ Provider 能力模型需要明确：
 - 是否支持工具调用后继续思考和再次调用；
 - 工具参数是否支持严格 JSON schema。
 
-Qwen3 的基础工具调用能力已通过 devserver 真实请求确认；并行工具调用仍未确认，因此默认关闭。
+Qwen3 的基础工具调用能力已通过测试环境真实请求确认；并行工具调用仍未确认，因此默认关闭。
 
 ### FR-LLM-6-4：多轮对话与思考内容回传（✅ 基础完成）
 
@@ -186,7 +186,7 @@ response_format = {"type": "json_object"}
 - 并行工具能力位判定；
 - 工具参数截断和 JSON 解析失败处理。
 
-### 4.2 devserver 真实验证矩阵
+### 4.2 测试环境真实验证矩阵
 
 对当前百炼模型至少验证：
 
@@ -224,9 +224,9 @@ response_format = {"type": "json_object"}
 
 已确认/待确认：
 
-- [x] 当前 devserver `qwen3.6-flash` 的 `enable_thinking=false`、JSON Object、基础工具调用和流式请求均返回成功。
+- [x] 当前测试环境 `qwen3.6-flash` 的 `enable_thinking=false`、JSON Object、基础工具调用和流式请求均返回成功。
 - [x] 当前模型的 JSON Schema 请求被接口接受；业务侧仍需用完整 schema 做内容断言。
 - [ ] 当前模型是否支持并行工具调用，以及流式分片的完整格式。
 - [ ] 百炼 Batch 是否纳入咕咕首批离线任务，还是先保留 provider 接口。
 
-真实验证记录：2026-08-24，使用 devserver `Bailian / qwen3.6-flash`，普通、JSON Object、JSON Schema、强制单工具和流式请求均返回 HTTP 200；JSON Schema 最小测试因 `max_tokens=16` 以 `length` 结束，不能代替业务 schema 完整性测试。
+真实验证记录：2026-08-24，使用测试环境 `Bailian / qwen3.6-flash`，普通、JSON Object、JSON Schema、强制单工具和流式请求均返回 HTTP 200；JSON Schema 最小测试因 `max_tokens=16` 以 `length` 结束，不能代替业务 schema 完整性测试。

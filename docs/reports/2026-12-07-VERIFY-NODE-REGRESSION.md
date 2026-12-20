@@ -3,7 +3,7 @@
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 > 记录日期：2026-12-07
-> 环境：本地 macOS、devserver Linux x64；数据库与 Redis 使用独立测试实例
+> 环境：本地 macOS、测试环境 Linux x64；数据库与 Redis 使用独立测试实例
 > 对象：工作区修改，起点 `7aadfa5bb`
 > 状态：Node 回归、工作区类型检查与提交前检查通过
 
@@ -56,7 +56,7 @@ pnpm test:boundaries
 
 WebHost 使用未纳入仓库的临时串行调度器：`<validation-dir>/gugu-validation-full20.sh` 做全量发现，`gugu-validation-final35.sh` 复验影响面，最终使用 `gugu-validation-full56.sh`、`gugu-validation-host70.sh` 和 `gugu-validation-host72.sh` 完成全量及修正复验。每个文件以 `node --import tsx --test --test-concurrency=1` 执行，文件间只清理隔离 Redis；依赖 Python 的文件从 Node-only 集合排除。
 
-脱敏计数和合成测试日志保留在 devserver 的受控验证目录，包含 `full56-results.json`、`host70-results.json`、`host72-results.json`、`final72-summary.json`、`core-postgres56.log`、`fs56.log`。临时脚本未作为产品功能或正式测试入口提交。测试未连接真实 Provider 或业务数据库，使用合成账号、正文和附件；事务回滚、重复投递、撤权及未知结果均有实际数据库断言。
+脱敏计数和合成测试日志保留在测试环境的受控验证目录，包含 `full56-results.json`、`host70-results.json`、`host72-results.json`、`final72-summary.json`、`core-postgres56.log`、`fs56.log`。临时脚本未作为产品功能或正式测试入口提交。测试未连接真实 Provider 或业务数据库，使用合成账号、正文和附件；事务回滚、重复投递、撤权及未知结果均有实际数据库断言。
 
 ## 清理
 

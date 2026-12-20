@@ -371,7 +371,7 @@ cd ../frontend
 npm run test:run -- src/views/Schedules/utils/scheduleCron.test.ts ../test/scheduledTasks.test.ts
 ```
 
-合并前还必须完成后端完整 pytest、前端相关回归和 devserver 实际触发验证。测试只能使用合成任务和临时数据，不得修改真实用户任务或运行配置。
+合并前还必须完成后端完整 pytest、前端相关回归和测试环境实际触发验证。测试只能使用合成任务和临时数据，不得修改真实用户任务或运行配置。
 
 ## 12. 安全、日志与兼容要求
 
@@ -421,7 +421,7 @@ npm run test:run -- src/views/Schedules/utils/scheduleCron.test.ts ../test/sched
 ### Phase 5：发布验证
 
 - [x] `SCHED3-050` 完成本地后端/前端预检、迁移 dry-run 和生产镜像检查。
-- [x] `SCHED3-051` 停止 devserver worker，备份并执行迁移脚本，核对迁移前后统计（迁移已完成；迁移前备份缺失，已补迁移后备份，见第 14 节）。
+- [x] `SCHED3-051` 停止测试环境 worker，备份并执行迁移脚本，核对迁移前后统计（迁移已完成；迁移前备份缺失，已补迁移后备份，见第 14 节）。
 - [x] `SCHED3-052` 启动新 worker，验证 scheduler job 数量、下一次触发时间和到期自动停用。
 - [x] `SCHED3-053` 使用合成任务完成咕咕创建、更新、查询和实际投递验证。
 - [x] `SCHED3-054` 更新本 PRD 实施状态、devlog 和发布记录；确认所有 TODO 有结果后再提交实现。
@@ -433,7 +433,7 @@ npm run test:run -- src/views/Schedules/utils/scheduleCron.test.ts ../test/sched
 
 - 本地后端完整 pytest `1979 passed`；前端 Vitest `432 passed`，typecheck、build、ownership/confirm/compile 检查通过。
 - 迁移 dry-run 分类为 `cron=10`、`once=6`、非法值 `0`；迁移后总任务 `16`，其中独立 cron `10`、日历提醒 `5`，interval `0`，运行时旧格式 `0`。
-- devserver 当前 Alembic revision 为 `llm23_phase3_model_policy`，包含本 PRD 的 `20260905000004`；当前 16 条启用任务全部成功构造 trigger，并全部存在下一次触发时间。
+- 测试环境当前 Alembic revision 为 `llm23_phase3_model_policy`，包含本 PRD 的 `20260905000004`；当前 16 条启用任务全部成功构造 trigger，并全部存在下一次触发时间。
 - 真实 worker 使用合成到期任务验证自动停用：窗口结束后 `enabled=false`，任务记录保留；四个 systemd 服务最终均为 `active/running`。
 - 合成用户走通咕咕工具的创建、更新、查询，以及 `execute_task` 的 Web 通知持久化投递；合成任务、用户和通知均已清理。
 - 生产镜像无缓存构建通过，镜像内 `node bin/gugu-rag-ts-worker.mjs --version` 返回 `gugu-rag-ts-worker 0.2.0`；按 release workflow 排除 pip vendored BOM 后，Trivy HIGH/CRITICAL 扫描通过。

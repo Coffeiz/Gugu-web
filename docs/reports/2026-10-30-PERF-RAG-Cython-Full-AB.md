@@ -3,7 +3,7 @@
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 日期：2026-10-30
-范围：devserver 单 owner、只读索引；只执行查询，不修改用户索引/Memory/向量文件，不调用 embedding provider。
+范围：测试环境单 owner、只读索引；只执行查询，不修改用户索引/Memory/向量文件，不调用 embedding provider。
 
 ## 方法
 
@@ -63,17 +63,17 @@ RSS 是 benchmark 的 Cython 进程峰值与“已加载 RAG runtime 的 Python 
 - Cython 临时扩展首次编译/导入约 8.5 秒；生产验收需要在目标平台 build stage 预编译，不能把临时 `pyximport` 编译时间藏进服务热路径。快照 v2 生成会付出额外一次分词和约 2.7 秒写入成本；恢复快照省去分词与 posting 重建，需继续评估快照空间、写入频率与失效重建策略。
 - 真实 user-message query 按 lexical-only 分支验证；Hybrid 排序/融合仅由合成文档向量与合成 query vectors 回放。没有请求 embedding provider，因此未验证真实 query embedding 的提供方延迟/失败行为、真实缓存向量匹配或语义质量。
 - 本次数据包含 5,998 条持久文档与 2,438 条 transient Memory 文档；无重复持久 slot。
-- 该次 devserver A/B 对应的本地 `tests/agent/rag` 串行回归为 299 passed、2 条 pypinyin 弃用警告；TS RAG worker tests 曾为 66 passed。Mutagen session 当时已有 1 个冲突，因此未执行 devserver 全套 pytest；devserver A/B 只执行授权 owner 的只读索引查询与临时快照操作，业务索引/Memory/向量文件不变。后续本地回归结果见下方补充。
+- 该次测试环境 A/B 对应的本地 `tests/agent/rag` 串行回归为 299 passed、2 条 pypinyin 弃用警告；TS RAG worker tests 曾为 66 passed。Mutagen session 当时已有 1 个冲突，因此未执行测试环境全套 pytest；测试环境 A/B 只执行授权 owner 的只读索引查询与临时快照操作，业务索引/Memory/向量文件不变。后续本地回归结果见下方补充。
 
 ## 后续本地差分补充
 
-rank 配额数值转换补充后，在本地实时调用 TS `rankCandidates` 对照 Cython rank facade：覆盖 `limit`、`maxChars`、`maxPerSource`、`maxPerParent` 的无效数字、空字符串、小数、数组/嵌套数组、对象及 JavaScript 不识别为空白的 U+0085；30 个 rank differential 用例通过，并修复了小数字符预算截断为空时与 TS 原文回退的差异。完整 `tests/agent/rag` 串行回归为 322 passed、10 warnings（其中包含既有异步 SQLite worker 在线程关闭后的 event-loop 警告）。这轮仅验证边界契约，没有重跑 devserver A/B；此前 A/B 的真实向量缺失、Hybrid 使用合成向量、冷构建慢于 TS 等限制仍有效。
+rank 配额数值转换补充后，在本地实时调用 TS `rankCandidates` 对照 Cython rank facade：覆盖 `limit`、`maxChars`、`maxPerSource`、`maxPerParent` 的无效数字、空字符串、小数、数组/嵌套数组、对象及 JavaScript 不识别为空白的 U+0085；30 个 rank differential 用例通过，并修复了小数字符预算截断为空时与 TS 原文回退的差异。完整 `tests/agent/rag` 串行回归为 322 passed、10 warnings（其中包含既有异步 SQLite worker 在线程关闭后的 event-loop 警告）。这轮仅验证边界契约，没有重跑测试环境 A/B；此前 A/B 的真实向量缺失、Hybrid 使用合成向量、冷构建慢于 TS 等限制仍有效。
 
 ### 2026-10-30 后续复测与 query embedding 配置快照修复
 
 Cython `unified_query_with_embedding` 现消费 Python 在本轮请求准备阶段已校验并冻结的 embedding 配置快照，不会在执行时重读可能已变化的全局配置；新增回归验证 endpoint、模型、维度与调用配置都来自该快照。Python RAG + embedding provider 回归串行结果为 **337 passed**，TS RAG worker 为 **66 passed**；仅有 2 个第三方 pypinyin 弃用警告。该改动仍未将 Cython 接入生产查询路径。
 
-devserver 同步会话存在 1 个未解决冲突，但本次 A/B 所需的四个源码/脚本文件远端 SHA-256 与本地完全一致，因此没有 flush 或覆盖冲突文件，直接复跑只读 benchmark。运行前因 devserver venv 未安装 Cython 而中止；随后仅将与本地相同的 Cython 3.3.0 和 setuptools 安装到一次性 `/tmp` 目录，脚本退出时移除，未改写 devserver venv。
+测试环境同步会话存在 1 个未解决冲突，但本次 A/B 所需的四个源码/脚本文件远端 SHA-256 与本地完全一致，因此没有 flush 或覆盖冲突文件，直接复跑只读 benchmark。运行前因测试环境 venv 未安装 Cython 而中止；随后仅将与本地相同的 Cython 3.3.0 和 setuptools 安装到一次性 `/tmp` 目录，脚本退出时移除，未改写测试环境 venv。
 
 | 当前源码任务集 | TS P50/P95 | Cython P50/P95 | P95 改善 | 完整响应/候选/score | 峰值 RSS 比值 | 说明 |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -109,13 +109,13 @@ devserver 同步会话存在 1 个未解决冲突，但本次 A/B 所需的四�
 
 使用同一 40 条真实 index-title query、每引擎每条 3 轮再次运行，端到端响应、Top-K、8 个来源候选顺序与 score 仍 100% 一致，`mismatch_count=0`、最大 score delta 为 0。TS P50/P95 为 83.298/110.604 ms，Cython 为 54.303/70.194 ms，热 P95 改善 36.5%。TS index load 为 3.161 秒，Cython 有效快照恢复为 1.205 秒，无快照 rebuild 为 7.108 秒。
 
-本次 `cython_to_ts_architecture_peak_rss_ratio=0.9845`，索引加载后驻留比 `cython_to_ts_architecture_index_loaded_rss_ratio=0.8025`；此前相同 synthetic-Hybrid 实验的一次峰值比为 1.2806。比例分母为同次 Python baseline + TS worker 峰值，受 devserver 当前进程/缓存状态影响较大；真实向量仍为 0，合成向量维度为 16。报告保留两次峰值观察，不挑选单次有利结果；资源门槛需在固定运行窗口和统一进程热身/缓存条件下复测。新驻留比字段只补充解释，不替代 PRD 的峰值 RSS 门槛。
+本次 `cython_to_ts_architecture_peak_rss_ratio=0.9845`，索引加载后驻留比 `cython_to_ts_architecture_index_loaded_rss_ratio=0.8025`；此前相同 synthetic-Hybrid 实验的一次峰值比为 1.2806。比例分母为同次 Python baseline + TS worker 峰值，受测试环境当前进程/缓存状态影响较大；真实向量仍为 0，合成向量维度为 16。报告保留两次峰值观察，不挑选单次有利结果；资源门槛需在固定运行窗口和统一进程热身/缓存条件下复测。新驻留比字段只补充解释，不替代 PRD 的峰值 RSS 门槛。
 
 本轮最新实现的本地 RAG 串行回归为 329 passed、2 个 pypinyin 第三方弃用警告。
 
 ### 同条件 synthetic-Hybrid 连续复测（三轮）
 
-为复核此前一次 1.2806 的峰值 RSS 比值，在相同 devserver、owner 数据、40 条 index-title query、每条每引擎 3 轮条件下，连续执行三次。每轮端到端响应、8 个来源候选顺序/分数、Top-K 和 fallback 均 100% 一致，score delta 为 0，mismatch 为 0；真实缓存向量仍为 0，未调用 embedding provider。
+为复核此前一次 1.2806 的峰值 RSS 比值，在相同测试环境、owner 数据、40 条 index-title query、每条每引擎 3 轮条件下，连续执行三次。每轮端到端响应、8 个来源候选顺序/分数、Top-K 和 fallback 均 100% 一致，score delta 为 0，mismatch 为 0；真实缓存向量仍为 0，未调用 embedding provider。
 
 | 连续轮次 | TS P50/P95 | Cython P50/P95 | P95 改善 | 峰值 RSS 比值 | 索引驻留 RSS 比值 | TS index load / Cython snapshot restore |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -123,13 +123,13 @@ devserver 同步会话存在 1 个未解决冲突，但本次 A/B 所需的四�
 | 2 | 86.210 / 108.970 ms | 56.514 / 68.631 ms | 37.0% | 1.0646 | 0.8189 | 3.142 / 1.092 s |
 | 3 | 84.312 / 117.586 ms | 54.178 / 70.804 ms | 39.8% | 1.0179 | 0.8279 | 3.084 / 1.193 s |
 
-三轮 RSS 均低于 1.25 门槛，索引加载后驻留比约 0.82；此前同类型一次运行达到 1.2806，说明 RSS 峰值受 Python/TS worker 基线和进程启动状态影响。当前三轮支持“该稳定运行窗口内通过”，但不把单用户 benchmark 当作线上容器压测。无快照完整 Cython rebuild 分别为 7.302、6.832、6.899 秒，仍慢于 TS index load；snapshot restore 分别快于 TS。临时 Cython/setuptools 安装和编译物均置于单次实验临时目录，执行结束后删除，devserver venv 未持久安装 Cython。
+三轮 RSS 均低于 1.25 门槛，索引加载后驻留比约 0.82；此前同类型一次运行达到 1.2806，说明 RSS 峰值受 Python/TS worker 基线和进程启动状态影响。当前三轮支持“该稳定运行窗口内通过”，但不把单用户 benchmark 当作线上容器压测。无快照完整 Cython rebuild 分别为 7.302、6.832、6.899 秒，仍慢于 TS index load；snapshot restore 分别快于 TS。临时 Cython/setuptools 安装和编译物均置于单次实验临时目录，执行结束后删除，测试环境 venv 未持久安装 Cython。
 
 ### 后续操作差分与本地串行回归
 
 新增 64 组固定种子 `hybrid_fuse` 运行时差分：候选数量/分数、向量缺失、空查询向量、零向量、维度不匹配、词法/向量权重、`rrf_k` 与 limit 边界均直接调用 TS worker 和 Cython facade 对照，结果与排序完全一致。该用例补强算法输入空间覆盖，不代表补齐其余 worker 操作的错误协议矩阵。
 
-本轮后端 `tests/agent/rag` 串行完整回归为 **330 passed**，仅有 2 个第三方 pypinyin 弃用警告。没有重跑 devserver A/B：本轮只新增 Hybrid 算法差分测试和同步 PRD 状态，生产查询/投影代码未变；最近一次真实索引 A/B 与三轮 RSS 复测仍采用上一节所列结果。真实持久/transient 向量为 0，因此“真实缓存向量 Hybrid”及在线 embedding provider 延迟仍未验证。
+本轮后端 `tests/agent/rag` 串行完整回归为 **330 passed**，仅有 2 个第三方 pypinyin 弃用警告。没有重跑测试环境 A/B：本轮只新增 Hybrid 算法差分测试和同步 PRD 状态，生产查询/投影代码未变；最近一次真实索引 A/B 与三轮 RSS 复测仍采用上一节所列结果。真实持久/transient 向量为 0，因此“真实缓存向量 Hybrid”及在线 embedding provider 延迟仍未验证。
 
 ### 2026-10-30 最新完整 synthetic-Hybrid 复测
 
@@ -147,7 +147,7 @@ devserver 同步会话存在 1 个未解决冲突，但本次 A/B 所需的四�
 
 ### 2026-10-30 用户授权的小样本 provider A/B 状态
 
-用户授权最多 5 条真实 query 的 provider A/B 后，benchmark 绑定 owner 的 BYOK 配置并继承 Admin 平台 Embedding 设置，每条 query 最多请求 provider 一次；同一个 query vector 交给 TS/Cython 对照，不生成文档向量。首次检查曾因 devserver `.venv` 缺少 `requirements-dev.txt` 中的 Cython 测试依赖而在 import 阶段退出，未发出 provider 请求；只读核验确认 Admin 平台配置已启用且有效。随后将 Cython 临时安装在实验目录（未改动服务 venv），A/B 成功完成：
+用户授权最多 5 条真实 query 的 provider A/B 后，benchmark 绑定 owner 的 BYOK 配置并继承 Admin 平台 Embedding 设置，每条 query 最多请求 provider 一次；同一个 query vector 交给 TS/Cython 对照，不生成文档向量。首次检查曾因测试环境 `.venv` 缺少 `requirements-dev.txt` 中的 Cython 测试依赖而在 import 阶段退出，未发出 provider 请求；只读核验确认 Admin 平台配置已启用且有效。随后将 Cython 临时安装在实验目录（未改动服务 venv），A/B 成功完成：
 
 | 指标 | 结果 |
 | --- | ---: |
@@ -163,11 +163,11 @@ devserver 同步会话存在 1 个未解决冲突，但本次 A/B 所需的四�
 
 新增 `adapt` worker operation 差分覆盖 `file` 的 `unsupported_source`、未知来源/`journal` 空成功及有效来源 wire documents。当前本地 Python RAG + query embedding 回归 **355 passed**，TS RAG worker **66 passed**。该变化只补协议 facade/test，不接生产；真实 provider A/B 与完整协议矩阵仍未验收。
 
-### 2026-10-30 devserver 完整串行复测（安装 Cython 后）
+### 2026-10-30 测试环境完整串行复测（安装 Cython 后）
 
 在 backend 开发虚拟环境核验 Cython **3.3.0** 已安装；未改生产依赖或服务配置。重新检查本轮 RAG 测试/基准脚本：各自覆盖合成内核微基准、词法 A/B、来源 projection、完整 unified/RRF/rank A/B、读取路径，未找到语义重复且可安全删除的脚本；因此保留有独立诊断价值的脚本，不为“清理”而删覆盖。期间修正了完整 A/B 的 revision setup 竞态和来源命中率统计，并修复 Cython 读取持久/瞬态 memory 同 slot 时应遵循 TS 持久索引优先的行为。
 
-devserver 串行回归结果：`tests/agent/rag` 加 query embedding provider 测试 **355 passed**；TS RAG worker **66 passed**。另执行 50 条真实索引内容派生 query（calendar 6、canvas 7、conversation 6、knowledge 7、memory 4、note 7、project 7、scheduled_task 6），每条每个引擎 3 轮，使用合成向量回放验证 Hybrid/RRF：
+测试环境串行回归结果：`tests/agent/rag` 加 query embedding provider 测试 **355 passed**；TS RAG worker **66 passed**。另执行 50 条真实索引内容派生 query（calendar 6、canvas 7、conversation 6、knowledge 7、memory 4、note 7、project 7、scheduled_task 6），每条每个引擎 3 轮，使用合成向量回放验证 Hybrid/RRF：
 
 | 指标 | TS | Cython | 结果 |
 | --- | ---: | ---: | --- |
@@ -187,4 +187,4 @@ devserver 串行回归结果：`tests/agent/rag` 加 query embedding provider �
 
 ### 2026-10-30 Cython 增量快照写入合并
 
-将 Cython 生命周期的增量索引变更改为 1.5 秒 debounce：窗口内多次增量合并为最新状态的一次原子完整快照写入；冷启动全量重建和向量版本刷新仍立即写入。增加显式 `flush_snapshot_persistence()`，并用串行写锁与 generation 防止旧快照覆盖新快照。另补锁竞争回归，验证后台写任务等待 mutation lock 时继续到来的增量不会丢失。Python RAG 与 query embedding 回归串行 **357 passed**；未执行 devserver 同步/验证，当前 Cython 生命周期仍未接入生产调用路径。注意这减少的是写入频率和请求路径阻塞，不改变 JSON 快照“每次仍全量重写”的成本。
+将 Cython 生命周期的增量索引变更改为 1.5 秒 debounce：窗口内多次增量合并为最新状态的一次原子完整快照写入；冷启动全量重建和向量版本刷新仍立即写入。增加显式 `flush_snapshot_persistence()`，并用串行写锁与 generation 防止旧快照覆盖新快照。另补锁竞争回归，验证后台写任务等待 mutation lock 时继续到来的增量不会丢失。Python RAG 与 query embedding 回归串行 **357 passed**；未执行测试环境同步/验证，当前 Cython 生命周期仍未接入生产调用路径。注意这减少的是写入频率和请求路径阻塞，不改变 JSON 快照“每次仍全量重写”的成本。

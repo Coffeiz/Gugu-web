@@ -94,11 +94,11 @@ Python 不再保存 BM25 的词频、倒排词典或文档扫描状态。sidecar
 
 ### Phase 5：灰度与上线
 
-- [x] 在 devserver Linux 宿主机使用 Rust `1.98.0` 完成 `x86_64-unknown-linux-gnu` 验证构建，写入 `backend/bin/gugu-rag-sidecar` 并通过版本检查；
-- [x] 在 devserver 真实数据库索引上完成 sidecar 协议 smoke test、Rust persistent search 和 Global Search 业务路径测试；
+- [x] 在测试环境中 Linux 宿主机使用 Rust `1.98.0` 完成 `x86_64-unknown-linux-gnu` 验证构建，写入 `backend/bin/gugu-rag-sidecar` 并通过版本检查；
+- [x] 在测试环境中真实数据库索引上完成 sidecar 协议 smoke test、Rust persistent search 和 Global Search 业务路径测试；
 - [x] release pipeline 已新增 Linux/Docker `x86_64-unknown-linux-musl` 构建、测试、版本检查、SHA-256 和制品上传流程；
-- [x] devserver 已安装并验证 musl 制品，实际固定路径 `backend/bin/gugu-rag-sidecar` 为 static-pie，三个后端 systemd 服务已重启并保持 active；
-- [x] 已完成 devserver Rust opt-in 灰度验证：配置读取为 `rust`、sidecar enabled、持久化索引目录为 `var/rag-index`，协议 smoke test 和 RAG 回归均通过；
+- [x] 测试环境已安装并验证 musl 制品，实际固定路径 `backend/bin/gugu-rag-sidecar` 为 static-pie，三个后端 systemd 服务已重启并保持 active；
+- [x] 已完成测试环境 Rust opt-in 灰度验证：配置读取为 `rust`、sidecar enabled、持久化索引目录为 `var/rag-index`，协议 smoke test 和 RAG 回归均通过；
 - [x] Rust 已设为默认词法后端，Global Search 继续保留 ILIKE 紧急开关和 sidecar 故障回退。
 
 ### Phase 6：持久化缓存与运行时收口（✅ 已完成）

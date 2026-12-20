@@ -11,8 +11,8 @@
 
 ## 验证
 
-- devserver Node Mind 单元、Host 与 Vite/隔离 PostgreSQL 集合：`51/51` 通过，0 失败、0 跳过。
-- devserver Python Mind API、画布工具、布局和 Undo 对照基线：`68 passed`；有 12 条既存 Redis `setex` 弃用警告。
+- 测试环境 Node Mind 单元、Host 与 Vite/隔离 PostgreSQL 集合：`51/51` 通过，0 失败、0 跳过。
+- 测试环境 Python Mind API、画布工具、布局和 Undo 对照基线：`68 passed`；有 12 条既存 Redis `setex` 弃用警告。
 - `@gugu/webui` typecheck 通过。
 - Mind 测试 schema 残留为 0；Python `__pycache__` / `.pytest_cache` 清理后目录数为 0。
 - Vite 集成启动仍输出非致命的 Git 元数据探测错误，Node 同时输出 `module.register()` 弃用提示；它们未影响验收结果。

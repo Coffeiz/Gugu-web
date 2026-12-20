@@ -221,14 +221,14 @@ N3 使用 EntryInput/Area batch 替代 Python MessageBatch/CanonicalTurn 类；�
 
 ## 2026-11-14 目录重整验收
 
-实现 19 文件及测试 25 文件（含一个共享 fixture）归位，旧目录和旧包导出已删除。新入口与旧入口拒绝均经过实际 Node 包解析验证。devserver 上运行模块 24 文件、463 项通过；Provider runtime 49 项通过；Host 运行、聊天、调度、交互 worker 和事件投影 6 文件、22 项通过，均无失败或跳过。Core、Core 测试源码与 Web Host 类型检查以及 Core/Web Host 构建通过。测试使用合成 Provider、内存状态和显式端口替身，保护上下文顺序、确认回执、取消、工具结果和事件重放。
+实现 19 文件及测试 25 文件（含一个共享 fixture）归位，旧目录和旧包导出已删除。新入口与旧入口拒绝均经过实际 Node 包解析验证。测试环境中运行模块 24 文件、463 项通过；Provider runtime 49 项通过；Host 运行、聊天、调度、交互 worker 和事件投影 6 文件、22 项通过，均无失败或跳过。Core、Core 测试源码与 Web Host 类型检查以及 Core/Web Host 构建通过。测试使用合成 Provider、内存状态和显式端口替身，保护上下文顺序、确认回执、取消、工具结果和事件重放。
 
-Python 基准尝试运行 cancellation、lifecycle、core loop 三个测试文件，但当前仓库在 devserver 缺少 `.venv/bin/pytest`，未执行用例。真实 PG/Redis、平台执行与真实外部服务未验收。静态质量增量以整个未提交工作区对比 HEAD，存在 Provider 历史投影的重复代码等既有差异告警，不能据此宣称本次结构调整的独立质量门全绿；本次没有为消除这些告警改动业务实现。工具迁移继续暂停。
+Python 基准尝试运行 cancellation、lifecycle、core loop 三个测试文件，但当前仓库在测试环境中缺少 `.venv/bin/pytest`，未执行用例。真实 PG/Redis、平台执行与真实外部服务未验收。静态质量增量以整个未提交工作区对比 HEAD，存在 Provider 历史投影的重复代码等既有差异告警，不能据此宣称本次结构调整的独立质量门全绿；本次没有为消除这些告警改动业务实现。工具迁移继续暂停。
 
 ## Agent 全目录职责收敛补充（2026-11-14）
 
 顶层仅保留 `commands/config/context/executor/interactions/knowledge/memory/providers/run/sessions/skills/tools`。Run 编码归 `run/codec.ts`；正式 schema 归 `interactions/`；图片读取和消息辅助归 `context/`；BYOK 归 `config/`；待处理队列与标签归 `sessions/`。共用数据库事务借用直接从 Data 导入，删除 Agent 转发和旧别名。草案说明与 SQL 移入 `docs/refactor/agent/`，生产树内不再混放测试。
 
-两个原源码旁的 `.test.ts` 合同文件已迁入正式测试树，保留原断言，并登记 suites 与元数据；测试发现支持 `.test.ts` 和 `.test.ts`。本轮 devserver 定向 Core 回归 28 文件、458 项通过，无失败或跳过，覆盖编码隔离、schema owner/外键、快照恢复、消息清理、队列领域入口及运行上下文。并行会话新增 onboarding 文件一度导致清单发现失败，已由相应会话补登记后复跑通过。
+两个原源码旁的 `.test.ts` 合同文件已迁入正式测试树，保留原断言，并登记 suites 与元数据；测试发现支持 `.test.ts` 和 `.test.ts`。本轮测试环境定向 Core 回归 28 文件、458 项通过，无失败或跳过，覆盖编码隔离、schema owner/外键、快照恢复、消息清理、队列领域入口及运行上下文。并行会话新增 onboarding 文件一度导致清单发现失败，已由相应会话补登记后复跑通过。
 
-本轮最终验证：Core 测试源码类型检查、Core 构建、Web Host 类型检查及构建通过。Host 串行复跑 8 文件、28 项通过、8 项隔离 PG 测试跳过、0 失败。原先并行 Host 测试因 devserver 内存与交换空间耗尽而主动中断（9 通过、1 跳过、5 取消），不计通过；停止本会话进程后以 `--test-concurrency=1` 完整复跑。Host 证据包括临时 SQLite 的队列并发与 owner 隔离、合成 PG client 的加密 RunStore、脱敏 BYOK 及命令/标签路由；没有连接真实 PG/Redis 或付费模型。工具迁移继续暂停。
+本轮最终验证：Core 测试源码类型检查、Core 构建、Web Host 类型检查及构建通过。Host 串行复跑 8 文件、28 项通过、8 项隔离 PG 测试跳过、0 失败。原先并行 Host 测试因测试环境内存与交换空间耗尽而主动中断（9 通过、1 跳过、5 取消），不计通过；停止本会话进程后以 `--test-concurrency=1` 完整复跑。Host 证据包括临时 SQLite 的队列并发与 owner 隔离、合成 PG client 的加密 RunStore、脱敏 BYOK 及命令/标签路由；没有连接真实 PG/Redis 或付费模型。工具迁移继续暂停。

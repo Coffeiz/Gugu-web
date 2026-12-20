@@ -4,9 +4,9 @@
 
 ## 1. 状态
 
-**状态：Phase 0–6 已完成（2026-09-09）。写路径已统一走 TS canonical projection，旧 Python 投影、shadow/mode 开关和对应迁移测试已清理；待 devserver 执行一次全量重建以刷新既有索引。**
+**状态：Phase 0–6 已完成（2026-09-09）。写路径已统一走 TS canonical projection，旧 Python 投影、shadow/mode 开关和对应迁移测试已清理；待测试环境执行一次全量重建以刷新既有索引。**
 
-本次实施记录见 [Phase 0/1 实施进度与验证](../devlog/2026-09-09-RAG批量召回实施进度.md)。Phase 0/1 已完成并通过 devserver 验收：`search.rag_query_mode` 默认仍为 `legacy`，可选 `batch`（一次批量词法查询，Memory 装入 worker 瞬态语料槽）与 `batch_shadow`（交付 legacy 结果并记录候选差异）。是否切换默认模式留待产品决策，切换前建议先在生产开启 `batch_shadow` 观察一段 shadow_equal 统计。
+本次实施记录见 [Phase 0/1 实施进度与验证](../devlog/2026-09-09-RAG批量召回实施进度.md)。Phase 0/1 已完成并通过测试环境验收：`search.rag_query_mode` 默认仍为 `legacy`，可选 `batch`（一次批量词法查询，Memory 装入 worker 瞬态语料槽）与 `batch_shadow`（交付 legacy 结果并记录候选差异）。是否切换默认模式留待产品决策，切换前建议先在生产开启 `batch_shadow` 观察一段 shadow_equal 统计。
 
 本 PRD 是 PRD-RAG-5、PRD-RAG-6 的后续迁移计划。目标是逐步让 RAG 的检索计算、批量召回、排序和索引生命周期收敛到 TypeScript Worker，同时保留 Python 对业务数据、权限和 Agent 上下文的责任边界，避免一次性重写 RAG 主链。
 
@@ -126,7 +126,7 @@ Python 保留 embedding/hybrid、TS rank 调度、权限复核和上下文注入
 - [x] 检查 snapshot 缓存锁内二次命中，避免多个首次请求等待锁后重复读取索引正文；以调用计数回归验证。
 - [x] 增加 batch 与旧多请求路径的 shadow 对比，但不把 shadow 结果交付给用户。
 
-验收：候选 ID 集合、分数及最终排序与基线一致；词法查询 IPC 由 N 次降为 1 次，排序请求单独计数；不存在权限扩大。devserver 固定数据集、来源、revision 和并发度，分别测冷/热 P50、P95；热路径端到端 P95 目标 ≤500ms，包含准备、排队、检索、排序与注入，不通过提高 3 秒预算替代性能验收。
+验收：候选 ID 集合、分数及最终排序与基线一致；词法查询 IPC 由 N 次降为 1 次，排序请求单独计数；不存在权限扩大。测试环境固定数据集、来源、revision 和并发度，分别测冷/热 P50、P95；热路径端到端 P95 目标 ≤500ms，包含准备、排队、检索、排序与注入，不通过提高 3 秒预算替代性能验收。
 
 验证记录（2026-09-09，真实账号 4063 chunk / 7 来源）：持久化来源（canvas/conversation/file/knowledge/note/project）同帧 shadow 对比候选 ID 与分数 18/18 完全一致；batch 热路径 P50 38ms / P95 59ms（legacy 157/236ms），并发 P95 369ms（legacy 1636ms），冷 1384ms（legacy 2115ms）。Memory 来源的 legacy 基线受 replace-churn 影响（worker 唯一持久槽被各来源并发覆盖，BM25 语料不确定），shadow 显示不一致属于 legacy 侧缺陷；batch 侧 Memory 装入独立瞬态语料槽，协议测试证明其分数与独立 memory 索引完全一致。详见实施进度文档。
 
@@ -143,7 +143,7 @@ Python 保留 embedding/hybrid、TS rank 调度、权限复核和上下文注入
 
 验收：TS 输出的候选身份、排序、来源上限、去重和字符预算达到冻结阈值；Python 不再执行正常路径的重复评分。
 
-验证记录（2026-09-09）：契约审计确认 TS 评分器（confidence-v1）是唯一评分实现，Python 只做候选映射与回填；`RagRankCandidate.rank` 为未消费字段，契约转可选并从 Python payload 移除；Python 侧新增 `RANK_SCORING_VERSION` 守卫，评分版本漂移显式失败。TS 测试冻结 tie-break 链（fused 降序 → 入选按来源优先级 → 输出按 id 升序）、confidence 阈值 0.35/0.55 与 scoring_version。`batch_shadow` 扩展排序影子：对两侧候选各跑一次冻结参数排序并记录 `rank_equal`/`rank_first_diff_index`（独立计数，不计入热路径）；devserver 采样排序差异与 Memory 候选差异完全相关（legacy replace-churn），持久化来源排序零差异。
+验证记录（2026-09-09）：契约审计确认 TS 评分器（confidence-v1）是唯一评分实现，Python 只做候选映射与回填；`RagRankCandidate.rank` 为未消费字段，契约转可选并从 Python payload 移除；Python 侧新增 `RANK_SCORING_VERSION` 守卫，评分版本漂移显式失败。TS 测试冻结 tie-break 链（fused 降序 → 入选按来源优先级 → 输出按 id 升序）、confidence 阈值 0.35/0.55 与 scoring_version。`batch_shadow` 扩展排序影子：对两侧候选各跑一次冻结参数排序并记录 `rank_equal`/`rank_first_diff_index`（独立计数，不计入热路径）；测试环境采样排序差异与 Memory 候选差异完全相关（legacy replace-churn），持久化来源排序零差异。
 
 ### Phase 3：TS 接管 hybrid 融合
 
@@ -226,14 +226,14 @@ source record 分别经 TS worker ``adapt`` op（``TsSidecarClient.adapt_records
 绝不改写写路径。挂点：``pipeline.rebuild_source_index``（增量事件）与 ``rebuild_knowledge_index``
 （全量重建）六来源；开关 ``search.rag_write_shadow``（默认关）。新增
 ``tests/test_rag_write_shadow.py`` 6 项（一致/篡改漂移/关闭跳过/无管线跳过/worker 故障隔离/重建集成）。
-**devserver 真实数据影子比对抓到并修复一处真实方言缺陷**：TS ``chunkText``/摘要截断按 UTF-16 码元
+**测试环境真实数据影子比对抓到并修复一处真实方言缺陷**：TS ``chunkText``/摘要截断按 UTF-16 码元
 计长，Python ``split_text``/``text[:240]`` 按 Unicode 码点——含非 BMP 字符（emoji）的文本在 1400
 边界处切分错位（file:1904 首块左 1398/右 1384 码点）。修复为码点口径（码点数组测量与切片），并补
-双侧非 BMP 回归用例。修复后 devserver 两用户六来源全部一致（382+62+44+19+7+2859 与
+双侧非 BMP 回归用例。修复后测试环境两用户六来源全部一致（382+62+44+19+7+2859 与
 3+0+0+0+0+8 个 chunk 逐字段全等，含空来源边界）；``search.rag_write_shadow=true`` 已常开到
 gugu-backend/gugu-worker systemd drop-in，持续积累影子基线。回归：后端全量 2330 通过、TS 38 通过。
 
-Phase 4 第三步实施记录（2026-09-09，**devserver 已启用 ts，生产仍 python 待决策**）：新增
+Phase 4 第三步实施记录（2026-09-09，**测试环境已启用 ts，生产仍 python 待决策**）：新增
 ``search.rag_write_mode: Literal["python", "ts"]``（默认 python），``ts`` 模式下
 ``rebuild_source_index``/``rebuild_knowledge_index`` 的写库产物改为 TS ``adapt_records`` 返回的
 wire 文档经 ``wire_document_to_persistent`` 回转 IndexDocument 后落 KnowledgeIndexEntry（分块事实
@@ -244,13 +244,13 @@ wire 文档经 ``wire_document_to_persistent`` 回转 IndexDocument 后落 Knowl
 python 模式行为逐位不变；ts 模式写出的 KnowledgeIndexEntry 行与 python 模式逐字段一致（等价测试
 覆盖 calendar 两活动、含 metadata/scope/content_hash/source_updated_at）；worker 不可用或投影缺陷
 显式失败经事件管线重试，不静默回退 Python；ts 模式下影子比对自动切换基线为「Python 本地投影 vs
-TS 投影」持续守卫方言漂移。回滚 = 配置切回 python，无需数据迁移。**devserver 灰度启用（2026-09-09）**：gugu-backend/
+TS 投影」持续守卫方言漂移。回滚 = 配置切回 python，无需数据迁移。**测试环境灰度启用（2026-09-09）**：gugu-backend/
 gugu-worker systemd drop-in ``search__rag_write_mode=ts`` 已生效；真实数据行级验证——同一用户
 六来源 4301 行 KnowledgeIndexEntry 在 python/ts 两模式重建后 sha256 摘要一致（``90a932e10f48d3b0``）。
 生产切换与 ``rag_query_mode=unified`` 生产启用仍保留用户决策。最终清点（第二轮）已按触发条件执行：
 Python record 投影管线保留（影子守卫基线 + python 回退 + memory/knowledge/project 来源仍由
 Python 适配器构建）；``KnowledgeIndexEntry`` 保留（两模式下均为跨进程持久 chunk 事实源）；
-legacy 查询交付链已于 2026-09-09 随 devserver 查询直切 unified 物理删除（用户拍板；生产自
+legacy 查询交付链已于 2026-09-09 随测试环境查询直切 unified 物理删除（用户拍板；生产自
 v1.1.2 起交付链仅 unified，回滚 = 重部署 v1.1.1 镜像而非配置切回，见 Phase 5 清理记录）。
 
 ### Phase 5：统一 TS RAG 查询主链
@@ -268,7 +268,7 @@ Python：最终授权复核、上下文注入和工具交付
 - [x] 将 `UnifiedRecallService` 的正常路径切换到统一 TS query（经 ``rag_query_mode`` 显式切换，默认仍 legacy）。
 - [x] 保留 Python 最终权限复核和 conversation watermark 检查。
 - [x] 统一引用结构、来源标签、版本和内容指纹。
-- [x] 移除已被 TS 替代且没有诊断/回退价值的 Python 重复逻辑（2026-09-09 完成：devserver 查询链经用户拍板直切 unified 后，legacy 查询交付链物理删除——``UnifiedRetriever`` 旧多请求调度、``MemoryRetriever``/``ProjectRetriever`` 旧交付方法、batch/batch_shadow/unified_shadow 灰度档、``_memory_finalize``/``_ts_fuse`` Python 融合回退、``IndexedSourceRetriever.retrieve`` 与水位 Python 过滤；``rag_query_mode`` 收窄为 ``unified`` 单档。保留：Python record 投影管线、``KnowledgeIndexEntry`` 表、``hybrid.py``/``fusion.py`` 契约参照及 ``client.hybrid_fuse`` 协议测试、``rank_candidates_with_cache``、``search_documents_with_cache``（recommendation 在用）、``persistent_store``（/api/v1/search 与会话工具在用）。详见 devlog 2026-09-09 清理记录）。
+- [x] 移除已被 TS 替代且没有诊断/回退价值的 Python 重复逻辑（2026-09-09 完成：测试环境查询链经用户拍板直切 unified 后，legacy 查询交付链物理删除——``UnifiedRetriever`` 旧多请求调度、``MemoryRetriever``/``ProjectRetriever`` 旧交付方法、batch/batch_shadow/unified_shadow 灰度档、``_memory_finalize``/``_ts_fuse`` Python 融合回退、``IndexedSourceRetriever.retrieve`` 与水位 Python 过滤；``rag_query_mode`` 收窄为 ``unified`` 单档。保留：Python record 投影管线、``KnowledgeIndexEntry`` 表、``hybrid.py``/``fusion.py`` 契约参照及 ``client.hybrid_fuse`` 协议测试、``rank_candidates_with_cache``、``search_documents_with_cache``（recommendation 在用）、``persistent_store``（/api/v1/search 与会话工具在用）。详见 devlog 2026-09-09 清理记录）。
 - [x] 保留显式运维开关用于回退，不允许运行时静默切换实现。
 
 验收：所有来源通过同一 TS 查询协议完成检索；结果、权限、引用和上下文预算通过完整回归；warm path P95 达到目标。
@@ -288,9 +288,9 @@ worker 选中行回连 Python 文档（worker 无版本键 ↔ 带版本 chunk�
 交付且对比写诊断（``unified_equal`` / ``unified_first_diff_index`` / ``unified_selected_count`` /
 ``unified_shadow_error``）。回归：TS worker 20 用例、Python Phase 5 单测 7 项（单 IPC 事实、指纹耦合
 模型戳、watermark 下传、fallback 三态、service 预排序装配、越权剔除、影子隔离与参数透传）、后端全量
-2318 通过、typecheck 通过；live P95 与灰度阶梯切换在 devserver 验证阶段执行后补记于 devlog。
+2318 通过、typecheck 通过；live P95 与灰度阶梯切换在验证阶段执行后补记于 devlog。
 
-Phase 5 清理记录（2026-09-09，devserver 查询直切 unified 后执行）：删除 ``UnifiedRetriever.retrieve``
+Phase 5 清理记录（2026-09-09，测试环境查询直切 unified 后执行）：删除 ``UnifiedRetriever.retrieve``
 旧多请求调度（类保留为统一链注册容器）、``MemoryRetriever``/``ProjectRetriever`` 旧交付方法（保留为
 统一链来源载体）、``BatchUnifiedRetriever``/``UnifiedShadowRetriever``/``ShadowUnifiedRetriever``
 （batch/shadow 灰度档）、``_memory_finalize`` 与 ``_ts_fuse`` 的 Python 融合回退、

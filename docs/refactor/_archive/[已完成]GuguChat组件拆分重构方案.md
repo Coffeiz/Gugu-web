@@ -2,7 +2,7 @@
 
 > 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
 
-> ✅ **已完成**（2026-08-06）：Phase 0~6 全部落地（Phase 3 含 useChatWindow + GuguChatWindow，Phase 1 收尾、Phase 4 的 useChatStream、Phase 5 的 GuguChatImConnect 均已补齐；`useChatConversation` 也已拆出 `useChatStream`/`useChatSessions`，见 4.3 节）。devserver 用真实模型跑通 e2e（`frontend/e2e/chat.spec.ts`，已接入 CI）过程中顺带修了一个既有 bug（`newSession()` 漏调 `clearStatus()`）。
+> ✅ **已完成**（2026-08-06）：Phase 0~6 全部落地（Phase 3 含 useChatWindow + GuguChatWindow，Phase 1 收尾、Phase 4 的 useChatStream、Phase 5 的 GuguChatImConnect 均已补齐；`useChatConversation` 也已拆出 `useChatStream`/`useChatSessions`，见 4.3 节）。测试环境用真实模型跑通 e2e（`frontend/e2e/chat.spec.ts`，已接入 CI）过程中顺带修了一个既有 bug（`newSession()` 漏调 `clearStatus()`）。
 >
 > 文档中的未勾选项属于手工验收清单，不是未实现的生产代码；实现状态以第一段结论和当前测试结果为准。
 > 主文件 `GuguChat.vue` 最终 701 行（原方案目标 300~500 行，差距 201~401 行）——差距不是清理不干净，是 `GuguChat.vue` 自身的编排函数（`enterExpanded`/`exitExpanded` 等）本身就横跨窗口/会话/流式三方，详见 Phase 6 小节；`useChatConversation` 若要进一步拆分成零共享状态的形态，代价大于收益（见 4.3 节），本方案到此收尾，不作为遗留待办。
@@ -226,7 +226,7 @@ interface ChatFile {
 
 实际状态（2026-08-06）：✅ **已完成**（含 Phase 1 收尾）。`chatTypes.ts` / `chatConstants.ts` / `MessageRow` / `MessageList` 都已落地。收尾内容：`gugu_session_id` / `gugu_last_session_id` / `gugu_mini_pinned` / `gugu_reopen_resume` 这 4 个本地存储 key 从 `useChatWindow.ts` 内联字面量收拢进 `chatConstants.ts`；`GuguChat.vue`/`useChatAudio.ts`/`useChatConversation.ts` 里 4 处重复的 `localStorage.getItem('user_token')` 改为复用 `@/services/api` 已有的 `getToken()`（不新增聊天专属常量——`user_token` 是全局登录态，本就该走全局的 token 读取入口，不该在 chat 模块里再存一份字面量）。
 
-**收尾期间顺带修复的 2 个历史 bug**（devserver 实测验证）：
+**收尾期间顺带修复的 2 个历史 bug**（测试环境实测验证）：
 
 1. **文件卡下载按钮一直没用**：`GuguChatMessageRow.vue` 里下载 SVG 只是装饰，没有自己的点击事件，整张卡只绑了一个 `openFile` 点击——可预览的文件（图片等）点下载图标实际会打开预览，而不是下载。修复：下载图标单独 `@click.stop` 发 `download` 事件，一路经 `GuguChatMessageList.vue` → `GuguChatWindow.vue`（新增 `onDownload` prop）→ `GuguChat.vue` 的 `downloadFile()`（这个函数本身早就实现完整，只是没人在"可预览"场景下调用过），并补上独立的 hover 视觉反馈。
 2. **迷你播放器拖拽进度条报错**：`useChatAudio.ts` 的 `audioStartDrag` 用 `window.addEventListener('mousemove'/'mouseup', ...)` 让拖拽跟手，但这两个事件的 `e.currentTarget` 是 `window` 本身，取不到进度条的 `getBoundingClientRect()`，一拖就抛 `TypeError`。修复：`mousedown` 那一下先量好 rect 存住，`mousemove`/`mouseup` 阶段复用这个 rect，不再依赖 `currentTarget`。
@@ -268,7 +268,7 @@ interface ChatFile {
 4. **`markResizing` 收进 `useChatWindow`**：监听 `chat-window` 的 `transitionend` 结束 resizing，`composerRef.fitTextarea` 做最终校准。
 5. **`onPromptConnectIM` → `onPromptConnect`**：Vue 3 的 `setFullProps` 用 `camelize(key)` 匹配 propsOptions。`on-prompt-connect-im` camelize 后是 `onPromptConnectIm`（`IM` 缩写丢失大小写），与 propsOptions 的 `onPromptConnectIM` 不匹配 → 被放进 attrs 而非 props，导致运行时 `Missing required prop`。改为 `onPromptConnect`（kebab-case `on-prompt-connect` 能正确 camelize）后修复。**教训：props 名避免 `IM` 等全大写缩写，否则 kebab-case 传参无法正确映射。**
 
-**验证**：devserver 浏览器实测——打开/关闭、展开/收起、发送消息（小窗高度跟随）、状态点击触发 IM 连接、侧边栏 slot 渲染、无 Vue warning，全部正常。`vue-tsc --noEmit` 通过。
+**验证**：测试环境浏览器实测——打开/关闭、展开/收起、发送消息（小窗高度跟随）、状态点击触发 IM 连接、侧边栏 slot 渲染、无 Vue warning，全部正常。`vue-tsc --noEmit` 通过。
 
 ### Phase 4：流式与动作编排
 
@@ -386,7 +386,7 @@ interface ChatFile {
 npm run typecheck
 npm run test:run
 git diff --check
-npx playwright test e2e/chat.spec.ts   # 需要本地/devserver 跑着后端；CI 用 mock LLM，见 .github/workflows/runtime-integration.yml
+npx playwright test e2e/chat.spec.ts   # 需要本地/测试环境跑着后端；CI 用 mock LLM，见 .github/workflows/runtime-integration.yml
 ```
 
 每个阶段单独提交。某一阶段出现行为差异时，先停在该阶段定位，不进入下一阶段。

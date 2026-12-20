@@ -198,7 +198,7 @@ if group_target:
 
 ### 3.2 手工验证
 
-devserver 端到端：
+测试环境端到端：
 1. 用 playwright/playwright 账号在 QQ 群让咕咕创建"每天 8 点发本群早报"任务，`delivery_mode="current_group"`
 2. 改 cron 到 1 分钟后，等触发
 3. worker 日志应能看到：

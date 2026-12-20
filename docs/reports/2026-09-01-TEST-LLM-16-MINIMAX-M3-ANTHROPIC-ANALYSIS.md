@@ -1,7 +1,7 @@
 # MiniMax M3 Anthropic 工具调用专项分析
 
 日期：2026-09-01  
-环境：devserver `<测试网络地址>`  
+环境：测试环境 `<测试网络地址>`
 协议：MiniMax Anthropic-compatible API  
 模型：`MiniMax-M3`
 
@@ -61,11 +61,11 @@ MiniMax 官方要求多轮工具调用时，把完整的 `assistant response.con
 - 增加 Anthropic 专用 LoopScope 结构探针，只记录 block 类型、工具名、signature 是否存在、digest 和 round-trip 是否一致，不记录思考正文、用户正文或工具参数；
 - 固定缓存逻辑只在稳定 system/history 前缀上设置缓存锚点，动态尾部不会被纳入稳定前缀。
 
-本地及 devserver 相关回归测试均通过：
+本地及测试环境相关回归测试均通过：
 
 - 之前完整相关测试：74 项通过；
-- 本次预算调整后的 MiniMax/Anthropic 相关测试：本地 41 项、devserver 41 项通过；
-- devserver 已确认 MiniMax M3 使用 `anthropic` 协议和 active cache；当前不再强制附加 thinking 参数。
+- 本次预算调整后的 MiniMax/Anthropic 相关测试：本地 41 项、测试环境 41 项通过；
+- 测试环境已确认 MiniMax M3 使用 `anthropic` 协议和 active cache；当前不再强制附加 thinking 参数。
 
 因此，目前没有证据表明“只因 Anthropic assistant block 被错误重组”导致 MiniMax 的主要失败。
 

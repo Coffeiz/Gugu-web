@@ -55,4 +55,4 @@ web.py 是最早的第三条生命周期，特点是 SSE 协议帧（started/pha
 
 - `tests/test_run_preparation_parity.py`、`tests/test_run_lifecycle.py` 持续全绿；
 - 迁移 web 前先补 SSE 帧协议的 characterization 测试（锁定现有帧序列）；
-- 迁移 IM 前确认 QQ/飞书真机回归路径（devserver 5173 + 真机账号）。
+- 迁移 IM 前确认 QQ/飞书真机回归路径（测试环境 5173 + 真机账号）。

@@ -353,9 +353,9 @@ Gugu-web/
 - [x] `UPD2-005` 实现 app 内置 updater 状态 API 和持久化任务状态机；验收：进程内 client、原子状态文件、任务互斥、重启中断恢复；预检覆盖服务、数据库迁移 head、数据/配置卷、镜像架构、磁盘、最低版本和镜像签名；本地 updater 状态测试通过。
 - [x] `UPD2-006` 接入 Admin 版本检查、Release 说明和更新确认流程；验收：Admin 更新页展示当前/目标版本、说明、预检和任务状态；更新/回滚使用操作者与目标绑定、十分钟有效的一次性确认；类型检查、i18n 测试和生产构建通过。
 - [x] `UPD2-007` 实现更新后健康检查和失败恢复；验收：Compose 更新成功后再次检查 app API 与 PostgreSQL，失败进入 `rollback_required` 并保留上一版本镜像引用；回滚需管理员再次确认，且明确提示不会逆转数据库迁移。
-- [x] `UPD2-008` 完成 dev/staging 灰度和审计验收；验收：普通用户无权更新，Admin 操作可审计，未运行 sandbox 的部署不会拉取或重建 sandbox 服务；已用旧版本 Compose 在 devserver 完成升级验证。
+- [x] `UPD2-008` 完成 dev/staging 灰度和审计验收；验收：普通用户无权更新，Admin 操作可审计，未运行 sandbox 的部署不会拉取或重建 sandbox 服务；已用旧版本 Compose 在测试环境中完成升级验证。
 
-> Phase 1/2 验证完成：updater 单元测试、manifest/Compose 更新脚本测试、前端类型检查、i18n 测试、生产构建，以及 devserver 旧版本 Compose 升级、权限、审计和 sandbox 边界验证均已通过。Docker Hub/GHCR 发布镜像的 OCI 1.1 referrer 签名已在 v1.2.3 发布中核验；历史 `.sig` 普通 tag 不再作为新发布产物。
+> Phase 1/2 验证完成：updater 单元测试、manifest/Compose 更新脚本测试、前端类型检查、i18n 测试、生产构建，以及测试环境旧版本 Compose 升级、权限、审计和 sandbox 边界验证均已通过。Docker Hub/GHCR 发布镜像的 OCI 1.1 referrer 签名已在 v1.2.3 发布中核验；历史 `.sig` 普通 tag 不再作为新发布产物。
 
 ### Phase 3：可靠性增强（历史方案，暂缓）
 
@@ -376,7 +376,7 @@ Gugu-web/
 - [x] `UPD2-014` 实现 standalone Docker helper 更新与容器恢复；验收：helper 在 app 停止后继续运行，能复现白名单容器配置并保留绑定数据卷；备份、数据库兼容预检、替换、健康检查失败恢复、helper 异常恢复均通过临时 Docker daemon 测试；匿名卷/不受支持配置/不兼容迁移一律在替换前拒绝。
 - [x] `UPD2-015` 完成三种部署模式灰度验收与运维文档；验收：在独立测试项目分别完成 integrated、split、standalone 升级及故障演练，核实审计、socket 权限边界、数据库/文件/BYOK 数据保持和人工恢复指引；发布说明明确支持矩阵。
 
-> 历史验收记录：当时 devserver 独立 Docker 项目曾实测分体 Compose 成功更新、健康检查失败恢复、一体化 Compose 更新、standalone 容器替换/失败恢复及短期 helper 接管。该实现已被 Phase 7 删除/取代，不应作为当前部署能力或验收承诺。
+> 历史验收记录：当时测试环境独立 Docker 项目曾实测分体 Compose 成功更新、健康检查失败恢复、一体化 Compose 更新、standalone 容器替换/失败恢复及短期 helper 接管。该实现已被 Phase 7 删除/取代，不应作为当前部署能力或验收承诺。
 
 ### Phase 7：单容器应用包更新与 Compose 管理器更新
 

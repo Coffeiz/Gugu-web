@@ -2,7 +2,7 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：✅ 已实现（Phase A/B 已完成代码和核心 devserver 验证；仍保留低频自动运行与长期存储趋势观察项）
+> 状态：✅ 已实现（Phase A/B 已完成代码和核心 验证；仍保留低频自动运行与长期存储趋势观察项）
 > 创建：2026-08-08
 > 最近更新：2026-08-09
 > 关联模块：`backend/app/core/chat_attach.py`、`backend/app/services/storage/__init__.py`、`backend/app/core/scheduler.py`、`backend/app/api/v1/agent.py`（`delete_session`、附件相关接口）、消息/会话数据模型
@@ -18,7 +18,7 @@
 | Phase 1：方案设计 v1（已推翻） | ❌ 已废弃 | 曾实现"定时扫存储、按物理 mtime 判断年龄，固定 7 天 TTL"的清理任务（commit `dece7584`），已 revert（commit `e63014a9`）。废弃原因见第 1.4 节：固定 TTL 会让长周期项目里、没有显式存进文件库的历史消息附件"失效"，这不是清理任务的 bug，是这个方案本身的产品语义就不对。 |
 | Phase 1'：方案设计 v3（已定稿） | ✅ 已完成 | 核心是"**DB 是所有权真相来源**"：`chat_attachments` 只有 `draft`/`attached` 两态（无 `DELETING` 中间态），Redis 完全降级为 legacy fallback/lock/cache，不承担任何"这个对象还有没有主人"的判断责任。物理删除统一收口成 `try_delete_storage_if_unreferenced(user_id, storage_key)`，删除前按 `storage_key` 检查引用（对应 PRD-IM-9 的共享 storage_key 场景）；消息创建与所有附件 claim 是同一个 DB 事务；GC/安全网一律"DB 先变化、再碰 storage"。经三轮外部评审收敛，第 2、5 节实施计划已完全同步。见第 1.3、2、5 节。 |
 | Phase 2a：Phase A 实施 | ✅ 已完成 | `chat_attachments` 表 + migration；`try_delete_storage_if_unreferenced()`；`stage()`/`stage_sync()` 写 DB（插入失败回滚 storage）；`get_meta*`/`list_staged`/`clear_staged` 改 DB 优先 + Redis legacy fallback；`claim_attachments()` 接进网页/IM 全部三个消息落库入口（同事务、all-or-nothing）；`/thumb`/`download`/`preview-pdf` 走 DB 查询（IDOR 已由 `user_id` 过滤挡住）；`delete_session` 两阶段（DB 优先、显式删附件行不依赖 FK 级联、按引用计数删物理字节，含共享 storage_key 隔离）；新增单附件删除接口（状态守卫）；草稿 GC + 安全网两个定时任务（`app/core/attachment_gc.py`）；前端发送失败时调用清理。过程中顺手修了一个真实的跨事件循环 asyncpg bug（`app/db/session.py` 的 `ensure_engine()` 加了循环检测）。 |
-| Phase 2b：Phase B 实施（视频转码缓存） | ✅ 已完成 | `_video_transcode_profile`/`_video_cache_key`/`_video_cache_path`/`_video_cache_alive_key` + `_compress_video_cached()`（single-flight 锁、命中 `SET ... EX` 续期、marker 丢失自愈）；`prepare_video_media()` 新增可选 `storage_key`/`user_id` 参数，`read_video()` 调用点已接入（聊天附件路径不接，行为不变）；独立的 `app/core/video_cache_gc.py` 租约驱动清理任务（跟 Phase A 的草稿 GC/安全网独立组织，只共享底层存储/锁基础设施）。代码和核心 devserver 流程已验证，长期增长趋势仍按第 6.2 节观察。 |
+| Phase 2b：Phase B 实施（视频转码缓存） | ✅ 已完成 | `_video_transcode_profile`/`_video_cache_key`/`_video_cache_path`/`_video_cache_alive_key` + `_compress_video_cached()`（single-flight 锁、命中 `SET ... EX` 续期、marker 丢失自愈）；`prepare_video_media()` 新增可选 `storage_key`/`user_id` 参数，`read_video()` 调用点已接入（聊天附件路径不接，行为不变）；独立的 `app/core/video_cache_gc.py` 租约驱动清理任务（跟 Phase A 的草稿 GC/安全网独立组织，只共享底层存储/锁基础设施）。代码和核心测试环境流程已验证，长期增长趋势仍按第 6.2 节观察。 |
 
 ---
 
@@ -204,7 +204,7 @@ UPLOAD ──▶ chat_attachment(state=DRAFT)
    - 并发两个请求同时读同一个未缓存视频：mock `_compress_video` 断言只被调用一次（single-flight 锁生效）。
    - alive marker 存在但物理缓存文件不存在（如被外部误删）：`prepare_video_media` 应该自动重新转码，而不是直接报错或返回损坏结果；成功后重建 marker。
    - 视频缓存清理对 `.video_cache/` 的行为：alive marker 还在且未过期时，物理 mtime 超期的缓存对象**不删**；marker 不存在（或已过期）时按物理年龄正常清理。
-6. **上线验证**：devserver 上让咕咕连续两次读同一个视频，通过日志或手动查 Redis（`GET video_cache_alive:<uid>:<cache_key>`）确认第二次命中缓存、没有再触发 ffmpeg 转码；再手动 `FLUSHALL` 一次 Redis 后立刻再读一次，确认缓存文件仍能命中（走 storage 直接读），且 marker 被重新创建出来。
+6. **上线验证**：测试环境中让咕咕连续两次读同一个视频，通过日志或手动查 Redis（`GET video_cache_alive:<uid>:<cache_key>`）确认第二次命中缓存、没有再触发 ffmpeg 转码；再手动 `FLUSHALL` 一次 Redis 后立刻再读一次，确认缓存文件仍能命中（走 storage 直接读），且 marker 被重新创建出来。
 
 ---
 
@@ -245,22 +245,22 @@ UPLOAD ──▶ chat_attachment(state=DRAFT)
 - [x] **alive marker 存在但物理缓存文件已不存在**（模拟被外部/安全网误删）：`prepare_video_media` 应该自动判定未命中、重新转码，不应该报错或返回损坏内容；成功后重建 marker。
 - [x] 视频缓存清理对 `.video_cache/` 的行为：alive marker 还在且未过期时，物理 mtime 超期的缓存对象**不删**；marker 不存在（或已过期）时正常按物理年龄删除。
 
-### 6.2 手动测试（devserver）
+### 6.2 手动测试（测试环境）
 
 **Phase A 上线前**：
 
 - [x] 发一张图片给咕咕（正常发送，非草稿），刷新页面，确认气泡里的图片正常显示（走的是 DB 查询路径，不是靠 objectURL）。
-- [x] 手动把 Redis 整个 flush 掉（模拟容器重建/数据丢失），再刷新这条历史消息，确认图片依然正常显示（证明真的从 DB 拿到了 meta，跟 Redis 状态无关——包括草稿阶段刚上传、还没发送成功的附件也应该在 DB 里能查到）。**已在 devserver 验证**（2026-08-09）：`redis-cli FLUSHALL`（691 → 0 keys）后确认该附件的 legacy Redis key 已不存在、DB 行（`state=attached`）和物理文件均完好，浏览器刷新后图片正常显示。
+- [x] 手动把 Redis 整个 flush 掉（模拟容器重建/数据丢失），再刷新这条历史消息，确认图片依然正常显示（证明真的从 DB 拿到了 meta，跟 Redis 状态无关——包括草稿阶段刚上传、还没发送成功的附件也应该在 DB 里能查到）。**已在测试环境中验证**（2026-08-09）：`redis-cli FLUSHALL`（691 → 0 keys）后确认该附件的 legacy Redis key 已不存在、DB 行（`state=attached`）和物理文件均完好，浏览器刷新后图片正常显示。
 - [x] 删除这条消息所在的整个会话，检查存储里对应的 storage_key 确实被删除了（不再残留孤儿字节），`chat_attachments` 表里对应行也应该消失。（`storage_key` 共享场景——两条消息共用同一份字节、删一条不影响另一条——目前只有自动化测试覆盖；PRD-IM-9 落地前没有可以手动触发共享场景的入口，等 IM-6 上线后再补一条手动验证。）
 - [x] 上传一张图片但**不发送**（只调用暂存接口），等草稿 TTL 过期后跑一次清理任务，确认这个从未发送的草稿被清理掉了；再上传一张、正常发送、发送成功后手动改数据库把这张图的 mtime/created_at 改到 TTL 之外，确认它**不会**被草稿清理误删（因为已经是 `attached` 状态）。
-- [x] 挂上定时任务后，观察 `app/core/scheduler.py` 的启动日志确认相关 job 被正确注册。**已在 devserver 验证**（2026-08-09）：`logs/gugu-worker.log` 最新一次 worker 重启日志显示 `[scheduler] started · 3 builtin jobs: ['attachment_draft_gc', 'attachment_safety_net', 'video_cache_gc']`，三个任务全部正确注册。
+- [x] 挂上定时任务后，观察 `app/core/scheduler.py` 的启动日志确认相关 job 被正确注册。**已在测试环境中验证**（2026-08-09）：`logs/gugu-worker.log` 最新一次 worker 重启日志显示 `[scheduler] started · 3 builtin jobs: ['attachment_draft_gc', 'attachment_safety_net', 'video_cache_gc']`，三个任务全部正确注册。
 - [ ] 观察一次真实的低峰自动运行（不手动触发），确认定时触发本身工作正常，不只是手动调用路径可用。
 
 **Phase B 上线前**：
 
-- [x] 让咕咕读一个文件库里的视频（MiniMax M3 模型），记录这次转码耗时。**已在 devserver 用真实文件库视频验证**（2026-08-09，脚本直调 `_compress_video_cached`，非经完整对话流程）：186.1MB/1080p/14.7Mbps/103.9s 的视频，首次转码耗时 **66.49s**，转码后 59.6MB。
+- [x] 让咕咕读一个文件库里的视频（MiniMax M3 模型），记录这次转码耗时。**已在测试环境中用真实文件库视频验证**（2026-08-09，脚本直调 `_compress_video_cached`，非经完整对话流程）：186.1MB/1080p/14.7Mbps/103.9s 的视频，首次转码耗时 **66.49s**，转码后 59.6MB。
 - [x] 立刻再让咕咕读同一个视频，确认响应明显更快（跳过了转码），日志里能看到"缓存命中"相关记录（需要在实现里加一条诊断日志，比如 `diag_log_raw("chat_attach.video_cache_hit", ...)`）。**已验证**：补上了漏掉的 `diag_log_raw("chat_attach.video_cache_hit", ...)` 诊断日志（之前实现时漏加）；第二次调用耗时 **0.04s**（加速比 1656x），`logs/gugu-diag.log` 确认命中记录；alive marker TTL 604800s（7 天）符合设计。
-- [x] 把这个视频文件重命名/覆盖上传替换内容后，再次读取，确认走的是全新转码（没有错误地命中旧缓存）。**已在 devserver 脚本验证**（2026-08-09）：同一份视频字节用不同 `storage_key`（模拟覆盖上传后重新生成的 key）调用，确认真的触发了一次全新转码（65.08s），没有误命中旧缓存。
+- [x] 把这个视频文件重命名/覆盖上传替换内容后，再次读取，确认走的是全新转码（没有错误地命中旧缓存）。**已在测试环境中脚本验证**（2026-08-09）：同一份视频字节用不同 `storage_key`（模拟覆盖上传后重新生成的 key）调用，确认真的触发了一次全新转码（65.08s），没有误命中旧缓存。
 - [x] 手动查 Redis（`GET video_cache_alive:<uid>:<hash>`、`TTL ...`）确认命中后 TTL 确实被刷新，不是原地不动。**已验证**：命中前 TTL 604375s → 命中后 604800s（满 7 天），确认真的被刷新。
-- [x] 用一个超过 90MB 触发 mm_file 分支的视频重复上述流程，确认 mm_file 场景下缓存同样生效（不只是 base64 场景测过）。**已用 devserver 真实 MiniMax API key 验证**：186MB 源文件转码后 59.6MB，落在 (45MB,90MB] 区间，正确走 mm_file 分支，真实上传到 MiniMax Files API 成功拿到 `file_id`；确认转码步骤命中了缓存（耗时主要花在重新上传，这是设计范围内的行为——缓存只覆盖 ffmpeg 转码，不缓存 mm_file 上传结果）。
+- [x] 用一个超过 90MB 触发 mm_file 分支的视频重复上述流程，确认 mm_file 场景下缓存同样生效（不只是 base64 场景测过）。**已用测试环境真实 MiniMax API key 验证**：186MB 源文件转码后 59.6MB，落在 (45MB,90MB] 区间，正确走 mm_file 分支，真实上传到 MiniMax Files API 成功拿到 `file_id`；确认转码步骤命中了缓存（耗时主要花在重新上传，这是设计范围内的行为——缓存只覆盖 ffmpeg 转码，不缓存 mm_file 上传结果）。
 - [ ] 观察一段时间后 `.video_cache/` 目录的存储占用增长趋势，判断第 4 节里悬而未决的"是否需要配额上限"问题是否需要提前处理。**已采集基线快照**（2026-08-09）：当前 2 个对象，共 119.1MB；这只是单次快照，真正的"增长趋势"需要过一段时间后再采一次做对比，暂不勾选完成。

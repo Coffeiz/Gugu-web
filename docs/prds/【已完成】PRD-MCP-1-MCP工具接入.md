@@ -2,7 +2,7 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：Phase 1/2 代码已完成，真实 devserver/容器 e2e 待验收；MCP 用户配置已从个人设置迁移到技能页 `/skills/mcp`；Phase 3 已完成 MCP 用量展示，连接模板与用户级配额待按需实施；平台级官方 MCP 暂缓（默认接什么未定）
+> 状态：Phase 1/2 代码已完成，真实测试环境/容器 e2e 待验收；MCP 用户配置已从个人设置迁移到技能页 `/skills/mcp`；Phase 3 已完成 MCP 用量展示，连接模板与用户级配额待按需实施；平台级官方 MCP 暂缓（默认接什么未定）
 > 创建：2026-09-13
 > 最近更新：2026-09-16
 > 关联模块：`backend/agent/tools/base.py`、`backend/agent/capabilities/selector.py`、`backend/agent/loop_drivers.py`、`backend/agent/core.py`、`backend/app/security/`（凭据加密）、`frontend/src/views/Skills/`（技能页 MCP 子页面）
@@ -15,7 +15,7 @@
 | MCP 基础接入能力（客户端、工具包装、dispatch 路由） | ✅ | 已完成并有单测 |
 | 用户 MCP 配置管理（技能页 CRUD、凭据加密存储） | ✅ | 已完成；入口为 `/skills/mcp`，不再放在个人设置 |
 | 用户 MCP 工具进入对话（声明、调用、确认门） | ✅ | 已完成；桩级二轮链路通过 |
-| stdio 本地 server 接入（强制沙盒化） | 🟡 | 代码、协议测试、容器参数测试完成；真实 devserver 容器 e2e 待验收 |
+| stdio 本地 server 接入（强制沙盒化） | 🟡 | 代码、协议测试、容器参数测试完成；真实测试环境容器 e2e 待验收 |
 | 咕咕自助管理 MCP 配置（`manage_mcp_servers` 工具 + ask_user 密文通道） | ✅ | 已完成；真实 IM/Web 场景待验收 |
 | 平台级官方 MCP（Admin 配置、全体用户可用） | ⏸️ | 暂缓：默认接什么未定；数据模型与合并逻辑预留 `scope=platform` 扩展位，Admin 总开关与总量统计能力保留 |
 
@@ -183,7 +183,7 @@ frontend/src/
 ## 4. 验证与上线
 
 - 单测：`PYTHONPATH=. .venv/bin/pytest tests/test_mcp_client.py tests/test_mcp_credentials.py tests/test_mcp_schema_adapter.py tests/test_mcp_manager_dispatch.py tests/test_mcp_settings_api.py tests/test_mcp_user_tools_e2e.py tests/test_mcp_stdio.py`——FakeMcpServer 桩覆盖：消毒降级、拒载、超限、跨用户隔离（A 配的 server B 不可见不可调）、超时结构化错误、退避、confirm_all 进确认门、`mcp.enabled=false` 全量摘除；stdio 覆盖 sandboxd JSONL 往返、断 socket、无 TTY 的固定容器边界与空闲回收后重连。
-- devserver e2e：待执行。需本地起 HTTP/stdio echo MCP server，用户在技能页 MCP 子页面真实配置后走网页对话完成「声明 → 调用 → 二轮引用」，并验证停机时人话错误、主对话不受影响；迁移在 devserver `alembic upgrade head` 后执行。
+- 测试环境 e2e：待执行。需本地起 HTTP/stdio echo MCP server，用户在技能页 MCP 子页面真实配置后走网页对话完成「声明 → 调用 → 二轮引用」，并验证停机时人话错误、主对话不受影响；迁移在测试环境中 `alembic upgrade head` 后执行。
 - 灰度与回滚：`mcp.enabled` 平台总开关默认开；出问题可由 Admin 能力页关闭并全量摘除，用户配置保留；DB 迁移 downgrade 删表回滚。
 - 观测：`agent_usage.scenario=mcp` 看调用量/失败率；技能页 MCP 子页面看各 server 状态。
 
@@ -219,11 +219,11 @@ frontend/src/
 - [x] `MCP1-005` 实现 `mcp/manager.py`：按 `(user, server)` 的工具缓存、dispatch 路由、退避、配置失效；跨用户隔离与停机错误测试通过。
 - [x] `MCP1-006` 接入按用户声明合并、`core.py` dispatch 路由、selector 合并；关闭 `mcp.enabled` 后从声明消失，桩级二轮链路通过。
 - [x] `MCP1-007` 技能页 MCP 子页面 `/skills/mcp`：列表、HTTP/stdio 表单、连接状态、凭据掩码；已从个人设置移除 MCP 导航；i18n 静态扫描、前端类型检查通过，真实页面链路待 e2e。
-- [ ] `MCP1-008` devserver e2e + 故障演练（停机、超时、删配置即时摘除）；代码与桩级测试完成，真实 5173/迁移/echo server 验收待执行。
+- [ ] `MCP1-008` 测试环境 e2e + 故障演练（停机、超时、删配置即时摘除）；代码与桩级测试完成，真实 5173/迁移/echo server 验收待执行。
 
 ### Phase 2：stdio 本地 server 与对话式管理
 
-- [ ] `MCP1-009` stdio 传输客户端：已实现 sandboxd + rootless Docker、空闲回收、崩溃重启上限；协议/参数/回收单测通过，真实 devserver 沙盒 e2e 待执行。
+- [ ] `MCP1-009` stdio 传输客户端：已实现 sandboxd + rootless Docker、空闲回收、崩溃重启上限；协议/参数/回收单测通过，真实测试环境沙盒 e2e 待执行。
 - [x] `MCP1-010` server 连接状态细览与手动「重新连接」；技能页 MCP 子页面已可触发重连并反映最新工具列表。
 - [x] `MCP1-014` `manage_mcp_servers` 工具（list/add/enable/disable/remove/test_connection，确认门，仅当前用户 scope）；已覆盖 HTTP/stdio 连接测试与安全边界，真实对话 e2e 待执行。
 - [x] `MCP1-015` ask_user secret 字段类型 + 独立凭据提交端点 + 占位 tool result；Web 密文通道、IM 链接降级、聊天草稿排除 secret 已实现，凭据值不进入响应与测试断言。

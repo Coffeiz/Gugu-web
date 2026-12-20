@@ -13,11 +13,11 @@
 - Node 认证会话对照：登录、注销和 `/auth/me` 行为测试通过；新增 Vite→Node Host 用例验证未认证拒绝、Cookie 会话、Live 事件和注销后旧 Cookie 失效。
 - Node 定向集合总计 24 项：23 通过、0 失败、1 个既有 PostgreSQL Vite 集成用例因未配置隔离测试库而跳过。跳过项不计入通过数。
 - Node WebUI typecheck 通过。
-- devserver 当前运行路径烟测：Vite 首页、site-config、Node readiness 均为 200；未经认证的 `/api/v1/live/stream` 返回 401。
+- 测试环境当前运行路径烟测：Vite 首页、site-config、Node readiness 均为 200；未经认证的 `/api/v1/live/stream` 返回 401。
 - Python 认证 Cookie/token 撤销与 Live 基线合计 33/33 通过。
 
 ## 未验收项
 
 - Vite Host 行为测试使用合成认证用户和 fake Redis subscription；真实 PostgreSQL 用户查询、security version 变更与真实 Redis Pub/Sub 没有本轮验收。
-- devserver 未配置 `GUGU_WEBUI_TEST_DATABASE_URL`，本机 PostgreSQL readiness 无响应。完成真实数据库验收的最小条件是提供专用隔离 PostgreSQL URL，并允许测试创建/删除随机 schema；Live 基础设施验收还需提供可用于测试的 Redis 连接。
+- 测试环境未配置 `GUGU_WEBUI_TEST_DATABASE_URL`，本机 PostgreSQL readiness 无响应。完成真实数据库验收的最小条件是提供专用隔离 PostgreSQL URL，并允许测试创建/删除随机 schema；Live 基础设施验收还需提供可用于测试的 Redis 连接。
 - 当前 Vite→Node 主机仅验证无凭据请求的 401。认证后的真实数据库和 Redis 事件端到端行为仍待上述测试基础设施。

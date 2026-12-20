@@ -19,7 +19,7 @@
 
 ## 验证
 
-所有命令在 devserver 原生环境执行，未使用 Docker：
+所有命令在原生测试环境中执行，未使用 Docker：
 
 - Node Host 与 Vite 隔离 PostgreSQL 集成及资料路由回归：5 passed，0 failed，0 skipped。
 - Python 会话撤销和 Cookie 基线：10 passed。

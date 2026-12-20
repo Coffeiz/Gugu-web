@@ -8,7 +8,7 @@
 
 ## Python 行为基准
 
-devserver 串行运行：
+测试环境串行运行：
 
 - `backend/tests/storage/files/test_files_api.py`
 - `backend/tests/storage/files/test_file_service.py`

@@ -15,9 +15,9 @@
 
 ## 验证
 
-- devserver Node 定向测试：22 项中 21 通过、0 失败、1 个隔离 PostgreSQL 用例因未设置测试库 URL 跳过。
-- devserver Python 偏好与 SMTP 最近邻回归：21/21 通过。
-- devserver TypeScript typecheck 与 build 通过。
+- 测试环境 Node 定向测试：22 项中 21 通过、0 失败、1 个隔离 PostgreSQL 用例因未设置测试库 URL 跳过。
+- 测试环境 Python 偏好与 SMTP 最近邻回归：21/21 通过。
+- 测试环境 TypeScript typecheck 与 build 通过。
 - Vite 首页返回 200；未认证的 SMTP 测试发送请求返回 401，确认代理路由与认证守卫生效。
 
 ## 尚未验收

@@ -21,7 +21,7 @@ backend/scripts/benchmarks/bench_rag_virtual.py
 生成 30 条真实文档向量并保存缓存：
 
 ```bash
-cd <devserver用户目录>/文档/Workspace/Gugu-web/backend
+cd backend
 PYTHONPATH=. .venv/bin/python scripts/benchmarks/bench_rag_virtual.py \
   --docs 30 \
   --embed-docs 30 \

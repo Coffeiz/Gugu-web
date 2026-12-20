@@ -12,9 +12,9 @@
 
 ## 验证
 
-- devserver Node 26.13.1：Agent 取消端口与 Redis 命令回归 `13/13` 通过，0 失败、0 跳过。
+- 测试环境 Node 26.13.1：Agent 取消端口与 Redis 命令回归 `13/13` 通过，0 失败、0 跳过。
 - WebUI 全量 TypeScript 检查通过。
-- devserver Python `tests/agent/test_run_cancellation.py`：`11/11` 通过。
+- 测试环境 Python `tests/agent/test_run_cancellation.py`：`11/11` 通过。
 - Redis 命令层通过 TCP 假 Redis 验证 AUTH、SELECT、GET、带 TTL 的 SET 与 PUBLISH 参数顺序；订阅匹配用注入式订阅器验证。**未连接真实 Redis**。
 - 本切片没有 HTTP 路由或 PostgreSQL 写入，因此未做 Vite/PG 验收。
 

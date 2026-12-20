@@ -29,12 +29,12 @@
 ## 验证
 
 - 单元回归覆盖 Responses output 解析、同 run 工具轮之后的下一次 input、canonical JSON 持久化后的跨 run 历史重放，以及 Chat Completions 出站剥离元数据。
-- 本地和 devserver 上相关历史/provider 测试均为 **68 passed**。
+- 本地和测试环境中相关历史/provider 测试均为 **68 passed**。
 - 用户随后提供的实测日志显示：两轮工具续接各自出现 Responses 404 后，全历史重试均为 200；工具执行成功，后续 Responses 请求也为 200，未再出现 400 或 Chat Completions fallback。
 
 ### 双模型同会话切换探针（2026-09-19）
 
-使用 devserver 中已配置的 Agnes Responses URL/Key，只在请求中切换模型名；没有读取真实会话，不执行真实工具，合成工具回执固定为无副作用数据。所有交叉步骤都发送完整本地历史，不带 `previous_response_id`，因此专门验证模型切换后的全历史重放形状。
+使用测试环境中已配置的 Agnes Responses URL/Key，只在请求中切换模型名；没有读取真实会话，不执行真实工具，合成工具回执固定为无副作用数据。所有交叉步骤都发送完整本地历史，不带 `previous_response_id`，因此专门验证模型切换后的全历史重放形状。
 
 - 首次探针显式发送 `tool_choice={type:function,...}`，两个模型均在首轮返回 400（上游错误类型 `upstream_error`，错误正文未落日志）。这是探针与生产 driver 的差异：Gugu 只发 tools、采用默认 auto，不发送 `tool_choice`。去掉该字段后，两模型自动工具调用都能成功；该 400 不属于模型切换故障。
 - 最小文本请求：2.5 与 3.0 的非流式、流式请求均返回 200。3.0 非流式极小 `max_output_tokens=8` 请求标记 `incomplete`，属于探针预算过低，不视为协议失败。

@@ -91,4 +91,4 @@ PTY 使用 Linux `forkpty` 启动器，通过控制管道调整尺寸。原生�
 
 Chromium 中实际渲染了终端组件。浏览器键盘输入经 Vite 和认证 WebSocket 到达 Linux PTY，并收到真实执行结果和工作区提示符。终端页面的新建和删除没有纳入这次组件验收。
 
-devserver 尚未安装运行根、PTY 启动器或加载专用 AppArmor 配置。MCP stdio 仍走原有独立路径。
+测试环境 尚未安装运行根、PTY 启动器或加载专用 AppArmor 配置。MCP stdio 仍走原有独立路径。

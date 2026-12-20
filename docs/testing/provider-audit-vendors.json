@@ -4240,7 +4240,7 @@
       "errors": 0,
       "skipped": 0,
       "durationSeconds": 13.75,
-      "notes": "补齐ffprobe后原跳过已实际执行；未使用devserver，未读取或改写运行配置。"
+      "notes": "补齐ffprobe后原跳过已实际执行；未读取或改写运行配置。"
     },
     "coreUnit": {
       "id": "core-unit-final-855",

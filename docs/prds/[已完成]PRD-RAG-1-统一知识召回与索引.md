@@ -599,10 +599,10 @@ backend/scripts/benchmarks/bench_rag_virtual.py
 
 脚本从 `backend/` 目录执行，使用当前后端配置中的 AI 和 Embedding 模型。虚拟文档默认使用随机向量，仅适合测试排序耗时；要测试真实召回质量，必须先为全部测试文档生成真实向量。
 
-在 devserver 上生成 30 条真实向量并保存缓存：
+在测试环境中生成 30 条真实向量并保存缓存：
 
 ```bash
-cd <devserver用户目录>/文档/Workspace/Gugu-web/backend
+cd backend
 PYTHONPATH=. .venv/bin/Python scripts/benchmarks/bench_rag_virtual.py \
   --docs 30 \
   --embed-docs 30 \

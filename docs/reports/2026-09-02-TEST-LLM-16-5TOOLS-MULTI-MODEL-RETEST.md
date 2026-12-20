@@ -3,7 +3,7 @@
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 > 测试日期：2026-09-02
-> 测试环境：devserver `<测试网络地址>`，代码版本 `6b125361`
+> 测试环境：测试环境 `<测试网络地址>`，代码版本 `6b125361`
 > 测试对象：MiniMax、GLM、DeepSeek、Qwen；简介/全量两种 Schema 注入模式
 > 测试目的：按照 2026-09-01 复测方法，重新验证连续会话、缓存、Token 和工具调用表现
 
@@ -138,10 +138,10 @@ PYTHONPATH=. .venv/bin/python -m scripts.diagnostics.probe_schema_accumulation_5
   --output /tmp/gugu-5tools-20260902-retest/<preset>.json
 ```
 
-- 真实 provider：是，读取 devserver 当前配置；没有把 API key 写入命令或结果。
+- 真实 provider：是，读取测试环境当前配置；没有把 API key 写入命令或结果。
 - 真实数据库：否；脚本未建立业务写入链路，`registry.dispatch` 被替换为诊断 no-op。
 - 真实用户数据：否；测试使用合成工具参数和固定脱敏 case。
-- 原始脱敏结果：devserver `/tmp/gugu-5tools-20260902-retest/{minimax,glm,deepseek,qwen}.json`，未纳入仓库，供复核本报告数字。
-- 测试过程日志：devserver `/tmp/gugu-5tools-20260902-retest/run.log`，仅用于执行排障，不作为报告数据源。
+- 原始脱敏结果：测试环境 `/tmp/gugu-5tools-20260902-retest/{minimax,glm,deepseek,qwen}.json`，未纳入仓库，供复核本报告数字。
+- 测试过程日志：测试环境 `/tmp/gugu-5tools-20260902-retest/run.log`，仅用于执行排障，不作为报告数据源。
 
 本报告只保留结构化统计和失败类别，没有写入模型正文、真实用户标识、附件名、API key、Cookie 或登录 Token。

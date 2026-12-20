@@ -14,8 +14,8 @@
 
 ## 验证
 
-- devserver：`gugu-webui` TypeScript typecheck 通过。
-- devserver：反馈 Host 路由与隔离 PostgreSQL 测试 5/5 通过，0 跳过；PG 用例在随机 schema 建表并清理。
-- devserver：Python `tests/platform/email/test_feedback_email.py` 2/2 通过，保护 Python 侧现有邮件开关行为；它不验证 Node 邮件发送。
+- 测试环境：`gugu-webui` TypeScript typecheck 通过。
+- 测试环境：反馈 Host 路由与隔离 PostgreSQL 测试 5/5 通过，0 跳过；PG 用例在随机 schema 建表并清理。
+- 测试环境：Python `tests/platform/email/test_feedback_email.py` 2/2 通过，保护 Python 侧现有邮件开关行为；它不验证 Node 邮件发送。
 - 本地仅执行 `git diff --check`，没有在本机运行测试。
 

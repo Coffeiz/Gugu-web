@@ -20,7 +20,7 @@ IM-15 PRD 已记录针对 Telegram 官方固定 HTTPS API 的窄范围 Token URL
 - 先增加 Core 行为测试；首次运行时 connector 模块尚不存在，因 `ERR_MODULE_NOT_FOUND` 失败。补入实现后，Core 测试 7/7 通过：加密存储及无密文响应、每 owner 单 Bot、跨 owner Bot ID 冲突、失败替换保留旧凭据、换 Bot 清理旧 owner 绑定、格式/owner 拒绝及固定 HTTPS/无重定向。
 - Host 路由行为测试 1/1 通过，覆盖未认证拒绝、DTO 校验、可信 owner、公开响应与错误脱敏。
 - Telegram 试投递用例先因 Host adapter 模块缺失而红；接入后私聊、已验证群、平台/Bot 停用拒发及认证 Fastify 路由 3/3 通过。Core 官方 `sendMessage` 与连接用例 8/8 通过。
-- Core 构建通过；Web Host `tsc -p tsconfig.build.json` 通过。连接/试投递目标 Node 回归共 12/12，Core 测试 suite 清单与测试元数据校验通过。当前 Gugu 2.0 checkout 不属于已配置的 Mutagen 源目录，因此本轮未同步 devserver。
+- Core 构建通过；Web Host `tsc -p tsconfig.build.json` 通过。连接/试投递目标 Node 回归共 12/12，Core 测试 suite 清单与测试元数据校验通过。当前 Gugu 2.0 checkout 不属于已配置的 Mutagen 源目录，因此本轮未同步测试环境。
 - Python 对照文件和测试已阅读，但当前本机 `python3 -m pytest` 因未安装 pytest 无法执行；未据此声称 Python pytest 通过。
 
 ## 验收边界

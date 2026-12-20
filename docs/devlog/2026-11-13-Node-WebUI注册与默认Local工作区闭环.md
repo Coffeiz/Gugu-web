@@ -10,7 +10,7 @@ Node 尚未迁移 Python 的可选 onboarding seed。本切片将该 best-effort
 
 ## 验证
 
-所有行为测试均在 devserver 原生运行，未使用 Docker：
+所有行为测试均在测试环境中原生运行，未使用 Docker：
 
 - Node 注册 Vite/Host 集成、PostgreSQL 注册事务和 `/auth/me` 路由：7 项通过，0 跳过。
 - Node TypeScript 类型检查：通过。

@@ -11,7 +11,7 @@
 - 非法 JSON 映射为 400；缺少必需字段由 Zod 校验为 400；未知 Run 返回 404。
 
 ## 保留边界
-- TypeScript Collector 已切换 devserver 的 `4320` 入口，使用仓库外的 `<devserver用户目录>/loopscope-data/loopscope.db`；未接入异常的仓库内旧数据库。旧 Python LoopScope 入口已清理。
+- TypeScript Collector 已切换测试环境的 `4320` 入口，使用仓库外的 `<采集数据目录>/loopscope.db`；未接入异常的仓库内旧数据库。旧 Python LoopScope 入口已清理。
 - 历史 Python health 版本为 0.2，TypeScript 实现为 0.3，当前服务版本已统一为 0.3。
 - 历史 Python 对损坏 JSON 返回原始字符串，Drizzle JSON mode 可能抛错；该差异已作为迁移边界记录。
 - 历史 Python 只持久化 Session/Run/Span；TypeScript 额外持久化 context_fragments、usage 和 artifacts，作为当前实现能力保留。

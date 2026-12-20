@@ -15,11 +15,11 @@
 
 ## 验证
 
-- devserver Node 26.13.1：文件夹路由、Host、PostgreSQL adapter 和路径 planner 定向回归 **16/16**，无失败或跳过。
-- devserver Node TypeScript 检查：`pnpm exec tsc --noEmit` 通过。
-- devserver Python 参考回归：文件夹 API、文件夹回收站和文件服务共 **79/79**。
+- 测试环境 Node 26.13.1：文件夹路由、Host、PostgreSQL adapter 和路径 planner 定向回归 **16/16**，无失败或跳过。
+- 测试环境 Node TypeScript 检查：`pnpm exec tsc --noEmit` 通过。
+- 测试环境 Python 参考回归：文件夹 API、文件夹回收站和文件服务共 **79/79**。
 - Vite 5174 与 Node Host 9595 的未认证 `PATCH /api/v1/folders/42/parent` 均返回 **401**，证明代理、路由和认证守卫存在；没有执行认证后的业务写入。
-- Node adapter 测试使用 mock Pool；devserver 当前未提供隔离 PostgreSQL URL，真实隔离 PG SQL、登录态 HTTP 写入和 Local 文件系统事务仍未验收。未使用 Docker。
+- Node adapter 测试使用 mock Pool；测试环境当前未提供隔离 PostgreSQL URL，真实隔离 PG SQL、登录态 HTTP 写入和 Local 文件系统事务仍未验收。未使用 Docker。
 
 ## 后续
 

@@ -1,9 +1,9 @@
-# devserver 受限资源变异测试小批报告
+# 测试环境受限资源变异测试小批报告
 
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 - 日期：2026-10-12
-- 基线：Mutagen 同步后的工作文件快照；未使用 devserver Git 元数据作为版本依据。
+- 基线：Mutagen 同步后的工作文件快照；未使用测试环境 Git 元数据作为版本依据。
 - 测试范围：`scripts/quality/mutation_scope.json` 登记的 Python 7 个目标，共生成 60 个变异。
 - 结果：60 killed、0 survived、0 timeout、0 compile error、0 runtime error、0 no coverage、0 equivalent、0 not checked；mutation score 100%（仅限本批）。
 - 执行耗时：131.5 秒。

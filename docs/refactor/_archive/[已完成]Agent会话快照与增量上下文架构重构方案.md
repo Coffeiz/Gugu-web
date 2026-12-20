@@ -381,7 +381,7 @@ messages。`snapshot_hash`、`session_info_hash` 只用于观测和一致性核�
 - [x] 给 `ConversationSession` 增加 context epoch、snapshot hash、session-info hash 和 TTL。
 - [x] 给消息补齐稳定的 `sent_at`；不再新增无业务用途的 sequence/run_id 元数据。
 - [x] 实现规范化 prompt hash，排除 cache_control、trace 和内部元数据。
-- [x] 增加 snapshot/checkpoint 数据库迁移，并在 devserver 回退基线后升级到新 P0 head。
+- [x] 增加 snapshot/checkpoint 数据库迁移，并在测试环境中回退基线后升级到新 P0 head。
 
 ### P1：统一组装入口
 

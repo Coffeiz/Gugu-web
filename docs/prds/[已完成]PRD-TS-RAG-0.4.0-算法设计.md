@@ -307,7 +307,7 @@ LoopScope 报告应能回答：
 - [x] `RAG4-013` 清理旧排序分支：Phase 2 阴影通道（`shadow_v4` 诊断、契约字段与 Python 透传）已移除，v4 直接生产交付；验收：全仓无 `shadow_v4` 残留引用。
 - [x] `RAG4-014` 阈值常量统一到 `SCORING_THRESHOLDS`（按版本一份），生产/回滚共用同一 band 逻辑；验收：v1/v4 阈值断言通过，无重复常量。
 - [x] `RAG4-015` `rank_score` 保留为候选/诊断字段（`p=1.5` 非线性词法分），仍是 v4 词法归一化输入与同分决胜依据；验收：`rank_contributions` 诊断输出正常。
-- [x] `RAG4-016` 更新测试与本文档：探针测试对齐定稿口径（0.55/0.35、乘法公式、p=1.5、note/calendar=0.8），PRD 状态行更新；验收：devserver 全量 pytest 2379 通过、TS worker 48 通过。
+- [x] `RAG4-016` 更新测试与本文档：探针测试对齐定稿口径（0.55/0.35、乘法公式、p=1.5、note/calendar=0.8），PRD 状态行更新；验收：测试环境全量 pytest 2379 通过、TS worker 48 通过。
 
 ## 10. 测试与验收标准
 
@@ -331,7 +331,7 @@ LoopScope 报告应能回答：
 
 2026-09-10 回放结论（探针 `rag_confidence_probe.py`，报告在 `backend/scripts/diagnostics/local/`，gitignored）：
 
-- 「之前那个多肉叫什么」：全来源池内两条便签以 conf_v4 0.703/0.700 登顶入选（v4×note=0.8 生效）；此前搜不到笔记的根因是 devserver `rag_auto_sources` 未含 `note`，已改回九来源全开。
+- 「之前那个多肉叫什么」：全来源池内两条便签以 conf_v4 0.703/0.700 登顶入选（v4×note=0.8 生效）；此前搜不到笔记的根因是测试环境 `rag_auto_sources` 未含 `note`，已改回九来源全开。
 - 「全天呢」：日历候选包揽前 6 中的 5 席（0.66–0.69 刚过首选线），calendar=0.8 档位行为正确。
 - 重复文件/同文档多 chunk：生产同款去重（hash + bigram 相似度 ≥0.85 + max_per_source/parent=3 + 3000 字符预算）复刻进探针后，观察榜保留全部候选供诊断，入选集合不再被重复内容挤占。
 

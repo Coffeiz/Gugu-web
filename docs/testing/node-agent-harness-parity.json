@@ -15721,7 +15721,7 @@
         "skipped": 0
       },
       "typecheckAndBuild": "Core、Core 测试源码、Web Host 类型检查及 Core/Web Host 构建通过",
-      "python": "未运行：devserver 当前仓库缺少 .venv/bin/pytest",
+      "python": "未运行：测试环境当前仓库缺少 .venv/bin/pytest",
       "externalServices": "未验收真实 PostgreSQL、Redis、平台执行或付费 Provider"
     }
   }

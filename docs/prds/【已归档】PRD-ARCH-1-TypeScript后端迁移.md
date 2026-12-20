@@ -172,4 +172,4 @@ Python 调用 TS 模块必须使用 stdin/stdout 或明确的本地协议，输�
 - `backend/config.override.json`、`.env`、数据库和用户文件属于运行数据，测试、构建、同步和部署不得覆盖。
 - 日志不得写入聊天正文、附件内容、真实用户名、Token、API Key 或签名 URL；诊断使用脱敏 fingerprint。
 - destructive 工具必须经过代码确认门；不能通过提示词、正则或 UI 状态替代后端权限检查。
-- devserver 和生产环境只消费已构建制品；运行时目录使用明确权限并排除出 Git。
+- 测试环境和生产环境只消费已构建制品；运行时目录使用明确权限并排除出 Git。

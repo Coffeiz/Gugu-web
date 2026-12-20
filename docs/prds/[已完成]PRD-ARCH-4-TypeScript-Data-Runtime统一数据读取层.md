@@ -108,17 +108,17 @@ TS RAG 或 Python Agent 编排
 
 - 本地 `backend/ts` typecheck 通过。
 - Data Runtime 契约测试通过，覆盖 owner 成功、空 owner 拒绝和跨 scope 拒绝。
-- devserver Node 22 环境下 TS typecheck 通过。
-- devserver TS 测试 24 项全部通过。
+- 测试环境 Node 22 环境下 TS typecheck 通过。
+- 测试环境 TS 测试 24 项全部通过。
 - Data Runtime chunk/digest、增量 patch、TTL/revision、Knowledge/Canvas/Memory/StorageReader 和 RAG batch 适配测试通过。
 - 本地 TS 测试总数增至 31 项，全部通过。
-- devserver Node 22 下 TS 类型检查和 31 项测试全部通过；修正 benchmark 后，真实账号 A/B 的 Python 来源读取中位数为 1,173.49ms，TS 常驻 sidecar 构建/索引按来源中位数为 1.82～337.93ms。
+- 测试环境 Node 22 下 TS 类型检查和 31 项测试全部通过；修正 benchmark 后，真实账号 A/B 的 Python 来源读取中位数为 1,173.49ms，TS 常驻 sidecar 构建/索引按来源中位数为 1.82～337.93ms。
 - 修正后的统计按“Python 已分块结果还原为父文档 → TS 单次构建分块”比较：文件为 Python 385 chunk、TS 385 chunk；对话为 Python 2,508 chunk、TS 2,508 chunk；其余来源 chunk 数量也全部一致。此前的差异来自 benchmark 将 Python canonical 文本再次交给来源专用 adapter，造成重复拼装和二次分块，已修正。
 - 当前 TypeScript 测试为 34 项全部通过；新增来源读取、显式 StorageReader、带 revision 的批量缓存入口均有回归覆盖。
 
 ### 后续验证要求
 
-- 使用真实 devserver 数据验证项目、文件元数据和对话读取数量、游标连续性及 owner 隔离。
+- 使用真实测试环境数据验证项目、文件元数据和对话读取数量、游标连续性及 owner 隔离。
 - 对同一 revision 连续读取验证缓存命中和 30 分钟 TTL；修改一个 source 后验证只失效对应 source。
 - 注入数据库断连、超时、空结果和非法 scope，确认错误分类及连接回收。
 - 生产调用统一使用 `loadRagBatchCached()`；在尚未建立独立 TS 进程入口前，Python 继续负责认证和 Agent 编排，不能并行启动第二套业务 loader。
@@ -143,6 +143,6 @@ TS RAG 或 Python Agent 编排
 - [x] Phase 3：接入 Python 业务 revision 事件，按 owner/scope/source 精确失效，支持删除、权限变化操作类型和跨进程事件协议诊断。
 - [x] Phase 4：实现 document/chunk DTO、稳定 chunk key、digest 比较和增量 upsert/delete。
 - [x] Phase 4：补齐 Knowledge、Memory、Canvas、StorageReader 适配器，保持权限和字段语义一致。
-- [x] Phase 5：用真实 devserver 数据完成 Python loader 与 TS Data Runtime 的 A/B 结果和性能对比。
+- [x] Phase 5：用真实测试环境数据完成 Python loader 与 TS Data Runtime 的 A/B 结果和性能对比。
 - [x] Phase 5：提供统一 `loadRagBatchCached()` 生产入口、逐来源缓存状态和明确回滚边界；Python 保留认证与编排 owner。
 - [x] Phase 5：完成来源读取回归、监控字段和文档收口。

@@ -2,7 +2,7 @@
 
 ## 范围与安全边界
 
-在已授权的单用户 devserver 数据上，以只读方式读取八类 canonical source records，分别调用 TS worker 的 `adapt` 与 Cython `project_source_records`。仅在进程内处理正文；TS index 目录使用临时目录。没有写入业务数据库、持久 RAG 索引、向量缓存或仓库用户配置。报告不保留账号、记录 ID、标题和正文。
+在已授权的单用户测试环境数据上，以只读方式读取八类 canonical source records，分别调用 TS worker 的 `adapt` 与 Cython `project_source_records`。仅在进程内处理正文；TS index 目录使用临时目录。没有写入业务数据库、持久 RAG 索引、向量缓存或仓库用户配置。报告不保留账号、记录 ID、标题和正文。
 
 比较口径为 TS wire 文档经现有 `wire_document_to_persistent` 规范化后的 `IndexDocument`，与 Cython 输出逐条比较顺序及全部 dataclass 字段。耗时不是严格同层基准：TS 时间含 JSONL worker 往返，Cython 时间为进程内 projection，主要验收结果一致性。
 

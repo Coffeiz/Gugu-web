@@ -42,7 +42,7 @@ A 使用修复前 Git HEAD（`84c26ff74`）的源码，B 使用工作区修复�
 
 ## 验证
 
-- devserver 串行 pytest：observability、QQ、私聊路由、Mermaid、IM 中断持久化合计 **199 项通过**。
+- 测试环境串行 pytest：observability、QQ、私聊路由、Mermaid、IM 中断持久化合计 **199 项通过**。
 - LoopScope storage：**4 项通过**，TypeScript 类型检查通过。
 - 补充覆盖终态永久失败的重试上限、400 不重试、运行中快照不重试、关闭帧失败向调用方报错。
 - `git diff --check` 通过。结构检查未发现修改后的函数签名不兼容；归一化测试替身出现短片段重复提示，未据此改动无关测试。

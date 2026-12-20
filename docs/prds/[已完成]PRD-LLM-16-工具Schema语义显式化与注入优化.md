@@ -20,7 +20,7 @@
 | Phase 5：description 优化 | ✅ 已完成 | 完成全量审计和第一批高成本工具压缩，保留不可结构化语义 |
 | Phase 6：A/B 与真实业务灰度 | ✅ 已完成 | 已完成连续会话 A/B；生产模式收敛为简介模式与全量模式 |
 | Phase 7：工具编写规范与文档收尾 | ✅ 已完成 | 已完成工具 README、职责边界、可选字段和格式约束规范 |
-| Phase 8：全量工具 Schema 源码规范化 | ✅ 已完成 | 101 个注册工具已完成源码规范化、运行时直出和 devserver 注册/注入/按需获取/dispatch 回归；README 与报告已同步 |
+| Phase 8：全量工具 Schema 源码规范化 | ✅ 已完成 | 101 个注册工具已完成源码规范化、运行时直出和测试环境注册/注入/按需获取/dispatch 回归；README 与报告已同步 |
 
 ## 1. 背景与目标
 
@@ -301,7 +301,7 @@ create_event(title(string,必填), date(string,必填), all_day(boolean,必填),
 
 当前工具 Schema 的生产实现已收敛为简介模式 `description` 和全量模式 `full`，两者共享源码中的规范 Schema。简介模式只注入名称、短描述、字段签名和路由线索，需要时通过 `get_tool_schema` 获取完整定义；全量模式直接注入完整 Schema，适合复杂任务和准确性优先场景。
 
-在 devserver 真实 provider 配置、连续 20 个脱敏 case 的复测中：
+在测试环境中真实 provider 配置、连续 20 个脱敏 case 的复测中：
 
 | 指标 | 简介模式 | 全量模式 |
 |---|---:|---:|
@@ -391,7 +391,7 @@ create_event(title(string,必填), date(string,必填), all_day(boolean,必填),
 - [x] 使用固定脱敏 case 对当前完整 Schema 和精简后的完整 Schema 进行 20 轮 shadow A/B。
 - [x] 对比每轮 token、总 token、错误率、恢复轮数、成功率和耗时，并保留原始 JSON 结果。
 - [x] 完成初步根因分类；单独区分工具路由/调用轨迹与 Schema 校验错误，避免把合理辅助调用计入 Schema 错误率。
-- [x] 使用 devserver 测试账号完成只读、创建、更新和副作用工具的业务回归；副作用操作遵循确认门并在测试中拦截真实写入。
+- [x] 使用测试账号完成只读、创建、更新和副作用工具的业务回归；副作用操作遵循确认门并在测试中拦截真实写入。
 - [x] 根据结果收敛为简介模式与全量模式；旧版 compact/full 命名仅保留为历史报告或存量配置兼容，不进入新 API。
 
 ### Phase 7：工具编写规范与文档收尾
@@ -412,7 +412,7 @@ create_event(title(string,必填), date(string,必填), all_day(boolean,必填),
 - [x] 将日期、时间和其他格式约束写入 `pattern` 或结构条件，必要时配极短说明；日期使用 `YYYY-MM-DD` pattern，时间使用严格 24 小时制 pattern，全天使用显式 `all_day`，文件/空间/动作使用条件 Schema。
 - [x] 增加一致性测试，验证每个注册工具的源码 `input_schema` 与规范化结果完全一致，且 `to_openai()`/`to_anthropic()` 不再改变 Schema 内容；当前 101 个工具 `noncanonical=0`。
 - [x] 为迁移后的工具补齐合法正例、缺字段反例、互斥字段反例、嵌套数组/对象反例和历史兼容测试；覆盖 `test_tool_schema_security_contract.py`、`test_tool_schema_validation.py` 及 legacy input 兼容断言。
-- [x] 使用 devserver 对全部工具执行 Schema 注册、能力注入、按需获取和 dispatch 回归；确认工具数量、Schema digest 和错误 trace 无异常变化。
+- [x] 使用测试环境对全部工具执行 Schema 注册、能力注入、按需获取和 dispatch 回归；确认工具数量、Schema digest 和错误 trace 无异常变化。
 - [x] 将 `_compact_schema` 降级为迁移期 lint；provider 输出直接复制源码 Schema，不再依赖运行时 Schema 转换，禁止新增工具依赖运行时 Schema 转换。
 - [x] 更新工具编写 README、报告和变更记录，记录迁移前后 Schema 字符数、token、准确率和未迁移工具清单。
 

@@ -15,8 +15,8 @@
 
 ## 验证结果
 
-- devserver Node TypeScript typecheck 通过。
-- devserver Node workspace directory route、Host、PostgreSQL 与 Vite 集成回归共 **9/9 通过、0 跳过**。
-- devserver Python 基准 `test_workspace_directories.py`、`test_workspace_canonical_mounts.py`、`test_folder_workspace_write_access.py` 共 **28/28 通过**。
+- 测试环境 Node TypeScript typecheck 通过。
+- 测试环境 Node workspace directory route、Host、PostgreSQL 与 Vite 集成回归共 **9/9 通过、0 跳过**。
+- 测试环境 Python 基准 `test_workspace_directories.py`、`test_workspace_canonical_mounts.py`、`test_folder_workspace_write_access.py` 共 **28/28 通过**。
 - 本地没有运行测试。真实 sandboxd/PTy 进程及 Host ACL 权限行为未在本集成用例中启动；测试注入了临时目录创建端口，因此不能据此声称真实沙盒权限验收完成。
 

@@ -304,7 +304,7 @@ Phase 2 验收标准：
 1. 五套 palette 均同时提供 light/dark 定义，并覆盖合同要求的操作、选中、焦点、状态、品牌、分隔线和滚动条 token。
 2. 四套笔记色系的标准色在 Design 页面可识别，邻近色之间具备明确层级，不使用单一主色机械替换。
 3. palette 文件不依赖用户输入拼接选择器；未知配色不会产生未定义 CSS 选择器。
-4. `tokens/palettes/index.css` 和 `tokens/index.css` 的导入链路在本地构建和 devserver 均可解析。
+4. `tokens/palettes/index.css` 和 `tokens/index.css` 的导入链路在本地构建和测试环境均可解析。
 5. 合同测试验证每套 palette 的 token 完整性，且新增 palette 不要求新增页面组件样式。
 
 Phase 2 完成定义：

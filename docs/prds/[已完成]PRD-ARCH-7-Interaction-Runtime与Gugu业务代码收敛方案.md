@@ -135,7 +135,7 @@ Runtime 内部继续负责：
 
 验证顺序：
 
-1. 先锁定 Runtime 版本契约，确认 Gugu `package.json`、lockfile、`node_modules` 和 devserver 实际构建版本一致。
+1. 先锁定 Runtime 版本契约，确认 Gugu `package.json`、lockfile、`node_modules` 和测试环境实际构建版本一致。
 2. 使用 Runtime fake adapter 测试 `active → landing → revealing → idle/settled`，覆盖 cancel、interrupt 和 regrab。
 3. 使用 Gugu fake API 测试 placeholder、连续 regrab、服务端失败、实时刷新延后和 settled 后刷新。
 4. 使用 Playwright 真实拖拽覆盖抽屉到画布、画布回抽屉、鼠标持续停留在落点和鼠标已离开四种情况。

@@ -31,7 +31,7 @@ Node Host 已接入现有节点加入画布、条目更新、置顶和移除：
 
 ## 验证
 
-所有测试在 devserver 原生运行，未使用 Docker：
+所有测试在测试环境中原生运行，未使用 Docker：
 
 - Mind Node 定向套件及两条 Vite 隔离 PostgreSQL 集成：**42/42 通过、0 失败、0 跳过**。
 - 一条集成进入依赖注入 Host，验证重复添加幂等、条目更新、置顶后的坐标/z、关系脱离、软删除后便签仍保留，以及 Undo 写入数。
@@ -43,9 +43,9 @@ Node Host 已接入现有节点加入画布、条目更新、置顶和移除：
 ### 当前树复验
 
 - 修正 `mind-ref-node-create-postgres.ts` 的 adapter 返回类型，使其准确表达 bigint 字符串已规范化为数字；新增 PostgreSQL adapter 回归，保护字符串 ID 的运行时映射。
-- devserver Node WebUI typecheck 通过；Mind 画布/引用节点定向 Node 与两条 Vite 隔离 PostgreSQL 集成 **25/25 通过、0 失败、0 跳过**。
+- 测试环境 Node WebUI typecheck 通过；Mind 画布/引用节点定向 Node 与两条 Vite 隔离 PostgreSQL 集成 **25/25 通过、0 失败、0 跳过**。
 - Vite→生产 `startServer`→Node Host→隔离 PostgreSQL 覆盖画布/条目读写、软删保留普通记录、project/file/event 引用、引用幂等、关系创建/删除、owner 隔离；注入 Host 集成覆盖画布便签和置顶操作。
-- 对照 Python 基线文件 `test_mind_api.py`、`test_mind_canvas_tools.py`、`test_canvas_layout.py`、`test_undo_mind.py` 串行运行：**68 passed**。测试通过 `compat/core-python/src` 加载仓库自带的 Python Core；使用既有 devserver pytest 环境，未修改运行配置。
+- 对照 Python 基线文件 `test_mind_api.py`、`test_mind_canvas_tools.py`、`test_canvas_layout.py`、`test_undo_mind.py` 串行运行：**68 passed**。测试通过 `compat/core-python/src` 加载仓库自带的 Python Core；使用既有测试环境 pytest 环境，未修改运行配置。
 - 受影响的项目/日历生产组合根 Vite/隔离 PG 集成补跑：**1/1 通过、0 跳过**；Mind、项目/日历相关随机 schema 复查残留 **0**。
 - `ripwire --quality-delta` 在共享 Mind 改动中报告三个 PostgreSQL runtime 工厂共用事务包装的 2 条门禁级重复项；本切片只修复 ID 类型契约，保留该结构债务供后续协调收敛。
 - Redis 跨进程广播仍未验收。

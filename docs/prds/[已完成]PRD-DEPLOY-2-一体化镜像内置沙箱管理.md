@@ -2,7 +2,7 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：已完成；单镜像内置 Rootless 沙盒已实现，自动化回归、devserver 容器验证及 fnOS 真机验收均已完成。
+> 状态：已完成；单镜像内置 Rootless 沙盒已实现，自动化回归、测试环境容器验证及 fnOS 真机验收均已完成。
 > 创建：2026-09-27
 > 最近更新：2026-10-12
 > 关联模块：`Dockerfile`、`backend/docker-entrypoint.sh`、`backend/agent/sandbox/`、`docker-compose.yml`、`docker-compose.prod.yml`、`.github/workflows/docker-release.yml`
@@ -153,30 +153,30 @@ docker-compose.yml / docker-compose.offline.yml   【修改】默认 app 不挂 
 - [x] `DEPLOY2-031` 更新 README、quick-deploy、Dockerfile 注释、Admin 文案和 CHANGELOG，统一说明 fnOS 外层 privileged、内层 Rootless、个人信任边界、无 cgroup 硬保证。
 - [x] `DEPLOY2-032` 逐条对照本 PRD 检查实现与测试：不存在宿主 socket 默认/探测/挂载；embedded/external 责任边界一致；网络策略和数据权限无静默降级。记录偏差，先修复再构建。
 
-### Phase 4：devserver 构建 fnOS 导入包
+### Phase 4：测试环境构建 fnOS 导入包
 
-- [x] `DEPLOY2-040` 在 devserver 按仓库 local skill 同步后的代码构建唯一候选镜像；检查 Docker context、磁盘余量、tag 不冲突，不清理用户数据或运行中的服务。
-- [x] `DEPLOY2-041` 导出**未压缩 `.tar`** 到 `<devserver用户目录>`，验证 tar 可列举、导入结构完整、记录 SHA-256 / 镜像 ID / 大小；不覆盖已有文件、不生成 `.tar.gz`。
+- [x] `DEPLOY2-040` 在测试环境中按仓库 local skill 同步后的代码构建唯一候选镜像；检查 Docker context、磁盘余量、tag 不冲突，不清理用户数据或运行中的服务。
+- [x] `DEPLOY2-041` 导出**未压缩 `.tar`** 到 `<导出目录>`，验证 tar 可列举、导入结构完整、记录 SHA-256 / 镜像 ID / 大小；不覆盖已有文件、不生成 `.tar.gz`。
 - [x] `DEPLOY2-042` 交付候选 tar、校验信息与 fnOS privileged 部署步骤；用户完成 fnOS 真机导入和验收，所有计划内验收项通过。
 
-#### 2026-09-29 devserver 冒烟记录
+#### 2026-09-29 测试环境冒烟记录
 
 - 外层 Docker 使用 `--privileged` 启动单个候选 app 容器；只绑定临时 `/data`、`/config`，没有挂载宿主 Docker Socket，也没有启动外部 `sandboxd` 容器。
 - 内部 daemon `SecurityOptions` 含 `name=rootless`，RootlessKit 使用 `slirp4netns`，Docker API 只监听 `/run/user/1000/docker.sock`。首次 sandboxd 状态探测校验并导入 schema v2 bundle 后，沙盒与 egress-proxy 两张镜像均可用。
 - 实际 sandboxd `execute` RPC 与 `network=none` 子容器 shell 均通过；执行身份为 UID/GID 65532。对 `/data/users` 下的临时授权目录完成 bind mount 读写；外层容器重启后健康检查恢复，bundle 镜像仍可使用。
 - 构建时验证运行时包版本：`docker.io` / `docker-cli` `26.1.5+dfsg1-9+deb13u1`、`rootlesskit` `2.0.2-2+b9`、`slirp4netns` `1.2.1-1.1`、`fuse-overlayfs` `1.14-1+b1`、`uidmap` `1:4.17.4-2`。候选镜像平台为 `linux/amd64`，镜像 `Size` 为 1,488,515,770 字节。
-- 已导出 `<devserver用户目录>/gugu-web-fnos-rootless-poc-20260929.tar`，未压缩，1,488,567,808 字节；SHA-256：`6c9da98a2d0a36d2eddf61822c6e4c41c74ad0a15e23f39c8665e144b0eca501`；镜像 ID：`sha256:f706f4cf9e9596dce93c73a200606582a33fd8e5d159264db4223b03771b9871`。tar 包含单一 `coffeiz/gugu-web:rootless-poc-20260929` repo tag，成员完整可列举。
-- devserver 测试内核为 `7.0.0-31-generic`，Docker 报告 cgroup v2、`CgroupDriver=none`；这不是 fnOS 内核验证，也不提供 cgroup 硬限额结论。
-- 本条记录仅反映 2026-09-29 devserver 冒烟时的阶段状态；后续 fnOS 真机全量验收已完成，当前结论见下方验收结果。
+- 已导出 `<导出目录>/gugu-web-fnos-rootless-poc-20260929.tar`，未压缩，1,488,567,808 字节；SHA-256：`6c9da98a2d0a36d2eddf61822c6e4c41c74ad0a15e23f39c8665e144b0eca501`；镜像 ID：`sha256:f706f4cf9e9596dce93c73a200606582a33fd8e5d159264db4223b03771b9871`。tar 包含单一 `coffeiz/gugu-web:rootless-poc-20260929` repo tag，成员完整可列举。
+- 测试环境的内核为 `7.0.0-31-generic`，Docker 报告 cgroup v2、`CgroupDriver=none`；这不是 fnOS 内核验证，也不提供 cgroup 硬限额结论。
+- 本条记录仅反映 2026-09-29 测试环境冒烟时的阶段状态；后续 fnOS 真机全量验收已完成，当前结论见下方验收结果。
 
 ## 7. 验收结果与边界
 
 | 验收项 | 结果 | 证据/边界 |
 |---|---|---|
-| 单镜像运行内置 Rootless daemon，无 Compose、宿主 Docker Socket 或独立 sandboxd | 已完成 | devserver 候选镜像验证；fnOS 正确启用 privileged 的实例已由用户确认 Shell 可运行。 |
-| 授权工作区 bind mount 与逐命令执行隔离 | 已完成 | devserver 容器 smoke、自动化执行器与权限边界回归。 |
+| 单镜像运行内置 Rootless daemon，无 Compose、宿主 Docker Socket 或独立 sandboxd | 已完成 | 测试环境候选镜像验证；fnOS 正确启用 privileged 的实例已由用户确认 Shell 可运行。 |
+| 授权工作区 bind mount 与逐命令执行隔离 | 已完成 | 测试环境容器 smoke、自动化执行器与权限边界回归。 |
 | 管理器/daemon/bundle 不可用时 fail-closed；不回退 Rootful 或 app 本机执行 | 已完成 | 自动化故障路径与部署模式回归；Admin 提供运行状态和失败原因。 |
-| `network=none` 与 egress 策略 | 已完成 | devserver 与 fnOS 真机验证通过；受控代理策略及失败关闭边界符合预期。 |
+| `network=none` 与 egress 策略 | 已完成 | 测试环境与 fnOS 真机验证通过；受控代理策略及失败关闭边界符合预期。 |
 | PTY、MCP stdio、并发、取消、超时与资源清理 | 已完成 | 自动化回归及 fnOS 真机组合验收通过。 |
 | fnOS 外层 privileged、持久挂载与 Shell | 已完成 | 正确的新镜像实例 `gugu-web2` 启动并运行 Shell；最初检查旧实例造成的状态误判已在 devlog 记录。 |
 | fnOS 部署与运行组合验收 | 已完成 | 用户此前已完成目标 NAS 上的部署、网络、执行链路、重启持久性及隔离验证。 |

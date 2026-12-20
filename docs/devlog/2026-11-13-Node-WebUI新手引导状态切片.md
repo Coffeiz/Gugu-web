@@ -15,7 +15,7 @@
 
 ## 验证
 
-以下检查均在 devserver 执行：
+以下检查均在测试环境中执行：
 
 - Node Host 定向测试：1 通过、0 失败；覆盖未认证拒绝、owner 隔离、字段校验、步骤去重、seed 保留和 reopen 行为。
 - PostgreSQL 集成测试：因未配置 `GUGU_WEBUI_TEST_DATABASE_URL` 跳过，真实数据库持久化仍待隔离测试库验收。

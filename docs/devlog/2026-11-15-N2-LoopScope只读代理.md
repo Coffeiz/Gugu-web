@@ -10,10 +10,10 @@
 
 ## 验证
 
-- devserver 先运行新增行为测试，明确缺少目标模块失败；实现后真实合成 HTTP Collector 的鉴权/白名单/重复 query/不转发 token 与 cookie/响应头/302 不跟随测试转绿。
+- 测试环境先运行新增行为测试，明确缺少目标模块失败；实现后真实合成 HTTP Collector 的鉴权/白名单/重复 query/不转发 token 与 cookie/响应头/302 不跟随测试转绿。
 - `compat/tests/test_loopscope_proxy.py` 通过 httpx 合成 Collector 直接运行 Python handler，相同协议与路径行为 1/1。它不启动真实 Collector，不改 Python 参考实现。
 - 生产集成复用个人数据任务的隔离 PG/认证夹具，使用真实 `startServer`、真实认证用户和独立合成 Collector 验证未认证 401、普通读取及真实 HTTP SSE 透传，取消下游后确认上游连接实际关闭。与协议测试合计 2/2，通过且正常退出。
-- 本地与 devserver 的 Host 实现、协议测试和生产集成三个文件 SHA-256 一致。测试元数据已由主会话登记，未重复覆盖清单。
+- 本地与测试环境的 Host 实现、协议测试和生产集成三个文件 SHA-256 一致。测试元数据已由主会话登记，未重复覆盖清单。
 
 ## 范围与限制
 

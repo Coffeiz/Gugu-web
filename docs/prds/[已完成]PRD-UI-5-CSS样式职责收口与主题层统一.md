@@ -191,7 +191,7 @@ frontend/src/assets/styles/
 ### Phase 3：组件样式与优先级治理（✅ 已完成，2026-08-30）
 
 - [x] `UI5-005` 完成组件域治理：日历、文件卡、通用弹层和基础表单的颜色/阴影迁移至语义或组件 token，非 Runtime 主题层禁止强制覆盖 Runtime 的 `transform`、`transition`、`opacity`。
-- [x] `UI5-006` 补齐 CSS ownership/主题入口静态回归测试；已通过 `typecheck`、`test:run`、`build` 和 devserver 路由冒烟。
+- [x] `UI5-006` 补齐 CSS ownership/主题入口静态回归测试；已通过 `typecheck`、`test:run`、`build` 和测试环境路由冒烟。
 
 #### Phase 3 实施结果
 

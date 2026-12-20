@@ -272,7 +272,7 @@ ScheduledReportResult(
 - [x] 有副作用失败不会自动重放。
 - [x] 删除旧 execution/report 日志、兼容分支和无效分类测试。
 - [x] 补充 API、Agent 工具和 runner 回归测试。
-- [x] 在 devserver 执行后端回归测试、`git diff --check`，并验证 QQ/网页投递。
+- [x] 在测试环境中执行后端回归测试、`git diff --check`，并验证 QQ/网页投递。
 
 ### Phase 5：数据库清理（已完成）
 

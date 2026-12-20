@@ -6,7 +6,7 @@
 
 - 状态：P0–P5 已完成代码收口；受控 egress 的 Compose 代理、隔离网络和 sandboxd 门禁已完成，P6 的生产 ACL apply、真实网络回归与逐用户验收仍进行中
 - 目标：默认使用用户独立沙盒；工作区只作为默认目录，再评估 Docker/Podman 后端
-- 首版平台：devserver/Linux 本机执行
+- 首版平台：Linux 测试环境本机执行
 - 后续平台：macOS、Windows 复用执行器接口，暂不承诺相同隔离强度
 
 ### 自动模式授权
@@ -587,7 +587,7 @@ Docker/Podman 不属于当前首版交付。后续只实现 `ShellSandbox` 的�
 
 | 检查项 | 结果 | 结论 |
 |---|---|---|
-| devserver 操作系统 | Linux 7.0.0 x86_64 | 满足首版 Docker 后端目标平台 |
+| 测试环境操作系统 | Linux 7.0.0 x86_64 | 满足首版 Docker 后端目标平台 |
 | Docker | 29.1.3，可通过 `/var/run/docker.sock` 访问 | 技术上可接入，但当前是 rootful daemon，不能直接作为不受限的 Agent 子进程入口 |
 | Podman | 未安装 | 本阶段不选 Podman |
 | cgroup | cgroup v2 | 可实现 CPU、内存和进程数限制 |
@@ -600,7 +600,7 @@ Docker/Podman 不属于当前首版交付。后续只实现 `ShellSandbox` 的�
 
 ### 9.4 Rootless Docker 实测（2026-08-25）
 
-- devserver 已安装 `uidmap`、`rootlesskit`、`slirp4netns`、`fuse-overlayfs`，并为 `coffeiz` 开启 user lingering。
+- 测试环境已安装 `uidmap`、`rootlesskit`、`slirp4netns`、`fuse-overlayfs`，并为 `coffeiz` 开启 user lingering。
 - Ubuntu 的 AppArmor `apparmor_restrict_unprivileged_userns=1` 已通过官方建议的 RootlessKit 专用 profile 放行；rootful Docker daemon 和 Gugu 服务未停用。
 - 用户级 Rootless Docker 29.7.2 已运行在独立 socket：`/run/user/<uid>/docker.sock`，不使用 `/var/run/docker.sock`。
 - 三个 Gugu systemd 服务的模板已由 `start.sh install` 自动写入运行用户 UID 对应的
@@ -627,7 +627,7 @@ subordinate UID/GID；宿主机登录用户继续保留目录 owner，映射组�
 2. 清理 Docker build cache/无用镜像并预留容器存储空间；至少保证基础镜像、workspace 临时层和输出缓冲有明确配额。
 3. 固定基础镜像 digest，禁止工具根据用户输入选择镜像、挂载路径、特权模式或 Docker socket。
 4. 明确容器参数：非 root 用户、`--read-only` 根文件系统、workspace 单独可写挂载、默认 `--network=none`、tmpfs 大小、CPU/内存/PID 限制和强制销毁。
-5. 用最小固定镜像完成 smoke test；当前已实现 `DockerSandboxExecutor` 的固定参数构建、digest 校验和执行结果契约，但在 Rootless Docker、镜像 digest 和 devserver smoke test 完成前不得打开生产开关。
+5. 用最小固定镜像完成 smoke test；当前已实现 `DockerSandboxExecutor` 的固定参数构建、digest 校验和执行结果契约，但在 Rootless Docker、镜像 digest 和测试环境 smoke test 完成前不得打开生产开关。
 
 ## 10. 命令风险策略
 
@@ -779,20 +779,20 @@ backend/tests/test_workspace_binding.py
 - [x] 用户页面增加危险 Shell 命令个人开关，默认关闭，并受 Admin 总开关限制。
 - [x] 工作区状态与当前会话绑定 API 客户端入口。
 - [x] 补权限、路径逃逸、软链接、危险命令、超时、输出超限和并发测试。
-- [ ] 在 devserver 完成本机执行 smoke test。
+- [ ] 在测试环境中完成本机执行 smoke test。
 
 ### Phase 5：隔离增强（已完成基础生产门禁）
 
-- [x] 评估 Docker/Podman 在 devserver 的可用性和资源成本；Docker 可用，Podman 未安装，磁盘余量暂时阻塞实施。
+- [x] 评估 Docker/Podman 在测试环境的可用性和资源成本；Docker 可用，Podman 未安装，磁盘余量暂时阻塞实施。
 - [x] 建立带 `com.gugu.sandbox=true` 标签的运行态资源清理边界；不执行全局 Docker prune。未使用镜像/卷的长期保留策略移入 Phase 6。
-- [x] 准备 devserver Rootless Docker 用户级 daemon，移除测试执行路径对 rootful Docker socket 的直接依赖；生产部署仍需配置专用 sandboxd。
+- [x] 准备测试环境 Rootless Docker 用户级 daemon，移除测试执行路径对 rootful Docker socket 的直接依赖；生产部署仍需配置专用 sandboxd。
 - [x] 实现容器版 `DockerSandboxExecutor`，复用 Phase 1 的执行结果、超时、输出截断和权限撤销契约；Docker 未就绪时不回退本机执行器。
 - [x] 固定容器参数：非 root、只读根文件系统、断网、cap-drop、no-new-privileges、Docker 内置 seccomp/AppArmor、PID/CPU/内存/tmpfs/ulimit 限制。
 - [x] 增加镜像 digest 格式校验和 `--pull=never`，执行阶段不允许隐式拉取或由用户选择镜像。
-- [x] 准备 devserver 的 Rootless Docker、user namespace、cgroup v2、fuse-overlayfs 和 systemd lingering；`gugu-sandbox` 专用部署用户仍待生产化。
+- [x] 准备测试环境的 Rootless Docker、user namespace、cgroup v2、fuse-overlayfs 和 systemd lingering；`gugu-sandbox` 专用部署用户仍待生产化。
 - [x] 让探测和执行器优先使用当前用户 Rootless socket；systemd 模板和运行时自动发现双重覆盖，避免误连 rootful socket。
-- [x] 固定 devserver smoke test 使用的 `debian:bookworm-slim` 镜像 digest，并验证容器内非 root 用户；仍需生成第三方许可证清单。
-- [x] 在 devserver 完成真实 smoke：容器 UID `65532`、workspace 可写、`getent hosts example.com` 失败、只读根文件系统写入被拒绝；固定参数包含 CPU/内存/PID/tmpfs/ulimit 限制。
+- [x] 固定测试环境 smoke test 使用的 `debian:bookworm-slim` 镜像 digest，并验证容器内非 root 用户；仍需生成第三方许可证清单。
+- [x] 在测试环境中完成真实 smoke：容器 UID `65532`、workspace 可写、`getent hosts example.com` 失败、只读根文件系统写入被拒绝；固定参数包含 CPU/内存/PID/tmpfs/ulimit 限制。
 - [x] 生成固定 Debian 镜像的第三方包清单 `licenses/sandbox-debian-bookworm-slim.txt`，保留镜像 digest、包版本和许可证查阅位置。
 - [x] OSS 模式下为每个用户创建独立本地 Shell 持久空间，默认配额 512 MB，并接入 Admin 配额管理；OSS 对象存储不作为容器 bind mount。
 - [x] 初始化 Rootless bind mount 的 subordinate group/default ACL 计划脚本和部署入口；真实生产 apply 验收移入 Phase 6。
@@ -806,7 +806,7 @@ backend/tests/test_workspace_binding.py
 - [x] 增加 egress 请求参数、10 分钟 session 级确认、sandboxd 过期时间校验和受控代理格式校验。
 - [x] 未部署隔离网络时硬拒绝 egress，禁止用 Docker bridge 或 HTTP_PROXY 环境变量伪装安全隔离。
 - [x] Compose 部署独立 egress proxy 网络；容器只加入 `gugu-sandbox-egress`，sandboxd 在 Docker 权限边界内校验网络存在性。
-- [ ] 在具备 Rootless Docker 的 devserver/生产环境完成真实 egress 访问、内网拒绝、代理绕过和容器残留回归。
+- [ ] 在具备 Rootless Docker 的测试环境/生产环境完成真实 egress 访问、内网拒绝、代理绕过和容器残留回归。
 - [x] system executor 不再错误绑定当前 LLM preset 的 `deployment_mode`；只有 Admin 与用户两级 system 开关同时开启时才可用。多租户部署默认关闭该能力。
 - [x] 增加 Admin “Shell 沙盒”管理页面和状态接口：关闭时禁用 Shell，Docker 不可用时禁止开启。
 - [x] 实现 Docker 可用性检测与固定配置校验；禁止前端或管理员手动拼接容器启动参数。
@@ -841,7 +841,7 @@ Phase 6 不把当前的每命令临时容器伪装成常驻容器。当前 `Dock
 - [x] 增加 sandboxd JSON Lines 协议、Unix Socket 客户端和独立服务入口；请求禁止传入镜像、挂载、网络、UID/GID 或 Docker 参数。
 - [x] Shell sandbox 路径支持配置 `sandboxd_socket` 后只走 sandboxd；Socket 不可用时返回失败，不回退 Docker CLI 或本机执行器。
 - [x] 增加 `gugu-sandboxd.service` 和 `start.sh install` 安装/启停入口；服务使用 Rootless Docker socket 和固定用户数据根目录。
-- [x] 在 devserver 执行安装并验证默认执行路径切换到 sandboxd；Socket 不可用时明确失败，禁止回退 direct Docker 或本机执行器。
+- [x] 在测试环境中执行安装并验证默认执行路径切换到 sandboxd；Socket 不可用时明确失败，禁止回退 direct Docker 或本机执行器。
 - [x] 实现用户级 restart/rebuild 和 Admin 单用户/批量 restart/rebuild，并保留用户数据；当前生命周期明确为每命令临时容器。
 - [x] 实现独立的 clear 确认门，只清理用户沙盒数据，不隐式绑定于 rebuild/disable。
 - [x] 将持久配额和临时配额接入 sandboxd/执行器强制层；超额写入会在执行期间终止命令。跨文件库下载/构建账本的统一配额移入 Phase 6。
@@ -927,4 +927,4 @@ macOS：DockerSandbox，后续评估 SeatbeltSandbox
 Windows：DockerSandbox / WSL2Sandbox，后续评估 AppContainerSandbox
 ```
 
-首版不因跨平台适配延后 Linux/devserver 交付。
+首版不因跨平台适配延后 Linux 测试环境交付。

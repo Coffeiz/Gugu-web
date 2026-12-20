@@ -2,7 +2,7 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：✅ Phase 1–4 实现与本机全量验证完成；未做当前工作区 devserver 部署或真实 Provider 调用
+> 状态：✅ Phase 1–4 实现与本机全量验证完成；未做当前工作区测试环境部署或真实 Provider 调用
 > 创建：2026-09-25
 > 最近更新：2026-10-04
 > 关联模块：`backend/agent/context/assembly/`、`backend/agent/context/run_context.py`、`backend/agent/context/run_finalize.py`、`backend/agent/providers/`
@@ -381,7 +381,7 @@ PYTHONPATH=. .venv/bin/pytest -q tests/test_context_assembly.py tests/test_run_c
 python -m compileall -q app agent
 ```
 
-完整依赖环境回归按 backend skill 在 devserver 执行 `PYTHONPATH=. .venv/bin/pytest -q`。另运行 `git diff --check`、`python scripts/checks/check_ownership.py`、`python scripts/checks/check_confirm_gate.py`。测试不得连接真实 `.env`、override config、用户数据目录或真实 LLM；真实模型/真实 run 对比若需要，另开显式授权的探针任务并使用用户许可的上下文。
+完整依赖环境回归按 backend skill 在测试环境中执行 `PYTHONPATH=. .venv/bin/pytest -q`。另运行 `git diff --check`、`python scripts/checks/check_ownership.py`、`python scripts/checks/check_confirm_gate.py`。测试不得连接真实 `.env`、override config、用户数据目录或真实 LLM；真实模型/真实 run 对比若需要，另开显式授权的探针任务并使用用户许可的上下文。
 
 ### 4.3 观测与灰度
 
@@ -422,7 +422,7 @@ python -m compileall -q app agent
 - [x] `LLM29-007` 将 `machine.run_loop()`、`loop_drivers` 和 `scheduled_execution` 的工具 round/follow-up append 迁移到 Area API；验收：普通工具、并行调用、schema event、交互确认/取消/失败、中断恢复的 canonical 顺序与配对不变。
 - [x] `LLM29-008` 把 `PromptMessages` 改为短期兼容 facade，并让所有主要调用者停止直接写 list/隐藏 batch fields；验收：静态搜索确认生产主链不再直接依赖 `_canonical_batches`/`canonical_batch_records` 或对 Area 原位 list mutate。
 
-Phase 1 验证记录：新增 Area 行为合同测试；本地与 devserver 对消息 Area、scheduled execution、run context、cache prefix、provider roundtrip、compaction boundary、tool loop 和 finalize 共 235 项测试均通过。静态搜索确认生产代码不再读写 `_canonical_batches` 或直接读取 `PromptMessages.canonical_batch_records`；收尾 adapter 改为读取 Area 的 batch groups。`git diff --check` 通过。压缩 baseline 与数据库事务尚未接 Area，按计划留待 Phase 3。
+Phase 1 验证记录：新增 Area 行为合同测试；本地与测试环境对消息 Area、scheduled execution、run context、cache prefix、provider roundtrip、compaction boundary、tool loop 和 finalize 共 235 项测试均通过。静态搜索确认生产代码不再读写 `_canonical_batches` 或直接读取 `PromptMessages.canonical_batch_records`；收尾 adapter 改为读取 Area 的 batch groups。`git diff --check` 通过。压缩 baseline 与数据库事务尚未接 Area，按计划留待 Phase 3。
 
 ### Phase 2：纯 Provider 投影与缓存边界 ✅
 
@@ -455,8 +455,8 @@ Phase 3 验证记录：新增 repository restore identity/timestamp 与 delta co
 
 Phase 2/3 复审记录（2026-10-01）：`backend` 全量 pytest 为 3707 passed、9 failed；9 项均为 RAG TypeScript worker 启动测试，当前本机 Node 22 环境缺少 `postgres` npm 包导致 worker 退出，非本次 Canonical Area 改动。LLM-29 主链专项回归 126 passed；全量其余 Agent、Provider、loop、history、compaction、finalize 测试通过。全量测试、compileall、ownership/confirm gate 与 20-run shadow compare 仍列在 Phase 4，不将环境受阻的 RAG 用例记作通过。
 
-Phase 4 进度复审（2026-10-01）：此前 devserver 后端全量测试为 `3719 passed, 104 warnings`；ownership/confirm gate、远端 `compileall`、本地 `git diff --check` 均通过。中断收尾的 mock 起初缺少 Area，按真实 `PreparedExecution` 契约补齐后重跑通过。`LLM29-016` 已关闭：主路径共享 Area，ContextBranch 使用只读有序 history sequence，并在 Provider 边界深拷贝；行为测试验证 Provider 嵌套字段改写不会污染 sibling 源历史。`LLM29-019` 已通过隔离结构 shadow compare：连续 20 轮逐轮重载数据库历史，对照旧 history renderer 与 Area projection wire，断言 `first_diff_index is None`，提交工具增量后最终恢复无遗漏；该测试不调用真实 Provider，不代表真实缓存命中率。
+Phase 4 进度复审（2026-10-01）：此前测试环境后端全量测试为 `3719 passed, 104 warnings`；ownership/confirm gate、远端 `compileall`、本地 `git diff --check` 均通过。中断收尾的 mock 起初缺少 Area，按真实 `PreparedExecution` 契约补齐后重跑通过。`LLM29-016` 已关闭：主路径共享 Area，ContextBranch 使用只读有序 history sequence，并在 Provider 边界深拷贝；行为测试验证 Provider 嵌套字段改写不会污染 sibling 源历史。`LLM29-019` 已通过隔离结构 shadow compare：连续 20 轮逐轮重载数据库历史，对照旧 history renderer 与 Area projection wire，断言 `first_diff_index is None`，提交工具增量后最终恢复无遗漏；该测试不调用真实 Provider，不代表真实缓存命中率。
 
-Phase 4 完成复审（2026-10-01）：`LLM29-020` 已完成，生产 Agent 代码中已无 `PromptMessages`、`_canonical_batches`、独立 canonical batch finalize 参数及 list facade 消费入口。loop/driver 输入类型为 `MessageArea`；provider sanitizer、cache、Responses、compaction、分支和 LoopScope 诊断以 Area 或不可变 `ProviderConversation` 为边界，LoopScope 从 Area 显式生成投影，不接受任意可变消息列表。连续 20-run 隔离持久化/restore shadow compare 与旧数据顺序验证保留并通过。当前本机后端全量测试为 `3712 passed, 9 failed`；9 项均因本机 Node 22 环境缺少 `postgres` npm 包、TypeScript RAG worker 无法启动，单项已确认与 Canonical Area 无关。迁移专项与 20-run/Area/compaction 回归 `143 passed`；ownership/confirm gate、318 个 Python 文件 AST 解析及 `git diff --check` 通过。未对当前工作区执行 devserver 同步或真实 Provider 调用，因此本记录不声称当前最新代码已在 devserver 做过灰度或真实缓存命中验证。
+Phase 4 完成复审（2026-10-01）：`LLM29-020` 已完成，生产 Agent 代码中已无 `PromptMessages`、`_canonical_batches`、独立 canonical batch finalize 参数及 list facade 消费入口。loop/driver 输入类型为 `MessageArea`；provider sanitizer、cache、Responses、compaction、分支和 LoopScope 诊断以 Area 或不可变 `ProviderConversation` 为边界，LoopScope 从 Area 显式生成投影，不接受任意可变消息列表。连续 20-run 隔离持久化/restore shadow compare 与旧数据顺序验证保留并通过。当前本机后端全量测试为 `3712 passed, 9 failed`；9 项均因本机 Node 22 环境缺少 `postgres` npm 包、TypeScript RAG worker 无法启动，单项已确认与 Canonical Area 无关。迁移专项与 20-run/Area/compaction 回归 `143 passed`；ownership/confirm gate、318 个 Python 文件 AST 解析及 `git diff --check` 通过。未对当前工作区执行测试环境同步或真实 Provider 调用，因此本记录不声称当前最新代码已在测试环境中做过灰度或真实缓存命中验证。
 
-Phase 4 最终复审（2026-10-01）：清除批次内 canonical 持久化子集与完整 Area entries 的重复正文存储；`MessageBatch` 现在只存完整 canonical entries，持久化范围只由 entry policy 决定，`MessageArea.append_batch()` 不再保留第二条 canonical-list append 路径。进一步移除旧 `NewMessageBatch` 运行时类型及其兼容别名，生产代码和测试统一使用 PRD 定义的 `MessageBatch`。移除所有调用点都不生效的 `assemble(system_text, include_system)` 参数，保留由调用方实际构造的固定前缀、Area 和 render options；定点质量增量的 `assemble` 门禁从 1 降为 0，7 个调用方契约检查无不兼容点。跨 Run 前缀测试直接检查 entry policy 与 `PersistenceDelta`，确保已提前持久化用户消息不重复写入、消息时间恢复时重建、工具轮仍按 round 原子恢复。移除/更新仅针对旧 PromptMessages 语义命名的测试，并将 PRD 与 Context Engineering 文档的兼容策略改为无运行时 facade、无旧类型别名、无 feature rollback；既存 DB 行仍由单一 restore 路径读取，故障回退是部署制品整体回滚。最终本机后端 pytest：`3723 passed, 102 warnings`（临时目录分配偶发错误单测及全量重跑均通过）；本机安装了已在 `backend/ts/packages/data-runtime/package.json` 声明的 `postgres@3.4.9` workspace 依赖用于测试，未改 manifest/lockfile。`compileall`、ownership 守卫、confirm-gate 守卫与 `git diff --check` 通过。Ripwire 总 test-gate 针对整个工作区报告静态调用图未覆盖符号；本次定点质量检查 `gating=0`，整个工作区其它 Phase 差异仍有 scoped-out 静态门禁项，未将全工作区表述为零告警。没有同步/部署 devserver，也没有调用真实 Provider。
+Phase 4 最终复审（2026-10-01）：清除批次内 canonical 持久化子集与完整 Area entries 的重复正文存储；`MessageBatch` 现在只存完整 canonical entries，持久化范围只由 entry policy 决定，`MessageArea.append_batch()` 不再保留第二条 canonical-list append 路径。进一步移除旧 `NewMessageBatch` 运行时类型及其兼容别名，生产代码和测试统一使用 PRD 定义的 `MessageBatch`。移除所有调用点都不生效的 `assemble(system_text, include_system)` 参数，保留由调用方实际构造的固定前缀、Area 和 render options；定点质量增量的 `assemble` 门禁从 1 降为 0，7 个调用方契约检查无不兼容点。跨 Run 前缀测试直接检查 entry policy 与 `PersistenceDelta`，确保已提前持久化用户消息不重复写入、消息时间恢复时重建、工具轮仍按 round 原子恢复。移除/更新仅针对旧 PromptMessages 语义命名的测试，并将 PRD 与 Context Engineering 文档的兼容策略改为无运行时 facade、无旧类型别名、无 feature rollback；既存 DB 行仍由单一 restore 路径读取，故障回退是部署制品整体回滚。最终本机后端 pytest：`3723 passed, 102 warnings`（临时目录分配偶发错误单测及全量重跑均通过）；本机安装了已在 `backend/ts/packages/data-runtime/package.json` 声明的 `postgres@3.4.9` workspace 依赖用于测试，未改 manifest/lockfile。`compileall`、ownership 守卫、confirm-gate 守卫与 `git diff --check` 通过。Ripwire 总 test-gate 针对整个工作区报告静态调用图未覆盖符号；本次定点质量检查 `gating=0`，整个工作区其它 Phase 差异仍有 scoped-out 静态门禁项，未将全工作区表述为零告警。没有同步/部署测试环境，也没有调用真实 Provider。

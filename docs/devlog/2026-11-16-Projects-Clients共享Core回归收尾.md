@@ -25,7 +25,7 @@
 
 ## 本轮实际验证
 
-用户明确允许当前工作环境/WSL 的隔离验收，替代 devserver。所有业务数据库、文件和测试配置使用临时路径或内存合成数据；没有读取或覆盖仓库运行配置。Python 从当前 Git 跟踪源码生成隔离副本，排除 `.env`、`config.override.json` 和数据库，显式设置 `GUGU_ENV_FILE` / `GUGU_CONFIG_OVERRIDE_FILE` 到测试专用路径，串行运行。
+用户明确允许当前工作环境/WSL 的隔离验收，替代测试环境。所有业务数据库、文件和测试配置使用临时路径或内存合成数据；没有读取或覆盖仓库运行配置。Python 从当前 Git 跟踪源码生成隔离副本，排除 `.env`、`config.override.json` 和数据库，显式设置 `GUGU_ENV_FILE` / `GUGU_CONFIG_OVERRIDE_FILE` 到测试专用路径，串行运行。
 
 | 验证 | 结果 | 范围 |
 | --- | --- | --- |

@@ -198,7 +198,7 @@ backend/agent/
 - 将实现迁入新目录，原路径保留兼容转发模块；兼容模块只导出公开符号。
 - 先保持生产代码旧导入路径，确认兼容层工作后，再分批将内部代码改为 `agent.security.*`。
 - 保持日志名称、脱敏规则、确认 token、流式清洗输出完全不变。
-- 验证安全、流式、核心循环和 IM 相关测试；devserver 做一次模块导入和网页/Worker 启动检查。
+- 验证安全、流式、核心循环和 IM 相关测试；测试环境做一次模块导入和网页/Worker 启动检查。
 
 完成条件：新路径可直接导入，旧路径仍可用，兼容模块无实现重复，行为测试零回归。
 
@@ -269,11 +269,11 @@ backend/agent/
 #### Phase 5：兼容入口收敛、文档和清理
 
 - 用 `rg` 确认生产代码、测试、脚本和文档已使用 canonical path；保留必要的外部兼容入口。
-- 至少经历一个完整测试周期和一次 devserver 启动/交互验证后，再删除已无引用的根目录转发模块。
+- 至少经历一个完整测试周期和一次测试环境启动/交互验证后，再删除已无引用的根目录转发模块。
 - 更新 `docs/agent/`、本 PRD 的目录结构、开发约定和排障入口；不删除历史 devlog。
 - 删除兼容入口必须单独提交，便于出现旧插件或脚本依赖时快速恢复。
 
-完成条件：旧路径只剩明确记录的公共兼容入口，顶层目录职责可解释，完整测试与 devserver 验证通过。
+完成条件：旧路径只剩明确记录的公共兼容入口，顶层目录职责可解释，完整测试与 验证通过。
 
 **Phase 5 实施结果（2026-08-09）**：
 
@@ -300,7 +300,7 @@ backend/agent/
 
 ### 测试验证
 
-每个 Phase 完成后在 devserver 执行：
+每个 Phase 完成后在测试环境中执行：
 
 ```bash
 cd backend && PYTHONPATH=. .venv/bin/pytest
@@ -322,12 +322,12 @@ cd backend && PYTHONPATH=. .venv/bin/pytest
 | Phase 2 | Provider、流式重试、缓存能力、问候和记忆调用测试 | `providers.py` 未被重复迁移；LLM 选择函数签名不变 |
 | Phase 3 | 核心循环、取消、IM、定时任务、网页 SSE 测试 | Worker/backend 启动成功，ContextVar/Redis 状态没有跨请求串联 |
 | Phase 4 | 被迁移领域模块的专项测试 + 全量 pytest | 每个新目录都有明确边界，未迁模块有保留理由 |
-| Phase 5 | 全量 pytest、模块导入 smoke、devserver 交互验证 | `rg` 不再发现应迁移的旧路径，兼容入口删除可独立回滚 |
+| Phase 5 | 全量 pytest、模块导入 smoke、测试环境交互验证 | `rg` 不再发现应迁移的旧路径，兼容入口删除可独立回滚 |
 
 ### 上线与回滚
 
 - 每个 Phase 使用独立 commit，commit message 使用简体中文并说明“纯目录迁移/无行为变化”。
-- Agent 根目录、`core.py`、`runner.py` 或 `runtime/` 变更后，在 devserver 重启对应的 backend/worker；只有实际改动 `gateway/` 或 IM adapter 时才重启对应平台子进程，不重启整个 gateway。
+- Agent 根目录、`core.py`、`runner.py` 或 `runtime/` 变更后，在测试环境中重启对应的 backend/worker；只有实际改动 `gateway/` 或 IM adapter 时才重启对应平台子进程，不重启整个 gateway。
 - 若发现循环依赖、导入失败或 monkeypatch 失效，优先恢复该 Phase 的兼容入口，不回滚无关改动。
 - 迁移阶段不需要数据库迁移和前端发布。
 

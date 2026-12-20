@@ -15,8 +15,8 @@
 
 ## 验证结果
 
-- devserver Node TypeScript typecheck 通过。
-- devserver Node 头像 route、隔离 PostgreSQL 与 Vite 集成测试 **5/5 通过、0 跳过**。
-- devserver Python `tests/platform/auth/test_auth_avatar.py` **5/5 通过**。
+- 测试环境 Node TypeScript typecheck 通过。
+- 测试环境 Node 头像 route、隔离 PostgreSQL 与 Vite 集成测试 **5/5 通过、0 跳过**。
+- 测试环境 Python `tests/platform/auth/test_auth_avatar.py` **5/5 通过**。
 - 本地未运行测试。Vite 启动期间版本脚本因同步树没有 Git 元数据打印 `fatal: not a git repository`，不影响本次 HTTP/数据库行为测试。
 

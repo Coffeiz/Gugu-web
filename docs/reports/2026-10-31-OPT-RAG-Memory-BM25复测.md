@@ -3,7 +3,7 @@
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 > 测试/排查日期：2026-10-31
-> 测试/排查环境：devserver 授权账号只读 A/B；本地隔离测试环境
+> 测试/排查环境：测试环境授权账号只读 A/B；本地隔离测试环境
 > 测试/排查对象：Cython RAG Memory prepare 与 BM25 查询内核
 > 测试/排查目的：复测最近的 Memory 预处理优化，独立比较 BM25 查询性能，并验证可安全实施的额外优化
 
@@ -12,7 +12,7 @@
 ## 1. 结论
 
 - 真实端到端探针发现并修复 daily 长记忆后续 chunk 漏注原记录摘要的问题。修复后 40 条分层真实 query 的完整响应一致率 **100%**，8 个来源的 lexical 次序/分数、Memory wire 对照和 IDF 指标全部一致；最大 rank 浮点差为 `4.55e-13`。
-- 初始最新 devserver 复测：Cython Memory prepare **1.810 s**、TS **0.706 s**；Cython warm query P50/P95 **57.859/94.601 ms**，TS **116.479/191.149 ms**。TS Memory prepare 受运行环境波动明显，前后观测为 0.706–7.633 s，因此单次值不应解释成稳定冷/热缓存差异。
+- 初始最新测试环境复测：Cython Memory prepare **1.810 s**、TS **0.706 s**；Cython warm query P50/P95 **57.859/94.601 ms**，TS **116.479/191.149 ms**。TS Memory prepare 受运行环境波动明显，前后观测为 0.706–7.633 s，因此单次值不应解释成稳定冷/热缓存差异。
 - Memory 向量映射改为单遍校验并保留有效 float 列表引用；全链路实际时延从先前 1.826 s 到本轮 1.810 s，变化在测量波动范围内，暂不能声称有显著端到端提速。采样 profile 中对应 helper 的成本很高，但 profiler 本身放大了 Python 循环开销。
 - 后续端到端复测继续按已验证边界优化：已验证向量映射不重复扫描维度；内容寻址 revision 直接短路 transient 指纹计算。相同负载下 Memory prepare 从前次 1,809.53 ms 降至 1,279.88 ms（约 29.3%），TS 本轮为 782.51 ms；只代表本轮观测，仍需重复批次确认稳定收益。
 - RAG 回归串行结果为 **357 passed**，2 个第三方弃用警告；额外聚焦测试 **69 passed**。
@@ -124,7 +124,7 @@
 
 ### jieba-rs / PyO3 复测与依赖替换（2026-10-31）
 
-后续按相同语料重新验证 Rust Jieba。`rjieba==0.2.2` 是 jieba-rs 维护者发布的 PyO3 绑定；devserver 通过仅二进制 wheel 安装验证 Linux 运行环境，不需服务 venv 增装构建工具。探针只读同一 owner 的 8,597 条持久索引/Memory 文档，不调用 embedding provider、不写业务数据；真实正文与 token 均只在进程内使用。
+后续按相同语料重新验证 Rust Jieba。`rjieba==0.2.2` 是 jieba-rs 维护者发布的 PyO3 绑定；测试环境通过仅二进制 wheel 安装验证 Linux 运行环境，不需服务 venv 增装构建工具。探针只读同一 owner 的 8,597 条持久索引/Memory 文档，不调用 embedding provider、不写业务数据；真实正文与 token 均只在进程内使用。
 
 修正基准口径后，TS 和 Cython 对相同 wire `ranking_text` 比较，token 序列逐文档 **100% 一致**，各来源 DF 一致、平均 token 数差为 0。另对 246,736 个真实中文 span 直接比较 `jieba-fast` 与 `rjieba`，逐段一致率 **100%**；分词阶段 P50 为 1,850.978ms → 314.869ms（**5.88×**）。完整 Cython tokenizer 在清空相同 LRU 分词缓存后重复三轮，P50 为 2,672.176ms → 1,695.350ms（**1.58×**），文档 token 序列一致率 100%。TS tokenizer 请求计时含 sidecar IPC（5,983.893ms），不拿它与 Cython 的进程内计时直接当作纯分词对比。
 
@@ -164,7 +164,7 @@ BM25 内核在扫描 posting 时记录首次命中的文档 ID，评分完成后
 - 脚本：[`benchmark_rag_cython_full_real.py`](https://github.com/Coffeiz/gugu-workspace/blob/7e72d847b6c6892eca44af37277058beea102287/backend/scripts/benchmarks/benchmark_rag_cython_full_real.py)
 - 命令：`PYTHONPATH=. .venv/bin/python scripts/benchmarks/benchmark_rag_cython_full_real.py --owner-user-id '<已授权单用户 UUID>' --allow-real-data --queries 40 --iterations 3 --profile-one-query --stratified-content-queries --synthetic-vector-replay`
 - 另外以 `--profile-memory-prepare` 单独采集 Memory prepare 调用栈；启用该选项的延迟不用于性能结论。
-- 连接 devserver 数据库与 StorageReader，以 owner 隔离只读读取真实索引/Memory；不写业务数据库、持久索引或向量缓存。TS/Cython 索引、编译产物和快照使用系统临时目录，进程结束清理。
+- 连接测试环境数据库与 StorageReader，以 owner 隔离只读读取真实索引/Memory；不写业务数据库、持久索引或向量缓存。TS/Cython 索引、编译产物和快照使用系统临时目录，进程结束清理。
 - 不请求真实 embedding provider；Hybrid/RRF 使用确定性合成向量。真实正文和 query 仅进程内读取，输出仅含统计/函数名，不包含用户正文、标题、ID 或 query。
 
 ### Memory 过滤微基准
@@ -173,11 +173,11 @@ BM25 内核在扫描 posting 时记录首次命中的文档 ID，评分完成后
 
 ### 独立 BM25 的解释边界
 
-合成 BM25 基准没有连接真实数据库/provider，不能替代上面的真实索引端到端 A/B。TS/Python/Cython 的容器与排序实现不同，表中结果只对固定合成语料有参考价值。devserver full RAG 使用真实文本与真实索引，但 Hybrid 向量使用合成回放，报告应同时保留这两个边界。
+合成 BM25 基准没有连接真实数据库/provider，不能替代上面的真实索引端到端 A/B。TS/Python/Cython 的容器与排序实现不同，表中结果只对固定合成语料有参考价值。测试环境 full RAG 使用真实文本与真实索引，但 Hybrid 向量使用合成回放，报告应同时保留这两个边界。
 
 ## 5. 真实语料 BM25-only 完整链路 A/B（2026-10-31）
 
-在 devserver 对同一授权 owner 的真实索引执行 40 条按来源轮转的内容 query，每条 query、每个引擎各计时 3 轮。`--bm25-only` 强制 query vector 为空，因此实际查询只走 BM25 lexical + 现有 rank，不执行 Hybrid/RRF，也没有调用 embedding provider；准备索引时仍按生产加载路径读取已有缓存向量。语料为 6,182 条持久文档和 2,423 条 transient Memory 文档，覆盖 8 个来源。真实文本只在进程内处理，报告仅记录聚合值。
+在测试环境中对同一授权 owner 的真实索引执行 40 条按来源轮转的内容 query，每条 query、每个引擎各计时 3 轮。`--bm25-only` 强制 query vector 为空，因此实际查询只走 BM25 lexical + 现有 rank，不执行 Hybrid/RRF，也没有调用 embedding provider；准备索引时仍按生产加载路径读取已有缓存向量。语料为 6,182 条持久文档和 2,423 条 transient Memory 文档，覆盖 8 个来源。真实文本只在进程内处理，报告仅记录聚合值。
 
 | 指标 | TS | Cython | 结果 |
 | --- | ---: | ---: | --- |

@@ -140,7 +140,7 @@ class ProviderAdapter:
 - [x] 后台测试连接显示“静态声明能力”和“实际探测结果”，但不把探测结果写入运行时配置。
 - [x] 增加 provider 请求快照测试，验证不会发送不支持的参数。
 - [x] 完成全量后端测试、compileall、ownership/confirm gate 检查。
-- [x] 在 devserver 对 MiniMax、MiMo、DeepSeek、Anthropic 做手测回归（保留为发布前环境检查项）。
+- [x] 在测试环境中对 MiniMax、MiMo、DeepSeek、Anthropic 做手测回归（保留为发布前环境检查项）。
 
 实现说明：`agent.providers.capability_snapshot()` 是后台与运行时共用的静态能力快照；
 `/llm-presets`、连接测试和多模态探测均分别返回 `declared_capabilities` 与 `probe`，

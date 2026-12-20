@@ -10,11 +10,11 @@
 
 ## 验证
 
-- devserver Node 26.13.1：归档/解压定向套件 9 项，8 通过、0 失败、1 个隔离 PostgreSQL 用例因缺测试 URL 跳过。
-- devserver Python：`test_files_archive.py` 与 `test_files_archive_api.py` 共 33/33 通过。
-- devserver `pnpm run typecheck`：通过。
+- 测试环境 Node 26.13.1：归档/解压定向套件 9 项，8 通过、0 失败、1 个隔离 PostgreSQL 用例因缺测试 URL 跳过。
+- 测试环境 Python：`test_files_archive.py` 与 `test_files_archive_api.py` 共 33/33 通过。
+- 测试环境 `pnpm run typecheck`：通过。
 - `git diff --check`：通过。
 
 ## 未完成验收
 
-当前 devserver shell 没有隔离 PostgreSQL 测试 URL，因此这次没有验证真实 PostgreSQL 文件记录与 Local 文件往返，也没有用认证请求走完整 Vite→Node Host→PostgreSQL 路径。迁移清单仍将这两条接口标为部分完成，不把跳过的 PG 用例计为通过。
+当前测试环境 shell 没有隔离 PostgreSQL 测试 URL，因此这次没有验证真实 PostgreSQL 文件记录与 Local 文件往返，也没有用认证请求走完整 Vite→Node Host→PostgreSQL 路径。迁移清单仍将这两条接口标为部分完成，不把跳过的 PG 用例计为通过。

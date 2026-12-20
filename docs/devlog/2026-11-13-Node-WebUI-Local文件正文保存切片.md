@@ -10,10 +10,10 @@
 
 ## 验证
 
-- devserver Node 26 `corepack pnpm --filter @gugu/webui typecheck` 通过。
-- devserver Node 26 `corepack pnpm --filter @gugu/webui build` 通过。
+- 测试环境 Node 26 `corepack pnpm --filter @gugu/webui typecheck` 通过。
+- 测试环境 Node 26 `corepack pnpm --filter @gugu/webui build` 通过。
 - Node Host、正文路由、PostgreSQL adapter 定向测试 **19/19 通过，0 跳过**；其中 adapter 使用随机 schema 验证 owner 隔离、版本冲突、文件正文、Undo 附件和提交后资源事件，schema 与临时存储均在测试结束后清理。
-- Python 参考行为在 devserver 串行复验 `tests/storage/files/test_files_api.py`、`test_undo_files.py`、`test_file_service.py`、`test_file_operations.py`、`test_filesync_phase1.py`，**172/172 通过**；路由请求体上限修正后再次运行 `test_files_api.py`，**37/37 通过**。
+- Python 参考行为在测试环境中串行复验 `tests/storage/files/test_files_api.py`、`test_undo_files.py`、`test_file_service.py`、`test_file_operations.py`、`test_filesync_phase1.py`，**172/172 通过**；路由请求体上限修正后再次运行 `test_files_api.py`，**37/37 通过**。
 - 当前常驻 Node Host readiness 和 Vite 首页均返回 200；经 Vite 发起的未认证正文 PUT 返回 401，确认代理路由进入认证门。没有用真实账户经常驻 Vite 完成已认证的正文写入。
 - 未使用 Docker，未修改用户运行配置。
 

@@ -150,14 +150,14 @@ Context 里的说明），合并前后各跑了一遍——合并前是"钉死�
 - [x] `tests/test_runner_collect.py`
 - [x] `tests/test_confirm_gate.py`
 - [x] `tests/test_io_retry_contract.py`
-- [x] 全量 `cd backend && PYTHONPATH=. .venv/bin/pytest`——Phase 1 完成时 285 passed，加上 Phase 2 的特征测试后 **296 passed**，Phase 2 合并主循环后原样重跑仍 **296 passed**，零失败。（本地 `.venv` 是独立 python3.14 环境，跟 devserver 的 python3.12 venv 不共享；未设 `pythonpath` 配置项，需要显式 `PYTHONPATH=.` 才能 import 到 `app`/`agent` 顶层包，留给下次跑测试的人省得重新踩这个坑。）
+- [x] 全量 `cd backend && PYTHONPATH=. .venv/bin/pytest`——Phase 1 完成时 285 passed，加上 Phase 2 的特征测试后 **296 passed**，Phase 2 合并主循环后原样重跑仍 **296 passed**，零失败。（本地 `.venv` 是独立 python3.14 环境，跟测试环境的 python3.12 venv 不共享；未设 `pythonpath` 配置项，需要显式 `PYTHONPATH=.` 才能 import 到 `app`/`agent` 顶层包，留给下次跑测试的人省得重新踩这个坑。）
 
 ### 代码层面自检（非自动化测试，人工核对）
 
 - [x] `agent/llm_select.py` 里 8 个函数改动后，逐一核对每个函数的返回值判定逻辑跟改动前对同一输入等价——`use_anthropic_for` 没有整体委托给 `adapter_for(ai).api_format`（会导致未知 openai 兼容厂商被误判成 anthropic 格式，见函数内新增的说明注释），只复用了其中已经委托的 `is_minimax`，其余分支原样保留。
 - [x] `agent/core.py` 改动后行数从 752 降到 667（**没有达到最初估的 550 行以内**——已在第 0 节实施状态和 FR-LLM-3 如实更新这个偏差）；`grep -n "is_minimax\|_is_mimo\|_is_deepseek\|adapter_for" agent/core_guards.py` 确认零命中，守卫代码真正跟 provider 逻辑解耦。
 
-### 手动测试清单（devserver，需要你操作）
+### 手动测试清单（测试环境，需要你操作）
 
 这次改动动的是 `use_anthropic_for`/`anthropic_default_headers`/`openai_default_headers`/
 `supports_anthropic_active_cache`/`supports_thinking_toggle` 这几个全后端共用的判定口——
@@ -166,7 +166,7 @@ Context 里的说明），合并前后各跑了一遍——合并前是"钉死�
 
 **部署前置步骤**：
 
-- [x] `mutagen sync list` 确认 `gugu-web` 已同步；SSH 上去 `git log -1`/对照关键行确认 devserver 代码是这次改动后的版本。
+- [x] `mutagen sync list` 确认 `gugu-web` 已同步；SSH 上去 `git log -1`/对照关键行确认测试环境代码是这次改动后的版本。
 - [x] `sudo systemctl restart gugu-worker gugu-backend`（或按现有发布流程重启），确认两个服务 `systemctl status` 都是 `active (running)`，无启动报错。
 
 **Provider × 渠道 基础可用性矩阵**（每格：发一条普通问答 + 一条会触发工具调用的请求，确认能正常收到回复、无异常报错）：
@@ -190,4 +190,4 @@ Context 里的说明），合并前后各跑了一遍——合并前是"钉死�
 **原故障复现验证**：
 
 - [x] 在 QQ 上重发一次原触发场景的请求（"重写 PRD README/INDEX" 这类会让 MiniMax 走长流式响应的请求），确认不再收到「咕咕开小差了」。
-- [x] `ssh <devserver用户名>@<测试网络地址> "tail -f 文档/Workspace/Gugu-web/backend/logs/gugu-diag.log"` 观察 5-10 分钟正常使用期间（覆盖上面矩阵测试的这段时间即可，不用额外空等），确认没有新的 `agent.core.main_loop | AttributeError` 条目；如果又出现，确认 provider 字段能否借这次机会顺手补进 `diag_log` 输出（呼应第 5 节"待确认问题"）。
+- [x] `tail -f backend/logs/gugu-diag.log` 观察 5-10 分钟正常使用期间（覆盖上面矩阵测试的这段时间即可，不用额外空等），确认没有新的 `agent.core.main_loop | AttributeError` 条目；如果又出现，确认 provider 字段能否借这次机会顺手补进 `diag_log` 输出（呼应第 5 节"待确认问题"）。

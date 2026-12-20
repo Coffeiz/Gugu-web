@@ -2,7 +2,7 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：Phase 1/2 本地实现与回归完成；devserver 冷/热查询及真实数据验收待完成
+> 状态：Phase 1/2 本地实现与回归完成；测试环境冷/热查询及真实数据验收待完成
 > 创建：2026-09-12
 > 所属层：RAG / Query Runtime / Data Runtime
 > 前置 PRD：[`PRD-RAG-7-TS全链路检索分阶段迁移`](%5B已完成%5DPRD-RAG-7-TS全链路检索分阶段迁移.md)
@@ -79,9 +79,9 @@ TS RAG Worker + Data Runtime
 - [x] unified query 在 TS worker 内完成召回、融合、排序、去重和输出诊断。
 - [x] 补齐本地 StorageReader 越权、路径穿越、符号链接、Memory scope/tombstone、向量版本及 worker 原子装载回归。
 - [x] 本地验证：TS typecheck、TS 全量测试、Python RAG 回归、worker bundle 启动与 JSONL ping。
-- [ ] 在 devserver 验证本地/OSS 配置、真实索引冷启动与 warm query；对比每来源阶段耗时、超时率和结果一致性。
+- [ ] 在测试环境中验证本地/OSS 配置、真实索引冷启动与 warm query；对比每来源阶段耗时、超时率和结果一致性。
 
-Phase 1 本地验证记录（2026-09-12）：TS 全量测试 78 项通过，Python RAG 相关回归 54 项通过，typecheck、frozen lockfile 校验及 `git diff --check` 通过；临时构建 worker 的 `--version` 与 JSONL `ping` 冒烟通过。尚未在 devserver 对现有数据做运行时性能验证，因此 devserver 项保持未完成。
+Phase 1 本地验证记录（2026-09-12）：TS 全量测试 78 项通过，Python RAG 相关回归 54 项通过，typecheck、frozen lockfile 校验及 `git diff --check` 通过；临时构建 worker 的 `--version` 与 JSONL `ping` 冒烟通过。尚未在测试环境中对现有数据做运行时性能验证，因此测试环境项保持未完成。
 
 ### Phase 2：完成查询链路剩余迁移与责任收敛
 
@@ -89,9 +89,9 @@ Phase 1 本地验证记录（2026-09-12）：TS 全量测试 78 项通过，Pyth
 - [x] 审计统一 RAG 查询路径 Python 残留：身份/权限、有效 provider 配置解密、URL 安全校验和 DNS pin、最终 owner/scope 复核、引用组装与上下文注入保留；query vector、来源准备和检索计算归 TS。共享 Python `embed()` 保留给写侧向量、非 RAG 的 Agent 上下文 Memory 超预算挑选和离线诊断回放；Python `hybrid_results` 仅保留为离线诊断参考实现。
 - [x] 本地阶段探针记录 `query_embedding_config`、worker `query_embedding`、provider outcome/status、向量维度及 worker query 耗时；TS 本地代理模拟与 provider mock 均验证通过。
 - [x] 使用隔离 owner/scope fixture 验证 query embedding owner 绑定、scope 过滤、向量融合及错误退化；非法 owner 在访问 provider 前拒绝。
-- [ ] 在 devserver 现有数据上采集至少两轮冷/热查询的 `index_cache_get`、Memory 准备、query embedding、worker query P50/P95、超时率和文档/向量计数，并与统一查询基线核对。记录运行环境、索引 revision 与数据集。
+- [ ] 在测试环境中现有数据上采集至少两轮冷/热查询的 `index_cache_get`、Memory 准备、query embedding、worker query P50/P95、超时率和文档/向量计数，并与统一查询基线核对。记录运行环境、索引 revision 与数据集。
 
-Phase 2 本地验证记录（2026-09-13）：Python RAG/embedding 相关回归 93 项通过，TS 全量测试 86 项通过，`git diff --check` 通过。TS typecheck 仍被当前工作树中既有 RAG-9 契约漂移阻断（`watermark`、`fallback_full`、`probe`、`applied_upserts` 字段）；本次改动未引入新增 typecheck 报错。devserver 真实数据验收仍待部署运行实例后采样。
+Phase 2 本地验证记录（2026-09-13）：Python RAG/embedding 相关回归 93 项通过，TS 全量测试 86 项通过，`git diff --check` 通过。TS typecheck 仍被当前工作树中既有 RAG-9 契约漂移阻断（`watermark`、`fallback_full`、`probe`、`applied_upserts` 字段）；本次改动未引入新增 typecheck 报错。测试环境真实数据验收仍待部署运行实例后采样。
 
 ## 5. 验收标准
 
@@ -99,7 +99,7 @@ Phase 2 本地验证记录（2026-09-13）：Python RAG/embedding 相关回归 9
 2. TS 的 DB 文档和 revision 同快照；向量及 Memory cache 按 owner、scope、revision/model version 隔离。
 3. 每个来源的准备状态和耗时可独立观察；一个来源失败不能伪装成所有来源成功或空结果。
 4. 最终交付前经过 Python 权限复核；非法 owner/scope 请求无法从 TS worker 读取或返回其他 owner 数据。
-5. Devserver 的性能结论基于固定数据、冷/热状态和可复现调用，不以单次成功或 `document_count` 增长替代验收。
+5. 测试环境的性能结论基于固定数据、冷/热状态和可复现调用，不以单次成功或 `document_count` 增长替代验收。
 
 ## 6. 后续关联
 

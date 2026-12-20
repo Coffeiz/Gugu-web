@@ -3,7 +3,7 @@
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 > 排查日期：2026-10-13
-> 排查环境：本地测试环境、devserver
+> 排查环境：本地测试环境、测试环境
 > 排查对象：QQ 会话的 Anthropic 内联压缩分支
 > 排查目的：修复压缩分支重建 canonical history 时丢失 Provider 原生 thinking/signature 的问题，并用真实 Provider usage 做 A/B
 
@@ -17,7 +17,7 @@
 
 ## 真实 A/B
 
-使用 devserver 上既有 QQ 历史和 MiniMax-M3.1-Flash-Preview / Anthropic 路由，在内存 Area 副本上比较两种压缩路径。A、B 各自使用随机隔离 system 标记，先以相同真实主请求前缀预热，再串行发送同一压缩分支请求；报告只记录 provider usage 和结构摘要，不含会话正文。
+使用测试环境中既有 QQ 历史和 MiniMax-M3.1-Flash-Preview / Anthropic 路由，在内存 Area 副本上比较两种压缩路径。A、B 各自使用随机隔离 system 标记，先以相同真实主请求前缀预热，再串行发送同一压缩分支请求；报告只记录 provider usage 和结构摘要，不含会话正文。
 
 缓存率按 `cache_read / (fresh_input + cache_read + cache_write)` 计算：
 
@@ -36,7 +36,7 @@ B 比 A 多命中 9,233 tokens，缓存率提升 10.50 个百分点。两臂都�
 
 ### Responses 协议压缩补测
 
-原始 A/B 只覆盖 QQ 会话的 Anthropic 内联压缩；此前的“三协议续接缓存全矩阵”测的是反思分支，不能代替 Responses 压缩验证。现追加一次 devserver MiniMax Responses 实际压缩 A/B：在进程内将模型配置副本切到 Responses，先由真实模型生成一条 reasoning item，再把它放入 74 条合成历史投影，分别执行 canonical 重建和复用 wire 投影。每臂用独立 system 标记预热，输入不含真实会话内容；没有数据库读写、工具派发或用户配置修改。
+原始 A/B 只覆盖 QQ 会话的 Anthropic 内联压缩；此前的“三协议续接缓存全矩阵”测的是反思分支，不能代替 Responses 压缩验证。现追加一次测试环境 MiniMax Responses 实际压缩 A/B：在进程内将模型配置副本切到 Responses，先由真实模型生成一条 reasoning item，再把它放入 74 条合成历史投影，分别执行 canonical 重建和复用 wire 投影。每臂用独立 system 标记预热，输入不含真实会话内容；没有数据库读写、工具派发或用户配置修改。
 
 | 路径 | 预热缓存读取 / 输入 | 压缩分支 reasoning item 数 | 压缩缓存读取 / 输入 | 压缩缓存率 | 压缩结果 |
 |---|---:|---:|---:|---:|---|
@@ -65,7 +65,7 @@ B 比 A 多命中 9,233 tokens，缓存率提升 10.50 个百分点。两臂都�
 ## 测试脚本
 
 - 脚本：[`compare_inline_compaction_thinking.py`](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/compare_inline_compaction_thinking.py)
-- 在 devserver/backend 运行：
+- 在测试环境/backend 运行：
 
   ```bash
   PYTHONPATH=. .venv/bin/python scripts/diagnostics/compare_inline_compaction_thinking.py \

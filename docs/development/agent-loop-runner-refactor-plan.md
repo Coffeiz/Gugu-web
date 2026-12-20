@@ -203,7 +203,7 @@ parallel batch → one result/cancel → remaining results settled → canonical
 provider overflow → summary compaction or deterministic fallback → one retry → terminal/next round
 ```
 
-测试应验证可观察结果、状态和安全边界；实现方式重构不应因为函数改名或模块搬迁造成无关失败。真实 LLM A/B、devserver 配置和外部 CI 不属于模块迁移的默认验收步骤。
+测试应验证可观察结果、状态和安全边界；实现方式重构不应因为函数改名或模块搬迁造成无关失败。真实 LLM A/B、测试环境配置和外部 CI 不属于模块迁移的默认验收步骤。
 
 当前拆分验证记录：Agent Loop 定向回归 143 项通过；后端全量 pytest 4433 项通过、1 项既有 skip。第一次全量运行因临时目录写入 24 MiB fixture 时遇到空间不足而有 1 fail/3 setup errors；清理本次测试生成的精确临时目录后，文件同步相关 20 项通过，随后全量复跑完整通过。警告包含依赖弃用提示和一条 asyncio 资源警告；没有测试失败。测试临时文件已清理，未改用户运行配置。
 

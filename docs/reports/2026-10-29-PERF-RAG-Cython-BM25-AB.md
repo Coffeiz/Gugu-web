@@ -1,10 +1,10 @@
-# Cython BM25 devserver 对照记录
+# Cython BM25 测试环境对照记录
 
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 ## 范围
 
-- 实验：2026-10-29，devserver，Python 3.12.3、Cython 3.3.0、系统 C 编译器。
+- 实验：2026-10-29，测试环境，Python 3.12.3、Cython 3.3.0、系统 C 编译器。
 - 数据：用户明确授权的单账号、8 个有效 RAG 来源；一次读取后固定同一份 7,758 个 canonical chunks，同时构建 TS 与 Cython 索引。
 - 任务：40 个来自语料标题的查询，每个查询重复 3 次；使用生产 TS Worker tokenizer；Top-K=10。
 - 隐私：账号 ID、来源标题、正文和 query 均未写入报告。TS 索引和 Cython 构建目录使用临时目录，未写入用户索引。
@@ -39,7 +39,7 @@ Python benchmark 进程峰值 RSS 为 683.64 MiB；TS worker 峰值 RSS 为 308.
 
 ## 合成核验
 
-同一 devserver 上另跑 4,000 文档、80 查询：Python 与 Cython 所有查询 Top-K 顺序完全一致，分数绝对/相对容差 `1e-12`；Cython 相对 Python map 为 8.61×，相对同 CSR 的 Python 内核为 20.23×。对照仓库 TS BM25 benchmark 的热查询均值为 0.1150 ms，Cython 为 0.0291 ms（约 3.95×，两者 benchmark 实现细节不同，仅作量级参考）。
+同一测试环境中另跑 4,000 文档、80 查询：Python 与 Cython 所有查询 Top-K 顺序完全一致，分数绝对/相对容差 `1e-12`；Cython 相对 Python map 为 8.61×，相对同 CSR 的 Python 内核为 20.23×。对照仓库 TS BM25 benchmark 的热查询均值为 0.1150 ms，Cython 为 0.0291 ms（约 3.95×，两者 benchmark 实现细节不同，仅作量级参考）。
 
 ## 结论与限制
 

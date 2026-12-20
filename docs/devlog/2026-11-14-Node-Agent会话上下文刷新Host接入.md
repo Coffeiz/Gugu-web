@@ -11,9 +11,9 @@
 
 ## 验证
 
-- devserver Node 的刷新 route 测试 3/3 通过；Host 认证与可信 owner 注入测试通过。
+- 测试环境 Node 的刷新 route 测试 3/3 通过；Host 认证与可信 owner 注入测试通过。
 - route 测试中的真实 PostgreSQL 集成用例因未配置 `GUGU_WEBUI_TEST_DATABASE_URL` 跳过，不能视为 PG 验收。
 - 本轮 Agent 深链、上下文刷新及 Host 合并回归共 29 通过、0 失败、2 跳过；Node WebUI typecheck 通过。
 - Python snapshot 不清除上下文基线 1/1 通过。
-- devserver `/health`、Vite 首页返回 200；经 Vite 请求该 API 未认证时返回 401。
+- 测试环境 `/health`、Vite 首页返回 200；经 Vite 请求该 API 未认证时返回 401。
 - 未执行认证态真实数据库写入；Vite 401 仅验证 Host 路由、认证守卫与代理链。

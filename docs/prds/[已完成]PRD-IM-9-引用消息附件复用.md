@@ -16,7 +16,7 @@
 
 ## 2. 调查方法
 
-在 `agent/im/parsers/qq.py` 的 `_extract_quoted` 和 `agent/im/media_ingress_wechat.py` 的 `extract_quoted` 里临时加了探针（已删除），把带媒体的引用元素原始结构落进受限诊断出口（`logs/gugu-diag.log`，只有直登服务器能看，不进任何用户可见/后台可见出口）。在 devserver 上实测：
+在 `agent/im/parsers/qq.py` 的 `_extract_quoted` 和 `agent/im/media_ingress_wechat.py` 的 `extract_quoted` 里临时加了探针（已删除），把带媒体的引用元素原始结构落进受限诊断出口（`logs/gugu-diag.log`，只有直登服务器能看，不进任何用户可见/后台可见出口）。在测试环境中实测：
 
 1. 发送一张普通图片（QQ "小图"上传模式）、引用它 4 次（跨约 4.5 分钟、4 个独立 webhook 事件）。
 2. 发送一个文件（QQ "文件"上传模式，图片以文件形式发送）、同样引用 4 次。

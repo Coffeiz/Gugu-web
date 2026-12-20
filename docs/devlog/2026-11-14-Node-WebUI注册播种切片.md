@@ -11,10 +11,10 @@ PostgreSQL 适配器在一个事务中锁定并检查 seeded 状态，再写项�
 ## 基线与验证
 
 - Python 兼容基线：`tests/platform/security/test_review_security_regressions.py`、`tests/platform/auth/test_onboarding_state.py`、`tests/platform/auth/test_user_smtp_api.py`、`tests/platform/auth/test_auth_cookies.py`，25 项通过。仓库没有直接覆盖 `seed_for_user` 的 Python pytest，因此此基线覆盖注册事务、验证码、Cookie 与引导状态相邻契约，不代表 Python 播种函数本身的直接回归覆盖。
-- Node 注册与引导切片：注册验证码、注册事务、引导状态、播种适配器与 MP3 资源测试合计 30 项通过、0 项失败；5 项隔离 PostgreSQL 测试因 devserver 未配置 `GUGU_WEBUI_TEST_DATABASE_URL` 而跳过。
+- Node 注册与引导切片：注册验证码、注册事务、引导状态、播种适配器与 MP3 资源测试合计 30 项通过、0 项失败；5 项隔离 PostgreSQL 测试因测试环境未配置 `GUGU_WEBUI_TEST_DATABASE_URL` 而跳过。
 - 播种适配器的受控 PG 替身测试覆盖完整创建、重复调用幂等、写入第二个文件失败的补偿，以及 seed 状态更新失败的补偿。它不替代真实 PostgreSQL 集成验证。
 - Node TypeScript 类型检查与构建配置检查通过。
-- 所有执行均在 devserver 原生环境进行；未使用 Docker，也未对运行数据库写入。
+- 所有执行均在原生测试环境中进行；未使用 Docker，也未对运行数据库写入。
 
 ## 待验证
 

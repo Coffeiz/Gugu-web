@@ -10,13 +10,13 @@ Node 渲染与 Python 路由保持相同的默认值、模板/主题/配色枚�
 
 ## 验证
 
-- devserver Node 偏好路由与 Vite→Node Host 集成回归：14 通过，0 失败，0 跳过。覆盖未认证拒绝、无 SMTP 配置仍可预览、主题/配色/template 输出、非法主题拒绝及同源 Logo 静态资源可读。
-- devserver Python 邮件模板、邮件能力和用户 SMTP 回归：13/13 通过。
-- devserver `gugu-webui` TypeScript typecheck 通过。
-- devserver Vite 代理对未认证预览请求返回 401，确认代理到达 Node Host。
+- 测试环境 Node 偏好路由与 Vite→Node Host 集成回归：14 通过，0 失败，0 跳过。覆盖未认证拒绝、无 SMTP 配置仍可预览、主题/配色/template 输出、非法主题拒绝及同源 Logo 静态资源可读。
+- 测试环境 Python 邮件模板、邮件能力和用户 SMTP 回归：13/13 通过。
+- 测试环境 `gugu-webui` TypeScript typecheck 通过。
+- 测试环境 Vite 代理对未认证预览请求返回 401，确认代理到达 Node Host。
 - 未发送真实邮件；该路由不访问 Redis 或 PostgreSQL。
 
-Vite 测试配置读取 Git 短 SHA 时，Mutagen 同步的 devserver 工作目录没有 `.git`，因此测试输出了一条 `git rev-parse` 错误；Vite 按既有配置回退构建时间戳，集成断言全部通过。
+Vite 测试配置读取 Git 短 SHA 时，Mutagen 同步的测试环境工作目录没有 `.git`，因此测试输出了一条 `git rev-parse` 错误；Vite 按既有配置回退构建时间戳，集成断言全部通过。
 
 ## 回归保护
 

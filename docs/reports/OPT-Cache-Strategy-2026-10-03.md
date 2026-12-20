@@ -4,7 +4,7 @@
 
 ## 结论
 
-2026-10-03 在 devserver 使用实际绑定的 MiniMax-M3 / Anthropic 模型配置、合成正文进行三组对照。反思漏掉冻结前缀、压缩二次渲染 wire 历史均可复现；保留不可变 ProviderConversation 后恢复高命中。结果不是供应商 SLA，不保证冷缓存、模型切换、后台闲置或 snapshot 更新后的命中率。
+2026-10-03 在测试环境中使用实际绑定的 MiniMax-M3 / Anthropic 模型配置、合成正文进行三组对照。反思漏掉冻结前缀、压缩二次渲染 wire 历史均可复现；保留不可变 ProviderConversation 后恢复高命中。结果不是供应商 SLA，不保证冷缓存、模型切换、后台闲置或 snapshot 更新后的命中率。
 
 ## 测试边界
 

@@ -12,7 +12,7 @@
 
 ## Node 与 PostgreSQL 回归
 
-devserver Node 26.13.1 原生执行以下 8 个测试文件：
+测试环境 Node 26.13.1 原生执行以下 8 个测试文件：
 
 - `gugu-webui/tests/auth/auth-register-postgres.test.ts`
 - `gugu-webui/tests/auth/auth-route.test.ts`
@@ -29,7 +29,7 @@ Vite 用例从代理进入 Node Host，在随机隔离 schema 注册合成用户
 
 ## Python 基线与未验收项
 
-使用 devserver 现有 pytest 环境串行执行 `backend/tests/storage/test_storage_quota_ledger.py` 与 `backend/tests/platform/auth/test_onboarding_state.py`，**28/28 通过**。它们覆盖 Python 文件库额度解析、首次账本初始化/幂等、审计事件、配额限制与引导状态归一；Python 仓库当前没有直接调用 `onboarding.seed.seed_for_user` 的注册集成用例。
+使用测试环境现有 pytest 环境串行执行 `backend/tests/storage/test_storage_quota_ledger.py` 与 `backend/tests/platform/auth/test_onboarding_state.py`，**28/28 通过**。它们覆盖 Python 文件库额度解析、首次账本初始化/幂等、审计事件、配额限制与引导状态归一；Python 仓库当前没有直接调用 `onboarding.seed.seed_for_user` 的注册集成用例。
 
 Vite 用例通过依赖注入的 `createApp`，实际接入 PostgreSQL seeder 与 Local 写入；尚未在该测试内通过生产 `startServer` 组合根完成注册。真实 SMTP 投递、Redis 跨进程限流/验证码共享以及生产部署配置读入仍待验收。
 

@@ -4,7 +4,7 @@
 
 ## 1. 文档信息
 
-- 状态：Phase 5 已完成（实现与 devserver 回归通过）
+- 状态：Phase 5 已完成（实现与测试环境回归通过）
 - 目标：提供接近本地 CLI 的实时交互式终端体验
 - 依赖：`PRD-SHELL-1-工作区Shell沙盒`
 - 关联：`PRD-SHELL-2-共享协作终端`
@@ -337,19 +337,19 @@ Shell。真实 sandboxd PTY 协议和 PTY 输出边界已经接入；数据库�
 
 ### Phase 5：测试与运维
 
-- [x] 构建 `docker/sandbox/Dockerfile`，在 devserver 记录通用镜像 digest，并完成受限用户 smoke test。
+- [x] 构建 `docker/sandbox/Dockerfile`，在测试环境中记录通用镜像 digest，并完成受限用户 smoke test。
 - [x] 用同一 digest 验证用户 PTY、咕咕 Shell 和后台 Shell 均复用同一镜像引用，不按沙盒重复安装工具。
 - [x] 增加 PTY 单元测试：输入转发、Tab 补全启动参数、resize、信号、退出和输出限制。
 - [x] 增加安全测试：跨用户连接、越权 workspace、system 权限、路径逃逸、Rootless Docker 和资源限制。
 - [x] 增加 WebSocket 断线、重连、TTL、孤儿进程和服务重启状态校正测试。
 - [x] 增加终端页面回归覆盖真实终端挂载、实时输出、终止、删除和多终端切换。
-- [x] 在 devserver 验证 Compose 服务展开、sandboxd Socket 和 WebSocket Upgrade 链路。
+- [x] 在测试环境中验证 Compose 服务展开、sandboxd Socket 和 WebSocket Upgrade 链路。
 
-当前状态：通用镜像已在 devserver 使用清华 Debian 镜像构建，digest 为
+当前状态：通用镜像已在测试环境中使用清华 Debian 镜像构建，digest 为
 `sha256:d96f4b4467f057ae31545e54f91a064d0470dd9b82f80ecab73d3dd75a1004ac`；受限用户 smoke
-test 和终端/沙盒回归均通过。devserver 的用户运行配置仍固定旧 digest，因此没有未经确认覆盖
+test 和终端/沙盒回归均通过。测试环境的用户运行配置仍固定旧 digest，因此没有未经确认覆盖
 `config.override.json`；切换生产运行配置时必须先备份并只更新 sandbox 的 image/digest 字段。
-当前 devserver 未安装 Trivy/Grype，Phase 5 的“扫描”以镜像包清单和运行时安全基线检查代替，
+当前测试环境未安装 Trivy/Grype，Phase 5 的“扫描”以镜像包清单和运行时安全基线检查代替，
 上线前仍应在发布流水线接入漏洞扫描器。
 
 ## 12. 验收标准

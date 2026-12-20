@@ -3,7 +3,7 @@
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 > 日期：2026-08-24
-> 环境：devserver
+> 环境：测试环境
 > 结论：Rust/Tantivy sidecar 已完成首版接入；Rust 为默认词法后端，Python BM25 保留为 Admin 可切换的兼容后端。两者共用 owner 级 TTL/LRU/预算缓存。
 > 本文只记录聚合指标、架构判断和迁移边界，不记录账号、正文、文件名或查询原文。
 
@@ -19,7 +19,7 @@
 
 ## 2. 当前真实数据基线
 
-devserver 当前单个 owner 的统一索引为 4,063 个 chunk：
+测试环境当前单个 owner 的统一索引为 4,063 个 chunk：
 
 | 指标 | 结果 |
 | --- | ---: |
@@ -93,7 +93,7 @@ Tantivy 提供 Lucene 风格的 BM25、倒排索引和增量写入。文档说�
 
 新增成本：
 
-- 需要 Rust 构建链、版本发布和 devserver 部署链路；
+- 需要 Rust 构建链、版本发布和测试环境部署链路；
 - 需要实现 Python ↔ Rust 协议、健康检查、超时和进程重启；
 - 需要把 Jieba 产出的 token 或等价中文 tokenizer 固化到 Rust 侧，不能直接假设 Tantivy 默认 tokenizer 与当前结果一致；
 - 需要维护 owner/scope 字段、删除版本、索引 revision 和数据库 canonical chunk 同步；
@@ -117,12 +117,12 @@ Tantivy 提供 Lucene 风格的 BM25、倒排索引和增量写入。文档说�
 
 - Rust 原型：`backend/tests/benchmarks/rust_bm25_bench.rs`；
 - 对照脚本：`backend/tests/benchmarks/run_rust_bm25_bench.py`；
-- 数据：devserver 当前索引量最多的单个 owner，4,063 个真实 chunk；
+- 数据：测试环境当前索引量最多的单个 owner，4,063 个真实 chunk；
 - 查询：沿用 Phase 4 的 5 个固定中文查询；
 - Rust 与 Python 使用同一份 Python/Jieba 预分词 TSV，BM25 参数均为 `k1=1.2, b=0.75`；
 - Python 测试的是当前生产 `BM25`：建索引时包含当前分词，查询时包含当前查询分词和逐文档扫描；
 - Rust 测试的是预分词后的倒排表：建索引包含 TSV 解析和倒排表构建，热查询只走倒排 posting；
-- devserver 没有 Rust 工具链，因此 Python 在 devserver 执行，Rust 使用本机 `rustc 1.97.1` 执行；该结果只用于算法级量级判断，不作为同机端到端 SLA。
+- 测试环境没有 Rust 工具链，因此 Python 在测试环境中执行，Rust 使用本机 `rustc 1.97.1` 执行；该结果只用于算法级量级判断，不作为同机端到端 SLA。
 
 ### 4.1.1 结果
 
@@ -146,7 +146,7 @@ Tantivy 提供 Lucene 风格的 BM25、倒排索引和增量写入。文档说�
 
 ### 4.1.2 复跑与限制
 
-1. 在 devserver 的 backend 环境运行 `run_rust_bm25_bench.py`，生成 `/tmp/gugu-rag-bm25-corpus.tsv` 和 `/tmp/gugu-rag-bm25-queries.txt`；
+1. 在测试环境的 backend 环境运行 `run_rust_bm25_bench.py`，生成 `/tmp/gugu-rag-bm25-corpus.tsv` 和 `/tmp/gugu-rag-bm25-queries.txt`；
 2. 在安装 Rust 1.70+ 的同一台机器上编译并运行 `rust_bm25_bench.rs`；
 3. 比较时必须把 Python 和 Rust 放到同一台机器，并分别增加 tokenizer、owner/scope 过滤和结果回查阶段，才能形成决策级端到端数据；
 4. 当前算法原型不写入数据库、不启动 sidecar；线上词法后端由 Admin 的 Rust/Python 选择控制，Global Search 的 ILIKE/BM25 选择仍由独立开关控制。
@@ -155,7 +155,7 @@ Tantivy 提供 Lucene 风格的 BM25、倒排索引和增量写入。文档说�
 
 在同一份 4,063 chunk 预分词语料上，又对 Tantivy JSONL sidecar 做了真实协议基准。测试包含 JSON 序列化、stdin/stdout 往返和 sidecar 进程启动；Python 基线使用统一缓存层中的生产适配器，因此硬件不同，结果只作为量级参考。
 
-| 指标 | Python BM25（devserver） | Tantivy sidecar（本机） |
+| 指标 | Python BM25（测试环境） | Tantivy sidecar（本机） |
 | --- | ---: | ---: |
 | 冷启动建索引均值 | 1,310.89ms | 110.41ms |
 | 冷启动建索引 P50 | 1,301.86ms | 51.92ms |
@@ -169,9 +169,9 @@ sidecar 热查询均值约为 Python 的 `1/72.9`，但冷启动 P95 仍受进�
 
 本轮还发现并修复了一个查询语义问题：初版 Tantivy QueryParser 默认使用 AND，导致结果数低于 Python 的 OR 召回；现在已移除该设置，协议基准平均返回数恢复为 10.00。后续仍需用标注集检查排序重叠率，不能只看返回数量。
 
-### 4.2.1 devserver 同机速度复测
+### 4.2.1 测试环境同机速度复测
 
-本轮在 devserver 同一台机器、同一份 `4,063` 个真实 chunk、同一组 5 个查询上复测 Python BM25、Tantivy sidecar 和 ILIKE。sidecar 测试使用已构建的 Linux x86_64 制品，包含 JSONL 往返和常驻进程查询；Python 使用当前临时回退实现；ILIKE 仅测数据库查询耗时，不作为召回结果对照。
+本轮在测试环境中同一台机器、同一份 `4,063` 个真实 chunk、同一组 5 个查询上复测 Python BM25、Tantivy sidecar 和 ILIKE。sidecar 测试使用已构建的 Linux x86_64 制品，包含 JSONL 往返和常驻进程查询；Python 使用当前临时回退实现；ILIKE 仅测数据库查询耗时，不作为召回结果对照。
 
 | 指标 | Python BM25 | Tantivy sidecar | PostgreSQL ILIKE |
 | --- | ---: | ---: | ---: |
@@ -188,7 +188,7 @@ sidecar 热查询均值约为 Python 的 `1/72.9`，但冷启动 P95 仍受进�
 
 为了排除 Global Search 多来源编排和业务展示回查的影响，使用同一 owner、同一 4,063 个索引 chunk、同一组 5 个中文关键词，比较数据库 `content ILIKE '%q%' LIMIT 10` 与 Tantivy sidecar 热查询。
 
-| 指标 | PostgreSQL ILIKE（devserver） | Tantivy sidecar（本机） |
+| 指标 | PostgreSQL ILIKE（测试环境） | Tantivy sidecar（本机） |
 | --- | ---: | ---: |
 | 热查询均值（单 query） | 2.4296ms | 0.0704ms |
 | 热查询 P50 | 2.3502ms | 0.0532ms |
@@ -254,14 +254,14 @@ Phase 5 的 Spike 和 sidecar 第一版已完成，统一缓存已落地；Globa
 - 故障：健康检查失败、revision 不匹配或超时都回退 ILIKE；
 - 验收：与当前标注集比较 Recall@K、结果重叠率、P50/P95、更新延迟和 RSS。
 
-### Devserver 同步状态（2026-08-24）
+### 测试环境同步状态（2026-08-24）
 
 - Mutagen `gugu-web` 已同步 `rust/` workspace、sidecar 源码和协议文档；
-- devserver 宿主机已确认存在 Rust `1.98.0` / Cargo `1.98.0`，使用同步到临时目录的 Cargo 缓存离线完成 Linux `x86_64-unknown-linux-gnu` release 构建；
+- 测试环境宿主机已确认存在 Rust `1.98.0` / Cargo `1.98.0`，使用同步到临时目录的 Cargo 缓存离线完成 Linux `x86_64-unknown-linux-gnu` release 构建；
 - 产物已生成到 `backend/bin/gugu-rag-sidecar`，大小约 `8.2MB`，通过 `--version` 返回 `gugu-rag-sidecar 0.1.0`；当前产物为 Linux GNU 动态链接 ELF，尚未签发 musl 制品；
 - sidecar JSONL 协议 smoke test 已通过：`ping`、真实文档 `replace`、owner/source 过滤 `search` 均返回成功；
-- 使用 devserver 真实数据库中索引量最多的 owner 做业务路径测试：索引包含 `4,063` 个 chunk，`project/file` 查询返回 `10` 条结果，来源过滤和结果 ID 完整性通过，首次构建并查询耗时约 `2.38s`；Global Search 真实入口返回 `5` 组结果且无错误；
-- devserver 回归测试 `tests/test_rag_lexical.py tests/test_rust_sidecar.py tests/test_global_search.py` 全部通过：`20 passed in 4.30s`；
+- 使用测试环境真实数据库中索引量最多的 owner 做业务路径测试：索引包含 `4,063` 个 chunk，`project/file` 查询返回 `10` 条结果，来源过滤和结果 ID 完整性通过，首次构建并查询耗时约 `2.38s`；Global Search 真实入口返回 `5` 组结果且无错误；
+- 测试环境回归测试 `tests/test_rag_lexical.py tests/test_rust_sidecar.py tests/test_global_search.py` 全部通过：`20 passed in 4.30s`；
 - 业务默认配置仍保持 ILIKE，以上 Rust 测试通过临时进程内开关和临时索引目录完成，未改变线上默认路径，也未重启后端服务；
 - 构建物已保留：`backend/bin/gugu-rag-sidecar-linux-x86_64`（Linux GNU）和 `backend/bin/gugu-rag-sidecar-macos-arm64`（macOS arm64），默认运行入口仍为 `backend/bin/gugu-rag-sidecar`；
 - 下一步由 release pipeline 在 Linux/Docker 中产出并签核固定的 `x86_64-unknown-linux-musl` 制品，再替换当前 GNU 验证产物。首期只维护 `linux/amd64`，ARM 以后以独立制品增加。

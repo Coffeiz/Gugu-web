@@ -29,4 +29,4 @@ PYTHONPATH=. .venv/bin/python scripts/diagnostics/compare_cache_strategies.py \
 
 ## 验证边界
 
-devserver 的 Mutagen `gugu-web` 会话在本次验证期间处于暂停状态。本次真实 A/B 仅在 devserver `/tmp` 执行诊断脚本，修复文件仅在临时目录做只读对照，运行服务尚未应用修复。因此目前不能用新的自然流量 LoopScope 记录确认 SESSION 388 的压缩命中率；同步和服务更新后需观察 `snapshot-prefix` 模式、压缩前一轮 `context_input` 与压缩请求的 cache-read/fresh-input。
+文件同步在本次验证期间处于暂停状态。本次真实 A/B 仅在测试环境中 `/tmp` 执行诊断脚本，修复文件仅在临时目录做只读对照，运行服务尚未应用修复。因此目前不能用新的自然流量 LoopScope 记录确认 SESSION 388 的压缩命中率；同步和服务更新后需观察 `snapshot-prefix` 模式、压缩前一轮 `context_input` 与压缩请求的 cache-read/fresh-input。

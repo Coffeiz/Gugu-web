@@ -10,11 +10,11 @@
 
 ## 验证
 
-- devserver Node 定向回归：注册码、Redis store、注册路由、SMTP sender、组合路径与 Host 套件合计 **43/43 通过，0 失败，0 跳过**。
-- devserver 定向 TypeScript 检查：新增组合测试及其依赖通过。
+- 测试环境 Node 定向回归：注册码、Redis store、注册路由、SMTP sender、组合路径与 Host 套件合计 **43/43 通过，0 失败，0 跳过**。
+- 测试环境定向 TypeScript 检查：新增组合测试及其依赖通过。
 - 对应 Python 相邻基线：注册安全、邮件能力、用户 SMTP API 三个 pytest 模块 **20/20 通过**。Python 没有直接覆盖注册验证码 HTTP 投递 handler 的现成 pytest，因此这些用例作为验证码状态/邮件能力相邻基线，不表述为直接路由等价覆盖。
 - Vite smoke：页面、site-config、Node readiness 均为 200；向注册验证码路由发合成空对象得到 422，确认 Vite 已代理到受保护的 Node Host 路由。该请求在请求体校验阶段结束，不发送邮件。
-- 所有测试均在 devserver 原生运行；未使用 Docker、未触发 CI、未改写运行配置。
+- 所有测试均在测试环境中原生运行；未使用 Docker、未触发 CI、未改写运行配置。
 
 ## 未验收边界
 

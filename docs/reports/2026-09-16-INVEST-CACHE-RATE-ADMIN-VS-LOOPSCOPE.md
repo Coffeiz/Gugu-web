@@ -9,7 +9,7 @@
 
 **没有计算 bug。两边的公式完全同构**（`cache_read / (fresh_input + cache_read + cache_write)`），差异全部来自**统计范围与聚合方式**：
 
-| 视角 | 范围 | 实测值（devserver） |
+| 视角 | 范围 | 实测值（测试环境） |
 |------|------|--------------------|
 | Loopscope 单 run | 一次 run 内的全部 LLM 调用 | 中位数 **97.5%**，主流桶 95–99% |
 | Loopscope 全部 run 加权 | 同一批 run 按 token 加权聚合 | **≈91.9%** |
@@ -41,7 +41,7 @@ cache_ratio = SUM(cache_read) / SUM(有效输入)
 
 两边的分子分母定义一致，归一化层（`agent/usage.py`）也是同一份 provider usage。
 
-## 2. 真实数据比对（devserver，只读 SQL）
+## 2. 真实数据比对（测试环境，只读 SQL）
 
 ### 2.1 Loopscope collector（最近 387 个有输入的 run）
 
@@ -96,10 +96,10 @@ cache_ratio = SUM(cache_read) / SUM(有效输入)
 
 ## 4. 复现方式
 
-只读查询（devserver）：
+只读查询（测试环境）：
 
 ```bash
-ssh <devserver用户名>@<测试网络地址> 'cd <devserver仓库根目录>/Gugu-web/backend && .venv/bin/python -' < 脚本
+cd backend && .venv/bin/python - < 脚本
 ```
 
 核心 SQL 口径（与 `_effective_input_sql` 一致）：
@@ -111,7 +111,7 @@ CASE WHEN LOWER(provider) IN ('anthropic','minimax') OR created_at >= '2026-09-0
 -- 命中率 = SUM(cache_read) / SUM(有效输入)
 ```
 
-Loopscope 侧直接读 collector SQLite（`<devserver用户目录>/loopscope-data/loopscope.db` 的 `runs.usage_json`），`cache_ratio = cache_read / (fresh_input + cache_read + cache_write)`。
+Loopscope 侧直接读 collector SQLite（`<采集数据目录>/loopscope.db` 的 `runs.usage_json`），`cache_ratio = cache_read / (fresh_input + cache_read + cache_write)`。
 
 ## 附：相关记忆/前作
 

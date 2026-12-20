@@ -15,7 +15,7 @@ Node Host 新增并接线三个已认证读取入口：
 
 ## 验证
 
-所有命令在 devserver 原生执行，没有使用 Docker：
+所有命令在测试环境中原生执行，没有使用 Docker：
 
 - Node 行为测试：6 项通过；另有 1 项隔离 PostgreSQL 集成因未配置 `GUGU_WEBUI_TEST_DATABASE_URL` 跳过。
 - Node WebUI TypeScript 检查：通过。

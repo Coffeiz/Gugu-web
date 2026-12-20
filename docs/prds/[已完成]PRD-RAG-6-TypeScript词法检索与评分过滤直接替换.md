@@ -98,7 +98,7 @@ JSONL 协议、超时、重启和结构化错误；Python 只负责文档加载�
 - [x] 保持 Python tokenizer 输出和现有 OR 查询语义；
 - [x] 接入 TypeScript BM25 主链，失败返回结构化 worker 错误；
 - [x] 完成 owner/scope、revision、空索引、重启恢复和协议测试；
-- [x] 验证固定 Node worker 构建物，不在 devserver 运行时编译。
+- [x] 验证固定 Node worker 构建物，不在测试环境中运行时编译。
 
 ### Phase 2：TypeScript 评分与过滤直接替换（✅ 已完成）
 

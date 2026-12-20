@@ -308,16 +308,16 @@ TypeScript 启动时执行幂等 schema migration：
 
 验收：Python 相关对照测试 7 项通过；TypeScript parity/storage/collector 类型检查通过；隔离 HTTP smoke test 通过。发现的 context/usage/artifact 属于 TS 迁移增量，已记录在对照报告中。
 
-### Phase 4：Docker、devserver 与清理
+### Phase 4：Docker、测试环境与清理
 
 - [x] 新增 `loopscope/apps/collector/Dockerfile`，使用 Node/pnpm 构建 TypeScript Collector。
 - [x] 保持 `/data` volume、`4320` 端口，并为 TS Collector 增加 healthcheck。
 - [x] 更新 LoopScope Compose、workspace build 脚本和 README；本分支没有独立 LoopScope Makefile/CI，暂不新增重复入口。
 - [x] 清理 Python 后端和旧 `.pytest_cache`、egg-info 等构建残留。
-- [x] devserver 已切换 `4320` 到 Node TypeScript Collector；使用仓库外的 `<本地观测数据目录>/loopscope.db` 全新数据库，旧损坏库未接入。
-- [x] TypeScript 版本已稳定接管 devserver，删除 Python 入口，不保留双份生产实现。
+- [x] 测试环境已切换 `4320` 到 Node TypeScript Collector；使用仓库外的 `<本地观测数据目录>/loopscope.db` 全新数据库，旧损坏库未接入。
+- [x] TypeScript 版本已稳定接管测试环境，删除 Python 入口，不保留双份生产实现。
 
-验收进度：TS workspace 构建、临时数据库启动、前端查询回归和 Python 对照测试通过；devserver 已由 Node TS Collector 监听 `4320`，远端 health 已返回 `runtime=node`、`orm=drizzle`。旧 Python 入口已清理，旧损坏数据库未接入；本机没有 Docker CLI，镜像构建仍待有 Docker 环境验证。
+验收进度：TS workspace 构建、临时数据库启动、前端查询回归和 Python 对照测试通过；测试环境已由 Node TS Collector 监听 `4320`，远端 health 已返回 `runtime=node`、`orm=drizzle`。旧 Python 入口已清理，旧损坏数据库未接入；本机没有 Docker CLI，镜像构建仍待有 Docker 环境验证。
 
 ## 10. 测试矩阵
 
@@ -355,6 +355,6 @@ LoopScope 当前没有必要依赖 Next.js。若未来需要统一认证或入�
 2. 旧 `loopscope.db` 无损升级并可查询历史 Session、Run、Span。
 3. LoopScope 前端无需修改 API 路径即可正常工作。
 4. Gugu Collector 上报成功、失败、重复上报和不可达场景均符合原有语义。
-5. Docker、devserver、CI 使用固定 pnpm/Node 构建，默认端口仍为 `4320`。
+5. Docker、测试环境、CI 使用固定 pnpm/Node 构建，默认端口仍为 `4320`。
 6. Python 后端入口、旧依赖和兼容实现已清理，不保留两套生产逻辑。
 7. 所有日志和测试 fixture 都经过脱敏，不包含真实用户数据、附件内容、token 或签名 URL。

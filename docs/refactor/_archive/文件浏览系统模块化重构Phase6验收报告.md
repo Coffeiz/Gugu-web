@@ -26,7 +26,7 @@ Phase 6 的展示层、状态层、操作层和场景扩展已完成收口。普
 - `npm run typecheck -- --pretty false`：通过。
 - `npm run typecheck:strict -- --pretty false`：通过。
 - `npm run test:run`：26 个测试文件、245 个测试通过。
-- devserver Playwright：8 个测试通过，覆盖文件库普通目录、项目文件区和回收站扩展。
+- 测试环境 Playwright：8 个测试通过，覆盖文件库普通目录、项目文件区和回收站扩展。
 - `npm run build`：通过（仅保留既有动态导入和大 chunk 警告）。
 - `git diff --check`：通过。
 - `mutagen sync flush gugu-web`：通过。

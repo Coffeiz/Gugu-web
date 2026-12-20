@@ -67,7 +67,7 @@ MiniMax adapter 新增对上游错误的结构化解析：沿异常链查找 Min
 ## 验证与边界
 
 - 本地行为测试覆盖 Responses 完整历史、推理项捕获/回放与关闭隔离，以及 Anthropic Provider round-trip 和异常包装诊断。
-- Anthropic 定向回归在 devserver 的 round-trip/reasoning driver 测试组共 42 项通过；历史签名与缓存前缀专门测试的结果另见前述 LLM-29 记录。
+- Anthropic 定向回归在测试环境的 round-trip/reasoning driver 测试组共 42 项通过；历史签名与缓存前缀专门测试的结果另见前述 LLM-29 记录。
 - Responses 真实模型 A/B 已按上表复测：Agnes 推理关闭/开启组意图识别均 3/3，开启组 reasoning 项实际回放 3/3；MiniMax 在更丰富的天气比较探针中开启组 5/10 实际回放 reasoning item、关闭组 0/10，意图检查分别为 10/10 和 9/10，差异只作观测、不作因果结论。
 - A/B 不执行真实搜索、不写业务数据、不记录 API 密钥或原始聊天内容。结果仅代表当晚使用的具体端点、模型和脚本输入；网络响应和模型版本变化后应重新验证。
 - 本文是排查记录，不表示其他无关工作区改动已通过测试、已提交或已发布。

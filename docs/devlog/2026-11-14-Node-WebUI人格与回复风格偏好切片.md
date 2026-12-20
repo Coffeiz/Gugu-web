@@ -16,7 +16,7 @@
 
 ## 验证
 
-所有验证在 devserver 执行：
+所有验证在测试环境中执行：
 
 - Node 偏好与配置定向套件：**15 通过、0 失败、1 个 PostgreSQL 集成用例跳过**。跳过原因是未配置隔离测试数据库 URL；没有用真实用户数据库替代。
 - 偏好模块及关联测试的严格 TypeScript 检查通过；完整 `npm run typecheck` 和 `npm run build` 均通过。
@@ -33,5 +33,5 @@
 ## 未验收
 
 - Node PostgreSQL 隔离 schema 测试被跳过，实际 PostgreSQL 偏好行更新与 `conversation_sessions.snapshot_expires_at` 更新尚未在隔离库验证。
-- 没有认证态浏览器表单验收；未读写 devserver 用户偏好数据。
+- 没有认证态浏览器表单验收；未读写测试环境用户偏好数据。
 - 后续用户 SMTP 配置 GET/PUT 与测试发送已在独立切片迁移；邮件预览仍待迁移，见[用户 SMTP 配置切片](./2026-11-14-Node-WebUI用户SMTP配置切片.md)和[SMTP 测试发送切片](./2026-11-14-Node-WebUI用户SMTP测试发送切片.md)。

@@ -22,4 +22,4 @@ PostgreSQL `bigint` 在 Node 驱动中以字符串返回。集成断言先转换
 
 ## 验收说明
 
-测试通过 devserver 原生 Node、pytest、Vite 和隔离 PostgreSQL 运行，未使用 Docker，也未修改运行配置。Vite 测试进程会输出 Git 仓库探测 stderr 和 Node `module.register()` 弃用提示；本次请求及断言均通过，这些提示不影响结果。
+测试通过测试环境原生 Node、pytest、Vite 和隔离 PostgreSQL 运行，未使用 Docker，也未修改运行配置。Vite 测试进程会输出 Git 仓库探测 stderr 和 Node `module.register()` 弃用提示；本次请求及断言均通过，这些提示不影响结果。

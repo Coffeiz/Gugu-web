@@ -15,11 +15,11 @@
 
 ## 验证
 
-全部在 devserver 原生运行，没有使用 Docker。
+全部在测试环境中原生运行，没有使用 Docker。
 
 - `corepack pnpm --dir gugu-webui run typecheck`：通过。
 - Mind Node 定向套件及生产 `main.ts` Vite→Node Host→隔离 PostgreSQL 集成：49/49 通过，0 跳过。覆盖关系幂等、平行边、自连接拒绝、跨画布删除隔离、软删除恢复；覆盖三类引用快照、重复引用复用、跨用户隐藏及 Undo 只记一次。
 - Python 对照 `test_mind_api.py`、`test_mind_canvas_tools.py`、`test_canvas_layout.py`、`test_undo_mind.py`：68 通过；出现 12 条既有 Redis `setex` 弃用警告。
 - 集成测试后的 Mind 随机 PostgreSQL schema 数为 0；backend 的 `__pycache__` 和 `.pytest_cache` 已清理。
 
-Vite/Node 启动日志仍会出现非致命的 Git 仓库探测错误（devserver 同步目录不带 `.git`）；隔离数据库行为测试均通过。尚未验证 Redis 跨进程实时通知。本切片没有迁移旧的非画布 `DELETE /api/v1/mind/relations/{rid}`。
+Vite/Node 启动日志仍会出现非致命的 Git 仓库探测错误（测试环境同步目录不带 `.git`）；隔离数据库行为测试均通过。尚未验证 Redis 跨进程实时通知。本切片没有迁移旧的非画布 `DELETE /api/v1/mind/relations/{rid}`。

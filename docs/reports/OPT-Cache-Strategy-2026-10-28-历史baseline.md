@@ -10,7 +10,7 @@
 
 ## 合成输入的真实模型对照
 
-在 devserver 使用 `scripts/diagnostics/compare_cache_strategies.py --allow-real-llm --compaction-ab --session-id <测试会话>`，通过测试会话选择 MiniMax-M3.1-Flash 模型配置。脚本使用 36 条合成消息，不读取会话正文；请求未写业务消息。
+在测试环境中使用 `scripts/diagnostics/compare_cache_strategies.py --allow-real-llm --compaction-ab --session-id <测试会话>`，通过测试会话选择 MiniMax-M3.1-Flash 模型配置。脚本使用 36 条合成消息，不读取会话正文；请求未写业务消息。
 
 | 请求 | 总输入 token | cache read | 缓存读取率 |
 | --- | ---: | ---: | ---: |
@@ -22,9 +22,9 @@
 
 ## 验证和限制
 
-- devserver 串行运行历史加载、摘要水位、反思、IM 提前落库、消息保留和 run 收尾回归，共 70 项通过。
+- 测试环境串行运行历史加载、摘要水位、反思、IM 提前落库、消息保留和 run 收尾回归，共 70 项通过。
 - 一次只读检查中真实群会话有约 1,290 条未压缩历史，正文约 18.5 万 token 是本地估算，模型配置上下文上限为 25.6 万 token。完整请求还包含系统提示、工具和其他上下文；实际大小以 provider usage 为准，可能触发现有压缩或超窗恢复。
-- 修改已同步到 devserver 文件，调查时运行中的进程仍显示旧的 100 条历史。需要进程加载新代码后的真实 run 才能通过 LoopScope 验证实际历史条数和缓存率；本次不将合成对照当作线上验证。
+- 修改已同步到测试环境文件，调查时运行中的进程仍显示旧的 100 条历史。需要进程加载新代码后的真实 run 才能通过 LoopScope 验证实际历史条数和缓存率；本次不将合成对照当作线上验证。
 
 ## 同日完整历史隔离复测
 

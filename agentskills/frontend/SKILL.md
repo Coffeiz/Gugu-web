@@ -92,7 +92,7 @@ Runtime 管理的元素，其业务或主题 CSS 不得使用 `!important` 强�
 
 ## 验证
 
-- 修改完成后按风险运行 typecheck、测试，并在 devserver 验证 UI。
+- 修改完成后按风险运行 typecheck、测试，并在可运行的应用中验证 UI。
 - 完成功能或提交前运行完整 `corepack pnpm --filter gugu-web run typecheck`；涉及 strict 白名单文件用 `corepack pnpm --filter gugu-web run typecheck:strict`。
 
 ## PR 前本地 CI（GitHub Actions 已禁用）

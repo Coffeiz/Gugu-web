@@ -3,7 +3,7 @@
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 > 日期：2026-10-19
-> 环境：devserver，DeepSeek `deepseek-flash` / Chat Completions
+> 环境：测试环境，DeepSeek `deepseek-flash` / Chat Completions
 > 范围：经用户授权读取真实 LoopScope 正文，隔离回放实际请求；不执行历史工具，不修改业务数据库或用户运行配置。
 
 ## 调查结论
@@ -67,7 +67,7 @@ A 使用原 run 压缩后实际记录的三个后续请求。B 使用同一压�
 | B：提示及解析 | 110,623 | 110,592 | 31 | 99.97% | 通过 |
 | B：再次复用 | 110,623 | 110,592 | 31 | 99.97% | 通过 |
 
-受控诊断 run：`run-json-cache-ab-476bed465d55`。统计文件暂存 devserver 的 `/tmp/gugu-minimax-json-cache-ab-20261019.json`。该模型与协议下未复现 DeepSeek 的参数切换缓存退化，此前据此保留 Provider 差异；随后按用户要求统一追加分支策略（见下文）；运行中压缩与用户消息保护属于公共上下文逻辑，仍适用于所有 Provider。此次仅验证该 MiniMax 模型与 Chat API，未验证其 Anthropic 或 Responses 协议。
+受控诊断 run：`run-json-cache-ab-476bed465d55`。统计文件暂存测试环境的 `/tmp/gugu-minimax-json-cache-ab-20261019.json`。该模型与协议下未复现 DeepSeek 的参数切换缓存退化，此前据此保留 Provider 差异；随后按用户要求统一追加分支策略（见下文）；运行中压缩与用户消息保护属于公共上下文逻辑，仍适用于所有 Provider。此次仅验证该 MiniMax 模型与 Chat API，未验证其 Anthropic 或 Responses 协议。
 
 脚本支持 `--provider minimax` 选择已配置模型；默认沿用源历史的 Provider 与模型。只在原端点等于适配器默认端点时按协议切换默认地址，自定义地址保持原样。
 
@@ -82,7 +82,7 @@ A 使用原 run 压缩后实际记录的三个后续请求。B 使用同一压�
 - 先用新增回归复现保护位置丢失，以及 90% 阈值误走硬裁切；两项均在旧实现失败。
 - 增加长任务不足十轮时也能摘要较早执行结果、最后用户原文与最新完整工具往返保留、wire 清理后锚点不偏移的行为测试。
 - 新增 Provider JSON 参数隔离、独立请求保持 JSON 模式、各 Provider 独立请求保持原参数，以及无效 JSON 不可应用的回归。
-- devserver 串行运行上下文、Provider、核心工具循环等相关回归 **794 项通过**；ownership、确认门和语法检查通过。
+- 测试环境串行运行上下文、Provider、核心工具循环等相关回归 **794 项通过**；ownership、确认门和语法检查通过。
 - 使用 `ripwire-quality-bar` 检查本次运行时代码，没有新增阻断级存量退化；诊断脚本的编排复杂度不作为模型能力或运行性能证据。
 - 这是请求回放与缓存实验，不是让模型重新执行完整业务任务，也没有验证长期反思提取质量。最小 JSON 任务用于隔离缓存因素；生产侧仍解析 JSON、校验业务结果并拒绝无效输出。
 - Collector 捕获的深层工具 Schema 存在 `<max-depth>` 截断。回放器仅在其余所有字段与当前注册表相同时补齐截断节点，否则拒绝回放。一次出现 Schema 400 的预备实验已排除，不作为上表验收结果。
@@ -96,7 +96,7 @@ A 使用原 run 压缩后实际记录的三个后续请求。B 使用同一压�
 - [内联压缩回归](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/tests/agent/context/test_inline_compaction_progress.py)
 - [Provider 分支回归](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/tests/agent/providers/test_provider_runner_cache.py)
 
-命令在 `<devserver仓库根目录>/backend` 执行；替换受控 Collector 路径及源 run，不能复制用户凭据到命令中：
+命令在 `<仓库根目录>/backend` 执行；替换受控 Collector 路径及源 run，不能复制用户凭据到命令中：
 
 ```bash
 PYTHONPATH=. .venv/bin/python scripts/diagnostics/compare_cache_strategies.py \
@@ -113,4 +113,4 @@ PYTHONPATH=. .venv/bin/pytest -q tests/agent/providers tests/agent/context \
   tests/agent/test_run_context_boundaries.py tests/agent/test_loop_driver_usage_semantics.py
 ```
 
-两份验收统计 JSON 暂存于 devserver 的 `/tmp/gugu-inline-compaction-ab-20261019-final.json` 与 `/tmp/gugu-reflection-json-cache-ab-20261019.json`，未清理；只包含汇总用量和诊断 run 标识，没有原始正文。脚本只读 Collector 数据库，真实 Provider 调用可能计费；只向 Collector 写隔离诊断 run，不执行工具或修改应用配置。
+两份验收统计 JSON 暂存于测试环境的 `/tmp/gugu-inline-compaction-ab-20261019-final.json` 与 `/tmp/gugu-reflection-json-cache-ab-20261019.json`，未清理；只包含汇总用量和诊断 run 标识，没有原始正文。脚本只读 Collector 数据库，真实 Provider 调用可能计费；只向 Collector 写隔离诊断 run，不执行工具或修改应用配置。

@@ -33,7 +33,7 @@
 
 迁移没有修改 `backend/config.override.json`、`.env`、数据库或用户运行数据。构建产生的 `backend/bin` 属于现有生成产物，未作为本次 pnpm 迁移提交内容。
 
-本地无法独立构建包含同级 `gugu-interaction-runtime` 的 Docker 镜像时，应在提供该外部目录的 devserver/CI 环境执行；这属于已记录的外部 Runtime 边界，不是 workspace 锁文件缺失。
+本地无法独立构建包含同级 `gugu-interaction-runtime` 的 Docker 镜像时，应在提供该外部目录的测试环境/CI 环境执行；这属于已记录的外部 Runtime 边界，不是 workspace 锁文件缺失。
 
 ## 2026-09-28 收尾
 

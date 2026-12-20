@@ -221,7 +221,7 @@ fc59c63d  固定TypeScript API构建制品
 
 保留规则：
 
-1. 保留 pnpm workspace、前端构建、Python 安装、数据库迁移、测试、RAG worker 构建、RAG sidecar 启动和 devserver 同步命令。
+1. 保留 pnpm workspace、前端构建、Python 安装、数据库迁移、测试、RAG worker 构建、RAG sidecar 启动和测试环境同步命令。
 2. 删除或改为 no-op 的 TS api/TS Agent build、start、restart、systemd、Compose service 和 owner switch。
 3. `make update`、`make install`、`make restart`、`make stop/start` 的默认路径必须启动 FastAPI、Python worker 和 TS RAG worker，不得隐式启动 TS api/TS Agent。
 4. Makefile 中的 RAG 构建物必须来自固定 TS worker 构建流程；业务部署不能在运行时临时编译 TS。
@@ -407,14 +407,14 @@ Phase 3 候选清理记录：`1962a5d9` 已按文件恢复，并通过 worker sh
 Phase 3 验证记录：Python `compileall` 通过；定向上下文/工具续轮/scheduler 关闭及 worker
 shutdown 测试通过；本轮追加的 worker shutdown 与 RAG 回归集合为 `23 passed`。此前全量
 `backend/tests` 为 `1573 passed, 10 failed`，10 个失败均因测试环境未启动
-Redis `localhost:6379`，集中在 scheduler 分布式锁测试，待具备 Redis 的 CI/devserver 环境复验。
+Redis `localhost:6379`，集中在 scheduler 分布式锁测试，待具备 Redis 的 CI/测试环境复验。
 
-### Phase 3.5：Devserver 数据库恢复
+### Phase 3.5：测试环境数据库恢复
 
-数据库恢复必须在 Python/FastAPI 代码恢复完成后、TS RAG 与 Make/部署收口前执行。这样可以先确定最终的 SQLAlchemy/Alembic schema 和业务 owner，再处理已经经历过 TS 后端迁移的 devserver 数据库；不通过 Git cherry-pick 解决，也不能用本地数据库覆盖远端数据。
+数据库恢复必须在 Python/FastAPI 代码恢复完成后、TS RAG 与 Make/部署收口前执行。这样可以先确定最终的 SQLAlchemy/Alembic schema 和业务 owner，再处理已经经历过 TS 后端迁移的测试环境数据库；不通过 Git cherry-pick 解决，也不能用本地数据库覆盖远端数据。
 
-- [x] 在 devserver 上生成带时间戳的数据库备份，并验证备份可以读取和恢复到临时数据库。
-- [x] 对比安全原点对应的 Python/FastAPI schema、当前 devserver schema、Alembic 迁移记录和 TS 迁移新增字段/表/索引。
+- [x] 在测试环境中生成带时间戳的数据库备份，并验证备份可以读取和恢复到临时数据库。
+- [x] 对比安全原点对应的 Python/FastAPI schema、当前测试环境 schema、Alembic 迁移记录和 TS 迁移新增字段/表/索引。
 - [x] 区分 Python/FastAPI 必需结构、TS 迁移遗留结构和仍被业务数据使用的结构；先保留数据，再处理无 owner 的旧结构。
 - [x] 使用可审计、可重复的 Alembic/SQL 迁移恢复 Python/FastAPI 所需表、字段、约束、索引和枚举，不直接执行不可逆删除。
 - [x] 将 TS API 专属 repository、owner 字段或事件表迁回 Python 语义；若存在数据映射，先做数量、主键、外键和归属校验。
@@ -424,11 +424,11 @@ Redis `localhost:6379`，集中在 scheduler 分布式锁测试，待具备 Redi
 Phase 3.5 验证记录（2026-08-28）：
 
 - 备份：`<本地备份目录>/gugu-db-20260828-104553.dump`，PostgreSQL 18 custom dump，`pg_restore --list` 校验通过，大小约 9.8 MB；随后恢复到临时数据库 `gugu_restore_verify_20260828_105157` 并成功删除临时库。此前因 PostgreSQL 客户端版本不匹配产生的空文件未作为备份使用。
-- 迁移：恢复 `20260827000001_add_canonical_batches.py` 后，devserver 执行 `alembic upgrade head` 成功，当前版本为 `20260827000001 (head)`。
+- 迁移：恢复 `20260827000001_add_canonical_batches.py` 后，测试环境执行 `alembic upgrade head` 成功，当前版本为 `20260827000001 (head)`。
 - Schema：数据库公共表 43 张；当前 Python 模型 40 张业务表全部存在。额外的 `conversation_batches` 由 Python canonical history 使用，`mind_canvas_batch_requests` 由 Python 画布批处理幂等服务使用，均保留。
 - 数据抽样：users 19、conversation_sessions 113、conversation_messages 8589、files 519、folders 214、projects 105、mind_nodes 510、mind_canvas_items 140、memory_entries 446、knowledge_index_entries 4063、scheduled_tasks 6、terminal_sessions 2、terminal_events 109。
 - 服务冒烟：`gugu-backend`、`gugu-worker`、`gugu-gateway` 均为 active，FastAPI 本机健康检查返回 HTTP 200。`alembic check` 仍报告 TS 迁移遗留索引/类型与当前模型的差异；由于其中包含已有数据和 Python 仍使用的结构，本阶段不执行自动删除，后续由专门 schema 收口阶段处理。
-- 运行态收口：停止并禁用 devserver 上残留的 `gugu-ts-api`，未启动 TS Agent；实时事件入口在 Phase 6 收口到 FastAPI。当前 Python 后端、Worker、Gateway 是唯一的 Agent/API 业务 owner。
+- 运行态收口：停止并禁用测试环境中残留的 `gugu-ts-api`，未启动 TS Agent；实时事件入口在 Phase 6 收口到 FastAPI。当前 Python 后端、Worker、Gateway 是唯一的 Agent/API 业务 owner。
 
 数据库恢复验收必须记录：备份位置和校验结果、schema 差异、执行的迁移、保留/转换/清理的数据范围，以及 Python/FastAPI 冒烟结果。
 
@@ -499,20 +499,20 @@ Phase 6 不预先批量应用新功能 commit，只处理前五阶段留下的�
 - [x] 将实时事件 HTTP/SSE/WebSocket owner 明确收口为 FastAPI。
 - [x] 保留 Python canonical publisher、Redis event bus、事件游标、重连补偿、幂等去重、前端 stores 和 LoopScope 记录。
 - [x] 确认 Agent 生成流、工具事件、资源刷新事件不会互相覆盖，也不会因重连重复应用。
-- [x] Phase 3.5 数据库恢复与数据校验完成后，保持 devserver 默认服务为 Python/FastAPI。
+- [x] Phase 3.5 数据库恢复与数据校验完成后，保持测试环境默认服务为 Python/FastAPI。
 - [x] Python/FastAPI 全量测试，以及前端 typecheck、单元测试和生产构建通过。
 - [x] TS RAG 单元测试、协议测试和固定制品构建通过；既有性能与真实数据测试记录有效。
-- [ ] 依赖 devserver/真实第三方账号的 Admin、文件库、画布、终端和 IM 人工回归。
+- [ ] 依赖测试环境/真实第三方账号的 Admin、文件库、画布、终端和 IM 人工回归。
 - [x] 生产进程中只有 FastAPI、Python Agent/Worker 和 TS RAG worker；同一 session/run 没有双 owner、重复回复、重复工具结果、重复 RAG 注入或重复事件。
 
 #### 人工回归检查表
 
-以下检查在 devserver 和真实测试账号上执行。每项记录日期、环境、结果及关键 run/trace；截图、日志和文档不得包含 Token、Cookie、Authorization、API Key 或真实用户隐私。失败项记录复现步骤，不以刷新页面后恢复替代根因说明。
+以下检查在测试环境中和真实测试账号上执行。每项记录日期、环境、结果及关键 run/trace；截图、日志和文档不得包含 Token、Cookie、Authorization、API Key 或真实用户隐私。失败项记录复现步骤，不以刷新页面后恢复替代根因说明。
 
-自动化 E2E 已覆盖的项目单独记录如下；“通过”只代表 Playwright 在 devserver 的自动化验证通过，
+自动化 E2E 已覆盖的项目单独记录如下；“通过”只代表 Playwright 在测试环境的自动化验证通过，
 不等同于真实第三方账号人工回归完成：
 
-- [x] 服务入口与登录态：E2E setup 登录通过，浏览器请求进入 FastAPI；devserver 的 backend、worker、gateway、sandboxd 均为 active。
+- [x] 服务入口与登录态：E2E setup 登录通过，浏览器请求进入 FastAPI；测试环境的 backend、worker、gateway、sandboxd 均为 active。
 - [x] 日历：月/周视图、日期范围项目、活动创建与浮动编辑窗日期选择通过；活动被收进“更多”时也能进入编辑。
 - [x] 文件库：上传/删除、个人文件区单文件/多选/混合拖拽、项目文件区拖拽及 409/403 回滚通过。
 - [x] 定时任务：空状态、新建、编辑、启停、应用内确认删除、间隔/渠道选项，以及真实 Python worker 试运行通过。
@@ -564,7 +564,7 @@ Phase 6 不预先批量应用新功能 commit，只处理前五阶段留下的�
 
 - [x] 无 P0/P1；P2 已记录风险、后续 owner 和 issue。
 - [x] 关键路径完成刷新后复验：聊天、工具、RAG、实时事件、文件库、终端和 IM。
-- [x] 清理测试文件、任务、沙盒、临时会话和后台进程；确认没有遗留容器。（本轮自动化用例已清理自身创建的文件、文件夹和任务；历史 devserver 测试数据仍需专项清理确认。）
+- [x] 清理测试文件、任务、沙盒、临时会话和后台进程；确认没有遗留容器。（本轮自动化用例已清理自身创建的文件、文件夹和任务；历史 测试数据仍需专项清理确认。）
 - [x] 本表全部完成后，才能把 Phase 6 和本 PRD 标记为完成。
 
 人工回归记录模板：
@@ -588,19 +588,19 @@ Phase 6 实施记录（2026-08-28）：
   `vue-tsc --noEmit`、Vitest 为 `50 files / 323 tests passed`、Vite 生产构建成功；TS RAG
   worker 单测与协议测试为 `18 passed`，固定制品构建成功。Vite 仅报告既有配置兼容提示和
   大 chunk 警告，不影响构建结果。
-- 本轮未把真实第三方 IM 账号交互或依赖完整 devserver 数据的 Playwright 场景冒充为本地
+- 本轮未把真实第三方 IM 账号交互或依赖完整测试环境数据的 Playwright 场景冒充为本地
   测试结果；这些仍属于部署后的人工回归范围。
 
 #### E2E 自动化验收记录（2026-08-28）
 
-本轮在 devserver `<测试网络地址>` 使用专用 E2E 账号完成回归。测试访问 FastAPI，文件/文件夹
+本轮在测试环境中 `<测试网络地址>` 使用专用 E2E 账号完成回归。测试访问 FastAPI，文件/文件夹
 移动使用真实 API，定时任务 UI 使用 Playwright 路由 mock，定时任务执行链路使用真实 Python
 worker；本轮没有重启后端，避免把服务重启造成的连接失败混入结果。
 
 - 初始完整回归：`23 passed / 4 failed / 1 skipped / 9 did not run`。4 个失败分别是日历活动被
   “更多”容量隐藏、文件拖拽后导航时序、定时任务空状态选择器漂移和 Checkbox 选择器漂移。
 - 修复后目标范围：日历 3 条、文件拖拽 11 条、定时任务 UI 2 条、定时任务真实执行 1 条均通过；
-  devserver `vue-tsc --noEmit` 通过，`git diff --check` 通过。
+  测试环境 `vue-tsc --noEmit` 通过，`git diff --check` 通过。
 - 日历测试现在可从可见 chip 或“更多”弹层进入活动，并在创建后强制重新加载取数；活动继续在
   `finally` 中删除。
 - 文件 Runtime 移动在落点确认后立即退出选择模式；目录导航不再丢弃 Runtime 收尾期间的用户点击，
@@ -612,7 +612,7 @@ worker；本轮没有重启后端，避免把服务重启造成的连接失败�
   `file-lifecycle.spec.ts`、`file-drag-runtime.spec.ts`、`scheduled-task-ui.spec.ts`、
   `scheduled-task-run.spec.ts`、`chat.spec.ts`、`calendar.spec.ts`、
   `mind-canvas-runtime.spec.ts`。
-- devserver 组合回归仍有 2 条既有 Chat 会话切换/排队用例失败；它们不属于本轮修复范围，且不应
+- 测试环境组合回归仍有 2 条既有 Chat 会话切换/排队用例失败；它们不属于本轮修复范围，且不应
   在本记录中标记为通过，后续需单独处理后再把 CI 全量结果标记为绿色。
 
 本次 E2E 发现的修复项已纳入 Phase 6 验收；依赖长期账号既有数据、以 `test.skip()` 兜底的

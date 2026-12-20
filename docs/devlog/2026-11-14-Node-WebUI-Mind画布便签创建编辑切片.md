@@ -24,7 +24,7 @@ Node Host 已接入画布便签的创建和版本化编辑：
 
 ## 验证
 
-所有验证在 devserver 原生运行，未使用 Docker：
+所有验证在测试环境中原生运行，未使用 Docker：
 
 - Mind Node 定向套件：**17/17 通过，0 跳过**。
 - Vite → Node Host → 随机隔离 PostgreSQL schema 集成：创建画布、创建便签、编辑内容/标题/颜色、版本冲突、跨 owner 拒绝、重读，以及 Undo 行为均通过。

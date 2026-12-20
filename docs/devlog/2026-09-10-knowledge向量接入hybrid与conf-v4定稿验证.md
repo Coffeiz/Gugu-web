@@ -52,7 +52,7 @@ confidence 排序。尝试改为按 confidence 排序触发了"冻结契约"测�
 
 - 本地：TS worker 49/49（新增持久向量协议测试：整表搭载、版本戳一致融合、版本戳
   不一致降级、patch 整表自清理、池级语义归一）；Python 全量 2394 passed。
-- devserver：同步代码 + esbuild 重建 bundle + 向量缓存全量重嵌（换键全量重嵌
+- 测试环境：同步代码 + esbuild 重建 bundle + 向量缓存全量重嵌（换键全量重嵌
   memory 344 + knowledge 9）+ 重启 backend，重跑两个 run 的 hybrid/noemb A/B：
   - knowledge 候选语义命中：06:48 run 1 例、14:36 run 5 例（修复前两 run 均 0），
     验收案例（F1 赛道知识）emb-cos=0.667、sem-norm=0.857、conf-v4 +0.234、

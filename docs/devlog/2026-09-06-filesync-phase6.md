@@ -15,7 +15,7 @@ Phase 6 的统一自动同步已完成基础闭环。worker 监听启用的本�
 - 两者通过版本化本地 NDJSON 通道传递绑定控制和候选事件；sidecar 断线、事件溢出或重启时立即触发对应绑定 reconcile。
 - Python 轮询实现已从生产路径和相关测试中删除，禁止 TS watcher 与旧轮询或 Shell 专用刷新策略并行。
 
-本机临时目录基准（TypeScript + chokidar，空闲 5 秒）为：1k 文件 CPU 约 0%、10k 约 1.6%、50k 约 10.3%；新文件事件延迟约 87–113ms。该基准仅证明事件检测层，不能替代 DB reconcile、批量写入和 devserver smoke 验证。
+本机临时目录基准（TypeScript + chokidar，空闲 5 秒）为：1k 文件 CPU 约 0%、10k 约 1.6%、50k 约 10.3%；新文件事件延迟约 87–113ms。该基准仅证明事件检测层，不能替代 DB reconcile、批量写入和测试环境 smoke 验证。
 
 ## 实施范围
 

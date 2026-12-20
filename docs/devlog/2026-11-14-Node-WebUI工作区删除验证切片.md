@@ -19,12 +19,12 @@ Node 路由已使用认证上下文中的 owner ID；PostgreSQL adapter 在事�
 
 ## 验证结果
 
-- devserver Python 两个最近邻 pytest：**2/2 通过**。
-- devserver Node 路由、事务行为和隔离 PG 测试集合：**5 通过、0 失败、1 个隔离 PostgreSQL 用例跳过**。跳过原因是未设置 `GUGU_WEBUI_TEST_DATABASE_URL`，不可计为通过。
-- devserver `gugu-webui` typecheck 当前失败于其它并行改动：`admin-llm-presets.ts` 缺少 `mask`，`auth/persistence/quota.ts` 引用了尚未同步的 `shared/date-key.js`，`file-batch-download-postgres.ts` 引用未定义的 `loadFolderFiles`。这些错误不在 Workspace 删除文件中。
+- 测试环境 Python 两个最近邻 pytest：**2/2 通过**。
+- 测试环境 Node 路由、事务行为和隔离 PG 测试集合：**5 通过、0 失败、1 个隔离 PostgreSQL 用例跳过**。跳过原因是未设置 `GUGU_WEBUI_TEST_DATABASE_URL`，不可计为通过。
+- 测试环境 `gugu-webui` typecheck 当前失败于其它并行改动：`admin-llm-presets.ts` 缺少 `mask`，`auth/persistence/quota.ts` 引用了尚未同步的 `shared/date-key.js`，`file-batch-download-postgres.ts` 引用未定义的 `loadFolderFiles`。这些错误不在 Workspace 删除文件中。
 - Vite 首页返回 200，但经 Vite 请求工作区删除返回 502；直连 Node Host `9595` 无监听。故本轮没有证明运行中 Vite→Node Host 守卫链。先前未认证请求返回 401 仅作为历史路由守卫证据。
-- devserver 没有隔离 PostgreSQL URL；本机回环 5432 无 PostgreSQL 响应，且没有 `postgres`/`pg_ctl` 服务端二进制。因此本轮无法运行真实 PostgreSQL 集成测试。
+- 测试环境没有隔离 PostgreSQL URL；本机回环 5432 无 PostgreSQL 响应，且没有 `postgres`/`pg_ctl` 服务端二进制。因此本轮无法运行真实 PostgreSQL 集成测试。
 
 ## 最小后续条件
 
-在 devserver 提供指向隔离 schema 的 `GUGU_WEBUI_TEST_DATABASE_URL`，并在并行代码收敛后恢复 Node Host 监听，再重跑 `workspace-delete-postgres.test.ts`、相关 Node typecheck 与 Vite→Node Host smoke。不得改用用户业务数据库代替隔离测试库。
+在测试环境中提供指向隔离 schema 的 `GUGU_WEBUI_TEST_DATABASE_URL`，并在并行代码收敛后恢复 Node Host 监听，再重跑 `workspace-delete-postgres.test.ts`、相关 Node typecheck 与 Vite→Node Host smoke。不得改用用户业务数据库代替隔离测试库。

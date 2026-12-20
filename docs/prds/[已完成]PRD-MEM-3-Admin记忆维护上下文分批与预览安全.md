@@ -292,7 +292,7 @@ backend/tests/
 ### Phase 4：真实环境验收
 
 - [ ] 使用合成大数据在本地运行完整 preview/apply。
-- [ ] 在 devserver 使用脱敏测试 scope 验证真实模型上下文不溢出。
+- [ ] 在测试环境中使用脱敏测试 scope 验证真实模型上下文不溢出。
 - [ ] 验证普通用户、IM 群组、IM 成员记忆未发生越权或相互污染。
 - [ ] 更新 `docs/agent/07-MEMORY-AND-REFLECTION.md` 和英文文档。
 
@@ -328,4 +328,4 @@ backend/tests/
 
 ## 13. 唯一执行 TODO
 
-- [ ] **完成 Phase 0～4：实现统一维护上下文切批、接入普通记忆与 IM 群组/成员两个 Admin 模型预览，补齐 revision/apply 安全校验、前端状态、自动化测试和 devserver 验收；全部验收通过后将本 PRD 标记为[已完成]。**
+- [ ] **完成 Phase 0～4：实现统一维护上下文切批、接入普通记忆与 IM 群组/成员两个 Admin 模型预览，补齐 revision/apply 安全校验、前端状态、自动化测试和测试环境验收；全部验收通过后将本 PRD 标记为[已完成]。**

@@ -23,7 +23,7 @@
 
 `http_get` 当前先用运行环境的 `socket.getaddrinfo()` 做公网地址校验，再通过 IP 钉扎传输直连目标。钉扎用于确保 SSRF 校验的 IP 与实际连接目标一致，但传输层设置了 `trust_env=False`，因此不会自动读取 `HTTP_PROXY` / `HTTPS_PROXY`。
 
-2026-10-02 在 devserver 上复现：系统解析器和直连公共 DNS 查询均给 `ja.wikipedia.org` 返回非预期地址，其中 IPv6 结果 `2001::1` 被 Python 判为非公网，触发 SSRF 拦截；经现有 HTTP 代理访问 Cloudflare DoH 得到的结果则指向 Wikimedia。直连 HTTPS DoH 连接被重置，经代理可达。这表明当前问题同时涉及解析路径和出站连接路径。
+2026-10-02 在测试环境中复现：系统解析器和直连公共 DNS 查询均给 `ja.wikipedia.org` 返回非预期地址，其中 IPv6 结果 `2001::1` 被 Python 判为非公网，触发 SSRF 拦截；经现有 HTTP 代理访问 Cloudflare DoH 得到的结果则指向 Wikimedia。直连 HTTPS DoH 连接被重置，经代理可达。这表明当前问题同时涉及解析路径和出站连接路径。
 
 仅给 Admin 增加代理地址并使用普通 `httpx(proxy=...)` 不够：代理会自行解析目标域名，应用校验的地址可能与代理最终连接的地址不同。关闭 SSRF 校验也不是解决方式，会扩大模型可控 URL 对内网的访问风险。
 
@@ -163,7 +163,7 @@ Facade 的公开接口不接收用户提供的 `proxy_url`、transport、resolve
 
 PoC 必须同时验证连接确实钉扎目标 IP。代理不支持时停止并比较受控 egress proxy/本地 egress gateway 方案；不绕过 IP 钉扎直接上线。
 
-**Phase 0 实测结果（2026-10-02）**：在 devserver 使用现有 HTTP 代理运行 curl `--connect-to` 探针，将 `ja.wikipedia.org:443` 的网络连接目标映射到 DoH 返回的 Wikimedia 公网 IP，同时保持请求 URL 为 `https://ja.wikipedia.org/wiki/Muque`。代理收到 `CONNECT <已校验 IP>:443` 并返回 200；TLS 证书为 `*.wikipedia.org` 且验证成功；原域名请求得到 HTTP 200。替换另一个 DoH 返回的 Wikimedia IP 也成功。由此确认现有代理支持 IP 目标 CONNECT，且可保留原域名 TLS 身份和 HTTP 路由，Phase 0 通过。
+**Phase 0 实测结果（2026-10-02）**：在测试环境中使用现有 HTTP 代理运行 curl `--connect-to` 探针，将 `ja.wikipedia.org:443` 的网络连接目标映射到 DoH 返回的 Wikimedia 公网 IP，同时保持请求 URL 为 `https://ja.wikipedia.org/wiki/Muque`。代理收到 `CONNECT <已校验 IP>:443` 并返回 200；TLS 证书为 `*.wikipedia.org` 且验证成功；原域名请求得到 HTTP 200。替换另一个 DoH 返回的 Wikimedia IP 也成功。由此确认现有代理支持 IP 目标 CONNECT，且可保留原域名 TLS 身份和 HTTP 路由，Phase 0 通过。
 
 该探针验证的是代理和 curl 的传输语义，不等于 Python/httpcore 适配器已经实现；Phase 1 仍需以行为测试证明同一契约，并确认没有直连 fallback。
 
@@ -172,7 +172,7 @@ PoC 必须同时验证连接确实钉扎目标 IP。代理不支持时停止并�
 - 实现 Admin 代理配置、显式运行时注入和统一 `SafeEgressClient`。
 - 迁移 `http_get` 的外部 URL 路径。
 - 保持已有响应大小、timeout、重试和不自动跟随重定向的行为，除非单项变更另有批准。
-- 在 devserver 以被污染的系统 DNS 环境和经代理 DoH 结果进行回归。
+- 在测试环境中以被污染的系统 DNS 环境和经代理 DoH 结果进行回归。
 
 **Phase 1 实施结果（2026-10-02）**：完成 Admin 专用代理配置接口和设置卡片；代理认证在统一配置写入层加密，读取只返回配置状态；配置 URL 不接受内嵌认证。`SafeEgressClient` 在代理启用时使用经代理 DoH、检查 A/AAAA/CNAME 答案，并通过 CONNECT 到校验 IP、原始域名 TLS SNI/证书及 HTTP Host 完成请求；失败不直连回退。代理传输仅在启用代理时协商 HTTP/2（新增 `h2` 依赖），未启用代理继续使用原 IP 钉扎传输。`http_get` 已迁移。
 
@@ -252,7 +252,7 @@ PoC 必须同时验证连接确实钉扎目标 IP。代理不支持时停止并�
 - 优先复用现有 Admin 运行配置存储；实施前确认其 secret 加密、读写和多进程刷新契约。如现有存储不满足要求，先补充数据与迁移方案再实现。
 - 新配置是可选项；未配置代理时不改变其他调用路径。
 - Admin 配置读取不能回显代理凭据；保存空凭据保持旧凭据的行为遵守现有运行配置契约。
-- 不修改用户 `backend/.env`、`backend/config.override.json` 或 devserver 同名配置，除非后续用户明确授权具体字段和目标环境。
+- 不修改用户 `backend/.env`、`backend/config.override.json` 或测试环境同名配置，除非后续用户明确授权具体字段和目标环境。
 - 不新增“按镜像类型默认关闭 SSRF”的构建逻辑。
 
 ## 11. 已定决策与范围外事项

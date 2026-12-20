@@ -100,9 +100,9 @@ npm run typecheck:strict   # vue-tsc -p tsconfig.strict.json（严格档白名�
 #### 4.3 自动导入
 项目用 `unplugin-auto-import`，`ref`/`computed`/`watch`/`defineProps` 等**全局可用、可不显式 import**。`dts` 已开，vue-tsc 认得。但**新代码建议显式 import**（TS 下更清晰、利于 tree-shaking 判断）。
 
-#### 4.4 SMB / devserver 注意
+#### 4.4 SMB / 测试环境注意
 - 在 SMB 盘开发：git 必设 `core.fileMode false`（已设），否则满屏 filemode 假改动。
-- `npm install` 必须在 **devserver（Linux）** 跑，别在 Mac 上对 SMB 装 —— esbuild 等有平台二进制，会错乱。
+- `npm install` 必须在 **测试环境（Linux）** 跑，别在 Mac 上对 SMB 装 —— esbuild 等有平台二进制，会错乱。
 - 改 `tsconfig` / `vite.config` 后 vite 会自动重启；`auto-imports.d.ts` / `components.d.ts` 随之重建。
 - **核实补充**：工作流已从"SMB 编辑"改为**本地编辑 + Mutagen 双向同步**（本地用编辑器改、git 本地跑、typecheck/重启走 SSH），`._*` AppleDouble 坑随之消失，详见记忆 `gugu-mutagen-sync`。
 
@@ -196,7 +196,7 @@ npm run typecheck:strict   # vue-tsc -p tsconfig.strict.json（严格档白名�
 | `Cannot find module '@/...'` | tsconfig `paths` 已配 `@/*`；确认文件真实存在、后缀正确 |
 | 模板里组件标红（Arco `<a-xxx>`） | `components.d.ts` 没生成 → 重启 vite 让 unplugin 重建 |
 | rename `.js`→`.ts` 后某处 import 断 | 有显式 `.js` 后缀 import，改掉后缀（见 §4.2） |
-| `npm install` 后 vite 起不来 | 是否在 Mac 上对 SMB 装的？去 devserver（Linux）重装（见 §4.4） |
+| `npm install` 后 vite 起不来 | 是否在 Mac 上对 SMB 装的？去测试环境（Linux）重装（见 §4.4） |
 
 ---
 

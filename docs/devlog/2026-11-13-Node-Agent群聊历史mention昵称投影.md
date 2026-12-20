@@ -15,9 +15,9 @@ Python `GET /api/v1/agent/sessions/{session_id}/messages` 会把群聊正文和�
 
 ## 验证
 
-- devserver Node 26.13.1：mention、历史投影、Host 和 orphan recovery 定向测试 **10 通过、0 失败、2 个隔离 PostgreSQL 用例跳过**；跳过项需隔离 PG URL，本轮不计通过。
-- devserver `corepack pnpm run typecheck` 通过。
-- devserver Python `tests/agent/test_agent_api_messages.py` 全文件 **59 passed**，其中群聊 mention 契约用例 6 项通过。
+- 测试环境 Node 26.13.1：mention、历史投影、Host 和 orphan recovery 定向测试 **10 通过、0 失败、2 个隔离 PostgreSQL 用例跳过**；跳过项需隔离 PG URL，本轮不计通过。
+- 测试环境 `corepack pnpm run typecheck` 通过。
+- 测试环境 Python `tests/agent/test_agent_api_messages.py` 全文件 **59 passed**，其中群聊 mention 契约用例 6 项通过。
 - 本轮未重跑 Vite→随机 schema PostgreSQL 集成，因此没有本次认证 HTTP/PG 验收；真实 Redis 也未验收。
 
 ## 后续

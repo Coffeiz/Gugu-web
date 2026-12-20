@@ -2,7 +2,7 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：🚧 Phase 1～3 已完成（解析基建 + run 入口绑定 + Admin 重建逐用户化 + 测试连接与前端卡片），Phase 4 手工验收待生产/devserver 实测
+> 状态：🚧 Phase 1～3 已完成（解析基建 + run 入口绑定 + Admin 重建逐用户化 + 测试连接与前端卡片），Phase 4 手工验收待生产/测试环境实测
 > 创建：2026-09-08
 > 最近更新：2026-09-08
 > 关联模块：`backend/agent/memory/embedding.py`、`backend/app/byok/service.py`、`backend/app/byok/schemas.py`、`backend/app/api/v1/byok.py`、`backend/agent/llm/llm_select.py`、`backend/app/api/v1/config.py`、`frontend/src/components/common/profile/ProfileByokPane.vue`

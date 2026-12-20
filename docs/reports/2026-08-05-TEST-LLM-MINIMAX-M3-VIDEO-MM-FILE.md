@@ -3,7 +3,7 @@
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 > 测试日期：2026-08-05
-> 测试环境：devserver（测试地址已省略）
+> 测试环境：测试环境（测试地址已省略）
 > 测试对象：MiniMax-M3（测试配置标识已省略）
 > 测试目的：验证 MiniMax-M3 的 `mm_file://` 视频传输模式，确定大视频（>50MB）的可用边界
 
@@ -352,7 +352,7 @@ r = await client.messages.create(model='MiniMax-M3', max_tokens=64, messages=[{'
 
 ### 10.4 验证与边界
 
-- devserver 定向回归：`tests/agent/chat/test_chat_attach_video.py` 与 `tests/agent/providers/test_provider_media.py`，61 项通过。
+- 测试环境定向回归：`tests/agent/chat/test_chat_attach_video.py` 与 `tests/agent/providers/test_provider_media.py`，61 项通过。
 - 本地同范围回归：61 项通过。两边都出现既有的异步清理 RuntimeWarning，不影响测试退出状态。
 - 第一次运行的测试脚本在上传前遇到 NameError，没有发出模型请求；修正后完成上述全部复测。
 - 复测使用合成图案。未重放曾触发 1026 的原始动画样本，故不能验证该内容审核结果是否改变；也未验证超过 120 秒以及超过 90 MiB 转码后仍超限的应用输入。
@@ -362,7 +362,7 @@ r = await client.messages.create(model='MiniMax-M3', max_tokens=64, messages=[{'
 
 ### 10.5 Files API 最大规格边界补测
 
-针对官方公布的单个 Files API 视频 512 MB 上限，使用当前 devserver 激活的 MiniMax M3.1-Flash 进行精确字节边界测试。测试视频为本地生成的 100 秒合成 H.264，ffprobe 可正常读取；在 MP4 中添加合法 `free` box 填充到指定字节数，不包含用户媒体。每个成功上传的文件在测试后均调用 Files API 删除，并确认删除成功。
+针对官方公布的单个 Files API 视频 512 MB 上限，使用当前测试环境激活的 MiniMax M3.1-Flash 进行精确字节边界测试。测试视频为本地生成的 100 秒合成 H.264，ffprobe 可正常读取；在 MP4 中添加合法 `free` box 填充到指定字节数，不包含用户媒体。每个成功上传的文件在测试后均调用 Files API 删除，并确认删除成功。
 
 | 文件字节数 | Files API 上传 | 模型请求 | 清理 |
 |---:|---|---|---|
@@ -377,7 +377,7 @@ r = await client.messages.create(model='MiniMax-M3', max_tokens=64, messages=[{'
 
 ### 10.6 分辨率 A/B 与应用载荷限制说明
 
-使用当前 devserver 激活的 MiniMax M3.1-Flash，对合成媒体走 Gugu 预处理函数后进行真实请求。对照请求将 `max_tokens` 统一设为 25600；没有使用低 token 预算截断答复。所有样本均为临时生成的色块和文字，不含用户媒体。
+使用当前测试环境激活的 MiniMax M3.1-Flash，对合成媒体走 Gugu 预处理函数后进行真实请求。对照请求将 `max_tokens` 统一设为 25600；没有使用低 token 预算截断答复。所有样本均为临时生成的色块和文字，不含用户媒体。
 
 | 媒体 | Gugu 输入策略 | 实际送入模型 | 模型结果 |
 |---|---|---|---|
@@ -392,7 +392,7 @@ r = await client.messages.create(model='MiniMax-M3', max_tokens=64, messages=[{'
 
 45 MiB 在此仅用于选择 base64 或 Files API，不是文件拒绝上限；较大的视频会用原始字节上传 Files API，最高按官方 512 MB。该行为仅属于 MiniMax M3 Provider 策略；共享 Provider 继续沿用原来的图片压缩、视频时长检查及转码。
 
-本轮本地定向回归 77 项通过，验证图片原始尺寸/字节保留、官方大小和格式边界、视频不运行 ffprobe/转码并把原始字节交给 Files API，以及通用 Provider 默认策略不变。此前的真实 MiniMax API 上限证据仍见 10.3、10.5；本段记录的是应用处理策略纠正，不把小样本识别结果表述为模型规格上限。本轮没有将工作区改动同步到 devserver 运行服务，也没有用新实现再发起远端模型调用。
+本轮本地定向回归 77 项通过，验证图片原始尺寸/字节保留、官方大小和格式边界、视频不运行 ffprobe/转码并把原始字节交给 Files API，以及通用 Provider 默认策略不变。此前的真实 MiniMax API 上限证据仍见 10.3、10.5；本段记录的是应用处理策略纠正，不把小样本识别结果表述为模型规格上限。本轮没有将工作区改动同步到测试环境运行服务，也没有用新实现再发起远端模型调用。
 
 ## 11. 2026-10-22 传输策略复核：保留当前双路径方案
 

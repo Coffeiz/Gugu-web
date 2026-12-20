@@ -110,4 +110,4 @@ backend/tests/test_memory_event_scopes.py
 - [x] 成员 profile、pattern、summary、memory 按真实消息成员校验后分别落库。
 - [x] 成员 memory 使用事件合并和 `prune=False` 增量向量同步。
 - [x] 失败隔离、非法成员过滤、批量分发和游标触发回归测试通过。
-- [ ] devserver 真实多人群验收：确认群记忆只含群信息，成员记忆只含明确归属信息。
+- [ ] 测试环境真实多人群验收：确认群记忆只含群信息，成员记忆只含明确归属信息。

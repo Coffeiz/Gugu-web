@@ -14,7 +14,7 @@ Host 解析 HTTP 参数、建立认证和映射错误；Core 负责完整聚合�
 
 ## 红灯、修复和最终验证
 
-全部测试、Python 对照、构建与 typecheck 在 devserver；Python 串行，所有指标为私有测试 Redis DB9 的合成数据，测试开始确认精确日键不存在，结束只删除本次精确键，不使用 FLUSH。
+全部测试、Python 对照、构建与 typecheck 在测试环境；Python 串行，所有指标为私有测试 Redis DB9 的合成数据，测试开始确认精确日键不存在，结束只删除本次精确键，不使用 FLUSH。
 
 1. 移植旧回归场景到目标 route 测试，先执行 `node --import tsx --test tests/admin/ops/summary.test.ts`，退出 1：目标 module 尚不存在。此时没有新增 Core/Host 实现。
 2. 实现后，真实生产 Host 初次读取得到 503 而非预期 200：Redis Lua cjson 将空 HGETALL 编为对象，而 reader 需要数组。修改 Lua 在空结果时明确返回 `[]`，保留断言。

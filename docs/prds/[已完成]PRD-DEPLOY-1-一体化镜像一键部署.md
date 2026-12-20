@@ -16,7 +16,7 @@
 |---|---|---|
 | backend/frontend 分离镜像发布 | ✅ 已完成 | CI 推送 `coffeiz/gugu-web-{backend,frontend}`，tag 为 `v1.0.x` 与 commit sha，仅 linux/amd64；现生产使用中。 |
 | 源码开发部署（Dev Compose） | ✅ 已完成 | `docker-compose.dev.yml` 保留源码挂载与热更新路径，供开发者使用。 |
-| 一体化应用镜像（前端+后端单镜像，仅生产运行时） | ✅ 已完成 | 根目录 `Dockerfile` 已通过 devserver linux/amd64 构建，镜像内含 Nginx + Uvicorn + worker + IM gateway。 |
+| 一体化应用镜像（前端+后端单镜像，仅生产运行时） | ✅ 已完成 | 根目录 `Dockerfile` 已通过测试环境 linux/amd64 构建，镜像内含 Nginx + Uvicorn + worker + IM gateway。 |
 | 一键 Compose（app 内置 PG/Redis + 默认沙盒） | ✅ 已完成 | 根目录 `docker-compose.yml` 默认启动 app、egress-proxy 和 sandboxd；离线 bundle 一次导入所有运行镜像。 |
 | Docker Hub `latest` 滚动 tag | ✅ 已完成 | 正式发布 workflow 将稳定版本镜像标记为 `latest`。 |
 | 多架构镜像（arm64） | 🔲 待评估 | 本期明确不做，README 标注 amd64-only。 |
@@ -105,9 +105,9 @@ Compose 用户数据默认 bind 到仓库同级 `Gugu-data`。v1.0.6 的 `data-m
 
 ## 4. 验证与上线
 
-- devserver 实测（与生产同架构 amd64）：`docker build -f Dockerfile` 已构建成功；镜像内 `msgpack`/`setuptools` 版本与 Nginx 配置已核验；镜像体积与 Trivy 状态记录在本 PRD 的 Phase 2 验证说明中；
+- 测试环境实测（与生产同架构 amd64）：`docker build -f Dockerfile` 已构建成功；镜像内 `msgpack`/`setuptools` 版本与 Nginx 配置已核验；镜像体积与 Trivy 状态记录在本 PRD 的 Phase 2 验证说明中；
 - 普通测试：执行 backend 全量 pytest（不含 E2E），并补充默认 Compose 入口专项测试；
-- Trivy：按用户要求不纳入本轮验收，合并前通过 devserver 用户代理 `<测试网络地址>:7890` 单独执行 HIGH/CRITICAL 扫描；
+- Trivy：按用户要求不纳入本轮验收，合并前通过测试环境用户代理 `<测试网络地址>:7890` 单独执行 HIGH/CRITICAL 扫描；
 - 前置检查触发：逐项去掉 `SECRET_KEY`/`GUGU_DB_PASSWORD`/数据目录，确认中文提示与修复命令；
 - 升级场景：更换 `GUGU_WEB_IMAGE` tag 重建 app 容器，数据库与文件卷数据保留，BYOK 密钥不丢；
 - 沙盒：默认 Compose 自动启动 Shell 沙盒服务并拉取独立执行镜像；实际执行需 Docker Socket 与 bootstrap 成功；
@@ -127,9 +127,9 @@ Compose 用户数据默认 bind 到仓库同级 `Gugu-data`。v1.0.6 的 `data-m
 
 ### Phase 2 实测记录（2026-09-04）
 
-- `gugu-web:phase2` 在 devserver linux/amd64 构建成功；默认 Compose 与 `sandbox` profile 配置校验通过。
+- `gugu-web:phase2` 在测试环境中 linux/amd64 构建成功；默认 Compose 与 `sandbox` profile 配置校验通过。
 - 入口检查与管理员密码幂等性专项测试通过；默认 Compose 入口普通测试 3 项通过；入口脚本语法、gateway 导入与镜像内 Nginx 配置校验通过。
-- devserver 默认 Compose 已部署在 `9596`；默认页面、Admin、health、Admin 登录负向接口、容器重启、`/data` 持久卷、BYOK 主密钥和 worker/gateway/Uvicorn/Nginx 进程烟测通过；sandbox profile 的 bootstrap 退出码为 0，sandboxd socket 与独立 egress 网络存在。
+- 测试环境默认 Compose 已部署在 `9596`；默认页面、Admin、health、Admin 登录负向接口、容器重启、`/data` 持久卷、BYOK 主密钥和 worker/gateway/Uvicorn/Nginx 进程烟测通过；sandbox profile 的 bootstrap 退出码为 0，sandboxd socket 与独立 egress 网络存在。
 - sandboxd 显式禁用继承的 HTTP healthcheck，避免非 Web 进程被错误标记为 unhealthy。
 - 修复默认一体化应用镜像构建产物静态文件权限：Vite 生成的素材在镜像内曾为 `600 root:root`，导致 Nginx 对 logo/字体返回 403；构建阶段统一修正为目录 755、文件 644。
 - 默认、Dev、Prod 三份 Compose 配置解析通过；默认 Compose 所需相对路径、env 文件、Nginx/Squid 配置和 Dockerfile 路径检查通过；前端普通测试 66 个文件/424 项通过。

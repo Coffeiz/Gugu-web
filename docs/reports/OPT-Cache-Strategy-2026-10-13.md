@@ -4,7 +4,7 @@
 
 ## 结论
 
-在 devserver 使用两条真实 MiniMax-M3.1-Flash-Preview / Anthropic run 的请求数据完成隔离回放。主请求恢复历史原生 `thinking/signature`，反思却再次无条件删除它们，导致第 6 条消息处前缀断开。保留同模型 wire 快照的原生推理块后，两组实测缓存率分别由 37.88%、0% 提升至 96.18%、96.60%。
+在测试环境中使用两条真实 MiniMax-M3.1-Flash-Preview / Anthropic run 的请求数据完成隔离回放。主请求恢复历史原生 `thinking/signature`，反思却再次无条件删除它们，导致第 6 条消息处前缀断开。保留同模型 wire 快照的原生推理块后，两组实测缓存率分别由 37.88%、0% 提升至 96.18%、96.60%。
 
 这证明同模型快照分支的前缀一致性修复有效；不是后台数据库重建路径的缓存保证，也不代表业务面板整体缓存率已恢复至 96%。运行中服务未重启，历史用量不会被追溯修改。
 
@@ -56,7 +56,7 @@ B 保留原生推理块，完整输入比 A 大，但两组未命中输入合计
 
 - 新增两个行为回归：实际分支 SDK payload 保留原生推理与签名，且不修改源快照；修复孤立工具结果时保留合法原生块并清除外协议推理。
 - 修复前两个用例均失败，修复后通过。已有跨 Provider 历史清理断言未放宽。
-- 本地定向回归 98 项通过；devserver 串行运行 Provider 历史、Anthropic 协议、ContextBranch、反思快照/BYOK、缓存边界、压缩、Knowledge 与推理状态相关回归，227 项通过。
+- 本地定向回归 98 项通过；测试环境串行运行 Provider 历史、Anthropic 协议、ContextBranch、反思快照/BYOK、缓存边界、压缩、Knowledge 与推理状态相关回归，227 项通过。
 - 临时回放脚本和请求探针已删除，仅保留生产修复、合成回归测试与本报告。未重启服务或触发 CI。
 
 ## Responses 与关闭续接的扩展复查
@@ -76,4 +76,4 @@ Chat Completions 主请求的 wire 历史已经包含基础 system。旧 `_branc
 
 新增用例位于 `backend/tests/agent/context/test_branch_request_prefix.py`。Responses 与 Anthropic 用例实际执行主驱动、快照捕获及反思发送，拦截 SDK 请求验证契约；Chat 用例从不可变 wire 快照执行正式分支发送。未用源码字符串断言代替 payload 验证。
 
-6 组扩展用例通过；devserver 串行相关回归更新为 **233 passed**。这一轮是协议 payload 与状态隔离回归，不是 Responses 的真实 provider 缓存 A/B，不能据此承诺其缓存率数值。
+6 组扩展用例通过；测试环境串行相关回归更新为 **233 passed**。这一轮是协议 payload 与状态隔离回归，不是 Responses 的真实 provider 缓存 A/B，不能据此承诺其缓存率数值。

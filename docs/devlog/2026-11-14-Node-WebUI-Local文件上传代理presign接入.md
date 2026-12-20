@@ -14,8 +14,8 @@
 
 ## 验证
 
-- devserver Node `file-upload.test.ts`：5/5 通过，覆盖 proxy 选择后 multipart 文件实际进入存储适配器、畸形字段返回 422、配额拒绝、图片尺寸和表单顺序。
-- devserver PostgreSQL Local 上传集成：1 项因未配置隔离测试库 URL 跳过，0 失败。
+- 测试环境 Node `file-upload.test.ts`：5/5 通过，覆盖 proxy 选择后 multipart 文件实际进入存储适配器、畸形字段返回 422、配额拒绝、图片尺寸和表单顺序。
+- 测试环境 PostgreSQL Local 上传集成：1 项因未配置隔离测试库 URL 跳过，0 失败。
 - Python `test_files_api.py` 与 `test_file_upload_service.py`：39/39 通过。
-- devserver WebUI typecheck 通过。
+- 测试环境 WebUI typecheck 通过。
 - 运行态：Vite 与直连 Node 对未认证 `/api/v1/files/presign` 均返回 401；已确认 Host 路由挂载和认证边界。当前没有隔离 PostgreSQL 测试 URL，未验收认证上传的真实 PG 持久化。

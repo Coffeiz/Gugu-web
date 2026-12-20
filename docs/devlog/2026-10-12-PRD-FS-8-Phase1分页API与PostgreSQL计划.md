@@ -32,4 +32,4 @@
 
 ## 回归验证
 
-`backend/tests/storage/files/test_file_listing_pagination.py`、文件/文件夹 API 与回收站测试合计 70 项通过。查询计划数据为合成数据，不访问 devserver 或用户数据。
+`backend/tests/storage/files/test_file_listing_pagination.py`、文件/文件夹 API 与回收站测试合计 70 项通过。查询计划数据为合成数据，不访问测试环境或用户数据。
