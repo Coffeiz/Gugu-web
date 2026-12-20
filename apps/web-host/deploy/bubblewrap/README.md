@@ -59,7 +59,7 @@ sudo install -m 0644 apps/web-host/deploy/bubblewrap/apparmor.profile /etc/appar
 sudo apparmor_parser -r /etc/apparmor.d/gugu-bubblewrap
 ```
 
-Linux Web Host 默认探测 `/var/lib/gugu-sandbox/rootfs`，默认断网，终端策略默认为「自动」。自定义根目录可用 `GUGU_BUBBLEWRAP_ROOTFS` 覆盖，显式留空可关闭这条运行路径。升级前检查已保存的 `sandbox.network_profile`，已配置 `egress` 和有效代理的实例在探测通过后会启用代理。需要保持断网时选择 `none`。服务账号必须能读取整个运行根。运行根和各级父目录必须是 root 持有的真实目录，组和其他用户不可写。缺少受信任运行根时拒绝沙盒执行。
+Linux Web Host 默认探测 `/var/lib/gugu-sandbox/rootfs`，默认断网，终端策略默认为「自动」。自定义根目录可用 `GUGU_BUBBLEWRAP_ROOTFS` 覆盖，显式留空可关闭这条运行路径。升级前检查已保存的 `sandbox.network_profile`，已配置 `egress` 的实例在探测通过后会启用代理，即使上游地址留空。需要保持断网时选择 `none`。服务账号必须能读取整个运行根。运行根和各级父目录必须是 root 持有的真实目录，组和其他用户不可写。缺少受信任运行根时拒绝沙盒执行。
 
 Agent 的 `scope=system` 默认关闭。原生 Linux 启用前还需确认服务账号的用户会话 D-Bus 可用（Debian 可安装 `dbus-user-session`）。用该账号执行 `systemd-run --user --quiet --pipe --wait --collect --expand-environment=no -- /usr/bin/true` 检查此项，普通沙盒的 scope 探测不覆盖系统服务启动。只有管理员设置 `AGENT__SHELL_SYSTEM_ENABLED=true`、当前用户开启对应偏好，并确认本次命令后，才会以 Web Host 服务账号权限在服务所在环境运行。这项权限只适合有权访问该服务账号可读数据的受信任用户。用户交互式终端继续运行在 Bubblewrap 中。
 
@@ -73,11 +73,15 @@ GUGU_BUBBLEWRAP_TEST_ROOTFS=/var/lib/gugu-sandbox/rootfs \
 
 ### 管理员控制的沙盒代理
 
-在管理后台的沙盒页面保存仅监听本机回环地址的 HTTP(S) 代理，再开启「沙盒代理联网」。代理不能带凭据。容器中的回环地址指向当前容器。请使用专用代理并在代理端限制目标地址、端口和内网访问。这里不应用直连网络规则，也不开放任意 TCP、UDP 或 DNS。
+在管理后台选择 **Shell 沙盒 → 网络策略 → 受控联网**，选择后立即保存。原生与容器都内置代理，只允许公网 HTTP 80 和 CONNECT 443。连接前检查全部 DNS 结果并固定目标 IP。回环、内网、宿主接口地址以及混合解析均拒绝。CONNECT 是透明隧道，不解密内容。需要阻止外发数据时应选择断网。
+
+- **测试联网** 会使用已保存的出站配置连接 example.com 并校验 TLS 证书。测试不改变网络授权。通道就绪只说明本地隔离检查通过。
+- **高级设置** 可配置无凭据的本机回环 HTTP(S) 上游。容器中的回环地址指向当前容器。上游须支持向数字 IP 的 80、443 端口建立 CONNECT。上游不可用时请求失败，不自动改用其他出口。清空地址并保存可恢复内置模式。
+- 仅支持使用 HTTP 代理的客户端。禁止直连，不提供独立 UDP 或 DNS 访问。访问失败时先确认程序读取代理环境变量，再检查目标端口、宿主 DNS 和上游限制。
 
 普通网页命令默认跟随管理员策略，显式 `network: none` 保持断网。交互终端和获授权的站内、IM Agent Shell 复用同一通道。管理员停用联网或更换代理时，运行中的授权复查会终止原会话或命令。单独授权的 system Shell 和强制断网的 MCP stdio 不受此开关控制。
 
-运行根需包含 Debian 的 perl-base 和 Bash。每次执行保留独立网络命名空间，仅挂载该进程的 Unix 套接字。沙盒内的回环监听器通过该套接字连接固定代理。支持 HTTP(S) 代理环境变量的程序可以使用此通道，未使用代理的直连请求仍然失败。代理能力探测使用临时回环服务，不验证实际代理的上游连通性。通道不可用时不得降级直连，可在后台恢复断网。
+运行根需包含 Debian 的 perl-base 和 Bash。每次执行保留独立网络命名空间，仅挂载该进程的 Unix 套接字。沙盒内的回环监听器通过该套接字连接实例内置代理。支持 HTTP(S) 代理环境变量的程序可以使用此通道，未使用代理的直连请求仍然失败。启动探测检查回环目标是否返回拒绝，不访问公网。通道不可用时不得降级直连，可在后台恢复断网。
 
 ### MCP stdio
 
