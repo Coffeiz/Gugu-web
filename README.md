@@ -6,7 +6,7 @@
 
 ### An open-source, agent-native personal workspace.
 
-Give each project its own folder and let AI organize files, capture ideas, and track tasks.
+Local-first by design. Organize projects, manage files, and work with an AI agent that remembers how you work.
 
 [![Desktop: macOS and Windows](https://img.shields.io/badge/Desktop-macOS%20%C2%B7%20Windows-625657?style=flat-square)](https://github.com/Coffeiz/gugu-workspace/releases)
 [![Self-host: Docker](https://img.shields.io/badge/Self--host-Docker-54728a?style=flat-square&logo=docker&logoColor=white)](docs/quick-deploy_en.md)
@@ -25,7 +25,7 @@ Give each project its own folder and let AI organize files, capture ideas, and t
 <table>
   <tr>
     <td width="33%" valign="top"><strong>Project boards</strong><br>Stages, tasks, progress, and dedicated folders</td>
-    <td width="33%" valign="top"><strong>File manager</strong><br>Grid and list views, bulk actions, desktop drag and drop</td>
+    <td width="33%" valign="top"><strong>Local files</strong><br>Existing folders, grid and list views, bulk actions, desktop drag and drop</td>
     <td width="33%" valign="top"><strong>File previews</strong><br>Image galleries, audio, video, Markdown edit suggestions, and Mermaid diagrams</td>
   </tr>
   <tr>
@@ -35,8 +35,8 @@ Give each project its own folder and let AI organize files, capture ideas, and t
   </tr>
   <tr>
     <td width="33%" valign="top"><strong>Workspace agent</strong><br>Organize files, update projects, and coordinate across sessions</td>
-    <td width="33%" valign="top"><strong>Search and memory</strong><br>Full-text and image similarity search, knowledge bases, and long-term memory</td>
-    <td width="33%" valign="top"><strong>Models and media</strong><br>Bring your own API key, transcribe audio, and generate images</td>
+    <td width="33%" valign="top"><strong>Search and memory</strong><br>Full-text and image similarity search, knowledge bases, and local long-term memory</td>
+    <td width="33%" valign="top"><strong>Models and media</strong><br>Local models, API keys (BYOK), transcription, and image generation</td>
   </tr>
   <tr>
     <td width="33%" valign="top"><strong>Automation</strong><br>Scheduled tasks, custom skills, and MCP tools</td>
@@ -94,9 +94,17 @@ Gugu connects your projects, files, notes, and calendar. It can turn feedback in
 
 Turn recurring workflows into [skills](docs/agent/en/05-TOOLS-AND-SKILLS.md), connect tools through MCP, or delegate subtasks to other agents. Learn more about [context](docs/agent/en/04-CONTEXT-ENGINEERING.md), [memory and reflection](docs/agent/en/07-MEMORY-AND-REFLECTION.md), and [group replies](docs/agent/en/12-GROUP-AUTO-REPLY-ALGORITHM.md).
 
-## Get started
+## Keep your workspace on your computer
 
-Choose **Desktop** to work on one computer. Add **Web Host** when you want browser access or sync across devices. You can manage projects, files, and notes without an AI model.
+The desktop app works without a cloud account or a server. You can manage projects, organize files, write notes, and plan your schedule without setting up an AI model.
+
+- **Keep files where they are.** Link an existing project folder and keep editing files in your usual creative tools. No upload required.
+- **Switch models without starting over.** Gugu can store conversations and long-term memory on your computer. Whether you run Ollama locally or bring your own API key for a remote model, Gugu can reuse your naming conventions and delivery preferences in the same workspace.
+- **Sync on your terms.** Run Web Host on your own server or NAS to sync projects, contacts, calendar events, regular notes, and canvases across devices. Files and attachments stay on the original device. Conversations and personal memory share a separate sync setting, off by default.
+
+> Even with sync off, remote models and external tools may receive relevant messages, memory excerpts, or file contents to perform a task. See the [privacy policy](docs/legal/en/privacy.md).
+
+## Get started
 
 ### Install the desktop app
 

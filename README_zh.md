@@ -4,10 +4,9 @@
 
 # 咕咕 Gugu
 
-### 与 AI 共同工作的开源个人工作空间
+### 本地优先，内置 AI Agent 的开源个人工作空间。
 
-管理项目、整理文件、记录灵感、安排日程。<br>
-你可以亲自操作，也可以交给咕咕。
+项目、文件、笔记和 AI 记忆都可以保存在自己的电脑上，按需开启自部署同步。
 
 [![Desktop: macOS and Windows](https://img.shields.io/badge/Desktop-macOS%20%C2%B7%20Windows-625657?style=flat-square)](https://github.com/Coffeiz/gugu-workspace/releases)
 [![Self-host: Docker](https://img.shields.io/badge/Self--host-Docker-54728a?style=flat-square&logo=docker&logoColor=white)](docs/quick-deploy.md)
@@ -26,7 +25,7 @@
 <table>
   <tr>
     <td width="33%" valign="top"><strong>项目看板</strong><br>阶段、待办、进度与独立项目目录</td>
-    <td width="33%" valign="top"><strong>文件管理</strong><br>网格与列表、批量操作、桌面拖放</td>
+    <td width="33%" valign="top"><strong>本地文件管理</strong><br>关联已有目录、网格与列表、批量操作和桌面拖放</td>
     <td width="33%" valign="top"><strong>文件预览</strong><br>图片连看、音视频、Markdown 选区修改与 Mermaid 图表</td>
   </tr>
   <tr>
@@ -36,8 +35,8 @@
   </tr>
   <tr>
     <td width="33%" valign="top"><strong>工作空间 Agent</strong><br>整理文件、更新项目、跨会话协作</td>
-    <td width="33%" valign="top"><strong>搜索与记忆</strong><br>全文检索、相似图搜索、知识库与长期记忆</td>
-    <td width="33%" valign="top"><strong>模型与多媒体</strong><br>自带密钥（BYOK）、语音转写与图片生成</td>
+    <td width="33%" valign="top"><strong>搜索与记忆</strong><br>全文检索、相似图搜索、知识库与本地长期记忆</td>
+    <td width="33%" valign="top"><strong>模型与多媒体</strong><br>本地模型、自备密钥（BYOK）、语音转写与图片生成</td>
   </tr>
   <tr>
     <td width="33%" valign="top"><strong>自动化与扩展</strong><br>定时任务、自定义 Skills 与 MCP 工具</td>
@@ -95,9 +94,17 @@
 
 想让咕咕按你的方式做事？可以把常用流程写成[技能](docs/agent/05-TOOLS-AND-SKILLS.md)，通过 MCP 接入其他工具，或把子任务交给其他 Agent。想了解更多，参见[上下文](docs/agent/04-CONTEXT-ENGINEERING.md)、[记忆与反思](docs/agent/07-MEMORY-AND-REFLECTION.md)和[群聊回复机制](docs/agent/12-GROUP-AUTO-REPLY-ALGORITHM.md)。
 
-## 快速开始
+## 你的工作空间，保存在自己的电脑上
 
-只在一台电脑上工作，安装**桌面端**即可。需要浏览器访问或多设备同步时，再部署 **Web Host**。管理项目、文件和笔记无需配置 AI 模型。
+桌面端无需注册账号或部署服务器。即使不配置 AI 模型，你也可以管理项目、整理文件、写笔记和安排日程。
+
+- **文件留在原处。** 直接关联已有的项目目录，继续用熟悉的创作软件编辑工程和素材，无需先上传到云端。
+- **换模型，保留记忆。** 对话记录和长期记忆可以保存在本机。无论连接本地 Ollama，还是使用自己的 API 密钥调用远程模型，咕咕都能在同一工作空间里沿用你之前的命名习惯和交付偏好。
+- **按需同步。** 在自己的服务器或 NAS 上部署 Web Host，即可跨设备同步项目、联系人、日历活动、普通笔记和画布。工作文件和附件本体留在原设备。对话与个人记忆共用一个独立的同步开关，默认关闭。
+
+> 即使关闭同步，使用远程模型或外部工具时，服务商仍可能收到任务所需的对话、记忆片段或文件内容。详见[隐私政策](docs/legal/zh/privacy.md)。
+
+## 快速开始
 
 ### 安装桌面端
 
