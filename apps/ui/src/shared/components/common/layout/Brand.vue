@@ -1,12 +1,9 @@
 <template>
   <div class="brand" :class="`brand--${variant}`">
-    <div v-if="variant === 'auth'" class="brand-mark" aria-hidden="true">
-      <span class="brand-mark-mask" />
-    </div>
+    <span v-if="variant === 'auth'" class="brand-mark" aria-hidden="true" />
     <div class="brand-content">
       <span
-        class="brand-wordmark-mask"
-        :class="{ 'brand-wordmark-mask--auth': variant === 'auth' }"
+        :class="variant === 'auth' ? 'brand-login' : 'brand-wordmark-mask'"
         role="img"
         :aria-label="t('chatUi.gugu')"
       />
@@ -36,44 +33,34 @@ withDefaults(defineProps<{
 }
 
 .brand-mark,
-.brand-wordmark,
-.brand-mark-mask,
+.brand-login,
 .brand-wordmark-mask {
   display: block;
   flex-shrink: 0;
-  object-fit: contain;
 }
 
-.brand-mark-mask,
+.brand-mark {
+  background: url('/brand/bird-colored.svg') center / contain no-repeat;
+}
+
+.brand-login {
+  background: url('/brand/wordmark-login.svg') center / contain no-repeat;
+}
+
+:root[data-theme='dark'] .brand--auth {
+  .brand-mark {
+    background-image: url('/brand/favicon-dark.svg');
+  }
+
+  .brand-login {
+    background-image: url('/brand/wordmark-login.svg#dark');
+  }
+}
+
 .brand-wordmark-mask {
   background: var(--brand-logo-color);
-  -webkit-mask-mode: alpha;
-  -webkit-mask-position: center;
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-size: contain;
-  mask-mode: alpha;
-  mask-position: center;
-  mask-repeat: no-repeat;
-  mask-size: contain;
-}
-
-.brand-mark-mask {
-  width: 100%;
-  height: 100%;
-  -webkit-mask-image: url('/brand/bird-solid.svg');
-  mask-image: url('/brand/bird-solid.svg');
-}
-
-.brand-wordmark-mask {
-  width: 100%;
-  height: 100%;
-  -webkit-mask-image: url('/brand/wordmark.svg');
-  mask-image: url('/brand/wordmark.svg');
-}
-
-.brand-wordmark-mask--auth {
-  -webkit-mask-image: url('/brand/wordmark-login.svg');
-  mask-image: url('/brand/wordmark-login.svg');
+  -webkit-mask: url('/brand/wordmark.svg') center / contain no-repeat;
+  mask: url('/brand/wordmark.svg') center / contain no-repeat;
 }
 
 .brand-content {
@@ -91,6 +78,7 @@ withDefaults(defineProps<{
 .brand--auth {
   position: relative;
   justify-content: center;
+  gap: var(--space-sm);
   margin-bottom: 18px;
 }
 
@@ -124,7 +112,7 @@ withDefaults(defineProps<{
   justify-content: center;
 }
 
-.brand--auth .brand-wordmark-mask {
+.brand--auth .brand-login {
   width: 158px;
   height: 80px;
 }
@@ -136,7 +124,6 @@ withDefaults(defineProps<{
   margin-bottom: 10px;
 }
 
-.brand--sidebar .brand-wordmark,
 .brand--sidebar .brand-wordmark-mask {
   width: 56px;
   height: 30px;
@@ -147,7 +134,6 @@ withDefaults(defineProps<{
   padding-block: var(--space-xs) var(--space-md);
 }
 
-.brand--admin .brand-wordmark,
 .brand--admin .brand-wordmark-mask {
   width: 42px;
   height: 23px;

@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="25 23 118 118">
-  <g fill="#fff" fill-rule="evenodd">
-    <path d="M115 30Q117 30 118 35Q121 42 127 44Q131 46 127 48Q120 50 118 57Q116 62 114 57Q111 50 104 48Q100 46 104 44Q112 42 114 34Q115 30 115 30Z"/>
-    <path d="M32 63H66C76 63 82 68 88 76C94 66 101 61 110 61C121 60 131 64 136 71C127 72 123 78 122 87L121 101C120 119 106 131 87 131H36L58 106C51 102 46 97 44 93Z
-      M111.4 71a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0-7.2 0Z
-      M48 90H96L77 106C65 109 55 103 48 90Z"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><linearGradient id="body" x2="0.4" y2="1"><stop stop-color="#b3a0df"/><stop offset="1" stop-color="#7865b4"/></linearGradient><linearGradient id="wing" x2="0.15" y2="1"><stop stop-color="#ffbc67"/><stop offset="1" stop-color="#ee4661"/></linearGradient><linearGradient id="mid" x2="1" y2="1"><stop stop-color="#fd7971"/><stop offset="1" stop-color="#aa3c86"/></linearGradient><linearGradient id="tip" x2="1" y2="1"><stop stop-color="#b25198"/><stop offset="1" stop-color="#58357d"/></linearGradient><path d="M17 172Q48 143 65 123C95 115 107 86 123 62C136 42 164 41 175 62L196 71L175 80C177 145 142 178 86 175Q51 173 17 172Z" fill="url(#body)"/><path d="M132 106C100 98 84 61 20 62C32 113 78 158 116 124Q126 117 132 106Z" fill="url(#wing)"/><path d="M132 106C94 118 65 83 14 97C40 142 103 168 132 106Z" fill="url(#mid)"/><path d="M132 106C109 134 76 108 34 129C73 155 114 147 132 106Z" fill="url(#tip)"/><circle cx="154" cy="66" r="7.5" fill="#2a1b48"/><g transform="translate(99 37) scale(1.2)"><path d="M0 -20C3 -6 6 -3 20 0C6 3 3 6 0 20C-3 6 -6 3 -20 0C-6 -3 -3 -6 0 -20" fill="url(#wing)"/></g></svg>
