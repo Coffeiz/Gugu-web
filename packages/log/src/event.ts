@@ -47,6 +47,18 @@ export function createAgentLog({ regular, diagnostic, fingerprint, now = Date.no
     },
     diagnose(code, failure) {
       const time = new Date(now()).toISOString()
+      if (code === 'session_send_failed' && failure) {
+        const phases = ['receipt_read', 'model_pin', 'transaction_begin', 'transaction_write', 'transaction_commit', 'notify']
+        writeLogRecord(diagnostic, {
+          time, level: 'error', event: 'agent.session_send.failure', run: runId(failure.identity),
+          attributes: {
+            phase: phases.includes(failure.phase) ? failure.phase : 'unknown',
+            errorCode: failureCode(failure.error),
+          },
+          frames: errorFrames(failure.error),
+        })
+        return
+      }
       if (code === 'finalization_hook_failed' && failure) {
         // 可见日志已有收尾警告；异常细节只保留白名单字段和脱敏堆栈。
         writeLogRecord(diagnostic, { time, level: 'warn', event: 'agent.run.finalization_failed',

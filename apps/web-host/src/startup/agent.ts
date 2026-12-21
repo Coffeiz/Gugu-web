@@ -801,13 +801,20 @@ export async function createAgentServices(options: AgentDependencies) {
       const delivery = createPostgresSessionDelivery({
         pool, db: core.db, dispatchSecret: config.secretKey, dispatchTtlSeconds: 604800,
         pin: identity => providerBinding.pin(identity),
+        diagnose(identity, phase, error) {
+          agentLog.diagnose('session_send_failed', { identity, phase, error })
+        },
         async notify(identity) {
           const sessionId = Number(identity.sessionId)
           const results = await Promise.allSettled([
             agentRunLifecycle?.service.wake(identity.ownerId, sessionId),
             publisher.publishResourceChanged({ ownerId: identity.ownerId, resource: 'sessions', operation: 'update', entityId: sessionId, origin: null }),
           ])
-          if (results.some(result => result.status === 'rejected')) writeTimestampedAgentDiagnostic('跨会话发送的提交后通知失败')
+          for (const result of results) {
+            if (result.status !== 'rejected') continue
+            try { agentLog.diagnose('session_send_failed', { identity: lease.identity, phase: 'notify', error: result.reason }) }
+            catch { /* 通知诊断不影响已提交的投递。 */ }
+          }
         },
       })
       const sessions = createPostgresAgentSessionDirectoryReader(pool, createPostgresAgentExecutionPhaseReader(pool))

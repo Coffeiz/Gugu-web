@@ -1,3 +1,4 @@
+import type { ChatSession } from '../chatTypes'
 import { watch, type Ref } from 'vue'
 import type { SessionLoadOutcome } from './useChatSessions'
 
@@ -22,6 +23,12 @@ export function waitForSessionSettlement(
       resolve()
     }
   })
+}
+
+// 侧栏读取执行阶段，发送队列读取布尔值。两者必须在同一次更新中对齐。
+export function setSidebarPhase(session: ChatSession, phase: NonNullable<ChatSession['executionPhase']>) {
+  session.executionPhase = phase
+  session.isRunning = phase === 'running'
 }
 
 export interface SidebarRunStatus {

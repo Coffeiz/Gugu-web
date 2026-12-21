@@ -1,3 +1,4 @@
+import { setSidebarPhase } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
 import { effectScope, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWebSessionBadges } from '@/components/common/gugu-chat/sessions/useWebSessionBadges'
@@ -17,6 +18,19 @@ function create(sessions: ChatSession[] = [{ id: 1, title: '合成对话', lastA
 }
 
 describe('站内会话运行和未读状态', () => {
+  it('跨会话投递启动下一轮后，终态直接停止侧栏动画，等待确认独立显示', () => {
+    const state = create([{ id: 1, title: '合成会话', executionPhase: 'running', isRunning: true }])
+    const session = state.sessions.value[0]!
+    expect(state.badges.value[1]).toBe('running')
+    setSidebarPhase(session, 'idle')
+    expect(state.badges.value[1]).toBeUndefined()
+    setSidebarPhase(session, 'running')
+    expect(state.badges.value[1]).toBe('running')
+    setSidebarPhase(session, 'waiting_confirmation')
+    expect(state.badges.value[1]).toBe('waiting_confirmation')
+    expect(session.isRunning).toBe(false)
+  })
+
   it('桌面本地身份显示运行和未读标记，不写 Web 账号缓存', async () => {
     const state = create([{ id: 1, title: '合成对话', lastAssistantId: 10 }], false, 'desktop-local')
     state.sessions.value[0]!.isRunning = true

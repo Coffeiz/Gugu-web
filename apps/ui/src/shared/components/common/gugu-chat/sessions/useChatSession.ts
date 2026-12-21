@@ -10,7 +10,7 @@ import { renderMd } from '../messages/markdown'
 import { SESSION_KEY, LAST_SESSION_KEY } from '../chatConstants'
 import { ensureSessionMessageLoaded, findSessionMessageIndex, mapSessionMessageDelta, type ReadHistoryThroughMessage } from './sessionMessageSync'
 import {
-  acceptsSidebarRunStatus, hasPendingMessageMarkdown, waitForSessionSettlement,
+  acceptsSidebarRunStatus, setSidebarPhase, hasPendingMessageMarkdown, waitForSessionSettlement,
   type SessionScrollAnchor, type SidebarRunStatus,
 } from './sessionLifecycle'
 import { type ChatQueueAccess, type ChatRunAccess, useChatStream } from '../run/useChatStream'
@@ -215,15 +215,16 @@ export function useChatSession(options: {
   watch(accountBoundaryEpoch, () => sidebarRuns.clear(), { flush: 'sync' })
   let sessionsFetchVersion = 0
 
-  function updateSidebarRun(id: number, runId: string | undefined, running: boolean, fromUserEvents = false) {
+  function updateSidebarRun(id: number, runId: string | undefined, running: boolean, fromUserEvents = false, waiting = false) {
     if (!runId) return
     const previous = sidebarRuns.get(id)
     const next = { runId, running }
     if (!acceptsSidebarRunStatus(previous, next, fromUserEvents)) return
     const session = sessions.value.find(item => item.id === id)
-    if (previous?.runId === runId && previous.running === running && session?.isRunning === running) return
+    const phase = waiting ? 'waiting_confirmation' : running ? 'running' : 'idle'
+    if (previous?.runId === runId && previous.running === running && session?.executionPhase === phase && session.isRunning === running) return
     sidebarRuns.set(id, next)
-    if (session) session.isRunning = running
+    if (session) setSidebarPhase(session, phase)
     // 丢弃在本次状态事件之前启动的列表请求。
     sessionsFetchVersion++
     sessionsLoading.value = false
@@ -693,6 +694,8 @@ export function useChatSession(options: {
   watch(() => liveStore.agentRunEvent, (event) => {
     if (platformAccess || !event) return
     if (event.status === 'waiting') {
+      updateSidebarRun(event.session_id, event.run_id, false, true, true)
+      void fetchSessions()
       if (sessionId.value === event.session_id) void refreshSessionMessages(event.session_id, true)
       return
     }

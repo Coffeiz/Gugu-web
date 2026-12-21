@@ -1,5 +1,3 @@
-import { Kysely, PostgresDialect } from 'kysely'
-import type { Database } from "@gugu/core/data"
 import { createPostgresSessionDelivery } from '../../../src/modules/agent/tools/session-delivery.js'
 
 import { createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
@@ -9,7 +7,8 @@ import { createPostgresCurrentTurnReader } from '../../../src/modules/agent/cont
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { Pool } from 'pg'
+import { Pool, types } from 'pg'
+import { openPostgresKysely } from '@gugu/database/postgres/kysely'
 import { withPostgresTransaction } from '../../../src/adapters/database/postgres-transaction.js'
 import { lockAgentRunSession } from '../../../src/modules/agent/run/start.js'
 import { createPostgresAgentExecutionPhaseReader, createPostgresAgentActiveStatusReader, createPostgresAgentDispatch, enqueueAgentRunLocked } from '../../../src/modules/agent/run/dispatch.js'
@@ -528,7 +527,7 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
   const admin = new Pool({ connectionString: url })
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
-  const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
+  const db = openPostgresKysely({ Pool, types }, { url: url!, schema })
   try {
     await pool.query(`CREATE TABLE agent_sessions(id integer,user_id uuid,title text,source text,last_message_seq bigint,updated_at timestamptz,execution_state text,pending_message_count integer);
       CREATE TABLE agent_messages(id serial,origin text,session_id integer,message_seq bigint,role text,content text,content_json jsonb,run_id text,created_at timestamptz,sent_at timestamptz);
@@ -551,9 +550,10 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     const request = (toolCallId: string) => ({ toolCallId })
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('call'), signal)), /"dispatch":"started"/)
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('call'), signal)), /"dispatch":"replayed"/)
-    const { rows } = await pool.query('SELECT content_json,origin FROM agent_messages WHERE session_id=2')
+    const { rows } = await pool.query('SELECT content_json,origin,sent_at FROM agent_messages WHERE session_id=2')
     assert.equal(rows.length, 1)
     assert.equal(rows[0]?.origin, 'agent')
+    assert.equal(rows[0]?.content_json[0].sent_at, rows[0]?.sent_at.toISOString())
     assert.equal(rows[0]?.content_json[0].from_session_id, 1)
     assert.deepEqual(rows[0]?.content_json[1], { type: 'text', text: input.message })
     const materialized = await materializeOwnedWebMessage({
@@ -572,6 +572,7 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     assert.equal(notifications, 2)
   } finally {
     await db.destroy()
+    await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`)
     await admin.end()
   }
