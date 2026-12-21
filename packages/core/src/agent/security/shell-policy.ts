@@ -61,7 +61,7 @@ export function evaluateSandboxShell(command: string, facts: ShellPolicyFacts, o
   if (!facts.sandboxEnabled) return deny('Shell 沙盒未开启')
   if (!facts.userEnabled) return deny('用户未开启 Shell')
   if (!facts.sessionOwned) return deny('会话不存在')
-  if (!facts.workspaceValid) return deny('工作区不存在或已停用')
+  if (!facts.workspaceValid) return deny('工作区不存在')
   if (!facts.sandboxReady) return deny(facts.sandboxReason || 'Shell 沙盒不可用')
   if (!facts.filesystemAuthorizationAvailable) return deny('用户沙箱授权状态暂时不可用')
   if (risk === 'dangerous' && !facts.adminDangerousEnabled) return deny('管理员未开放全部 Shell 命令')

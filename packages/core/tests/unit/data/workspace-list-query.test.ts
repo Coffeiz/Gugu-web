@@ -52,13 +52,13 @@ describe('工作区公共列表用例与真实Kysely/临时SQLite读适配器', 
     expect(await list(owner)).toMatchObject({ userEnabled: true, items: [{ id: 1, boundSessionCount: 1 }] })
     expect(await list(other)).toMatchObject({ userEnabled: false, items: [{ id: 2, boundSessionCount: 1 }] })
   })
-  it('包含停用项并按更新时间降序，空关联保持null而不是伪造ID', async () => {
+  it('按更新时间降序，空关联保持null而不是伪造ID', async () => {
     workspace(1, owner, true, '2026-01-01')
     workspace(2, owner, false, '2026-01-03')
     const result = await createWorkspaceLister(store, { readRuntimeSettings: readSettings })(owner)
     expect(result.items).toEqual([
-      { id: 2, name: '工作区2', kind: 'directory', projectId: null, directoryId: null, enabled: false, isDefault: false, boundSessionCount: 0 },
-      { id: 1, name: '工作区1', kind: 'directory', projectId: null, directoryId: null, enabled: true, isDefault: false, boundSessionCount: 0 },
+      { id: 2, name: '工作区2', kind: 'directory', projectId: null, directoryId: null, isDefault: false, boundSessionCount: 0 },
+      { id: 1, name: '工作区1', kind: 'directory', projectId: null, directoryId: null, isDefault: false, boundSessionCount: 0 },
     ])
   })
   it.each(['{损坏JSON', '[]'])('损坏或非对象偏好%s使用历史默认', async payload => {

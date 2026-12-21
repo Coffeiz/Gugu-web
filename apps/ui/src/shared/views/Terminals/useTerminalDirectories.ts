@@ -54,7 +54,7 @@ export function useTerminalDirectories(desktop: boolean, terminals: Ref<Terminal
     try {
       const [board, native, web] = await Promise.all([projects.list(), desktop ? local!() : null, desktop ? null : workspacesApi.status()])
       if (token !== revision) return
-      const directories = native?.workspaces ?? (web?.items ?? []).filter(w => w.enabled && w.kind === 'directory')
+      const directories = native?.workspaces ?? (web?.items ?? []).filter(w => w.kind === 'directory')
         .map(w => ({ id: 'workspace:' + w.id, name: w.name }))
       webProjects.value = new Map(web?.items.flatMap(w => w.kind === 'project' && w.projectId ? [[w.id, w.projectId] as const] : []))
       const active = board.filter(p => p.status === 'active' && !p.archived)

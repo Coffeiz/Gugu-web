@@ -32,7 +32,7 @@ test('SQLite 使用 runtime.db 并在缺表时失败关闭', async () => {
       const list = createSqlAgentSessionLister(db.db, 'sqlite', runtime)
       await assert.rejects(list(randomUUID()), (e: unknown) => e instanceof Error && 'code' in e && e.code === 'schema_upgrade_required')
       for (const statement of [
-        'CREATE TABLE workspaces(id integer primary key,name text,user_id text,enabled integer NOT NULL DEFAULT 1)',
+        'CREATE TABLE workspaces(id integer primary key,name text,user_id text)',
         'CREATE TABLE agent_sessions(id integer primary key,user_id text,title text,source text,chat_type text,workspace_id integer,session_context text,updated_at text,created_at text,title_locked integer NOT NULL DEFAULT 0)',
         'CREATE TABLE agent_messages(id integer primary key,session_id integer,role text,content text,content_json text,files text,message_seq integer)',
         receiptTable,
@@ -63,7 +63,7 @@ test('SQLite 使用 runtime.db 并在缺表时失败关闭', async () => {
       assert.deepEqual((await desktop(owner)).map(row => [row.id, row.source]), [[1, 'qq']])
       const shellDisabled = createSqlAgentSessionLister(db.db, 'sqlite', { ...runtime, workspaceShellSupported: () => false })
       assert.equal((await shellDisabled(owner)).find(row => row.id === 2)?.workspaceName, '工作区')
-      await sql`UPDATE workspaces SET enabled=0 WHERE id=1`.execute(db.db)
+      await sql`DELETE FROM workspaces WHERE id=1`.execute(db.db)
       assert.equal((await shellDisabled(owner)).find(row => row.id === 2)?.workspaceName, null)
       for (let i = 0; i < 51; i++) {
         await sql`INSERT INTO agent_sessions (id,user_id,title,source,chat_type,workspace_id,session_context,updated_at,created_at) VALUES (${100 + i},${key},'网页','web','private',NULL,NULL,'2027-01-01 00:00:00.000000','2026-01-01 00:00:00.000000'),(${200 + i},${key},'IM','qq','group',NULL,NULL,'2027-01-01 00:00:00.000000','2026-01-01 00:00:00.000000')`.execute(db.db)
@@ -83,7 +83,7 @@ test('SQLite 会话列表不再投影旧授权记录', async () => {
     const db = { db: connection, close: () => connection.destroy() }
     try {
       for (const statement of [
-        'CREATE TABLE workspaces(id integer primary key,name text,user_id text,enabled integer NOT NULL DEFAULT 1)',
+        'CREATE TABLE workspaces(id integer primary key,name text,user_id text)',
         'CREATE TABLE agent_sessions(id integer primary key,user_id text,title text,source text,chat_type text,workspace_id integer,session_context text,updated_at text,created_at text,title_locked integer NOT NULL DEFAULT 0)',
         'CREATE TABLE agent_messages(id integer primary key,session_id integer,role text,content text,content_json text,files text,message_seq integer)',
         receiptTable,

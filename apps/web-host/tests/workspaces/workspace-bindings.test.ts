@@ -18,7 +18,6 @@ const otherOwnerId = 'ad0902a0-c899-44ee-b180-d54eb04e4604'
 
 function workspaceResponse(
   id: number,
-  enabled = true,
   kind: WorkspaceCreateResponse['kind'] = 'project',
 ): WorkspaceCreateResponse {
   return {
@@ -27,7 +26,6 @@ function workspaceResponse(
     kind,
     projectId: null,
     directoryId: null,
-    enabled,
     isDefault: false,
     boundSessionCount: 1,
   }
@@ -50,7 +48,7 @@ test('workspace binding routes pass authenticated owner, IDs, and preserve endpo
     },
     async current(owner, sessionId) {
       seen.push(['current', owner, sessionId])
-      return workspaceResponse(7, false)
+      return workspaceResponse(7)
     },
   }
   registerWorkspaceRoutes(app, userFromRequest, async () => null, operations)
@@ -65,7 +63,7 @@ test('workspace binding routes pass authenticated owner, IDs, and preserve endpo
     assert.equal(unbound.statusCode, 200)
     assert.deepEqual(unbound.json(), { ok: true, sessionId: 88, workspaceId: null })
     assert.equal(current.statusCode, 200)
-    assert.deepEqual(current.json(), { sessionId: 88, workspace: workspaceResponse(7, false) })
+    assert.deepEqual(current.json(), { sessionId: 88, workspace: workspaceResponse(7) })
     assert.equal(invalidId.statusCode, 422)
     assert.deepEqual(seen, [
       ['bind', ownerId, 17, 88],
@@ -115,7 +113,7 @@ test('工作区绑定路径接受带符号整数 ID 并拒绝非法格式', asyn
   }
 })
 
-test('PostgreSQL bind/unbind/current session operations preserve owner and enabled semantics', {
+test('PostgreSQL bind/unbind/current session operations preserve owner isolation', {
   skip: !databaseUrl && 'set GUGU_WEBUI_TEST_DATABASE_URL to run isolated PostgreSQL integration',
 }, async () => {
   const schema = `gugu_workspace_bind_${randomUUID().replaceAll('-', '')}`
@@ -166,15 +164,15 @@ test('PostgreSQL bind/unbind/current session operations preserve owner and enabl
     assert.equal(persisted.rows[0]!.workspace_id, 1)
     assert.deepEqual(await operations.current(ownerId, 101), { ...activeWorkspace, boundSessionCount: 0 })
 
-    await assert.rejects(operations.bind(ownerId, 2, 101), { code: 'not_found' })
+    assert.equal((await operations.bind(ownerId, 2, 101)).id, 2)
     await assert.rejects(operations.bind(ownerId, 3, 101), { code: 'not_found' })
     await assert.rejects(operations.bind(ownerId, 1, 103), { code: 'not_found' })
     await assert.rejects(operations.current(ownerId, 103), { code: 'not_found' })
     assert.equal(await operations.current(ownerId, 104), null)
     assert.deepEqual(await operations.current(ownerId, 102), {
-      ...workspaceResponse(2, false, 'directory'), name: 'Disabled',
+      ...workspaceResponse(2, 'directory'), name: 'Disabled',
       boundSessionCount: 0,
-    }, '当前会话可读取属于自己的已停用工作区')
+    }, '当前会话可读取属于自己的工作区')
 
     await operations.unbind(ownerId, 101)
     assert.equal(await operations.current(ownerId, 101), null)
@@ -189,7 +187,7 @@ test('PostgreSQL bind/unbind/current session operations preserve owner and enabl
       const shared = createWorkspaceBindings(runtime)
       assert.deepEqual(await shared.bind(ownerId, 1, 101), activeWorkspace)
       assert.deepEqual(await shared.current(ownerId, 101), { ...activeWorkspace, boundSessionCount: 0 })
-      for (const [workspaceId, sessionId] of [[2, 101], [3, 101], [1, 103]]) {
+      for (const [workspaceId, sessionId] of [[3, 101], [1, 103]]) {
         await assert.rejects(shared.bind(ownerId, workspaceId!, sessionId!), { code: 'not_found' })
       }
       await assert.rejects(shared.current(ownerId, 103), { code: 'not_found' })

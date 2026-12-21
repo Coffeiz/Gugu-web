@@ -7,7 +7,7 @@ type Bool = boolean | number
 interface WorkspaceTable {
   id: Generated<number>; user_id: string; name: string; kind: WorkspaceKind
   project_id: number | null; directory_id: number | null
-  enabled: Bool; is_default: Bool; created_at: string; updated_at: string
+  is_default: Bool; created_at: string; updated_at: string
 }
 interface DirectoryTable {
   id: Generated<number>; user_id: string; name: string; directory_name: string
@@ -33,7 +33,7 @@ export function createKyselyWorkspaceDeclarationRuntime(db: Kysely<WorkspaceDecl
         const now = new Date().toISOString()
         const row = await tx.insertInto('workspaces').values({ user_id: ownerKey(owner), name: value.name, kind: value.kind,
           project_id: value.projectId, directory_id: value.directoryId,
-          enabled: bool(value.enabled), is_default: bool(false), created_at: now, updated_at: now }).returningAll().executeTakeFirstOrThrow()
+          is_default: bool(false), created_at: now, updated_at: now }).returningAll().executeTakeFirstOrThrow()
         return { ...value, id: Number(row.id), isDefault: false, boundSessionCount: 0 }
       },
       async get(owner, id) {
@@ -42,7 +42,7 @@ export function createKyselyWorkspaceDeclarationRuntime(db: Kysely<WorkspaceDecl
         if (!row) return null
         const count = await tx.selectFrom('agent_sessions').select(({ fn }) => fn.countAll<string>().as('n')).where('user_id', '=', user).where('workspace_id', '=', id).executeTakeFirstOrThrow()
         return { id: Number(row.id), name: row.name, kind: row.kind, projectId: row.project_id,
-          directoryId: row.directory_id, enabled: Boolean(row.enabled), isDefault: Boolean(row.is_default), boundSessionCount: Number(count.n) } satisfies WorkspaceDeclaration
+          directoryId: row.directory_id, isDefault: Boolean(row.is_default), boundSessionCount: Number(count.n) } satisfies WorkspaceDeclaration
       },
       async renameDirectory(owner, id, name) {
         const user = ownerKey(owner)
@@ -69,7 +69,7 @@ export function createKyselyWorkspaceDeclarationRuntime(db: Kysely<WorkspaceDecl
       },
       async update(owner, id, fields) {
         await tx.updateTable('workspaces').set({ ...(fields.name === undefined ? {} : { name: fields.name }),
-          ...(fields.enabled === undefined ? {} : { enabled: bool(fields.enabled) }), updated_at: new Date().toISOString() })
+          updated_at: new Date().toISOString() })
           .where('user_id', '=', ownerKey(owner)).where('id', '=', id).execute()
       },
   })

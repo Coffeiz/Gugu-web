@@ -67,7 +67,7 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     await writeFile(workspaceFile, 'owner\n')
     await writeFile(neighbor, 'other\n')
     await pool.query("INSERT INTO workspace_directories(id,user_id,name,directory_name,is_default) VALUES (1,$1,'默认','default',true)", [identity.ownerId])
-    await pool.query("INSERT INTO workspaces(id,user_id,name,kind,directory_id,enabled) VALUES (1,$1,'默认','directory',1,true)", [identity.ownerId])
+    await pool.query("INSERT INTO workspaces(id,user_id,name,kind,directory_id) VALUES (1,$1,'默认','directory',1)", [identity.ownerId])
     await selectRun(lease)
     await pool.query(`INSERT INTO agent_run_leases(user_id,session_id,run_id,token,fence,expires_at,created_at,updated_at)
       VALUES ($1,1,$2,$3,1,now()+interval '5 minutes',now(),now())`, [identity.ownerId, identity.runId, lease.token])

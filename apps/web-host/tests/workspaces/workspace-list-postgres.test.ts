@@ -45,7 +45,7 @@ test('PostgreSQL workspace list returns owner rows, disabled items, per-owner se
     await pool.query(
       `INSERT INTO workspaces
          (id, user_id, name, kind, project_id, directory_id, enabled, is_default, created_at, updated_at)
-       VALUES (1, $1, '停用项目', 'project', 11, NULL, false, false, $3, $3),
+       VALUES (1, $1, '项目甲', 'project', 11, NULL, false, false, $3, $3),
               (2, $1, '默认目录', 'directory', NULL, 31, true, true, $3, $4),
               (3, $2, '他人项目', 'project', 55, NULL, true, false, $3, $4)`,
       [ownerId, otherOwnerId, '2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z'],
@@ -95,11 +95,11 @@ test('PostgreSQL workspace list returns owner rows, disabled items, per-owner se
       items: [
         {
           id: 2, name: '默认目录', kind: 'directory', projectId: null,
-          directoryId: 31, enabled: true, isDefault: true, boundSessionCount: 2,
+          directoryId: 31, isDefault: true, boundSessionCount: 2,
         },
         {
-          id: 1, name: '停用项目', kind: 'project', projectId: 11,
-          directoryId: null, enabled: false, isDefault: false, boundSessionCount: 1,
+          id: 1, name: '项目甲', kind: 'project', projectId: 11,
+          directoryId: null, isDefault: false, boundSessionCount: 1,
         },
       ],
     })

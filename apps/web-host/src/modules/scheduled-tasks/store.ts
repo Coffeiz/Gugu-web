@@ -184,9 +184,9 @@ const has = (row: object, key: string) => Object.prototype.hasOwnProperty.call(r
 
 export async function validateTaskReferences(client: ResolverQuery, owner: string, workspace: unknown, attachments: unknown): Promise<string[]> {
   if (workspace != null) {
-    if (!Number.isSafeInteger(workspace) || Number(workspace) < 1) throw new ScheduledTaskReferenceError('工作区不存在或已停用')
-    const result = await client.query('SELECT id FROM workspaces WHERE id=$1 AND user_id=$2 AND enabled=TRUE', [workspace, owner])
-    if (!result.rowCount) throw new ScheduledTaskReferenceError('工作区不存在或已停用')
+    if (!Number.isSafeInteger(workspace) || Number(workspace) < 1) throw new ScheduledTaskReferenceError('工作区不存在')
+    const result = await client.query('SELECT id FROM workspaces WHERE id=$1 AND user_id=$2', [workspace, owner])
+    if (!result.rowCount) throw new ScheduledTaskReferenceError('工作区不存在')
   }
   if (!Array.isArray(attachments) || attachments.length > 5 || attachments.some(path => typeof path !== 'string' || !path.startsWith('/')))
     throw new ScheduledTaskReferenceError('附件路径无效，最多 5 个')

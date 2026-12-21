@@ -96,7 +96,7 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
     if (requested.includes('folder') && !browse) {
       const { rows: links } = await pool.query<{ project_id: number; directory_id: number }>(`
         SELECT DISTINCT l.project_id,l.directory_id FROM project_workspace_directories l
-        JOIN workspaces w ON w.directory_id=l.directory_id AND w.user_id=l.user_id AND w.kind='directory' AND w.enabled
+        JOIN workspaces w ON w.directory_id=l.directory_id AND w.user_id=l.user_id AND w.kind='directory'
         WHERE l.user_id=$1`, [owner])
       const directories = new Map(searchRoots.map(root => [root.directoryId, root]))
       for (const project of searchRoots) {

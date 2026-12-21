@@ -242,7 +242,7 @@ export function createPostgresImControls(options: {
     }
     if (argument === 'list') {
       const { rows } = await options.pool.query<{ id: number; name: string }>(
-        'SELECT id,name FROM workspaces WHERE user_id=$1 AND enabled IS TRUE ORDER BY id', [scope.ownerId])
+        'SELECT id,name FROM workspaces WHERE user_id=$1 ORDER BY id', [scope.ownerId])
       return reply(workspaceOptionsReply(rows))
     }
     const authorization = /^(status|revoke|god)(?:\s+([a-zA-Z0-9_-]+))?$/u.exec(argument)

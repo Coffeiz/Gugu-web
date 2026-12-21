@@ -33,7 +33,7 @@ const requiredSchemaQueries = [
           before_state, after_state, base_versions, artifact_refs, actor_type,
           status, created_at, undone_at, expires_at, failure_code
    FROM undo_operations LIMIT 0`,
-  `SELECT id, user_id, name, kind, project_id, directory_id, enabled,
+  `SELECT id, user_id, name, kind, project_id, directory_id,
           is_default, created_at, updated_at FROM workspaces LIMIT 0`,
   `SELECT id, user_id, name, directory_name, is_default, is_system, deleted_at,
           created_at, updated_at FROM workspace_directories LIMIT 0`,

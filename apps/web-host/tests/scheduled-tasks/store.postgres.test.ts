@@ -93,7 +93,6 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
     assert.deepEqual(updateJob, { source_id: String(a.task.id), pending_source_ids: [String(a.task.id)], generation: 2 })
     assert.equal(updated.start_at, '2099-01-01T00:00:00.123456Z')
     assert.equal(events, 2)
-    await pool.query('UPDATE workspaces SET enabled=FALSE WHERE id=1')
     await pool.query('UPDATE files SET deleted_at=now() WHERE id=1')
     reject = true
     const retained = await writes.update(owner, a.task.id, { name: '仍可修改', channels: null }, null)
@@ -102,7 +101,6 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
     assert.deepEqual(retained.email_attachment_file_paths, ['/personal/报告.txt'])
     await assert.rejects(writes.update(owner, a.task.id, { email_attachment_file_paths: ['/personal/报告.txt'] }, null), /附件不存在/)
     reject = false
-    await pool.query('UPDATE workspaces SET enabled=TRUE WHERE id=1')
     await pool.query('UPDATE files SET deleted_at=NULL WHERE id=1')
     assert.deepEqual((await writes.update(owner, a.task.id, { email_attachment_file_paths: null }, null)).email_attachment_file_paths, [])
     const rescheduled = await writes.update(owner, a.task.id, { end_at: null }, null)
@@ -185,7 +183,7 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
       assert.equal(windowError.field, 'start_at')
       assert.equal(windowError.message, 'start_at 必须是合法的 ISO 日期时间')
       for (const [input, error] of [
-        [{ workspace_id: 2 }, '工作区不存在或已停用'],
+        [{ workspace_id: 2 }, '工作区不存在'],
         [{ email_attachment_file_paths: ['/personal/异主.txt'] }, '定时任务附件不存在、已删除或不属于当前用户'],
       ] as const) {
         const rejected = await registry.tools.dispatch({ ...call, id: 'invalid-reference', input: { ...createArgs, ...input } }, scope)

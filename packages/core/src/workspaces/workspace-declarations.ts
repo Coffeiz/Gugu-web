@@ -5,7 +5,7 @@ import type { Fields } from '../contracts/index.js'
 export type WorkspaceKind = 'project' | 'directory'
 export interface WorkspaceDeclaration {
   id: number; name: string; kind: WorkspaceKind
-  projectId: number | null; directoryId: number | null; enabled: boolean
+  projectId: number | null; directoryId: number | null
   isDefault: boolean; boundSessionCount: number
 }
 export class WorkspaceUpdateError extends Error {
@@ -17,7 +17,7 @@ export interface WorkspaceDeclarationTransaction {
   get(owner: string, id: number): Promise<WorkspaceDeclaration | null>
   /** 校验目录 owner、系统目录和名称唯一性，并在本事务同步同 owner 的声明显示名。 */
   renameDirectory(owner: string, id: number, name: string): Promise<void>
-  update(owner: string, id: number, fields: { name?: string; enabled?: boolean }): Promise<void>
+  update(owner: string, id: number, fields: { name?: string }): Promise<void>
 }
 export interface WorkspaceDeclarationRuntime {
   transaction<T>(work: (tx: WorkspaceDeclarationTransaction) => Promise<T>): Promise<T>
@@ -25,6 +25,7 @@ export interface WorkspaceDeclarationRuntime {
 function invalid(message: string): never { throw new CoreError('invalid_request', message) }
 function inputObject(input: unknown): Fields {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return invalid('请求内容必须是对象')
+  if (Object.hasOwn(input, 'enabled')) return invalid('工作区不支持启停')
   return input as Fields
 }
 function nameValue(value: unknown): string {
@@ -43,7 +44,6 @@ export function createWorkspaceDeclarationCreator(runtime: WorkspaceDeclarationR
     const name = nameValue(input.name).trim()
     const kind = input.kind
     if (kind !== 'project' && kind !== 'directory') return invalid('工作区类型无效')
-    if (input.enabled !== undefined && typeof input.enabled !== 'boolean') return invalid('enabled 必须是布尔值')
     const projectId = optionalId(input.projectId, 'projectId')
     const directoryId = optionalId(input.directoryId, 'directoryId')
     const id = kind === 'project' ? projectId : directoryId
@@ -51,8 +51,7 @@ export function createWorkspaceDeclarationCreator(runtime: WorkspaceDeclarationR
       if (id === null || !(await tx.relationExists(owner, kind, id)))
         throw new CoreError('conflict', kind === 'project' ? '项目不存在' : 'Workspace 目录不存在')
       return tx.insert(owner, { name, kind,
-        projectId: kind === 'project' ? projectId : null, directoryId: kind === 'directory' ? directoryId : null,
-        enabled: input.enabled === undefined ? true : input.enabled as boolean })
+        projectId: kind === 'project' ? projectId : null, directoryId: kind === 'directory' ? directoryId : null })
     })
   }
 }
@@ -61,12 +60,11 @@ export function createWorkspaceDeclarationUpdater(runtime: WorkspaceDeclarationR
     const owner = dataContext(rawOwner).ownerId, input = inputObject(rawInput)
     if (input.name != null && typeof input.name !== 'string') return invalid('名称必须是文本或空值')
     const name = input.name == null ? null : nameValue(input.name)
-    if (input.enabled != null && typeof input.enabled !== 'boolean') return invalid('enabled 必须是布尔值或空值')
     if (!Number.isSafeInteger(id) || id < 1) return invalid('工作区 ID 无效')
     return runtime.transaction(async tx => {
       const workspace = await tx.get(owner, id)
       if (!workspace) throw new WorkspaceUpdateError(404, '工作区不存在')
-      const fields: { name?: string; enabled?: boolean } = {}
+      const fields: { name?: string } = {}
       if (name !== null) {
         const normalized = strip(name)
         if (!normalized) throw new WorkspaceUpdateError(400, '工作区名称不能为空')
@@ -75,7 +73,6 @@ export function createWorkspaceDeclarationUpdater(runtime: WorkspaceDeclarationR
           await tx.renameDirectory(owner, workspace.directoryId, normalized)
         } else fields.name = normalized
       }
-      if (input.enabled != null) fields.enabled = input.enabled as boolean
       if (Object.keys(fields).length) await tx.update(owner, id, fields)
       return (await tx.get(owner, id))!
     })

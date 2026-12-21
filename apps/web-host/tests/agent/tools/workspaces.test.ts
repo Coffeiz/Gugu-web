@@ -47,7 +47,7 @@ test('真实 ToolRegistry dispatch 将两种工作区创建委托给 Host 领域
   t.after(cleanup)
   const calls: unknown[] = []
   const port = hostPort({
-    async createDeclaration(ownerId: string, input: { name: string; kind: 'project'; projectId?: number; enabled: boolean }) { calls.push(['declaration', ownerId, input]); return { id: 51 } },
+    async createDeclaration(ownerId: string, input: { name: string; kind: 'project'; projectId?: number }) { calls.push(['declaration', ownerId, input]); return { id: 51 } },
     async createDirectory(ownerId: string, name: string) { calls.push(['directory', ownerId, name]); return { id: 81 } },
     async readWorkspace(ownerId: string, id: number) { return { workspace_id: id, name: '项目绑定', kind: 'project', project_id: 17, owner: ownerId } },
     async listWorkspaces(ownerId: string) { return [{ workspace_id: 61, project_id: null, kind: 'directory', directory_id: 81, name: '物理目录', owner: ownerId }] },
@@ -55,10 +55,10 @@ test('真实 ToolRegistry dispatch 将两种工作区创建委托给 Host 领域
   const registry = createToolRegistry({ groups: [{ id: 'workspaces', name: '工作区', tools: [createWorkspaceTool(port)] }], authorize: async () => true })
   const dispatch = (input: unknown, id = 'create') => registry.tools.dispatch({ id, name: 'create_workspace', input }, scope)
 
-  const project = await dispatch({ workspace_name: '项目绑定', kind: 'project', project_id: 17, enabled: false }, 'project')
+  const project = await dispatch({ workspace_name: '项目绑定', kind: 'project', project_id: 17 }, 'project')
   assert.equal(project.kind, 'completed')
   assert.equal(project.kind === 'completed' && project.successful, true, JSON.stringify(project))
-  assert.deepEqual(calls[0], ['declaration', identity.ownerId, { name: '项目绑定', kind: 'project', projectId: 17, enabled: false }])
+  assert.deepEqual(calls[0], ['declaration', identity.ownerId, { name: '项目绑定', kind: 'project', projectId: 17 }])
 
   const directory = await dispatch({ workspace_name: '物理目录', kind: 'directory' }, 'directory')
   assert.deepEqual(directory.kind === 'completed' ? directory.value : null, { success: true, workspace: {

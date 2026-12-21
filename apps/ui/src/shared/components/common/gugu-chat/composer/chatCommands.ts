@@ -4,7 +4,7 @@ import { PERSONAL_WORKSPACE_ID, parseAgentCommand, parseDesktopWorkspaceCommand,
 import type { ChatWorkspaceAccess } from '../chatTypes'
 
 export const webWorkspaceAccess: ChatWorkspaceAccess = {
-  list: async () => (await workspacesApi.status()).items.filter(item => item.enabled),
+  list: async () => (await workspacesApi.status()).items,
   select: (id: number, workspaceId: number | string) => {
     if (workspaceId === PERSONAL_WORKSPACE_ID) return workspacesApi.unbind(id)
     if (typeof workspaceId !== 'number') throw new Error('工作区标识无效')
@@ -28,7 +28,7 @@ export function resolveWorkspaceChatCommand(text: string, sessionId: number | nu
     if (sessionId === null) return { text: '请先发送一条消息建立会话。' }
     const selection = parsed.action === 'unlink' ? null
       : (await access.list(sessionId)).find(row => String(row.id) === parsed.directoryId)
-    if (selection === undefined) return { text: '工作区不存在或已停用。' }
+    if (selection === undefined) return { text: '工作区不存在。' }
     await access.select(sessionId, selection?.id ?? PERSONAL_WORKSPACE_ID)
     return { text: selection ? `已将当前会话绑定到工作区「${selection.name}」。` : '已将当前会话切回个人文件。', refreshSessions: true }
   }

@@ -31,7 +31,7 @@ async function changeProjectWorkspace(tx: Transaction<Database>, owner: string,
     const result = await sql<{ id: number }>`SELECT d.id FROM workspaces w
       JOIN workspace_directories d ON d.id=w.directory_id AND d.user_id=w.user_id
       WHERE w.id=${input.workspace_id} AND w.user_id=${owner} AND w.kind='directory'
-        AND d.deleted_at IS NULL AND (${!input.bound} OR w.enabled)
+        AND d.deleted_at IS NULL
       FOR SHARE OF w, d`.execute(tx)
     directory = result.rows[0]?.id
     if (directory === undefined) throw new CoreError('not_found', '文件库工作区不可用')
@@ -60,7 +60,7 @@ export function createWebProjectWorkspaceSelection(db: Kysely<Database>, pool: P
         SELECT w.id, d.id AS directory_id, d.name, COALESCE(l.active,false) AS active, l.directory_id IS NOT NULL AS bound
         FROM projects p JOIN workspace_directories d ON d.user_id=p.user_id AND d.deleted_at IS NULL
         JOIN LATERAL (SELECT id FROM workspaces WHERE user_id=d.user_id AND directory_id=d.id
-          AND kind='directory' AND enabled ORDER BY id LIMIT 1) w ON true
+          AND kind='directory' ORDER BY id LIMIT 1) w ON true
         LEFT JOIN project_workspace_directories l ON l.user_id=p.user_id AND l.project_id=p.id AND l.directory_id=d.id
         WHERE p.user_id=$1 AND p.id=$2 AND p.deleted_at IS NULL ORDER BY d.name, d.id`, [owner, project])
       return rows.map(row => ({ id: row.directory_id, workspaceId: row.id, name: row.name, active: row.active, bound: row.bound, available: true }))
@@ -78,14 +78,14 @@ export function webWorkspaceLocation(ownerId: string, directoryName: string) {
 }
 
 export async function readWebProjectWorkspaceLinks(pool: Pick<Pool, 'query'>, ownerId: string, projectId: number) {
-  const { rows } = await pool.query<{ id: number; name: string; directory_name: string; directory_id: number; enabled: boolean; active: boolean }>(`
-    SELECT w.id, d.id AS directory_id, d.name, d.directory_name, w.enabled, l.active FROM project_workspace_directories l
+  const { rows } = await pool.query<{ id: number; name: string; directory_name: string; directory_id: number; active: boolean }>(`
+    SELECT w.id, d.id AS directory_id, d.name, d.directory_name, l.active FROM project_workspace_directories l
     JOIN workspace_directories d ON d.id=l.directory_id AND d.user_id=l.user_id AND d.deleted_at IS NULL
-    JOIN LATERAL (SELECT id, enabled FROM workspaces WHERE directory_id=d.id AND user_id=d.user_id
-      AND kind='directory' ORDER BY enabled DESC, id LIMIT 1) w ON true
+    JOIN LATERAL (SELECT id FROM workspaces WHERE directory_id=d.id AND user_id=d.user_id
+      AND kind='directory' ORDER BY id LIMIT 1) w ON true
     WHERE l.user_id=$1 AND l.project_id=$2 ORDER BY w.id`, [ownerId, projectId])
   return rows.map(row => ({
-    id: row.id, directoryId: row.directory_id, name: row.name, available: row.enabled, active: row.enabled && row.active,
-    ...(row.enabled ? { location: webWorkspaceLocation(ownerId, row.directory_name) } : {}),
+    id: row.id, directoryId: row.directory_id, name: row.name, available: true, active: row.active,
+    location: webWorkspaceLocation(ownerId, row.directory_name),
   }))
 }

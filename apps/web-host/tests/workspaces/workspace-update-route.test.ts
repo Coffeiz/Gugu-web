@@ -24,14 +24,13 @@ test('PATCH workspace route passes authenticated owner, path ID, body, and respo
       kind: 'directory',
       projectId: null,
       directoryId: 31,
-      enabled: false,
       isDefault: false,
       boundSessionCount: 2,
     }
   }
   registerWorkspaceRoutes(app, userFromRequest, async () => null, undefined, updateWorkspace)
   try {
-    const body = { name: '新名称', enabled: false }
+    const body = { name: '新名称' }
     const response = await app.inject({
       method: 'PATCH', url: '/api/v1/workspaces/41', payload: body,
     })
@@ -44,7 +43,6 @@ test('PATCH workspace route passes authenticated owner, path ID, body, and respo
       kind: 'directory',
       projectId: null,
       directoryId: 31,
-      enabled: false,
       isDefault: false,
       boundSessionCount: 2,
     })
@@ -68,7 +66,7 @@ test('PATCH workspace route preserves updater 400 and 404 error status/detail', 
   registerWorkspaceRoutes(app, userFromRequest, async () => null, undefined, updateWorkspace)
   try {
     const invalidName = await app.inject({ method: 'PATCH', url: '/api/v1/workspaces/41', payload: { name: ' ' } })
-    const missing = await app.inject({ method: 'PATCH', url: '/api/v1/workspaces/999', payload: { enabled: false } })
+    const missing = await app.inject({ method: 'PATCH', url: '/api/v1/workspaces/999', payload: { name: '新名称' } })
 
     assert.equal(invalidName.statusCode, 400)
     assert.deepEqual(invalidName.json(), { detail: '工作区名称不能为空' })

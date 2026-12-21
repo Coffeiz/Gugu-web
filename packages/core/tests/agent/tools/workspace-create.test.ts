@@ -14,14 +14,14 @@ const call = (input: unknown, id = 'create') => registry.tools.dispatch({ id, na
 
 afterEach(() => vi.clearAllMocks())
 
-it('通过注册器把 project/directory 目标与 enabled 原样交给共享 Host 端口', async () => {
+it('通过注册器把 project/directory 目标 原样交给共享 Host 端口', async () => {
   for (const [index, input] of [
-    { workspace_name: ' 项目窗口 ', kind: 'project', project_id: 17, enabled: false },
+    { workspace_name: ' 项目窗口 ', kind: 'project', project_id: 17 },
     { workspace_name: '顶层目录', kind: 'directory' },
   ].entries()) {
     expect(await call(input, `create-${index}`)).toMatchObject({ kind: 'completed', successful: true, mutated: true, value: { success: true } })
   }
-  expect(port.create).toHaveBeenNthCalledWith(1, expect.objectContaining({ identity, args: { workspace_name: ' 项目窗口 ', kind: 'project', project_id: 17, enabled: false } }))
+  expect(port.create).toHaveBeenNthCalledWith(1, expect.objectContaining({ identity, args: { workspace_name: ' 项目窗口 ', kind: 'project', project_id: 17 } }))
   expect(port.create).toHaveBeenNthCalledWith(2, expect.objectContaining({ args: { workspace_name: '顶层目录', kind: 'directory' } }))
 })
 

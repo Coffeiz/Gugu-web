@@ -35,7 +35,6 @@ test('GET workspace route uses authenticated owner and returns complete list sna
       kind: 'directory',
       projectId: null,
       directoryId: 31,
-      enabled: false,
       isDefault: true,
       boundSessionCount: 2,
     }],

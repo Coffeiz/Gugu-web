@@ -109,8 +109,8 @@ async function ensureWorkspaceBinding(client: SqlExecutor, user: string, row: Di
   )
   if (found.rowCount) return
   await client.query(
-    `INSERT INTO workspaces (user_id, name, kind, directory_id, enabled, is_default, created_at, updated_at)
-     VALUES ($1, $2, 'directory', $3, TRUE, FALSE, now(), now())`,
+    `INSERT INTO workspaces (user_id, name, kind, directory_id, is_default, created_at, updated_at)
+     VALUES ($1, $2, 'directory', $3, FALSE, now(), now())`,
     [user, row.name, row.id],
   )
 }

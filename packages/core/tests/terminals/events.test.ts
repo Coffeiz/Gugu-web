@@ -192,7 +192,7 @@ test('Shell 事实每次读取 owner 会话、工作区、用户开关和授权�
     native.exec("UPDATE workspace_directories SET deleted_at='2026-01-01'")
     assert.equal((await read(owner, 'mine', true))?.workspaceValid, false)
     native.exec('UPDATE workspace_directories SET deleted_at=NULL')
-    native.exec("UPDATE filesystem_authorization_grants SET revoked_at='2026-01-01'; UPDATE workspaces SET enabled=0")
+    native.exec("UPDATE filesystem_authorization_grants SET revoked_at='2026-01-01'; DELETE FROM workspaces")
     assert.deepEqual(await read(owner, 'mine', true), { sessionId: 1, sessionOwned: true, workspaceValid: false, workspaceId: 2, workspaceTarget: null, userEnabled: true, userDangerousEnabled: true, fullUserSandboxWrite: false })
   } finally { await db.destroy(); native.close() }
 })

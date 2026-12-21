@@ -5,9 +5,8 @@ import type { WorkspaceListReadPort, WorkspaceListRow } from './workspace-list.j
 /** 既有管理查询所需的最小表契约，不创建表或替代正式schema迁移。 */
 export interface WorkspaceListTables {
   user_preferences: { user_id: string; data_json: string | null }
-  workspaces: Omit<WorkspaceListRow, 'enabled' | 'is_default'> & {
+  workspaces: Omit<WorkspaceListRow, 'is_default'> & {
     user_id: string
-    enabled: boolean | number
     is_default: boolean | number
     updated_at: string | Date
   }
@@ -35,9 +34,9 @@ export function createKyselyWorkspaceListReader(db: Kysely<WorkspaceListTables>,
     async workspaces(ownerId, signal) {
       return read(signal, async () => {
         const rows = await db.selectFrom('workspaces')
-        .select(['id', 'name', 'kind', 'project_id', 'directory_id', 'enabled', 'is_default'])
+        .select(['id', 'name', 'kind', 'project_id', 'directory_id', 'is_default'])
         .where('user_id', '=', owner(ownerId)).orderBy('updated_at', 'desc').execute()
-        return rows.map(row => ({ ...row, enabled: Boolean(row.enabled), is_default: Boolean(row.is_default) }))
+        return rows.map(row => ({ ...row, is_default: Boolean(row.is_default) }))
       })
     },
     async boundSessionCounts(ownerId, signal) {
@@ -59,13 +58,13 @@ export function createKyselyAgentWorkspaceReader(db: Kysely<any>, backend: 'sqli
     if (workspaceId !== undefined && typeof workspaceId !== 'number') return []
     const filter = workspaceId === undefined ? sql`` : sql` AND w.id=${workspaceId}`
     try {
-      const result = await sql<Record<string, unknown>>`SELECT w.id,w.name,w.kind,w.enabled,w.is_default,w.project_id,w.directory_id,
+      const result = await sql<Record<string, unknown>>`SELECT w.id,w.name,w.kind,w.is_default,w.project_id,w.directory_id,
         p.name AS project_name,d.name AS directory_name${directoryLocation ? sql`,d.directory_name AS directory_segment` : sql``},
         (SELECT count(*) FROM agent_sessions s WHERE s.user_id=${owner} AND s.workspace_id=w.id) AS bound_session_count
         FROM workspaces w LEFT JOIN projects p ON p.id=w.project_id AND p.user_id=w.user_id
         LEFT JOIN workspace_directories d ON d.id=w.directory_id AND d.user_id=w.user_id${directoryLocation ? sql` AND d.deleted_at IS NULL` : sql``}
         WHERE w.user_id=${owner} AND w.kind IN ('project','directory')${filter} ORDER BY w.updated_at DESC,w.id DESC`.execute(db)
-      return result.rows.map(row => ({ workspace_id: Number(row.id), name: String(row.name), kind: String(row.kind), enabled: Boolean(row.enabled),
+      return result.rows.map(row => ({ workspace_id: Number(row.id), name: String(row.name), kind: String(row.kind),
         is_default: Boolean(row.is_default), bound_session_count: Number(row.bound_session_count), project_id: row.project_id == null ? null : Number(row.project_id),
         ...(row.project_id == null ? {} : { project_name: row.project_name == null ? null : String(row.project_name) }),
         ...(directoryLocation && row.kind === 'directory' && typeof row.directory_segment === 'string'

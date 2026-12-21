@@ -20,7 +20,7 @@ async function contract(db: Kysely<WorkspaceDeclarationDatabase>, backend: 'sqli
     `CREATE TABLE workspace_directories (id ${id}, user_id TEXT NOT NULL, name TEXT NOT NULL, directory_name TEXT NOT NULL, is_system ${boolean} NOT NULL, is_default ${boolean} NOT NULL, deleted_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
     'CREATE UNIQUE INDEX workspace_names ON workspace_directories(user_id,name) WHERE deleted_at IS NULL',
     'CREATE UNIQUE INDEX workspace_segments ON workspace_directories(user_id,directory_name) WHERE deleted_at IS NULL',
-    `CREATE TABLE workspaces (id ${id}, user_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, project_id INTEGER, directory_id INTEGER, enabled ${boolean} NOT NULL, is_default ${boolean} NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+    `CREATE TABLE workspaces (id ${id}, user_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, project_id INTEGER, directory_id INTEGER, is_default ${boolean} NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
     `CREATE TABLE projects (id ${id}, user_id TEXT NOT NULL, deleted_at TEXT)`,
     `CREATE TABLE agent_sessions (id ${id}, user_id TEXT NOT NULL, workspace_id INTEGER)`,
   ]
@@ -37,14 +37,14 @@ async function contract(db: Kysely<WorkspaceDeclarationDatabase>, backend: 'sqli
   const b = await create(owner, { name: '原名称', kind: 'directory', directoryId: 1 })
   await create(owner, { name: '回收项目', kind: 'project', projectId: 1 })
   await db.insertInto('agent_sessions').values([{ user_id: user, workspace_id: a.id }, { user_id: other, workspace_id: a.id }]).execute()
-  const changed = await update(owner, a.id, { name: '新名称', enabled: false })
+  const changed = await update(owner, a.id, { name: '新名称' })
   assert.equal(changed.boundSessionCount, 1)
-  assert.equal(changed.enabled, false)
+  assert.equal('enabled' in changed, false)
   assert.equal((await db.selectFrom('workspaces').select('name').where('id', '=', b.id).executeTakeFirstOrThrow()).name, '新名称')
   assert.equal((await db.selectFrom('workspace_directories').select('directory_name').where('id', '=', 1).executeTakeFirstOrThrow()).directory_name, 'fixed')
-  await assert.rejects(update(owner, a.id, { name: '已占用', enabled: true }), { statusCode: 400 })
-  assert.equal((await db.selectFrom('workspaces').select('enabled').where('id', '=', a.id).executeTakeFirstOrThrow()).enabled, no)
-  await assert.rejects(update(other, a.id, { enabled: true }), { statusCode: 404 })
+  await assert.rejects(update(owner, a.id, { name: '已占用' }), { statusCode: 400 })
+  assert.equal((await db.selectFrom('workspaces').select('name').where('id', '=', a.id).executeTakeFirstOrThrow()).name, '新名称')
+  await assert.rejects(update(other, a.id, { name: '新名称' }), { statusCode: 404 })
 }
 test('工作区声明共享事务在隔离 SQLite 与 PostgreSQL 保持归属、计数和目录行为', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'gugu-workspace-contract-'))

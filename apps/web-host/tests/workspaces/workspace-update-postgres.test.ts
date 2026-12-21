@@ -9,7 +9,7 @@ const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const ownerId = '9e51a4bf-07e1-4db8-9050-54a8c7356e8d'
 const otherOwnerId = 'ad0902a0-c899-44ee-b180-d54eb04e4604'
 
-test('PATCH workspace 保持 owner、directory path、绑定名称、enabled 与错误语义', {
+test('PATCH workspace 保持 owner、directory path、绑定名称与错误语义', {
   skip: !databaseUrl && 'set GUGU_WEBUI_TEST_DATABASE_URL to run isolated PostgreSQL integration',
 }, async () => {
   const schema = `gugu_workspace_update_${randomUUID().replaceAll('-', '')}`
@@ -78,14 +78,13 @@ test('PATCH workspace 保持 owner、directory path、绑定名称、enabled 与
     )
 
     const update = createPostgresWorkspaceUpdater(pool)
-    const result = await update(ownerId, 41, { name: '  New Display  ', enabled: false })
+    const result = await update(ownerId, 41, { name: '  New Display  ' })
     assert.deepEqual(result, {
       id: 41,
       name: 'New Display',
       kind: 'directory',
       projectId: null,
       directoryId: 31,
-      enabled: false,
       isDefault: false,
       boundSessionCount: 2,
     })
@@ -98,12 +97,12 @@ test('PATCH workspace 保持 owner、directory path、绑定名称、enabled 与
       name: 'New Display', directory_name: 'frozen-physical-segment',
     })
     const bindings = await pool.query(
-      'SELECT id, name, enabled FROM workspaces WHERE user_id = $1 AND directory_id = 31 ORDER BY id',
+      'SELECT id, name FROM workspaces WHERE user_id = $1 AND directory_id = 31 ORDER BY id',
       [ownerId],
     )
     assert.deepEqual(bindings.rows, [
-      { id: 41, name: 'New Display', enabled: false },
-      { id: 42, name: 'New Display', enabled: false },
+      { id: 41, name: 'New Display' },
+      { id: 42, name: 'New Display' },
     ])
 
     await assert.rejects(update(ownerId, 41, { name: 'Taken Display' }), (error: unknown) => {
@@ -116,14 +115,13 @@ test('PATCH workspace 保持 owner、directory path、绑定名称、enabled 与
     await assert.rejects(update(ownerId, 43, { name: 'Renamed System' }), { statusCode: 400 })
     await assert.rejects(update(ownerId, 41, { name: '   ' }), { statusCode: 400 })
     await assert.rejects(update(ownerId, 41, { name: 123 }), { code: 'invalid_request', message: '名称必须是文本或空值' })
-    await assert.rejects(update(ownerId, 44, { enabled: false }), { statusCode: 404 })
-    await assert.rejects(update(ownerId, 999, { enabled: false }), { statusCode: 404 })
-    const disabledProjectWorkspace = await update(ownerId, 45, { enabled: false })
-    assert.equal(disabledProjectWorkspace.enabled, false)
+    await assert.rejects(update(ownerId, 44, { name: '新名称' }), { statusCode: 404 })
+    await assert.rejects(update(ownerId, 999, { name: '新名称' }), { statusCode: 404 })
+    await assert.rejects(update(ownerId, 45, { enabled: false }), { code: 'invalid_request' })
 
     const noChange = await update(ownerId, 41, {})
     assert.equal(noChange.name, 'New Display')
-    assert.equal(noChange.enabled, false)
+    assert.equal('enabled' in noChange, false)
     assert.equal(noChange.boundSessionCount, 2)
     assert.equal((await pool.query('SELECT name FROM workspace_directories WHERE id = 32')).rows[0]!.name, 'Taken Display')
   } finally {

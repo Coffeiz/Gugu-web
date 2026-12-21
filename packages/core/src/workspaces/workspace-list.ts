@@ -19,7 +19,6 @@ export interface WorkspaceListRow {
   kind: 'project' | 'directory'
   project_id: number | null
   directory_id: number | null
-  enabled: boolean
   is_default: boolean
 }
 export interface WorkspaceListReadPort {
@@ -75,7 +74,7 @@ export function createWorkspaceLister(store: WorkspaceListReadPort, runtime: Wor
         ptyEnabled: settings.sandboxReady && terminalMode === 'auto' && shellAvailable && settings.fullUserSandboxAuthorizationEnabled,
         items: rows.map(row => ({ id: Number(row.id), name: row.name, kind: row.kind,
           projectId: row.project_id == null ? null : Number(row.project_id),
-          directoryId: row.directory_id == null ? null : Number(row.directory_id), enabled: row.enabled, isDefault: row.is_default,
+          directoryId: row.directory_id == null ? null : Number(row.directory_id), isDefault: row.is_default,
           boundSessionCount: counts.get(Number(row.id)) ?? 0,
         })),
       }
@@ -84,7 +83,7 @@ export function createWorkspaceLister(store: WorkspaceListReadPort, runtime: Wor
 }
 
 export interface AgentWorkspacePayload {
-  workspace_id: number | string; name: string; kind: string; enabled?: boolean; is_default?: boolean; bound_session_count?: number
+  workspace_id: number | string; name: string; kind: string; is_default?: boolean; bound_session_count?: number
   project_id: number | null; project_name?: string | null
   directory_id?: number | string; directory_name?: string | null
   available?: boolean; location?: import('../agent/sessions/reference-context.js').ResolvedObjectPath

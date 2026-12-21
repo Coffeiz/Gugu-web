@@ -704,7 +704,7 @@ Host工厂按服务能力开放：近期待办要求日历与时钟同时存在�
 本批交付 `list_events`、`list_workspaces/get_workspace`、`get_dashboard_stats` 和 `update_project/set_color/archive_project`，均经过真实 Host runtime → 工具注册器 → 共享领域服务 → 隔离 PG → 下一次 Provider 请求。工具按旧 Python 日历、工作区、总览、项目四组组织；不新建单工具模块，也不改变 calendar/application 的既有领域结构。
 
 - 日历共享读服务补齐日期含首尾、类型、默认50条/历史limit及批量提醒聚合；只读不清理任务，保留停用项、显式提前分钟、QQ投递模式与旧提醒 half-even 微秒边界。PG读取原始微秒，旧提醒 UTC 转 Asia/Shanghai 后推导；Python SQLite naive 本地时间与 Node UTC 存储编码不同，测试比较同一业务时刻而非假称原始编码相同。
-- 工作区共享查询含停用项，按更新时间/ID倒序，关联名称和绑定会话数均按owner校验。workspace_id不授予Shell或物理目录操作权限；正式 Core SQLite 尚禁止会话 workspace_id 绑定，SQLite验收使用独立合同表，不代表升级器已安装。生产PG部署也须先具备相应领域schema。
+- 工作区共享查询返回当前用户的全部工作区，按更新时间/ID倒序，关联名称和绑定会话数均按owner校验。workspace_id不授予Shell或物理目录操作权限；正式 Core SQLite 尚禁止会话 workspace_id 绑定，SQLite验收使用独立合同表，不代表升级器已安装。生产PG部署也须先具备相应领域schema。
 - 总览共享计数覆盖全部存活文件、联系人和当天以后无上界的事件；项目排除归档/软删，不使用上下文限额或文件库根层计数。用户时区由可信Host注入。缺表报安全错误，不返回假零。
 - 项目修改复用项目领域更新、CAS、阶段完成、文件前缀和Undo；在Core持久调用收据的同一事务内定位并修改。收据按owner/session/run/round/call分区，相同调用重放不重复改名、写Undo或发布；改参冲突、跨owner与撤权拒绝。registry.reconcile只查收据，不重做业务；Host不开放仅apply原型。
 - 文件系统不属于SQL原子事务。明确的事务内失败补偿已移动目录；COMMIT/收据写入结果无法证明时返回unknown，仅查持久收据，不盲目反向移动或重试。无收据的未知状态仍需可信Host恢复流程，不能宣称跨存储故障已完全自动恢复。提交后通知为best-effort，不承诺outbox；Redis/生产推送未验收。
@@ -804,7 +804,7 @@ Node主回归命令选择tests/agent/tools、tests/agent/skills、tests/unit/dat
 
 本批不是依赖盘点：新增update_workspace与canvas_list，均完成定义、注册、参数校验、真实共享服务、结果/错误、Host工厂接入及实际Agent续轮。状态为已实现待生产接入；累计29项，部分1、阻塞78、退役/重设计1，生产完成仍为0。canvas_get/canvas_search及画布写入仍按各自依赖保留阻塞，本批不声称画布全组完成。
 
-update_workspace在tools/workspaces.ts领域组，复用createWorkspaceDeclarationUpdater；Kysely声明适配器支持借用外层Core事务，保留原独立事务调用。目录显示名及同owner绑定同步、enabled更新、完整workspace_payload关联名称/会话计数和调用收据在同一事务提交；物理directory_name不变。owner/session/run/round/call构成收据域，改参冲突，重放与重建恢复不重复执行；提交应答丢失只查收据，缺证明保持unknown。字段缺失、空白名称、跨owner、系统目录、重名与非法参数不产生写入副作用。共享更新沿Python strip规则，保留BOM并处理C0空白；不授予Shell或更改绑定目标。
+update_workspace在tools/workspaces.ts领域组，复用createWorkspaceDeclarationUpdater；Kysely声明适配器支持借用外层Core事务，保留原独立事务调用。目录显示名及同owner绑定同步、完整workspace_payload关联名称/会话计数和调用收据在同一事务提交；物理directory_name不变。owner/session/run/round/call构成收据域，改参冲突，重放与重建恢复不重复执行；提交应答丢失只查收据，缺证明保持unknown。字段缺失、空白名称、跨owner、系统目录、重名与非法参数不产生写入副作用。共享更新沿Python strip规则，保留BOM并处理C0空白；不授予Shell或更改绑定目标。
 
 canvas_list在tools/canvas.ts领域组，共享Mind canvas-read扩展专用Agent查询，不拿Web固定200条列表冒充。按owner/软删、updated_at及ID倒序分页，独立total；node_count仅计同owner未删除画布项，不通过节点存活状态额外筛选。保留Python视图camera/viewport的bool数值语义，默认20、限制1至20、负offset回0；project_id按实际绑定筛选。PG以UTC文本读取微秒，排序限定原表避免别名歧义；每条SQL结束后再检查取消，不race遗留查询。缺表返回安全错误，不伪造空计数。
 

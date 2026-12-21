@@ -36,7 +36,7 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
       CREATE UNIQUE INDEX uq_workspace_directory_display_name ON workspace_directories(user_id,name) WHERE deleted_at IS NULL;
       CREATE TABLE workspaces (
         id serial PRIMARY KEY, user_id uuid NOT NULL, name text NOT NULL, kind text NOT NULL,
-        directory_id integer, enabled boolean NOT NULL, is_default boolean NOT NULL DEFAULT false,
+        directory_id integer, is_default boolean NOT NULL DEFAULT false,
         created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
       );
       CREATE TABLE agent_sessions (id serial PRIMARY KEY, user_id uuid NOT NULL, workspace_id integer);
@@ -121,7 +121,7 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
     assert.deepEqual(terminated, ['pty-1', 'pty-1'])
     assert.ok((await pool.query('SELECT deleted_at FROM workspace_directories WHERE id=$1', [created.id])).rows[0]!.deleted_at)
     assert.equal((await pool.query('SELECT workspace_id FROM agent_sessions')).rows[0]!.workspace_id, null)
-    assert.deepEqual((await pool.query('SELECT workspace_id, enabled FROM scheduled_tasks')).rows[0], { workspace_id: null, enabled: false })
+    assert.deepEqual((await pool.query('SELECT workspace_id, enabled FROM scheduled_tasks')).rows[0], { workspace_id: null })
     assert.deepEqual((await pool.query('SELECT status, closed_at FROM terminal_sessions WHERE id=\'pty-1\'')).rows[0], {
       status: 'terminated', closed_at: new Date('2026-11-13T12:00:00.000Z'),
     })

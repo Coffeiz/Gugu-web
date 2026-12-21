@@ -12,8 +12,8 @@ export function createWorkspaceShellTargetReader<DB>(db: Kysely<DB>, dialect: 'p
   return async (rawOwner: string, workspaceId: number) => {
     const canonical = dataContext(rawOwner).ownerId
     const owner = dialect === 'sqlite' ? canonical.replaceAll('-', '') : canonical
-    const [workspace] = await query(sql<{ id: number; name: string; kind: string; project_id: number | null; directory_id: number | null; enabled: boolean | number }>`SELECT id,name,kind,project_id,directory_id,enabled FROM workspaces WHERE id=${workspaceId} AND user_id=${owner}`)
-    if (!workspace?.enabled) return null
+    const [workspace] = await query(sql<{ id: number; name: string; kind: string; project_id: number | null; directory_id: number | null }>`SELECT id,name,kind,project_id,directory_id FROM workspaces WHERE id=${workspaceId} AND user_id=${owner}`)
+    if (!workspace) return null
     const base = { workspaceId: Number(workspace.id), workspaceName: workspace.name }
     if (workspace.kind === 'directory' && workspace.directory_id !== null) {
       const [directory] = await query(sql<{ id: number; directory_name: string }>`SELECT id,directory_name FROM workspace_directories WHERE id=${workspace.directory_id} AND user_id=${owner} AND deleted_at IS NULL`)
@@ -34,7 +34,7 @@ export function createDefaultWorkspaceShellTargetReader<DB>(db: Kysely<DB>, dial
     const canonical = dataContext(rawOwner).ownerId
     const owner = dialect === 'sqlite' ? canonical.replaceAll('-', '') : canonical
     const [row] = await query(sql<{ id: number }>`SELECT w.id FROM workspaces w JOIN workspace_directories d ON d.id=w.directory_id
-      WHERE w.user_id=${owner} AND w.enabled=TRUE AND d.user_id=${owner} AND d.is_default=TRUE AND d.deleted_at IS NULL
+      WHERE w.user_id=${owner} AND d.user_id=${owner} AND d.is_default=TRUE AND d.deleted_at IS NULL
       ORDER BY w.id LIMIT 1`)
     return row ? read(rawOwner, Number(row.id)) : null
   }

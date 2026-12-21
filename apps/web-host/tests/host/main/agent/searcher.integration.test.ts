@@ -265,7 +265,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
           VALUES ($1,'合成项目','active','blue',0,'[]',1,false,now(),now()) RETURNING id`, [owner])
         const projectId = project.rows[0]!.id
         const workspace = await pool.query<{ id: number }>(`
-          INSERT INTO workspaces(user_id,name,kind,project_id,enabled) VALUES ($1,'合成项目','project',$2,true) RETURNING id`, [owner, projectId])
+          INSERT INTO workspaces(user_id,name,kind,project_id) VALUES ($1,'合成项目','project',$2) RETURNING id`, [owner, projectId])
         const session = await pool.query<{ id: number }>(
           'INSERT INTO agent_sessions(user_id,workspace_id) VALUES ($1,$2) RETURNING id', [owner, workspace.rows[0]!.id])
         parentSessionId = session.rows[0]!.id

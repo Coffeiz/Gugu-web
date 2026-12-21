@@ -13,7 +13,7 @@ export interface WebAgentWorkspaceCreateOptions {
   pool: Pick<Pool, 'query'>
   lease: AgentDispatchLease
   authorizeImOwner?: () => Promise<boolean>
-  createDeclaration(ownerId: string, input: { name: string; kind: 'project'; projectId?: number; enabled: boolean }): Promise<{ id: number }>
+  createDeclaration(ownerId: string, input: { name: string; kind: 'project'; projectId?: number }): Promise<{ id: number }>
   createDirectory(ownerId: string, name: string): Promise<{ id: number }>
   readWorkspace(ownerId: string, workspaceId: number, signal: AbortSignal): Promise<Record<string, unknown> | null>
   listWorkspaces(ownerId: string, signal: AbortSignal): Promise<readonly AgentWorkspacePayload[]>
@@ -128,7 +128,7 @@ export function createWebAgentWorkspaceCreatePort(options: WebAgentWorkspaceCrea
       let value: Record<string, unknown>
       let phase = 'create_declaration'
       try {
-        const { workspace_name: name, kind, enabled = true, project_id } = input.args
+        const { workspace_name: name, kind, project_id } = input.args
         if (kind === 'directory') {
           phase = 'create_directory'
           const directory = await options.createDirectory(expected.ownerId, name)
@@ -140,7 +140,7 @@ export function createWebAgentWorkspaceCreatePort(options: WebAgentWorkspaceCrea
           value = { success: true, workspace }
         } else {
           const created = await options.createDeclaration(expected.ownerId, {
-            name, kind, enabled,
+            name, kind,
             ...(kind === 'project' && project_id !== undefined ? { projectId: project_id } : {}),
           })
           input.signal.throwIfAborted()

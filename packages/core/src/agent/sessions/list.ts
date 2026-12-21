@@ -76,7 +76,7 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
     if (backend === 'sqlite' && runtime.sqliteWorkspace === 'unavailable' && sqliteShell) throw new CoreError('schema_upgrade_required', 'SQLite 工作区存储未装配')
     const workspaceUnavailable = backend === 'sqlite' && runtime.sqliteWorkspace === 'unavailable'
     const workspaceName = workspaceUnavailable ? sql`NULL` : sql`w.name`
-    const workspaceJoin = workspaceUnavailable ? sql`` : sql`LEFT JOIN workspaces w ON w.id=s.workspace_id AND w.user_id=s.user_id AND w.enabled`
+    const workspaceJoin = workspaceUnavailable ? sql`` : sql`LEFT JOIN workspaces w ON w.id=s.workspace_id AND w.user_id=s.user_id`
     const bound = workspaceUnavailable ? sql`EXISTS (SELECT 1 FROM agent_sessions x WHERE x.user_id=${owner} AND x.workspace_id IS NOT NULL)` : sql`0`
     const updated = backend === 'postgres' ? sql`to_char(s.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US')` : sql`s.updated_at`
     const created = backend === 'postgres' ? sql`to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US')` : sql`s.created_at`

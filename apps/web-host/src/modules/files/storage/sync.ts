@@ -95,7 +95,7 @@ async function workspaceSegments(
 ): Promise<string[] | null> {
   const result = await client.query<WorkspaceRow>(
     `SELECT kind,project_id,directory_id FROM workspaces
-     WHERE id=$1 AND user_id=$2 AND enabled IS TRUE`, [workspaceId, ownerId],
+     WHERE id=$1 AND user_id=$2`, [workspaceId, ownerId],
   )
   const workspace = result.rows[0]
   if (!workspace) return null

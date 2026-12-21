@@ -43,7 +43,6 @@ test('Host authenticates workspace PATCH and supplies owner from RequestContext,
         kind: 'directory',
         projectId: null,
         directoryId: 31,
-        enabled: false,
         isDefault: false,
         boundSessionCount: 2,
       }
@@ -60,7 +59,7 @@ test('Host authenticates workspace PATCH and supplies owner from RequestContext,
       method: 'PATCH',
       url: '/api/v1/workspaces/41',
       headers: authHeaders,
-      payload: { name: '新名称', enabled: false, userId: '3f5cfa3d-9cb7-46af-923e-8ef0eb3e7da2' },
+      payload: { name: '新名称', userId: '3f5cfa3d-9cb7-46af-923e-8ef0eb3e7da2' },
     })
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json(), {
@@ -69,13 +68,11 @@ test('Host authenticates workspace PATCH and supplies owner from RequestContext,
       kind: 'directory',
       projectId: null,
       directoryId: 31,
-      enabled: false,
       isDefault: false,
       boundSessionCount: 2,
     })
     assert.deepEqual(calls, [[ownerId, 41, {
       name: '新名称',
-      enabled: false,
       userId: '3f5cfa3d-9cb7-46af-923e-8ef0eb3e7da2',
     }]])
   } finally {

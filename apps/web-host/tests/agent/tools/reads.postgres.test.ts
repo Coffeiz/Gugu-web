@@ -368,12 +368,12 @@ test('工作区更新和画布列表经真实Host续轮与隔离PG，目录显�
   await pool.query("INSERT INTO mind_relations(id,user_id,canvas_id,src_node_id,dst_node_id,rel_type,edge_key,origin,status,created_at,updated_at) VALUES(1,$1,1,1,2,'related','','user','confirmed',now(),now())",[owner])
   const options={core,canvases:createSqlMindCanvasReader(core.db,'postgres'),workspaceMutations:createWorkspaceMutationPort(core),
    authorize:async(identity:{ownerId:string},name:string)=>allowed&&identity.ownerId===owner&&names.includes(name)}
-  const registry=createAgentToolRegistry(options),update={id:'workspace',name:'update_workspace',input:{workspace_id:1,workspace_name:'新显示名',enabled:false}}
+  const registry=createAgentToolRegistry(options),update={id:'workspace',name:'update_workspace',input:{workspace_id:1,workspace_name:'新显示名'}}
   const result=await runReadRound(core,owner,'UTC',false,{registry,names,calls:[update,{id:'canvases',name:'canvas_list',input:{limit:1}},
     {id:'snapshot',name:'canvas_get',input:{canvas_id:1,limit:1}},
     {id:'search-canvas',name:'canvas_search',input:{canvas_id:1,query:'检索',limit:1}},
     {id:'focus-canvas',name:'canvas_focus_node',input:{canvas_id:1,item_id:2}}]})
-  assert.deepEqual(result.wireResults.get('workspace'),{success:true,workspace:{workspace_id:1,name:'新显示名',kind:'directory',enabled:false,is_default:false,bound_session_count:1,project_id:null,directory_id:7,directory_name:'新显示名'}})
+  assert.deepEqual(result.wireResults.get('workspace'),{success:true,workspace:{workspace_id:1,name:'新显示名',kind:'directory',is_default:false,bound_session_count:1,project_id:null,directory_id:7,directory_name:'新显示名'}})
   const canvases=result.wireResults.get('canvases') as {total:number;canvases:Array<{canvas_id:number;updated_at:string;view:unknown}>}
   const snapshot=result.wireResults.get('snapshot') as {pagination:{total:number};relation_audit:Array<{status:string}>}
   assert.equal(snapshot.pagination.total,2);assert.equal(snapshot.relation_audit[0]!.status,'incomplete')

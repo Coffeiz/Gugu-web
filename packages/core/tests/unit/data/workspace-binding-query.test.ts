@@ -39,7 +39,7 @@ describe('工作区绑定真实临时SQLite事务', () => {
     workspace(1); session(1); session(2, owner, 1)
     const api = operations()
     expect(await api.bind(owner.toUpperCase(), 1, 1)).toEqual({ id: 1, name: '工作区1', kind: 'directory',
-      projectId: null, directoryId: 11, enabled: true, isDefault: false, boundSessionCount: 1 })
+      projectId: null, directoryId: 11, isDefault: false, boundSessionCount: 1 })
     expect(saved()).toEqual({ workspace_id: 1 })
     expect(await api.current(owner, 1)).toMatchObject({ id: 1, boundSessionCount: 0 })
     await api.unbind(owner, 1)
@@ -47,12 +47,12 @@ describe('工作区绑定真实临时SQLite事务', () => {
     expect(await api.current(owner, 1)).toBeNull()
     expect(saved(2)).toEqual({ workspace_id: 1 })
   })
-  it('停用项current仍可见，但新的bind拒绝且不修改原绑定', async () => {
+  it('工作区可被多个会话同时绑定', async () => {
     workspace(1, owner, false); session(1, owner, 1); session(2)
     const api = operations()
-    expect(await api.current(owner, 1)).toMatchObject({ id: 1, enabled: false })
-    await expect(api.bind(owner, 1, 2)).rejects.toMatchObject({ code: 'not_found' })
-    expect(saved(2).workspace_id).toBeNull()
+    expect(await api.current(owner, 1)).toMatchObject({ id: 1 })
+    await api.bind(owner, 1, 2)
+    expect(saved(2).workspace_id).toBe(1)
   })
   it('他人会话和工作区拒绝；错误跨owner历史绑定current隐藏目标', async () => {
     workspace(1); workspace(2, other); session(1); session(2, other); session(3, owner, 2)

@@ -75,7 +75,6 @@ type WorkspaceItem = {
   id: number
   name: string
   kind: 'folder' | 'project'
-  enabled: boolean
   isDefault: boolean
   boundSessionCount: number
 }

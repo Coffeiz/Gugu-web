@@ -129,7 +129,6 @@ async function loadWorkspaces() {
   try {
     const result = await workspacesApi.status()
     workspaces.value = (result.items || [])
-      .filter((item: any) => item?.enabled)
       .map((item: any) => ({ id: Number(item.id), name: String(item.name || '') }))
       .filter(item => Number.isFinite(item.id) && item.name)
     filesystemAuthorizationEnabled.value = result.filesystemAuthorizationEnabled === true

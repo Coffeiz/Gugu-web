@@ -46,10 +46,10 @@ test('POST workspace 创建校验 kind 关联对象归属与 directory 绑定', 
 
     const create = createPostgresWorkspaceCreator(pool)
     const project = await create(ownerId, {
-      name: '项目环境', kind: 'project', projectId: 21, enabled: false,
+      name: '项目环境', kind: 'project', projectId: 21,
     })
     assert.equal(project.projectId, 21)
-    assert.equal(project.enabled, false)
+    assert.equal('enabled' in project, false)
 
     const directory = await create(ownerId, { name: '目录环境', kind: 'directory', directoryId: 31 })
     assert.equal(directory.directoryId, 31)

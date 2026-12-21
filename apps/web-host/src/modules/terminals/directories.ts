@@ -11,7 +11,7 @@ async function resolveDirectory<DB>(tx: Kysely<DB>, owner: string, directory: st
   if (directory === `workspace:${id}`) {
     const { rows } = await sql`SELECT w.id FROM workspaces w JOIN workspace_directories d
       ON d.user_id=w.user_id AND d.id=w.directory_id
-      WHERE w.user_id=${owner} AND w.id=${id} AND w.enabled AND w.kind='directory' AND d.deleted_at IS NULL FOR SHARE`.execute(tx)
+      WHERE w.user_id=${owner} AND w.id=${id} AND w.kind='directory' AND d.deleted_at IS NULL FOR SHARE`.execute(tx)
     if (!rows.length) throw new CoreError('not_found', '工作区不可用')
     return id
   }
@@ -19,15 +19,14 @@ async function resolveDirectory<DB>(tx: Kysely<DB>, owner: string, directory: st
   const [project] = (await sql<{ name: string }>`SELECT name FROM projects WHERE user_id=${owner} AND id=${id}
     AND status='active' AND NOT archived AND deleted_at IS NULL FOR UPDATE`.execute(tx)).rows
   if (!project) throw new CoreError('not_found', '项目不在进行中')
-  const [existing] = (await sql<{ id: number; enabled: boolean }>`SELECT id,enabled FROM workspaces
-    WHERE user_id=${owner} AND kind='project' AND project_id=${id} ORDER BY enabled DESC,id LIMIT 1 FOR SHARE`.execute(tx)).rows
+  const [existing] = (await sql<{ id: number }>`SELECT id FROM workspaces
+    WHERE user_id=${owner} AND kind='project' AND project_id=${id} ORDER BY id LIMIT 1 FOR SHARE`.execute(tx)).rows
   if (existing) {
-    if (!existing.enabled) throw new CoreError('invalid_request', '项目工作区已停用')
     return existing.id
   }
   const result = await sql<{ id: number }>`INSERT INTO workspaces
-    (user_id,name,kind,project_id,enabled,is_default,created_at,updated_at)
-    VALUES (${owner},${project.name},'project',${id},TRUE,FALSE,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING id`.execute(tx)
+    (user_id,name,kind,project_id,is_default,created_at,updated_at)
+    VALUES (${owner},${project.name},'project',${id},FALSE,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING id`.execute(tx)
   return result.rows[0]!.id
 }
 

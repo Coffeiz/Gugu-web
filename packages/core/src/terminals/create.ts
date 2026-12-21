@@ -52,8 +52,8 @@ export function createTerminalCreator<DB>(
         if (!session) throw new CoreError('not_found', '会话不存在')
       }
       if (input.workspaceId !== null) {
-        const workspace = (await sql`SELECT id FROM workspaces WHERE id=${input.workspaceId} AND user_id=${ownerId} AND enabled=true`.execute(tx)).rows[0]
-        if (!workspace) throw new CoreError('not_found', '工作区不存在或已停用')
+        const workspace = (await sql`SELECT id FROM workspaces WHERE id=${input.workspaceId} AND user_id=${ownerId}`.execute(tx)).rows[0]
+        if (!workspace) throw new CoreError('not_found', '工作区不存在')
       }
       const row = (await sql<TerminalRecordRow>`
         INSERT INTO terminal_sessions (

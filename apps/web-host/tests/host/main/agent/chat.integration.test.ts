@@ -606,22 +606,22 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
 
     const workspace = await pool.query(`SELECT d.directory_name,d.is_default,d.is_system
       FROM workspace_directories d JOIN workspaces w ON w.directory_id=d.id AND w.user_id=d.user_id
-      WHERE d.user_id=$1 AND d.deleted_at IS NULL AND w.enabled`, [owner])
+      WHERE d.user_id=$1 AND d.deleted_at IS NULL`, [owner])
     assert.deepEqual(workspace.rows, [])
     await assert.rejects(stat(join(root, 'storage', owner, 'workspace', 'default')), { code: 'ENOENT' })
     const runtimeDirectory = await pool.query<{ id: number }>(`INSERT INTO workspace_directories(
       user_id,name,directory_name,is_default,is_system,created_at,updated_at)
       VALUES($1,'合成运行目录','synthetic-runtime',false,false,now(),now()) RETURNING id`, [owner])
     const runtimeWorkspace = await pool.query<{ id: number }>(`INSERT INTO workspaces(
-      user_id,name,kind,directory_id,enabled,is_default,created_at,updated_at)
-      VALUES($1,'合成运行目录','directory',$2,true,false,now(),now()) RETURNING id`, [owner, runtimeDirectory.rows[0]!.id])
+      user_id,name,kind,directory_id,is_default,created_at,updated_at)
+      VALUES($1,'合成运行目录','directory',$2,false,now(),now()) RETURNING id`, [owner, runtimeDirectory.rows[0]!.id])
     defaultWorkspaceId = runtimeWorkspace.rows[0]!.id
     const mutableDirectory = await pool.query<{ id: number }>(`INSERT INTO workspace_directories(
       user_id,name,directory_name,is_default,is_system,created_at,updated_at)
       VALUES($1,'合成可编辑目录','synthetic-workspace',false,false,now(),now()) RETURNING id`, [owner])
     const mutableWorkspace = await pool.query<{ id: number }>(`INSERT INTO workspaces(
-      user_id,name,kind,directory_id,enabled,is_default,created_at,updated_at)
-      VALUES($1,'合成可编辑目录','directory',$2,true,false,now(),now()) RETURNING id`, [owner, mutableDirectory.rows[0]!.id])
+      user_id,name,kind,directory_id,is_default,created_at,updated_at)
+      VALUES($1,'合成可编辑目录','directory',$2,false,now(),now()) RETURNING id`, [owner, mutableDirectory.rows[0]!.id])
     mutableWorkspaceId = mutableWorkspace.rows[0]!.id
     const foreign = randomUUID()
     foreignOwnerId = foreign

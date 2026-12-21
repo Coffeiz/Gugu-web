@@ -70,7 +70,7 @@ export function createProjectWorkspaceBindingTool(apply: ProjectWorkspaceBinding
 
 export interface WorkspaceMutationInput {
  identity: RunIdentity; roundId:string; toolCallId:string
- args:{workspace_id:number;workspace_name?:string;enabled?:boolean}
+ args:{workspace_id:number;workspace_name?:string}
 }
 export interface WorkspaceMutationPort {
  apply(input:WorkspaceMutationInput & {signal:AbortSignal}):Promise<ToolResult>
@@ -79,7 +79,7 @@ export interface WorkspaceMutationPort {
 
 export interface WorkspaceCreateInput {
  identity: RunIdentity; roundId:string; toolCallId:string
- args:{workspace_name:string;kind:'project'|'directory';project_id?:number;enabled?:boolean}
+ args:{workspace_name:string;kind:'project'|'directory';project_id?:number}
 }
 export interface WorkspaceCreatePort {
  create(input:WorkspaceCreateInput & {signal:AbortSignal}):Promise<ToolResult>
@@ -89,10 +89,10 @@ export interface WorkspaceCreatePort {
 /** 创建工作区声明；目录和项目的实际创建/归属由 Host 共享服务完成。 */
 export function createWorkspaceTool(port:WorkspaceCreatePort):ToolDefinition{
  const schema=z.object({workspace_name:z.string().refine(value=>value.trim().length>0&&[...value].length<=200),
-  kind:z.enum(['project','directory']),project_id:z.number().int().positive().optional(),enabled:z.boolean().optional()})
+  kind:z.enum(['project','directory']),project_id:z.number().int().positive().optional()})
   .strict().refine(value => value.kind === 'project' ? value.project_id !== undefined : value.project_id === undefined,
     { message: 'project_id 仅可用于项目工作区', path: ['project_id'] })
- return {definition:{name:'create_workspace',schema:{type:'function',function:{name:'create_workspace',description:'创建文件库工作区；项目类型需提供 project_id，目录类型不可携带 project_id。',parameters:{type:'object',properties:{workspace_name:{type:'string',minLength:1,maxLength:200},kind:{type:'string',enum:['project','directory']},project_id:{type:'integer',minimum:1},enabled:{type:'boolean'}},required:['workspace_name','kind'],additionalProperties:false}}}},
+ return {definition:{name:'create_workspace',schema:{type:'function',function:{name:'create_workspace',description:'创建文件库工作区；项目类型需提供 project_id，目录类型不可携带 project_id。',parameters:{type:'object',properties:{workspace_name:{type:'string',minLength:1,maxLength:200},kind:{type:'string',enum:['project','directory']},project_id:{type:'integer',minimum:1}},required:['workspace_name','kind'],additionalProperties:false}}}},
   effect:'write',validate:input=>schema.safeParse(input),async execute(input,scope,call){
    scope.signal.throwIfAborted()
    return port.create({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,args:input as WorkspaceCreateInput['args'],signal:scope.signal})
@@ -119,8 +119,8 @@ export function createWorkspaceMutationPort(core:SqlDataRuntime):WorkspaceMutati
  }
  return {reconcile:recover,async apply(input){
   input.signal.throwIfAborted()
-  if(input.args.workspace_name===undefined&&input.args.enabled===undefined)
-   return {kind:'completed',successful:false,mutated:false,value:{error:'至少提供 workspace_name 或 enabled 一个要修改的字段'}}
+  if(input.args.workspace_name===undefined)
+   return {kind:'completed',successful:false,mutated:false,value:{error:'请提供 workspace_name'}}
   let callbackError:unknown
   try{
    const k=key(input)
@@ -133,7 +133,7 @@ export function createWorkspaceMutationPort(core:SqlDataRuntime):WorkspaceMutati
      if(name==='')throw new WorkspaceUpdateError(400,'工作区名称不能为空')
      const db=tx as unknown as Kysely<WorkspaceDeclarationDatabase>
      const update=createWorkspaceDeclarationUpdater(createKyselyWorkspaceDeclarationRuntime(db,core.backend))
-     await update(k.context.ownerId,input.args.workspace_id,{name,enabled:input.args.enabled})
+     await update(k.context.ownerId,input.args.workspace_id,{name})
      const rows=await createKyselyAgentWorkspaceReader(tx,core.backend).read(k.context.ownerId,input.args.workspace_id,input.signal)
      if(!rows[0])throw new WorkspaceUpdateError(404,'工作区不存在')
      input.signal.throwIfAborted()
@@ -151,10 +151,10 @@ export function createWorkspaceMutationPort(core:SqlDataRuntime):WorkspaceMutati
  }}
 }
 export function createWorkspaceUpdateTool(port:WorkspaceMutationPort):ToolDefinition{
- const schema=z.object({workspace_id:z.number().int().positive().safe(),workspace_name:z.string().refine(value=>[...value].length<=200).optional(),enabled:z.boolean().optional()}).strict()
+ const schema=z.object({workspace_id:z.number().int().positive().safe(),workspace_name:z.string().refine(value=>[...value].length<=200)}).strict()
  return {definition:{name:'update_workspace',schema:{type:'function',function:{name:'update_workspace',
-  description:'修改工作区显示名或启用状态；目录工作区同步显示名，不改变物理路径或绑定。',
-  parameters:{type:'object',properties:{workspace_id:{type:'integer'},workspace_name:{type:'string',maxLength:200},enabled:{type:'boolean'}},required:['workspace_id'],additionalProperties:false}}}},
+  description:'修改工作区显示名；目录工作区同步显示名，不改变物理路径或绑定。',
+  parameters:{type:'object',properties:{workspace_id:{type:'integer'},workspace_name:{type:'string',maxLength:200}},required:['workspace_id','workspace_name'],additionalProperties:false}}}},
   effect:'write',validate:input=>schema.safeParse(input),
   execute:(args,scope,call)=>port.apply({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,args:args as WorkspaceMutationInput['args'],signal:scope.signal}),
   reconcile:(args,identity,call)=>port.reconcile({identity,roundId:identity.roundId,toolCallId:call.id,args:args as WorkspaceMutationInput['args']})}

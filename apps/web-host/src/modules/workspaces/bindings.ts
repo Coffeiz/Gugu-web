@@ -12,7 +12,6 @@ interface WorkspaceRow {
   kind: WorkspaceDeclaration['kind']
   project_id: number | null
   directory_id: number | null
-  enabled: boolean
   is_default: boolean
 }
 
@@ -25,12 +24,11 @@ async function workspaceForOwner(
   client: PoolClient,
   ownerId: string,
   workspaceId: number,
-  requireEnabled: boolean,
 ): Promise<WorkspaceDeclaration | null> {
   const result = await client.query<WorkspaceRow & Record<string, unknown>>(
-    `SELECT id, name, kind, project_id, directory_id, enabled, is_default
+    `SELECT id, name, kind, project_id, directory_id, is_default
      FROM workspaces
-     WHERE id = $1 AND user_id = $2${requireEnabled ? ' AND enabled IS TRUE' : ''}`,
+     WHERE id = $1 AND user_id = $2`,
     [workspaceId, ownerId],
   )
   const row = result.rows[0]
@@ -41,7 +39,6 @@ async function workspaceForOwner(
     kind: row.kind,
     projectId: row.project_id == null ? null : Number(row.project_id),
     directoryId: row.directory_id == null ? null : Number(row.directory_id),
-    enabled: row.enabled,
     isDefault: row.is_default,
     boundSessionCount: 0,
   }
@@ -60,7 +57,7 @@ export function createPostgresWorkspaceBindingOperations(pool: Pick<Pool, 'conne
         const row = result.rows[0]
         return row ? { id: Number(row.id), workspaceId: row.workspace_id == null ? null : Number(row.workspace_id) } : null
       },
-      workspaceForOwner: (ownerId, workspaceId, requireEnabled) => workspaceForOwner(client, ownerId, workspaceId, requireEnabled),
+      workspaceForOwner: (ownerId, workspaceId) => workspaceForOwner(client, ownerId, workspaceId),
       async setWorkspace(ownerId, sessionId, workspaceId) {
         if (workspaceId === null) {
           await client.query(

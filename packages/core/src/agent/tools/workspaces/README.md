@@ -2,6 +2,12 @@
 
 组入口见 [index.ts](./index.ts)。[工具开发规范](../README.md) 定义共同的参数校验、能力装配、授权和错误处理。
 
+## 工作区生命周期
+
+工作区没有启停状态。文件库和会话选择器使用同一份工作区记录。桌面端移除本地目录绑定时保留原文件，Web Host 删除文件库目录前应确认文件及关联影响。项目解除关联会保留工作区，切回个人文件只解除当前会话的绑定。实际访问仍校验归属和目录可用性。
+
+PostgreSQL 迁移 `0081_workspace_lifecycle` 保留原工作区 ID、名称、文件和关联，原停用工作区恢复为普通工作区。依赖原停用工作区的定时任务会暂停并保留绑定，经检查后可手动恢复。桌面端原生目录无需迁移。
+
 ## 返回与权限
 
 查询返回可用工作区声明。工作区 ID、项目 ID、物理目录分别有独立身份；项目绑定返回输入标识及 `changed`。更新返回完整 owner 限定投影，修改通过事务收据恢复。
@@ -48,16 +54,14 @@
 | --- | --- | --- |
 | `workspace_name` | 是 | `type='string'`，`minLength=1`，`maxLength=200` |
 | `kind` | 是 | `type='string'`，`enum=['directory']` |
-| `enabled` | 否 | `type='boolean'` |
 
 ### `update_workspace`
 
-修改工作区显示名或启用状态；目录工作区同步显示名，不改变物理路径或绑定。
+修改工作区显示名；目录工作区同步显示名，不改变物理路径或绑定。
 
 实现与返回契约见 [createWorkspaceUpdateTool](./index.ts#L153)。执行类型为 `write`。
 
 | 参数 | 必填 | 类型与约束 |
 | --- | --- | --- |
 | `workspace_id` | 是 | `type='integer'` |
-| `workspace_name` | 否 | `type='string'`，`maxLength=200` |
-| `enabled` | 否 | `type='boolean'` |
+| `workspace_name` | 是 | `type='string'`，`maxLength=200` |

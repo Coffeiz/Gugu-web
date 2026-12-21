@@ -5,7 +5,7 @@ export interface WorkspaceSessionBinding { id: number; workspaceId: number | nul
 export interface WorkspaceBindingTransaction {
   /** PG需锁定owner内会话行；SQLite由注入的写事务边界保护。 */
   getOwnedSession(ownerId: string, sessionId: number): Promise<WorkspaceSessionBinding | null>
-  workspaceForOwner(ownerId: string, workspaceId: number, requireEnabled: boolean): Promise<WorkspaceDeclaration | null>
+  workspaceForOwner(ownerId: string, workspaceId: number): Promise<WorkspaceDeclaration | null>
   setWorkspace(ownerId: string, sessionId: number, workspaceId: number | null): Promise<void>
 }
 export interface WorkspaceBindingRuntime {
@@ -46,9 +46,9 @@ export function createWorkspaceBindings(runtime: WorkspaceBindingRuntime): Works
       const ownerId = owner(rawOwner)
       id(workspaceId, '工作区 ID'); id(sessionId, '会话 ID')
       return inSession(ownerId, sessionId, signal, async tx => {
-        const workspace = await tx.workspaceForOwner(ownerId, workspaceId, true)
+        const workspace = await tx.workspaceForOwner(ownerId, workspaceId)
         signal?.throwIfAborted()
-        if (!workspace) throw new CoreError('not_found', '工作区不存在或已停用')
+        if (!workspace) throw new CoreError('not_found', '工作区不存在')
         await tx.setWorkspace(ownerId, sessionId, workspace.id)
         // 保留既有HTTP绑定回执，不把这次选择解释为实际总绑定数。
         return { ...workspace, boundSessionCount: 1 }
@@ -67,7 +67,7 @@ export function createWorkspaceBindings(runtime: WorkspaceBindingRuntime): Works
       const ownerId = owner(rawOwner)
       id(sessionId, '会话 ID')
       const workspace = await inSession(ownerId, sessionId, signal, async (tx, session) =>
-        session.workspaceId === null ? null : tx.workspaceForOwner(ownerId, session.workspaceId, false))
+        session.workspaceId === null ? null : tx.workspaceForOwner(ownerId, session.workspaceId))
       signal?.throwIfAborted()
       return workspace
     },

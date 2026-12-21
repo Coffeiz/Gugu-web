@@ -842,9 +842,9 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
     })
     assert.ok(workspaces.kind === 'completed' && workspaces.successful)
     if (workspaces.kind !== 'completed') throw new Error('工作区列表读取未完成')
-    assert.deepEqual((workspaces.value as { workspace_id: number; name: string; enabled: boolean; project_name?: string }[]).map(item => ({
-      id: item.workspace_id, name: item.name, enabled: item.enabled, project: item.project_name,
-    })), [{ id: 1, name: '合成工作区', enabled: false, project: '合成项目' }])
+    assert.deepEqual((workspaces.value as { workspace_id: number; name: string; project_name?: string }[]).map(item => ({
+      id: item.workspace_id, name: item.name, project: item.project_name,
+    })), [{ id: 1, name: '合成工作区', project: '合成项目' }])
     const ownWorkspace = await withHistory.toolRegistry.tools.dispatch({ id: 'workspace', name: 'get_workspace', input: { workspace_id: 1 } }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('工作区详情只读工具不能调用执行后端') },
@@ -858,7 +858,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
     assert.equal(foreignWorkspace.kind === 'completed' && foreignWorkspace.successful, false)
     assert.match(JSON.stringify(foreignWorkspace), /工作区不存在/u)
     assert.doesNotMatch(JSON.stringify(foreignWorkspace), /他人工作区/u)
-    const workspaceUpdate = await withHistory.toolRegistry.tools.dispatch({ id: 'workspace-update', name: 'update_workspace', input: { workspace_id: 1, workspace_name: '更新后的工作区', enabled: true } }, {
+    const workspaceUpdate = await withHistory.toolRegistry.tools.dispatch({ id: 'workspace-update', name: 'update_workspace', input: { workspace_id: 1, workspace_name: '更新后的工作区' } }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('工作区修改必须经 Core 持久端口') },
     })
@@ -869,9 +869,8 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       execute: async () => { throw new Error('工作区读回必须经 Core owner-scoped 查询') },
     })
     assert.ok(updatedWorkspace.kind === 'completed')
-    assert.equal((updatedWorkspace.value as { name: string; enabled: boolean }).name, '更新后的工作区')
-    assert.ok(updatedWorkspace.kind === 'completed')
-    assert.equal((updatedWorkspace.value as { name: string; enabled: boolean }).enabled, true)
+    assert.equal((updatedWorkspace.value as { name: string }).name, '更新后的工作区')
+    assert.equal(Object.hasOwn(updatedWorkspace.value as object, 'enabled'), false)
     assert.equal(await runtime.db.withTables<{ workspaces: { id: number; name: string } }>().selectFrom('workspaces').select('name').where('id', '=', 2).executeTakeFirstOrThrow().then(row => row.name), '他人工作区')
   } finally {
     await runtime?.close()

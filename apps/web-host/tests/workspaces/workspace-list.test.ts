@@ -24,11 +24,11 @@ test('workspace list projects owner data, disabled rows and preference defaults'
     { rows: [
       {
         id: 2, name: '默认目录', kind: 'directory', project_id: null,
-        directory_id: 31, enabled: true, is_default: true,
+        directory_id: 31, is_default: true,
       },
       {
-        id: 1, name: '停用项目', kind: 'project', project_id: 9,
-        directory_id: null, enabled: false, is_default: false,
+        id: 1, name: '项目甲', kind: 'project', project_id: 9,
+        directory_id: null, is_default: false,
       },
     ], rowCount: 2 },
     { rows: [{ workspace_id: 2, count: '2' }, { workspace_id: 1, count: '1' }], rowCount: 2 },
@@ -64,11 +64,11 @@ test('workspace list projects owner data, disabled rows and preference defaults'
     items: [
       {
         id: 2, name: '默认目录', kind: 'directory', projectId: null,
-        directoryId: 31, enabled: true, isDefault: true, boundSessionCount: 2,
+        directoryId: 31, isDefault: true, boundSessionCount: 2,
       },
       {
-        id: 1, name: '停用项目', kind: 'project', projectId: 9,
-        directoryId: null, enabled: false, isDefault: false, boundSessionCount: 1,
+        id: 1, name: '项目甲', kind: 'project', projectId: 9,
+        directoryId: null, isDefault: false, boundSessionCount: 1,
       },
     ],
   })

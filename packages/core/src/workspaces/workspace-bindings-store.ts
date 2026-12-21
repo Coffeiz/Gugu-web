@@ -7,13 +7,13 @@ import type { WorkspaceListTables } from './workspace-list-store.js'
 
 export type WorkspaceBindingTables = Pick<WorkspaceListTables, 'workspaces' | 'agent_sessions'>
 
-function mapWorkspaceDeclaration(row: Omit<WorkspaceListRow, 'enabled' | 'is_default'> & {
-  enabled: number | boolean; is_default: number | boolean
+function mapWorkspaceDeclaration(row: Omit<WorkspaceListRow, 'is_default'> & {
+  is_default: number | boolean
 }): WorkspaceDeclaration {
   return { id: Number(row.id), name: row.name, kind: row.kind,
     projectId: row.project_id == null ? null : Number(row.project_id),
     directoryId: row.directory_id == null ? null : Number(row.directory_id),
-    enabled: Boolean(row.enabled), isDefault: Boolean(row.is_default), boundSessionCount: 0 }
+    isDefault: Boolean(row.is_default), boundSessionCount: 0 }
 }
 
 /** 复用调用方持有的数据库；只读写声明绑定，不创建表、授予执行权限或关闭连接池。 */
@@ -36,10 +36,9 @@ export function createKyselyWorkspaceBindingRuntime(db: Kysely<WorkspaceBindingT
             const row = await query.executeTakeFirst()
             return row ? { id: Number(row.id), workspaceId: row.workspace_id == null ? null : Number(row.workspace_id) } : null
           },
-          async workspaceForOwner(ownerId, workspaceId, requireEnabled) {
-            let query = tx.selectFrom('workspaces').select(['id', 'name', 'kind', 'project_id', 'directory_id', 'enabled', 'is_default'])
+          async workspaceForOwner(ownerId, workspaceId) {
+            const query = tx.selectFrom('workspaces').select(['id', 'name', 'kind', 'project_id', 'directory_id', 'is_default'])
               .where('user_id', '=', owner(ownerId)).where('id', '=', workspaceId)
-            if (requireEnabled) query = query.where('enabled', '=', backend === 'sqlite' ? 1 : true)
             const row = await query.executeTakeFirst()
             return row ? mapWorkspaceDeclaration(row) : null
           },

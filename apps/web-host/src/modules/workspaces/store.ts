@@ -26,7 +26,7 @@ export function createPostgresWorkspaceLister(pool: Pool, runtime: WorkspaceList
     },
     async workspaces(ownerId) {
       const result = await pool.query<ListRow>(
-        `SELECT id, name, kind, project_id, directory_id, enabled, is_default
+        `SELECT id, name, kind, project_id, directory_id, is_default
        FROM workspaces WHERE user_id = $1 ORDER BY updated_at DESC`,
         [ownerId],
       )
@@ -51,7 +51,6 @@ export interface WorkspaceCreateInput extends Fields {
   kind?: WorkspaceKind
   projectId?: number | null
   directoryId?: number | null
-  enabled?: boolean
 }
 
 export interface WorkspaceCreateResponse {
@@ -60,7 +59,6 @@ export interface WorkspaceCreateResponse {
   kind: WorkspaceKind
   projectId: number | null
   directoryId: number | null
-  enabled: boolean
   isDefault: boolean
   boundSessionCount: number
 }
@@ -70,7 +68,6 @@ interface NormalizedWorkspaceCreate {
   kind: WorkspaceKind
   projectId: number | null
   directoryId: number | null
-  enabled: boolean
 }
 
 async function relationExists(
@@ -100,14 +97,13 @@ async function createInTransaction(
     kind: WorkspaceKind
     project_id: number | null
     directory_id: number | null
-    enabled: boolean
     is_default: boolean
   }>(
     `INSERT INTO workspaces
-       (user_id, name, kind, project_id, directory_id, enabled, is_default)
-     VALUES ($1, $2, $3, $4, $5, $6, FALSE)
-     RETURNING id, name, kind, project_id, directory_id, enabled, is_default`,
-    [ownerId, input.name, input.kind, input.projectId, input.directoryId, input.enabled],
+       (user_id, name, kind, project_id, directory_id, is_default)
+     VALUES ($1, $2, $3, $4, $5, FALSE)
+     RETURNING id, name, kind, project_id, directory_id, is_default`,
+    [ownerId, input.name, input.kind, input.projectId, input.directoryId],
   )
   const row = inserted.rows[0]
   if (!row) throw new Error('工作区创建后未返回记录')
@@ -117,7 +113,6 @@ async function createInTransaction(
     kind: row.kind,
     projectId: row.project_id,
     directoryId: row.directory_id,
-    enabled: row.enabled,
     isDefault: row.is_default,
     boundSessionCount: 0,
   }
@@ -139,7 +134,6 @@ export function createPostgresWorkspaceCreator(pool: Pool) {
 
 export interface WorkspaceUpdateInput extends Fields {
   name?: string | null
-  enabled?: boolean | null
 }
 
 /** Service ValueError/LookupError status mapping from PATCH /workspaces/{id}. */
@@ -150,7 +144,6 @@ interface WorkspaceRow extends Record<string, unknown> {
   kind: WorkspaceKind
   project_id: number | null
   directory_id: number | null
-  enabled: boolean
   is_default: boolean
 }
 
@@ -166,7 +159,7 @@ function validateDirectoryDisplayName(value: string): string {
 async function loadOwnedWorkspace(client: PoolClient, ownerId: string, workspaceId: number): Promise<WorkspaceRow> {
   const result = await client.query<WorkspaceRow>(
     `SELECT id, user_id::text AS user_id, name, kind, project_id,
-            directory_id, enabled, is_default
+            directory_id, is_default
      FROM workspaces WHERE id = $1 AND user_id = $2`,
     [workspaceId, ownerId],
   )
@@ -244,7 +237,6 @@ async function toResponse(
     kind: row.kind,
     projectId: row.project_id == null ? null : Number(row.project_id),
     directoryId: row.directory_id == null ? null : Number(row.directory_id),
-    enabled: row.enabled,
     isDefault: row.is_default,
     boundSessionCount: await countBoundSessions(client, ownerId, workspaceId),
   }
@@ -264,8 +256,6 @@ export function createPostgresWorkspaceUpdater(pool: Pool) {
       async update(owner, id, fields) {
         if (fields.name !== undefined) await client.query(
           'UPDATE workspaces SET name = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND user_id = $2', [id, owner, fields.name])
-        if (fields.enabled !== undefined) await client.query(
-          'UPDATE workspaces SET enabled = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND user_id = $2', [id, owner, fields.enabled])
       },
     })),
   })
