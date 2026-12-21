@@ -156,6 +156,9 @@ defineExpose({ svgEl: computed(() => svgRef.value), dropTargetEl: computed(() =>
   display: block;
   background: url('/brand/bird-colored.svg') center / contain no-repeat;
 }
+html[data-theme='dark'] .ai-fab-logo {
+  background-image: url('/brand/favicon-dark.svg');
+}
 .ai-fab-spin { animation: fab-spin 8s linear infinite; transform-origin: center; }
 @keyframes fab-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes fab-ripple { 0% { transform: scale(.4); opacity: .8; } 100% { transform: scale(1.55); opacity: 0; } }
