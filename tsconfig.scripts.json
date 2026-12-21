@@ -1,0 +1,43 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "target": "ESNext",
+    "noEmit": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ],
+    "strict": true,
+    "strictNullChecks": false,
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "noImplicitAny": false,
+    "useUnknownInCatchVariables": false
+  },
+  "include": [
+    "scripts/**/*.ts",
+    "apps/*/scripts/**/*.ts",
+    "packages/*/scripts/**/*.ts",
+    "packages/charts/test/render.test.ts",
+    "packages/charts/test/worker.test.ts",
+    "packages/core/tests/agent/interactions/action-schema.test.ts",
+    "packages/core/tests/agent/interactions/schema.test.ts",
+    "packages/core/tests/fixtures/mind-relation-sqlite-worker.ts",
+    "packages/sandbox/tests/linux/isolated-execution.test.ts",
+    "packages/loopscope/trace.test.ts",
+    "packages/gateway/tests/**/*.ts",
+    "packages/model-gateway/tests/**/*.ts"
+  ],
+  "exclude": [
+    "apps/desktop/scripts/verify/workspace-switch.ts",
+    "apps/desktop/scripts/verify/smoke.ts",
+    "apps/desktop/scripts/package",
+    "apps/desktop/scripts/build/prepare-media-tools.ts",
+    "apps/desktop/scripts/dev/vite-core-preview.ts"
+  ]
+}

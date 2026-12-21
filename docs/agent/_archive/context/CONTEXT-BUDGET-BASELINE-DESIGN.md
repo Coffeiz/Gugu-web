@@ -1,6 +1,8 @@
 # 上下文预算与 Baseline 设计
 
-> 本文历史设计已由 [`PRD-AGENT-4：统一 ContextBudget 上下文压缩重构`](../../product/PRD/PRD-AGENT-4-统一ContextBudget上下文压缩重构.md) 收口；分支式候选生成的新增规则见 [`PRD-AGENT-5：分支式上下文压缩与缓存保持`](../../product/PRD/PRD-AGENT-5-分支式上下文压缩与缓存保持.md)。当前实现只维护一个 baseline；下文出现的 checkpoint 仅用于解释旧迁移背景，新的代码和流程不得新增该语义。provider overflow 或成功 usage ≥90% 时才推进压缩；在安全输入范围内优先一次性分支生成 summary，超限才使用滚动 fallback；最终 summary 不超过 10,000 字符，50% 仅用 provider 实际 usage 检测。当前轮由统一 `NewMessageBatch` 组装；姿态变化和 RAG 的跨轮语义由 canonical history 承接，时间 reminder 不持久化。
+> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../../OVERVIEW.md)。
+
+> 本文历史设计已由 [`PRD-AGENT-4：统一 ContextBudget 上下文压缩重构`](../../../prds/%5B已完成%5DPRD-AGENT-4-统一ContextBudget上下文压缩重构.md) 收口；分支式候选生成的新增规则见 [`PRD-AGENT-5：分支式上下文压缩与缓存保持`](../../../prds/%5B已完成%5DPRD-AGENT-5-分支式上下文压缩与缓存保持.md)。当前实现只维护一个 baseline；下文出现的 checkpoint 仅用于解释旧迁移背景，新的代码和流程不得新增该语义。provider overflow 或成功 usage ≥90% 时才推进压缩；在安全输入范围内优先一次性分支生成 summary，超限才使用滚动 fallback；最终 summary 不超过 10,000 字符，50% 仅用 provider 实际 usage 检测。当前轮由统一 `NewMessageBatch` 组装；姿态变化和 RAG 的跨轮语义由 canonical history 承接，时间 reminder 不持久化。
 
 ## 1. 背景
 

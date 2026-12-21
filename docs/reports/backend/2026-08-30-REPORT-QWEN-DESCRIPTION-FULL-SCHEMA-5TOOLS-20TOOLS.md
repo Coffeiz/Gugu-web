@@ -1,5 +1,7 @@
 # Qwen description 与 full Schema 连续会话对比报告
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
+
 ## 实验定义
 
 本实验比较的是**完整工具集注入成本**，不是缩减工具集后的成本：
@@ -206,5 +208,5 @@ full 失败：
 
 - 20 工具：`/tmp/qwen-20tools-description-full-20260830.json`
 - 5 工具：`/tmp/qwen-5tools-description-full-20260830.json`
-- [`compare_full_schema_compaction.py`](../../../backend/scripts/diagnostics/compare_full_schema_compaction.py)
-- [`probe_schema_accumulation_5tools.py`](../../../backend/scripts/diagnostics/probe_schema_accumulation_5tools.py)
+- [`compare_full_schema_compaction.py`](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/compare_full_schema_compaction.py)
+- [`probe_schema_accumulation_5tools.py`](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_schema_accumulation_5tools.py)

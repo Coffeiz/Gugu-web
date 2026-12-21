@@ -1,25 +1,46 @@
-# Agent System Overview
+# Gugu Agent overview
 
-Gugu Agent is the unified conversation execution layer. It accepts requests from Web, QQ, WeChat, Feishu, Telegram, and scheduled jobs, loads user and session context, selects model capabilities, executes tools when needed, persists structured results, and returns channel-specific output.
+[Index](00-INDEX.md) · [简体中文](../01-OVERVIEW.md)
 
-The web UI and IM gateways are input/output adapters, not the Agent itself. Model providers are execution adapters. The Agent core owns context, tools, skills, task loops, interaction state, and persistence.
+Web, Desktop, linked IM accounts and scheduled triggers can start a Run. The host authenticates the caller, resolves the session and workspace, and supplies the models, data and tools authorized for this Run to the [shared runtime](../../../packages/core/src/agent/README.md).
 
-## Runtime Boundary
+## From message to workspace result
 
-- Vue 3 and TypeScript provide the frontend and browser workflows.
-- Python, FastAPI, SQLAlchemy, PostgreSQL, and Redis provide business APIs, persistence, workers, and orchestration.
-- backend/agent owns routing, context, providers, tools, skills, memory, RAG, and interactions.
-- TypeScript services provide independent LoopScope, file-sync, and canvas-rendering workers. RAG is implemented in Python/Cython; TypeScript is not a complete Agent backend.
-- sandboxd and Docker enforce Shell execution boundaries, permissions, and quotas.
+```mermaid
+flowchart TD
+  A[User request] --> B[Resolve account and workspace]
+  B --> C[Prepare evidence and tools]
+  C --> D{More actions needed?}
+  D -->|Yes| E[Check access and execute]
+  E --> F[Return results to model]
+  F --> D
+  D -->|No| G[Reply with references]
+```
 
-## Core Capabilities
+Open the referenced record to verify the outcome. For a note request, check that the note exists and contains the requested material.
 
-A Run may contain multiple model Rounds, tool calls, tool results, retries, and user interactions. Tool calls require schema validation, permission checks, and confirmation where needed. Canonical history is the semantic source of truth; channels and providers only adapt its representation.
+## Following a request
 
-Snapshot, History, Memory, Knowledge, RAG, current messages, and capability metadata are assembled by one context pipeline. Memory stores user-related long-term information; Knowledge stores project, system, rule, and reference conclusions.
+For a request to summarize project progress in a note, the host first records the message and Run. Admission receipts distinguish retries of the same client message. Core assembles context and publishes the available tools. The model can then query projects and request a note write. The executor checks arguments, permissions and required confirmations. An interaction can pause the Run. The host persists events and delivers the result to a client or IM channel.
 
-## High-Level Flow
+Start with [architecture](02-ARCHITECTURE.md) for host differences, [discovery](05-TOOLS-AND-SKILLS.md) for missing tools, [interactions](09-MESSAGE-PROTOCOL.md) for pending questions and [recovery](10-RELIABILITY.md) for interrupted work. See the [Web Host](../../../apps/web-host/README.md) and [Desktop](../../../apps/desktop/README.md) guides for setup.
 
-channel input -> gateway/router -> conversation session -> context assembly -> RAG and capability filtering -> model round -> guarded tool execution or final response -> persistence -> channel output -> LoopScope and usage records
+## Workspace, model and memory
 
-User ownership, dangerous-operation confirmation, sandbox scope, quotas, and system configuration are enforced by backend code, not by model instructions.
+The host determines which files and operations are available. The model proposes tool calls. Changing models in the same workspace preserves stored history and memory. Permissions, retrieval and the model budget determine what enters each request. See [context](04-CONTEXT-ENGINEERING.md) and [memory](07-MEMORY-AND-REFLECTION.md).
+
+## Working across conversations
+
+| Goal | Mechanism | Result |
+| --- | --- | --- |
+| Locate an earlier statement | Find a session with `session_list` and read around an anchor with `session_read`. | Visible messages return to the caller without starting a target Run. |
+| Hand off work | `session_send` delivers a message with source metadata. | The caller gets a receipt while the target processes the task independently. |
+| Delegate research | The [subagent service](../../../packages/core/src/agent/subagent/service.ts) manages a child session. | The parent receives results through its [inbox](../../../packages/core/src/agent/subagent/inbox.ts). |
+
+Check the role’s tools, supplied materials and authorized references separately. Each child maintains its own history. See [subagent architecture](13-SUBAGENT.md).
+
+## Source guide
+
+Trace the request to its available capabilities. For delegated work, follow child creation.
+
+[`runtime.ts`](../../../packages/core/src/agent/runtime.ts) → [`chat-service.ts`](../../../packages/core/src/agent/chat-service.ts) → [`subagent/service.ts`](../../../packages/core/src/agent/subagent/service.ts)

@@ -2,20 +2,20 @@
 
 ## 测试层级
 
-- 所有 Vitest 测试统一放在 `frontend/tests/<功能域>/`，纯函数、store、composable、InteractionSync、竞态和样式回归按产品功能或跨模块领域归档；`frontend/src/` 只保留生产代码。
-- 页面跨组件流程使用 `frontend/e2e/` 的 Playwright；确定性路径集中在 `test:e2e:stable`。文件系统用例必须创建唯一 fixture 并在每例结束后精确清理，不依赖测试账号既有内容。
-- E2E 默认连接已启动的 devserver，通过 `PLAYWRIGHT_BASE_URL` 切换环境，不在测试中重复启动前后端。
+- 所有 Vitest 测试统一放在 `apps/ui/tests/<功能域>/`，纯函数、store、composable、InteractionSync、竞态和样式回归按产品功能或跨模块领域归档；`apps/ui/src/shared/` 只保留生产代码。
+- 页面跨组件流程使用 `apps/ui/e2e/` 的 Playwright；确定性路径集中在 `test:e2e:stable`。文件系统用例必须创建唯一 fixture 并在每例结束后精确清理，不依赖测试账号既有内容。
+- E2E 默认连接已启动的应用实例，通过 `PLAYWRIGHT_BASE_URL` 切换环境，不在测试中重复启动前后端。
 
 ## 常用命令
 
 ```bash
-corepack pnpm --filter gugu-web run typecheck
-corepack pnpm --filter gugu-web run typecheck:strict
-corepack pnpm --filter gugu-web run test:run
-corepack pnpm --filter gugu-web run test:css-glass
-corepack pnpm --filter gugu-web run test:ui-dialogs
-corepack pnpm --filter gugu-web run build
-corepack pnpm --filter gugu-web run test:e2e:stable
+corepack pnpm --filter ./apps/ui run typecheck
+corepack pnpm --filter ./apps/ui run typecheck:strict
+corepack pnpm --filter ./apps/ui run test:run
+corepack pnpm --filter ./apps/ui run test:css-glass
+corepack pnpm --filter ./apps/ui run test:ui-dialogs
+corepack pnpm --filter ./apps/ui run build
+corepack pnpm --filter ./apps/ui run test:e2e:stable
 ```
 
 按改动范围运行最小集合，但提交前应完成 typecheck；涉及公共组件、主题或同步层时补充对应回归测试。
@@ -37,7 +37,7 @@ corepack pnpm --filter gugu-web run test:e2e:stable
 
 ## CI 语言约定
 
-- CI 的 Playwright E2E 默认固定使用简体中文 locale（`zh-CN`），并显式设置测试用户的语言偏好；主流程不随浏览器或 devserver 的系统语言变化。
+- CI 的 Playwright E2E 默认固定使用简体中文 locale（`zh-CN`），并显式设置测试用户的语言偏好；主流程不随浏览器或应用所在主机 的系统语言变化。
 - E2E 选择器优先使用稳定的 `data-testid`、role、aria-label、表单 name 和 URL，不要把中文可见文案作为唯一选择器。
 - 必须断言文案时，主 CI 只断言中文资源；英文和日文放入独立的 locale 矩阵或专项 smoke 测试，不与主流程共享脆弱的文本选择器。
 - 新增页面、组件或文案时，先保证 `zh-CN` 下的 E2E 通过，再补充其他语言的溢出、缺失翻译和关键路径检查。

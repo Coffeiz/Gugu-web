@@ -1,0 +1,66 @@
+{
+  "packages/gateway/tests/inbound-ir.test.ts": {
+    "domain": "gateway",
+    "layer": "L0",
+    "owner": "packages/gateway",
+    "productionEntry": "packages/gateway/src/ir/inbound.ts；packages/gateway/src/runtime/admission.ts",
+    "keyBehavior": "各平台入站载荷使用受信连接身份，拒绝跨连接和不支持的信封版本",
+    "ci": "manual"
+  },
+  "packages/gateway/tests/interaction-ir.test.ts": {
+    "domain": "gateway",
+    "layer": "L0",
+    "owner": "packages/gateway",
+    "productionEntry": "packages/gateway/src/ir/interaction.ts",
+    "keyBehavior": "QQ 回调保留卡片定位事实并绑定可信连接；飞书拒绝声明其他机器人的回调",
+    "ci": "manual"
+  },
+  "packages/gateway/tests/media-budget.test.ts": {
+    "domain": "gateway",
+    "layer": "L0",
+    "owner": "packages/gateway",
+    "productionEntry": "packages/gateway/src/runtime/media-budget.ts",
+    "keyBehavior": "IM 媒体额度把「单文件上限」与「批次总额」分开：两个各 10MB 的文件不会因合计超限被整批拒绝；单个附件超过自身上限时不能记入额度，且不占用批次额度",
+    "ci": "manual"
+  },
+  "packages/gateway/tests/prompt-projection.test.ts": {
+    "domain": "gateway",
+    "layer": "L0",
+    "owner": "packages/gateway",
+    "productionEntry": "packages/gateway/src/runtime/delivery/prompt.ts",
+    "keyBehavior": "共享投影保留权限确认和自定义回复的有效动作",
+    "ci": "manual"
+  },
+  "packages/gateway/tests/qq-media-batch.test.ts": {
+    "domain": "gateway",
+    "layer": "L0",
+    "owner": "packages/gateway",
+    "productionEntry": "packages/gateway/src/runtime/media-delivery.ts",
+    "keyBehavior": "多图同时上传，按原顺序发送，上传失败可继续且未知结果不重发；QQ 私聊和群聊可投递 100 MiB 普通文件，超过上限时不上传",
+    "ci": "manual"
+  },
+  "packages/gateway/tests/qq-media-budget.test.ts": {
+    "domain": "gateway",
+    "layer": "L0",
+    "owner": "packages/gateway",
+    "productionEntry": "packages/gateway/src/runtime/media-budget.ts",
+    "keyBehavior": "直传附件按单文件上限判断：两个各 400 字节的文件在 1KB 批次内都会被接收；引用附件超出单文件上限时保留消息并标记未载入，不再整条丢弃",
+    "ci": "manual"
+  },
+  "packages/gateway/tests/reply-ir.test.ts": {
+    "domain": "gateway",
+    "layer": "L0",
+    "owner": "packages/gateway",
+    "productionEntry": "packages/gateway/src/ir/reply.ts",
+    "keyBehavior": "群聊回复使用绑定群，私聊回复使用绑定用户；拒绝跨账号投递和缺少群目标的回复",
+    "ci": "manual"
+  },
+  "packages/model-gateway/tests/network.test.ts": {
+    "domain": "gateway",
+    "layer": "L1",
+    "owner": "packages/model-gateway",
+    "productionEntry": "packages/model-gateway/src/index.ts",
+    "keyBehavior": "开发代理与直连地址校验、流式取消、重定向拒绝和协议参数约束",
+    "ci": "manual"
+  }
+}

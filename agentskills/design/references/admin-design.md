@@ -3,6 +3,10 @@
 > 后台与前台是独立的两套视觉体系，前台浅色毛玻璃，后台深色暗玻璃。
 > 最后更新：2026-07-02（`.icon-btn` 收编为 AdminApp.vue 全局唯一定义；`.popup-menu-dark` 模糊接 `--popup-blur` 变量）
 
+## 当前实现
+
+Admin 使用暗色 Glass 和中性灰调色板。具体表面色阶由 Admin 入口引入的 `apps/ui/src/web/assets/admin-theme.css` 定义，优先于下文的历史色值。可滚动的模型预设弹窗将正文与 `.app-card-actions` 作为同级区域，横贯弹窗的分割线和保存按钮始终在滚动区域之外。表单聚焦通过描边表示，保持填充色并取消外发光。
+
 ## 概述
 
 这是咕咕 Admin 后台（管理员侧）的设计规范手册，给写代码的人（含未来改代码的 AI）对照用。视觉体系与前台完全独立：前台是浅色毛玻璃，后台是**深色 Glassmorphism**——深紫黑渐变背景 + 低透明度白色面板 + 细描边高光，整体更沉稳、信息密度更高（大量表格、日志、配置表单）。当前 Admin 已经是默认暗色产品，但页面仍存在较多局部硬编码值；后续设计令牌迁移会保留这套深色定位，只抽取共享基础尺度和 Admin 专属语义变量。全文按「整体视觉风格 → 色彩系统 → 布局结构 → 侧边栏 → 全局组件（按钮/表单/下拉等）→ 弹窗规范 → 表格规范 → 分页 → 页面列表 → 图标 → z-index → 路由结构」组织，具体页面的样式规则集中在「全局组件」「表格规范」等章节，改代码时直接定位对应章节查数值即可。
@@ -53,17 +57,20 @@
 └──────────────┴──────────────────────────────────┘
 ```
 
-页面内容区统一 padding（所有带标题 + 工具栏的页面均遵循）：
+页面留白由 `apps/ui/src/web/layouts/admin-page.css` 管理：
 
-| 区域 | 样式 |
+| 区域 | 令牌与用法 |
 |------|------|
-| 标题区（`.page-header`） | `padding: 32px 36px 0` |
-| 筛选栏 / 工具栏 / Tab 栏 | `padding: 18px 36px 0` |
-| 主体内容区 | `padding: 14px 36px 32px`（卡片式内容）或 `margin: 14px 36px 32px`（带边框的表格容器） |
+| 页面边距 | `--admin-page-inset` 默认 36px，780px 及以下为 16px；上下使用 `--admin-page-top` 与 `--admin-page-bottom`，均为 32px |
+| 页头到一级页签、工具栏或无页签正文 | `--admin-page-header-gap`，20px |
+| 页签到正文、工具栏或下一行页签 | `--admin-page-body-gap`，16px |
+| 纵向卡片之间 | `--admin-page-panel-gap`，12px |
+
+页面标题用 `.page-header`；已有统一外边距的容器内使用 `.page-header--inset` 去掉页头自身内边距。独立页签使用 `.admin-page-tabs`，正文使用 `.admin-page-panels`，纵向卡片区再加 `.admin-page-panel-stack`。表格、图表和卡片内部按各自组件规格排布。
 
 **标题区子元素规范**（`.page-title-block`）：
 - 页面标题（`.page-title`）：`font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1`
-- 页面描述（`.page-desc`）：`font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px`
+- 页面描述（`.page-desc`）：`font-size: 12px; color: rgba(255,255,255,0.35); margin-top: var(--space-xs)`
 
 ---
 
@@ -185,7 +192,7 @@ focus：`border-color: rgba(123,127,178,0.4); box-shadow: 0 0 0 3px rgba(123,127
 
 ### `AdminSelect`（暗色下拉选择器）
 
-- Admin 配置项、筛选项和表单单选下拉统一复用 `frontend/src/components/AdminSelect.vue`（基础能力来自 `frontend/src/components/common/controls/SelectPopup.vue`），不得在页面中另写原生 `<select>` 或重复实现列表弹窗。
+- Admin 配置项、筛选项和表单单选下拉统一复用 `apps/ui/src/shared/components/AdminSelect.vue`（基础能力来自 `apps/ui/src/shared/components/common/controls/SelectPopup.vue`），不得在页面中另写原生 `<select>` 或重复实现列表弹窗。
 - 触发器：filter-input 同款样式，`min-width: 120px`
 - 弹窗：使用 `<Teleport to="body">` + `getBoundingClientRect()` 定位，宽度与触发器一致
 - 弹窗样式：`.popup-menu-dark`（见下）
@@ -367,4 +374,4 @@ font-size: 12px; color: rgba(255,255,255,0.35); min-width: 60px; text-align: cen
 ```
 
 Dev 服务器：端口 `5174`，直接打开 `/login`（独立 `vite.admin.config.js`）
-Build 输出：`dist/admin/`，可独立部署到任意 nginx 路径
+构建产物在 `apps/ui/dist/admin/`，由 Web Host 在 `/admin/` 提供。主站与 Admin 共用宿主，分别加载自己的入口。

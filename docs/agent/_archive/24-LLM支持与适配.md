@@ -1,5 +1,7 @@
 # LLM 支持清单与适配优化
 
+> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
+
 > 咕咕当前支持的 LLM 厂商、各自走哪套 API 格式、做了哪些**针对性适配/优化**、以及踩过的坑。
 > 加新模型 / 排查模型相关问题先看这份。相关：[[03-可靠性.md]]、[[33-多步执行与防停顿.md]]、[[00-总览.md]]。
 > 代码锚点：模型路由 `agent/llm_select.py`；调用循环 `agent/core.py`（`_run_anthropic` / `_run_openai`）；配置 `app/core/config.py`；后台 `app/api/v1/agent_admin.py` + `views/Admin/Agent/index.vue`。

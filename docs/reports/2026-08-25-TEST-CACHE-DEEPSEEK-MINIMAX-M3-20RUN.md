@@ -2,7 +2,7 @@
 
 ## 1. 测试结论
 
-本次使用 devserver 的真实预设和真实 session，分别连续运行 20 个 run，每个 run 只执行 1 次模型调用。两组测试均完成 20/20，没有 provider 请求失败。
+本次使用测试环境的真实预设和真实 session，分别连续运行 20 个 run，每个 run 只执行 1 次模型调用。两组测试均完成 20/20，没有 provider 请求失败。
 
 | 模型 | 平均缓存率 | 最低 | 最高 | 输入 Token | 缓存命中 Token | 新鲜输入 Token | 输出 Token | 总耗时 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -13,7 +13,7 @@
 
 ## 2. 测试条件
 
-- 测试环境：devserver
+- 测试环境：测试环境
 - 测试 session：真实 session，脱敏诊断模式
 - 测试 run 数：每个模型 20 个 run
 - 每个 run：1 个 provider round
@@ -168,7 +168,7 @@ LoopScope 只记录脱敏字段：
 
 ## 8. 原始脱敏报告
 
-完整的逐 run 脱敏 JSON 报告生成于 devserver：
+完整的逐 run 脱敏 JSON 报告生成于测试环境：
 
 ```text
 /tmp/cache-minimax-deepseek-20run.json

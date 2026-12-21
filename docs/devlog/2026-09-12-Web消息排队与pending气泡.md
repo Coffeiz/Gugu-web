@@ -1,5 +1,7 @@
 # Web 消息排队：run 中到达的消息真正排队 + 输入框上方排队条 + 停止保留队列
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 日期：2026-09-12
 关联：`backend/agent/gateway/web.py`、`backend/app/api/v1/agent.py`、
 `frontend/src/components/common/gugu-chat/composables/useChatStream.ts`、`GuguChatMessageList.vue`、`GuguChatMessageRow.vue`、`GuguChat.vue`
@@ -69,5 +71,5 @@ Web 的「排队」此前是纯前端行为（`pendingQueue` 只在浏览器内�
 
 - 新增回归：排队流先 `queued`、不转发他人事件、自身 run 接管后转发至终态；任务未接管
   快照即结束补 `done idle`；按 owner 精确取消（排队任务不被误杀）；常量下限校验。
-- 后端全量 `2545 passed`；devserver 定向 24 passed；前端 typecheck 干净、488 passed。
-- devserver 三服务重启后 active，日志无异常。
+- 后端全量 `2545 passed`；测试环境定向 24 passed；前端 typecheck 干净、488 passed。
+- 测试环境三服务重启后 active，日志无异常。

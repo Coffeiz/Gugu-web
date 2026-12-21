@@ -1,5 +1,7 @@
 # 外部项目调研 · MaiBot 的 Agent 决策链路
 
+> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../../OVERVIEW.md)。
+
 > **性质：外部项目架构调研，不是咕咕自己的设计文档。** 目的是对着一个同类 AI 陪伴项目的真实实现，看它在"要不要回复、怎么决策、怎么调工具、怎么记忆"这些咕咕也要面对的问题上做了什么取舍，供后续设计参考、不代表咕咕会照搬。
 >
 > **调研对象**：<https://github.com/Mai-with-u/MaiBot>，2026-07-03 `git clone --depth 1` 的快照。**这份快照是深度改过的 fork（内部代号 "MaiSaka"）**，不是 vanilla MaiBot——仓库里 `src/chat/heart_flow/` 目录名还留着原项目的叫法，但里面只剩 3 个几十行的薄壳文件，真正的决策引擎已经整体搬到 `src/maisaka/` 下（`runtime.py`/`reasoning_engine.py`/`chat_loop_service.py`/`turn_gates.py` 等）。读这份文档时如果去翻 MaiBot 官方仓库对不上号，原因就在这——调研的是这个 fork 版本的实现，不是上游主线。

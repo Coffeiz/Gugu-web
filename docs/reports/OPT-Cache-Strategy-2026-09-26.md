@@ -1,5 +1,7 @@
 # SESSION 388 压缩触发与追加前缀 A/B
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 问题与修复
 
 MiniMax-M3 BYOK 的上下文上限为 128,000 tokens，90% 触发线为 115,200。主 run 最近一次 provider 输入为 81,515 tokens，尚未触线；反思预检使用本地估算约 118,088 tokens，错误触发了压缩。修复后，同进程反思快照携带最近一轮 provider 实际 `context_input`，反思预检据此判断；缺少实际用量的重启接管和静默群路径仍使用估算。
@@ -27,4 +29,4 @@ PYTHONPATH=. .venv/bin/python scripts/diagnostics/compare_cache_strategies.py \
 
 ## 验证边界
 
-devserver 的 Mutagen `gugu-web` 会话在本次验证期间处于暂停状态。本次真实 A/B 仅在 devserver `/tmp` 执行诊断脚本，修复文件仅在临时目录做只读对照，运行服务尚未应用修复。因此目前不能用新的自然流量 LoopScope 记录确认 SESSION 388 的压缩命中率；同步和服务更新后需观察 `snapshot-prefix` 模式、压缩前一轮 `context_input` 与压缩请求的 cache-read/fresh-input。
+文件同步在本次验证期间处于暂停状态。本次真实 A/B 仅在测试环境中 `/tmp` 执行诊断脚本，修复文件仅在临时目录做只读对照，运行服务尚未应用修复。因此目前不能用新的自然流量 LoopScope 记录确认 SESSION 388 的压缩命中率；同步和服务更新后需观察 `snapshot-prefix` 模式、压缩前一轮 `context_input` 与压缩请求的 cache-read/fresh-input。

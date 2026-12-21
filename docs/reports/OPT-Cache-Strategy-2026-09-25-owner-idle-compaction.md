@@ -1,5 +1,7 @@
 # 缓存策略诊断：SESSION #388 owner idle compaction
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 本次不是调整 provider 的缓存控制策略，而是修正自动 idle reflection 触发压缩时，生成摘要的请求前缀与主会话不一致的问题。

@@ -15,6 +15,6 @@
 
 ## 验证
 
-- devserver 串行运行错误描述、Provider 错误、Responses driver 与 Anthropic 坏流恢复相关测试，共 66 项通过。
+- 测试环境串行运行错误描述、Provider 错误、Responses driver 与 Anthropic 坏流恢复相关测试，共 66 项通过。
 - 探针返回的工具未执行，未向 QQ 发测试消息，未改运行配置；临时助手已清理，受控证据保留在仓库外。
 - 验证阶段未重启服务；提交与推送按用户后续指令执行，工作区原有的其他修改保留。

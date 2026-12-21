@@ -1,5 +1,7 @@
 # RAG 索引 revision 不一致自愈重试 + 内部异常对外文案
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 日期：2026-09-11
 关联：`backend/agent/rag/ts_sidecar.py`、`backend/agent/rag/index_cache.py`、`backend/agent/rag/batch_retriever.py`、`backend/agent/tools/tool_contract.py`、`backend/agent/tools/base.py`、`backend/app/core/rag_index_gc.py`
 
@@ -11,7 +13,7 @@ QQ 链路上用户看到工具回执里出现 `TsSidecarUnavailable`，模型据
 （`ts-jieba-words-v3:conversation:...` 这类）两个命名空间互相推进，缓存里冻结了旧 revision 的索引
 对象再拿去查询就会被 worker 拒绝。
 
-devserver 磁盘证据：
+测试环境磁盘证据：
 
 - `019eec39-4f5e-…0b640a8`：46 MB、`revision=4909`（快照版）、mtime 14:33:58 —— 正是故障爆发前的那次全量重写。
 - `019eec39-4f60-…17bf22`：8 KB、`revision=ts-jieba-words-v3:…`（DB 投影版）、且 `version=0.2.0`。
@@ -61,10 +63,10 @@ devserver 磁盘证据：
   未知版本/更高版本保留、三态版本比较（解析失败=None 不删）、`internal_error_text` 映射与
   dispatch 边界的对外文案。
 - 后端全量 `2519 passed`。
-- devserver 真机：对受影响用户走完整 `search_knowledge`（46 MB 索引）返回 2/3 条结果，engine=typescript，
+- 测试环境真机：对受影响用户走完整 `search_knowledge`（46 MB 索引）返回 2/3 条结果，engine=typescript，
   无 `TsSidecarUnavailable`。
-- devserver 真机探针（临时目录，用后已删）：先用 `rev-A` 建索引再推进到 `rev-B`，拿 `rev-A` 的索引对象查询
+- 测试环境真机探针（临时目录，用后已删）：先用 `rev-A` 建索引再推进到 `rev-B`，拿 `rev-A` 的索引对象查询
   → `TsSidecarUnavailable.code == "revision_mismatch"`；按当前 revision 重建索引对象重试 → `status=ok`、
   `selected=1`，与 `_resync_and_retry` 的重同步语义一致。
-- devserver 手动跑一次 `sweep_ts_index_cache()`：删除 77 个目录（76 个遗留 `backend/var/rag-ts-index` 过期目录
+- 测试环境手动跑一次 `sweep_ts_index_cache()`：删除 77 个目录（76 个遗留 `backend/var/rag-ts-index` 过期目录
   + 1 个 `version=0.2.0` 旧版本索引），当前版本的 46 MB 活跃索引保留。

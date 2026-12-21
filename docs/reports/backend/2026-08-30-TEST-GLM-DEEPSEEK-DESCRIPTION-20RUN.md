@@ -1,8 +1,10 @@
 # Qwen、GLM 与 DeepSeek description 模式 20 轮连续会话测试报告
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
+
 ## 测试结论
 
-本报告只记录 2026-08-30 本次新测试，不包含历史基线数据。三组测试均使用 devserver 真实 provider、真实 `LLMRunner` 和同一套连续 session 脚本；工具分发被拦截为 no-op，不写入业务数据。
+本报告只记录 2026-08-30 本次新测试，不包含历史基线数据。三组测试均使用测试环境真实 provider、真实 `LLMRunner` 和同一套连续 session 脚本；工具分发被拦截为 no-op，不写入业务数据。
 
 | 模型 | 预设模型 | 测试轮数 | 首轮上下文 input | 末轮上下文 input | run input 总量 | 缓存读取总量 | 加权缓存率 | 输出总量 | 工具准确率 | Schema 错误 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -38,7 +40,7 @@ PYTHONPATH=. .venv/bin/python scripts/diagnostics/probe_schema_accumulation_5too
   --case-timeout 180 --output /tmp/deepseek-description-cache-20run-20260830-rerun.json
 ```
 
-Qwen、GLM 和 DeepSeek 的脱敏 JSON 均已写入 devserver 对应的 `/tmp` 路径。
+Qwen、GLM 和 DeepSeek 的脱敏 JSON 均已写入测试环境对应的 `/tmp` 路径。
 
 ## Qwen 逐轮数据
 

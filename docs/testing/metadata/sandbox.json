@@ -1,0 +1,34 @@
+{
+  "apps/web-host/tests/sandbox/pinned-directory.test.ts": {
+    "domain": "sandbox",
+    "layer": "L1",
+    "owner": "apps/web-host/src/modules/sandbox/",
+    "productionEntry": "apps/web-host/src/modules/sandbox/directory.ts",
+    "keyBehavior": "只固定当前用户的真实目录，拒绝跨用户、路径穿越和符号链接，目录替换后已持有的描述符仍指向原对象。",
+    "ci": "web-host"
+  },
+  "packages/sandbox/tests/linux/isolated-execution.test.ts": {
+    "domain": "sandbox",
+    "layer": "L1",
+    "owner": "packages/sandbox",
+    "productionEntry": "packages/sandbox/src/linux/bubblewrap/",
+    "keyBehavior": "原生与容器分别验证独立根内的离线工具、绘图、转码、命令、PTY、MCP 标准流、代理通道、目录与网络隔离、授权撤销及限额回收。容器系统命令限服务账号权限，超时回收后台进程。命令先于在途复核结束时仍需等待授权结果。",
+    "ci": "manual"
+  },
+  "packages/sandbox/tests/mxc-native.test.ts": {
+    "domain": "sandbox",
+    "layer": "L1",
+    "owner": "packages/sandbox/src/mxc/",
+    "productionEntry": "packages/sandbox/src/mxc/executor.ts",
+    "keyBehavior": "在 macOS 的 Seatbelt 中验证真实目录读写、相邻目录拒绝、超时和取消。",
+    "ci": "manual"
+  },
+  "packages/sandbox/tests/mxc-platform.test.ts": {
+    "domain": "sandbox",
+    "layer": "L1",
+    "owner": "packages/sandbox/src/mxc/",
+    "productionEntry": "packages/sandbox/src/mxc/platform.ts",
+    "keyBehavior": "Linux 不启用桌面 SDK，Windows 只接受通过严格能力检查的 ProcessContainer。",
+    "ci": "manual"
+  }
+}

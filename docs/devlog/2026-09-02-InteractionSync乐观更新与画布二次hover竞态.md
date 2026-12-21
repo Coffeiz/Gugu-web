@@ -1,5 +1,7 @@
 # InteractionSync 乐观更新与画布二次 hover 竞态
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 背景
 
 2026-09-02，抽屉项目卡拖入画布后，鼠标一直停留在落点卡片上时，卡片偶发出现二次 hover：落地动画结束后卡片短暂抬升，`card-actions` 和连接点出现又消失，随后再次进入正常 hover。问题只在服务端回写/刷新参与时稳定出现；切换到仅本地拖拽模式后不再复现。
@@ -37,7 +39,7 @@ optimistic 卡片挂载
 - Runtime 负责拖拽、landing、revealing 和视觉生命周期；业务卡片只负责注册对象、surface 以及反映真实的 pointer hover，不再根据 Runtime phase 重建 hover。
 - 删除探针和临时调试代码，不通过人为派发 `mouseenter`、重复 conceal 或额外 opacity 补丁掩盖竞态。
 
-对应方案与文件树见：[InteractionSync 本地交互同步层 PRD](../prds/【已完成】PRD-UI-7-本地交互与服务端同步一致性.md)。
+对应方案与文件树见：[InteractionSync 本地交互同步层 PRD](../prds/%5B已完成%5DPRD-UI-7-本地交互与服务端同步一致性.md)。
 
 ## 验证结果
 

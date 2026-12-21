@@ -1,98 +1,61 @@
-# Agent 系统概览
+# 咕咕 Agent 概览
 
-> 本文描述 Gugu Agent 当前实际运行方式。目标架构、实验方案和历史实现不属于本文；相关内容分别放在专题文档和 `../agent/_archive/` 中。
+[目录](00-INDEX.md) · [English](en/01-OVERVIEW.md)
 
-## 1. 系统定位
+用户可以在 Web、桌面和已绑定的即时通信渠道发起任务。定时任务也可以创建一次运行（Run）。宿主先确认发起人、会话与工作区，再把本轮允许使用的模型、数据和工具交给共享的 [Agent Runtime](../../packages/core/src/agent/README.md)。
 
-Gugu Agent 是咕咕的统一对话执行层。它接收网页、QQ、微信、飞书、Telegram 和定时任务产生的请求，读取当前用户和会话上下文，根据模型能力决定是否调用工具或 Skill，最后将结果以网页消息、IM 消息或定时任务通知的形式返回。
+## 从消息到工作成果
 
-Agent 不直接等同于网页聊天页面，也不等同于某个模型供应商。网页和各个 IM 渠道是输入输出适配层，模型供应商是执行适配层，Agent 核心负责上下文、工具调用、任务循环和结果持久化。
-
-## 2. 当前技术边界
-
-| 层 | 当前实现 | 主要职责 |
-|---|---|---|
-| Web 前端 | Vue 3、TypeScript、Vite | 项目、文件、日历、画布、对话和管理页面 |
-| 业务后端 | Python、FastAPI、SQLAlchemy、PostgreSQL、Redis | 用户数据、业务 API、Agent 编排、持久化和后台任务 |
-| Agent 核心 | `backend/agent/` | 请求路由、上下文、模型调用、工具、Skill、记忆、RAG 和交互 |
-| 模型适配 | `backend/agent/providers/` | Anthropic、OpenAI-compatible、Ollama 等供应商协议适配 |
-| RAG 检索服务 | Python 业务层 + Cython 检索内核 | 文档投影、索引缓存、BM25 召回、评分过滤和诊断 |
-| 可观测性 | `backend/agent/runtime/loopscope_trace/` + LoopScope 前端 | Run、Round、Span、输入输出和性能诊断 |
-| IM 进程 | Worker、Gateway 和渠道适配器 | 接收外部消息、执行 Agent、推送回复和处理平台差异 |
-| Shell 沙盒 | `sandboxd` + Docker 执行器 | 在权限、配额和容器边界内执行 Shell 命令 |
-
-独立 TypeScript worker 与 LoopScope 配合 Python 业务后端运行；RAG 已统一由 Python/Cython 实现，不能把专项 worker 描述为完整 TypeScript 后端。
-
-## 3. 核心能力
-
-### 对话执行
-
-- 多渠道请求统一进入 Agent run。
-- 一个 run 可以包含多个 LLM round，以及工具调用、工具结果和最终回复。
-- 工具调用失败、模型瞬时错误、用户取消和交互等待都有结构化状态。
-- 需要确认的操作通过统一交互协议暂停，确认后继续原任务。
-
-### 上下文管理
-
-- `Snapshot` 保存一轮会话使用的稳定上下文，例如系统提示词、能力目录和会话级状态。
-- `History` 保存已经持久化的对话、工具和交互事实。
-- 当前轮的动态内容在统一组装阶段生成，不能由各渠道自行拼接另一套上下文。
-- 上下文接近模型预算时，对历史部分执行压缩；系统提示词、快照和当前用户消息不应被压缩任务误吞。
-- 上下文缓存依赖稳定的消息顺序和前缀，动态尾部、工具续轮和重复 reminder 不能破坏 canonical history。
-
-### 工具与 Skill
-
-- 工具由注册表提供名称、短描述和 Schema；模型先看到目录信息，必要时再获取具体 Schema。
-- Skill 描述处理方法和使用约束，不新增工具权限；加载后的 Skill 正文在当前会话生命周期内复用。
-- 实际权限由代码中的注册过滤、用户设置、会话状态和 dispatch 校验决定，不能依赖提示词自行扩大权限。
-- 工具结果以统一 canonical 结构进入历史，再由 Web、QQ、微信和飞书适配成各自的展示形式。
-
-### RAG 与记忆
-
-- Memory 用于用户相关的长期信息；Knowledge 用于项目、系统、规则、流程和资料结论。
-- RAG 在 Python 层执行权限过滤、索引生命周期和检索编排，Cython 内核负责词法召回与评分。
-- 索引、文档投影和 Cython sidecar 具有 TTL 与增量更新策略；无命中或低于阈值时不注入上下文。
-- RAG 注入属于当前 run 的上下文事实，是否写入长期 Memory 或 Knowledge 由各自反思流程决定。
-
-### 业务操作与执行工具
-
-Agent 可以通过工具访问项目、日历、文件库、画布、通知、定时任务、联网能力和 Shell。工具本身只声明业务契约；用户归属、危险操作确认、沙盒范围和配额由后端执行层再次校验。
-
-## 4. 一次请求的高层流程
-
-```text
-渠道输入
-  -> gateway / router
-  -> 找到或创建 ConversationSession
-  -> 读取会话 Snapshot、History、Memory 和可用能力
-  -> 执行 RAG 召回与过滤
-  -> 统一组装本轮 provider-neutral context
-  -> 调用模型
-  -> 无工具调用：持久化最终回复并结束 run
-  -> 有工具调用：校验参数和权限，执行工具，记录结果，进入下一 round
-  -> 需要用户操作：持久化交互状态并暂停，收到选择后恢复 run
-  -> 渠道适配并发送结果
-  -> 写入 LoopScope trace、用量和审计信息
+```mermaid
+flowchart TD
+  A[用户提出任务] --> B[确定账号与工作区]
+  B --> C[准备资料和工具]
+  C --> D{还需要操作吗}
+  D -->|需要| E[检查权限并执行]
+  E --> F[把结果交给模型]
+  F --> D
+  D -->|完成| G[返回答复和对象引用]
 ```
 
-Web、IM 和定时任务可以有不同的传输和展示方式，但不应重新实现上下文组装、工具校验、交互状态或 run 生命周期。
+核对成果时，从回复中的引用打开原记录。例如用户要求生成笔记时，检查笔记是否存在、内容是否对应本次任务。
 
-## 5. 数据和权限边界
+## 一次请求会经过什么
 
-- 业务数据以用户归属为基本隔离边界，跨用户查询必须经过 ownership 校验。
-- 会话、消息、工具调用、工具结果和交互状态分别持久化，不能用一段展示文本替代结构化事实。
-- 用户输入、附件名、工具参数和模型输出不得写入普通可见日志；诊断信息需经过脱敏或受限记录。
-- Shell 的危险命令分类只用于确认和用户提示；真正的文件系统、网络、身份和资源隔离由沙盒执行器负责。
-- 系统配置、用户设置和运行时权限是代码事实，不由模型提示词决定。
+以“查找本周的项目进展，整理成笔记”为例。
 
-## 6. 文档使用边界
+1. 宿主核验当前用户与会话的关系，登记消息和 Run。重复发送同一客户端消息时，准入回执用于识别重放。
+2. Core 根据当前场景、可访问的业务来源和运行预算构造上下文。工具发现只列出本轮可用的能力。
+3. 模型可查询项目、请求工具完整参数并调用笔记工具。执行器在写入前校验实际参数、权限和确认状态。需要补充信息时暂停，收到有效回答后再继续。
+4. 宿主保存运行事件，把进度和结果交给客户端或 IM 网关。重新连接时从已提交的记录恢复显示。
 
-本文只回答“Agent 是什么以及如何连接各层”。继续阅读时：
+## 按问题选择入口
 
-- 上下文和缓存：`04-CONTEXT-AND-CACHE.md`
-- 工具与 Skill：`05-TOOLS-AND-SKILLS.md`
-- RAG 与 Knowledge：`06-RAG-AND-KNOWLEDGE.md`
-- 多渠道：`08-CHANNELS.md`
-- 可靠性：`10-RELIABILITY.md`
+| 现象 | 先查哪里 |
+| --- | --- |
+| Web 与桌面的行为不同 | [宿主和共享层边界](02-ARCHITECTURE.md) |
+| 模型没有看到工具或技能 | [本轮声明与加载](05-TOOLS-AND-SKILLS.md) |
+| 提问后一直显示等待 | [交互与历史](09-MESSAGE-PROTOCOL.md) |
+| 群里收到消息却没回复 | [渠道](08-CHANNELS.md)与[注意力准入](12-GROUP-AUTO-REPLY-ALGORITHM.md) |
+| 中断后能否重做 | [故障与恢复](10-RELIABILITY.md) |
 
-上述专题文档尚未全部重写前，以当前代码、测试和部署文档为准。
+启动和配置见 [Web Host](../../apps/web-host/README.md) 与 [Desktop](../../apps/desktop/README.md)。诊断时先用合成数据复现，普通日志只记录允许公开的状态和指纹。
+
+## 工作区、模型与记忆
+
+宿主决定本轮可用的文件和操作，模型提出工具调用。更换模型后，同一工作区仍可读取已经保存的历史与记忆。实际进入请求的内容取决于当前授权、检索结果和模型预算。详见[上下文](04-CONTEXT-ENGINEERING.md)与[记忆](07-MEMORY-AND-REFLECTION.md)。
+
+## 在当前会话之外工作
+
+| 目的 | 机制 | 结果在哪里 |
+| --- | --- | --- |
+| 找到另一段对话中的原话 | `session_list` 定位，再用 `session_read` 按消息锚点读取 | 来源 Run 获得可见消息，不启动目标 Run |
+| 把新任务交给已有会话 | `session_send` 投递带来源的消息 | 目标会话独立处理，来源获得投递回执 |
+| 委派研究子任务 | [子 Agent 服务](../../packages/core/src/agent/subagent/service.ts)管理内部子会话 | 父运行通过[收件箱](../../packages/core/src/agent/subagent/inbox.ts)接收结果 |
+
+委派时单独检查角色允许的工具、传入的资料和授权引用。子会话保留独立历史。详见[子 Agent 架构](13-SUBAGENT.md)。
+
+## 源码入口
+
+从任务入口追到可用能力。涉及委派时，继续看子任务如何创建。
+
+[`runtime.ts`](../../packages/core/src/agent/runtime.ts) → [`chat-service.ts`](../../packages/core/src/agent/chat-service.ts) → [`subagent/service.ts`](../../packages/core/src/agent/subagent/service.ts)

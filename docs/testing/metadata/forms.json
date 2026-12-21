@@ -1,0 +1,18 @@
+{
+  "apps/ui/tests/forms/field-label-focus.test.ts": {
+    "domain": "frontend-accessibility",
+    "layer": "L0",
+    "owner": "apps/ui/forms",
+    "productionEntry": "apps/ui/src 全站 Vue 模板",
+    "keyBehavior": "字段标题不得通过 label 语义意外聚焦文本输入控件",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/forms/form-validation.test.ts": {
+    "domain": "forms",
+    "layer": "L0",
+    "owner": "apps/ui/src/shared/utils/formValidation.ts",
+    "productionEntry": "表单校验与错误提示",
+    "keyBehavior": "表单校验只提示首个错误，支持外部关联字段并保留提交拦截",
+    "ci": "frontend"
+  }
+}

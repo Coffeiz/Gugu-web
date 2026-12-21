@@ -1,5 +1,7 @@
 # 文件同步 Phase 5
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 目标
 
 把本地文件同步接入 Admin 存储对账页面，提供脱敏运行状态、绑定 dry-run、
@@ -27,5 +29,5 @@
 
 Phase 5 专项回归：27 passed；完整后端回归：2079 passed；ownership/confirm gate、
 compileall、前端 strict typecheck、i18n scan、70 个测试文件/447 个测试、生产 build、
-CSS glass 和 UI dialog 回归均通过。devserver 仅做代码同步、只读 Python 语法检查与
+CSS glass 和 UI dialog 回归均通过。测试环境仅做代码同步、只读 Python 语法检查与
 HTTP 健康检查，不修改运行配置、不执行迁移或重启。

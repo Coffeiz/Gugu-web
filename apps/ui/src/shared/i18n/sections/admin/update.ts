@@ -1,0 +1,47 @@
+export const adminUpdateUi = {
+  'zh-CN': {
+    title: '版本更新',
+    description: '更新前请备份数据库、配置、用户文件和密钥。',
+    apply: '应用差分更新',
+    confirm: '更新会重启服务并中断当前任务。请确认已备份数据，并已安排维护时间。',
+    size: '差分包 {patch} KiB · 完整镜像归档 {full} MiB',
+    phase: { ready: '宿主机已批准更新', running: '正在更新，服务恢复后请刷新状态。', done: '更新已完成', failed: '更新失败，请检查宿主机部署状态。' },
+    refresh: '刷新状态',
+    modes: { standalone: '一体化部署', unknown: '未识别部署方式' },
+    reasons: {
+      manual_image_update: '请在部署环境中更新 Web Host 镜像，等待自动迁移完成并检查服务是否就绪。',
+      deployment_unrecognized: '请联系部署管理员确认运行方式，按部署手册手动更新。',
+    },
+    updateUnavailable: '无法读取部署状态，请稍后刷新。',
+  },
+  'ja-JP': {
+    title: 'バージョン更新',
+    description: '更新前にデータベース、設定、ユーザーファイル、鍵をバックアップしてください。',
+    apply: '差分更新を適用',
+    confirm: 'サービスの再起動で実行中のタスクが中断されます。バックアップとメンテナンス時間をご確認ください。',
+    size: '差分 {patch} KiB · イメージ全体 {full} MiB',
+    phase: { ready: 'ホストで承認済み', running: '更新中です。サービス復旧後に再読み込みしてください。', done: '更新が完了しました', failed: '更新に失敗しました。ホストの状態を確認してください。' },
+    refresh: '状態を更新',
+    modes: { standalone: '一体型コンテナ', unknown: 'デプロイ方法が不明です' },
+    reasons: {
+      manual_image_update: 'デプロイ環境で Web Host のイメージを更新し、自動移行の完了後にサービスの稼働を確認してください。',
+      deployment_unrecognized: '管理者にデプロイ方法を確認し、手順書に従って手動で更新してください。',
+    },
+    updateUnavailable: 'デプロイ状況を取得できません。しばらくしてから再度お試しください。',
+  },
+  'en-US': {
+    title: 'Version updates',
+    description: 'Back up the database, configuration, user files and keys before updating.',
+    apply: 'Apply delta update',
+    confirm: 'Restarting the service will interrupt running tasks. Confirm you have a backup and a maintenance window.',
+    size: 'Patch {patch} KiB · Full archive {full} MiB',
+    phase: { ready: 'Update approved on host', running: 'Updating. Refresh when the service returns.', done: 'Update complete', failed: 'Update failed. Check the host deployment.' },
+    refresh: 'Refresh status',
+    modes: { standalone: 'All-in-one container', unknown: 'Unknown deployment type' },
+    reasons: {
+      manual_image_update: 'Update the Web Host image in your deployment environment, wait for automatic migration and check service readiness.',
+      deployment_unrecognized: 'Ask the administrator to confirm the deployment type and follow the manual update guide.',
+    },
+    updateUnavailable: 'Could not load deployment status. Try refreshing later.',
+  },
+} as const

@@ -1,0 +1,10 @@
+{
+  "scripts/ci/plan.test.ts": {
+    "domain": "ci",
+    "layer": "L0",
+    "owner": "scripts/ci",
+    "productionEntry": "scripts/ci/plan.ts；scripts/ci/webhost.ts",
+    "keyBehavior": "计划覆盖跨端依赖、任务结果严格核对、测试分片完整且不重复",
+    "ci": "quality"
+  }
+}

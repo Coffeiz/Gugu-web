@@ -1,23 +1,23 @@
 # PRD 撰写规范
 
-本目录存放咕咕的产品需求文档（PRD）。为保证 AI/人协作时格式一致、便于检索和跨文档比对，新增 PRD 请遵循本规范。参考范例：[【已完成】PRD-IM-1-IM接入稳定性与QQ自建WEBSOCKET.md](./【已完成】PRD-IM-1-IM接入稳定性与QQ自建WEBSOCKET.md)。
+本目录存放咕咕的产品需求文档（PRD）。为保证 AI/人协作时格式一致、便于检索和跨文档比对，新增 PRD 请遵循本规范。参考范例：[IM 接入稳定性与 QQ 自建 WebSocket](%5B已完成%5DPRD-IM-1-im接入稳定性与qq自建websocket.md)。
 
 本文档只记录 PRD 的撰写、命名、状态和维护规则，不维护具体 PRD 的目录、索引或当前专项列表。新增或更新 PRD 时只修改对应 PRD 文件，不要在本文档追加 PRD 条目。
 
 ## 当前产品基线
 
-产品文档以当前运行代码和可复现验收结果为准，当前生产边界如下：
+- Web 与管理后台共用 [Node.js / Fastify 宿主](../../apps/web-host/README.md)。[桌面端](../../apps/desktop/README.md)由 Electron 和本地 Core 运行。
+- 业务规则与 [Agent 运行时](../agent/00-INDEX.md)归共享包，通用界面归 `apps/ui/src/shared/`。IM、计划任务和实时事件由宿主装配。浏览器请求、聊天流、业务通知与终端连接各自管理生命周期。
+- Web 使用 PostgreSQL 和 Redis，桌面使用 SQLite。跨端迁移遵循[共享编号及各引擎校验约定](../../packages/database/README.md)。
+- 本目录保留各需求提出时的实现依据、版本和验收状态。引用已移除的模块时，根据[文档导航](../OVERVIEW.md)核对当前实现。新任务以现行宿主和共享契约为准。
 
-- Web、Admin、文件/项目/日历/画布等公开 API 由 Python 3.12 + FastAPI 提供；Agent Loop、IM worker、网关和 scheduler 仍由 Python 负责。
-- TypeScript 只保留前端构建和独立 RAG worker，不作为公开 API、Agent、IM 或 scheduler 的替代后端；数据库 schema 迁移继续由 Alembic 负责。
-- 业务实时更新由 Python 业务写入侧发布 canonical event，经 Redis event bus 由 FastAPI SSE 提供给前端；聊天生成流、Admin 日志流、文件下载流和终端 PTY WebSocket 保持独立生命周期。
-- 群级反思只维护群本身；被动群消息累计 50 条后，由一次 member-batch 使用完整群上下文批量维护多个群友的 `profile`、`pattern`、`summary` 和长期 `memory`。私聊继续使用 `private_reflection`，不与群友批反思混用。
-
-`docs/agent/` 记录实现架构和运行链路，`docs/prds/` 记录产品目标、功能边界和验收状态；两者出现冲突时，先核对代码和测试，再在对应文档中修正，不在 PRD 内保留第二套实现说明。
+产品需求记录使用场景、功能边界和验收标准。架构说明、运行命令与测试入口统一链接到相应模块，避免在每份 PRD 重复维护部署步骤。
 
 ## 文件命名
 
 `PRD-<编号>-<简短主题>.md`
+
+完成并验收后，在文件名开头加半角方括号标记 `[已完成]`，例如 `[已完成]PRD-IM-1-示例.md`。保留原编号和主题，同步更新状态、实施清单及全部引用。部分完成或仍待验收的文档保留原名。Markdown 链接目标中的方括号可写作 `%5B` 和 `%5D`。
 
 - 编号按模块/领域分组自增（如 IM 相关用 `IM-1`、`IM-2`），不用全局流水号，方便看出同一领域的文档演进关系。
 - 主题用中文短语，不用英文缩写堆砌，一眼看出是什么。
@@ -30,7 +30,7 @@
 > 状态：<当前能力状态，例如“部分完成，安全事件总览待实施”>
 > 创建：<YYYY-MM-DD>
 > 最近更新：<YYYY-MM-DD>
-> 关联模块：`path/to/file.py`、`path/to/other.vue`
+> 关联模块：`packages/core/src/agent/runtime.ts`、`apps/ui/src/web/App.vue`
 > 背景参考：<如有参考实现/外部文档，注明来源>
 ```
 

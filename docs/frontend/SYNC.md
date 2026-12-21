@@ -4,7 +4,7 @@
 
 统一处理本地即时反馈、服务端提交、失败回滚和多客户端事件，避免页面各自维护一套乐观更新与刷新抑制逻辑。
 
-统一入口为 `frontend/src/interaction/sync/InteractionSync.ts`。业务模块只提供字段如何应用、如何回滚以及实际请求；mutation 身份、客户端身份和意图生命周期由 `InteractionSync` 管理。
+统一入口为 `apps/ui/src/shared/interaction/sync/InteractionSync.ts`。业务模块只提供字段如何应用、如何回滚以及实际请求；mutation 身份、客户端身份和意图生命周期由 `InteractionSync` 管理。
 
 ## 接入范围
 

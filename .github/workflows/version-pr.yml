@@ -1,0 +1,88 @@
+name: Prepare version PR
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: 发布范围
+        type: choice
+        required: true
+        options: [both, desktop, web-host]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: prepare-version-PR
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+      - run: pnpm --filter gugu-workspace install --ignore-scripts --frozen-lockfile
+      - name: 校验并归档
+        env:
+          SCOPE_NAME: ${{ inputs.scope }}
+        run: |
+          pnpm release:check
+          node --test scripts/release/version.test.ts
+          args=()
+          if [[ "$SCOPE_NAME" != all ]]; then args+=("$SCOPE_NAME"); fi
+          pnpm --silent release:version "${args[@]}" --write > "$RUNNER_TEMP/notes"
+          pnpm release:check
+          git add -A -- .changeset CHANGELOG.md 'apps/*/package.json' package.json
+          git diff --cached --check
+      - name: 创建版本草稿 PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="codex/version-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m '发布：归档双语更新并同步版本'
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$branch"
+          cat > "$RUNNER_TEMP/body" <<'BODY'
+          ## PR 类型
+
+          - [x] 发布：版本号、CHANGELOG 或发版流程变更
+
+          ## 变更目的
+
+          汇总已合入的 Changesets，统一产品版本并归档双语说明。无额外关联问题。
+
+          ## 主要变更
+          BODY
+          cat "$RUNNER_TEMP/notes" >> "$RUNNER_TEMP/body"
+          cat >> "$RUNNER_TEMP/body" <<'BODY'
+
+          ## 验证
+
+          已运行发布检查和版本测试。尚未构建或手动验收，合并前按规范对 PR 提交运行两个工作流。
+
+          ## 风险与兼容性
+
+          仅更新版本、发布目标和日志。无接口、权限和数据变更。复核目标避免漏发制品。
+
+          ## 部署说明
+
+          无新环境变量或迁移。仅准备版本，未部署。必要时回退至前一版制品。
+
+          ## 截图或录屏
+
+          无界面改动。
+
+          ## 合并前检查
+
+          - [ ] 复核版本、平台、双语正文及署名
+          - [ ] 核验目标提交两项 CI 和发布范围
+          BODY
+          gh pr create --draft --base dev --head "$branch" --title '发布：归档双语更新并同步版本' --body-file "$RUNNER_TEMP/body"

@@ -1,0 +1,140 @@
+name: e2e
+on:
+  workflow_call:
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: web_test
+          POSTGRES_USER: web_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U web_test -d web_test"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+      redis:
+        image: redis:8
+        ports: ['127.0.0.1:6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      VITE_USE_LOCAL_RUNTIME: '1'
+      PLAYWRIGHT_USERNAME: north-sample
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:5173
+      VITE_API_PROXY_TARGET: http://127.0.0.1:9595
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - uses: ./.github/actions/setup-runtime
+      - name: 安装 WebHost、共享包与 Vite 测试依赖
+        run: |
+          pnpm install --filter @gugu/web-host... --filter @gugu/ui... --frozen-lockfile
+          pnpm --filter @gugu/web-host build
+      - name: 在临时 PostgreSQL 执行和校验迁移
+        env:
+          GUGU_WEBUI_DATABASE_URL: postgres://web_test@127.0.0.1:5432/web_test
+          GUGU_WEBUI_REDIS_URL: redis://127.0.0.1:6379/9
+        run: |
+          export SECRET_KEY
+          SECRET_KEY=$(openssl rand -hex 32)
+          export GUGU_CONFIG_OVERRIDE_FILE="$RUNNER_TEMP/override.json"
+          export STORAGE__LOCAL_PATH="$RUNNER_TEMP/storage"
+          mkdir -p "$STORAGE__LOCAL_PATH"
+          printf '{}\n' > "$GUGU_CONFIG_OVERRIDE_FILE"
+          echo "GUGU_CONFIG_OVERRIDE_FILE=$GUGU_CONFIG_OVERRIDE_FILE" >> "$GITHUB_ENV"
+          node apps/web-host/dist/migrate.js apply
+          node apps/web-host/dist/migrate.js check
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: 安装 Chromium
+        run: pnpm --filter @gugu/ui exec playwright install --with-deps chromium
+      - name: 启动本地模拟模型和 WebHost，通过注册接口创建合成测试账号
+        env:
+          GUGU_WEBUI_DATABASE_URL: postgres://web_test@127.0.0.1:5432/web_test
+          GUGU_WEBUI_REDIS_URL: redis://127.0.0.1:6379/9
+          GUGU_WEBUI_HOST: 127.0.0.1
+          GUGU_WEBUI_PORT: '9595'
+          GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED: 'true'
+          AI__PROVIDER: local
+          AI__BASE_URL: http://127.0.0.1:8899/v1
+          AI__API_FORMAT: openai
+          AI__MODEL: e2e-mock
+          AI__API_KEY: synthetic
+          AI__CONTEXT_TOKENS: '65536'
+          SMTP__ENABLED: 'false'
+          SMTP__REGISTRATION_VERIFICATION_ENABLED: 'false'
+          BYOK__ENABLED: 'false'
+          MCP__ENABLED: 'false'
+        run: |
+          set -euo pipefail
+          export SECRET_KEY PLAYWRIGHT_PASSWORD
+          SECRET_KEY=$(openssl rand -hex 32)
+          PLAYWRIGHT_PASSWORD="Tt1!$(openssl rand -hex 16)"
+          echo "::add-mask::$PLAYWRIGHT_PASSWORD"
+          echo "PLAYWRIGHT_PASSWORD=$PLAYWRIGHT_PASSWORD" >> "$GITHUB_ENV"
+          export STORAGE__LOCAL_PATH="$RUNNER_TEMP/storage"
+          export CREDENTIALS_MASTER_KEY_FILE="$RUNNER_TEMP/byok/.key"
+          nohup node scripts/tests/mock-llm.ts > "$RUNNER_TEMP/model.log" 2>&1 &
+          nohup node apps/web-host/dist/main.js > "$RUNNER_TEMP/host.log" 2>&1 &
+          curl --retry 40 --retry-connrefused --retry-delay 1 -fsS "$VITE_API_PROXY_TARGET/health/ready"
+          node --input-type=module <<'JS'
+          const response = await fetch(process.env.VITE_API_PROXY_TARGET + '/api/v1/auth/register', {
+            method: 'POST', headers: { 'content-type': 'application/json', 'x-device-id': 'synthetic-e2e-device' },
+            body: JSON.stringify({ username: process.env.PLAYWRIGHT_USERNAME, email: 'north@example.test',
+              password: process.env.PLAYWRIGHT_PASSWORD, locale: 'zh-CN' }),
+          })
+          if (response.status !== 201) throw new Error('测试账号注册失败 ' + response.status)
+          JS
+
+      - name: Start frontend dev server
+        working-directory: apps/ui
+        run: |
+          nohup pnpm run dev --host 127.0.0.1 --port 5173 --strictPort > /tmp/frontend.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -sf http://127.0.0.1:5173 > /dev/null && exit 0
+            sleep 1
+          done
+          echo '::error::frontend dev server 未在预期时间内启动'; exit 1
+
+      - name: Run E2E (稳定关键路径)
+        working-directory: apps/ui
+        # 按文件而非 --grep 选测试：chromium 项目依赖 setup 项目（登录态），
+        # --grep 会连 setup 项目里那条不带 @ci 的登录用例一起过滤掉，导致
+        # 依赖链断裂；按路径跑则 setup 依赖照常执行，只是被测文件收窄。
+        run: pnpm run test:e2e:stable
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/ui/playwright-report/
+
+      - name: Upload Playwright test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: apps/ui/test-results/
+
+      - name: Failure classification summary
+        if: failure()
+        run: |
+          {
+            echo '### CI 失败分类'
+            echo '- 环境失败：依赖安装、服务启动、fixture/seed 或浏览器安装步骤。'
+            echo '- 代码/测试失败：标记为“代码/测试分类”的测试步骤。'
+            echo '- 测试分类错误：清单、元数据或边界检查步骤失败。'
+            echo '- 具体分类以失败步骤名称和对应日志为准。'
+          } >> "$GITHUB_STEP_SUMMARY"

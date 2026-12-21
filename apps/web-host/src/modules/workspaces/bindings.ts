@@ -1,0 +1,78 @@
+import { createWorkspaceBindings } from '@gugu/core'
+import type { WorkspaceBindingOperations } from '@gugu/core'
+import type { WorkspaceDeclaration } from '@gugu/core/workspace-declarations'
+import type { Pool, PoolClient } from 'pg'
+import { withPostgresTransaction } from '../../adapters/database/postgres-transaction.js'
+
+export type { WorkspaceBindingOperations } from '@gugu/core'
+
+interface WorkspaceRow {
+  id: number
+  name: string
+  kind: WorkspaceDeclaration['kind']
+  project_id: number | null
+  directory_id: number | null
+  is_default: boolean
+}
+
+interface SessionRow {
+  id: number
+  workspace_id: number | null
+}
+
+async function workspaceForOwner(
+  client: PoolClient,
+  ownerId: string,
+  workspaceId: number,
+): Promise<WorkspaceDeclaration | null> {
+  const result = await client.query<WorkspaceRow & Record<string, unknown>>(
+    `SELECT id, name, kind, project_id, directory_id, is_default
+     FROM workspaces
+     WHERE id = $1 AND user_id = $2`,
+    [workspaceId, ownerId],
+  )
+  const row = result.rows[0]
+  if (!row) return null
+  return {
+    id: Number(row.id),
+    name: row.name,
+    kind: row.kind,
+    projectId: row.project_id == null ? null : Number(row.project_id),
+    directoryId: row.directory_id == null ? null : Number(row.directory_id),
+    isDefault: row.is_default,
+    boundSessionCount: 0,
+  }
+}
+
+/** Host 保留 PostgreSQL 事务与行锁，绑定规则及错误判断委托 Core 公共用例。 */
+export function createPostgresWorkspaceBindingOperations(pool: Pick<Pool, 'connect'>): WorkspaceBindingOperations {
+  return createWorkspaceBindings({
+    transaction: work => withPostgresTransaction(pool, client => work({
+      async getOwnedSession(ownerId, sessionId) {
+        const result = await client.query<SessionRow & Record<string, unknown>>(
+          `SELECT id, workspace_id FROM agent_sessions
+     WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+          [sessionId, ownerId],
+        )
+        const row = result.rows[0]
+        return row ? { id: Number(row.id), workspaceId: row.workspace_id == null ? null : Number(row.workspace_id) } : null
+      },
+      workspaceForOwner: (ownerId, workspaceId) => workspaceForOwner(client, ownerId, workspaceId),
+      async setWorkspace(ownerId, sessionId, workspaceId) {
+        if (workspaceId === null) {
+          await client.query(
+            `UPDATE agent_sessions SET workspace_id = NULL
+           WHERE id = $1 AND user_id = $2`,
+            [sessionId, ownerId],
+          )
+        } else {
+          await client.query(
+            `UPDATE agent_sessions SET workspace_id = $3
+           WHERE id = $1 AND user_id = $2`,
+            [sessionId, ownerId, workspaceId],
+          )
+        }
+      },
+    })),
+  })
+}

@@ -1,10 +1,12 @@
 # PRD-RAG-11：全量 KNN 与 HNSW 检索评估
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：评估计划已定义，尚未执行；不包含生产检索路径变更
 > 创建：2026-10-13
 > 最近更新：2026-10-13
 > 关联模块：`backend/agent/rag/cython_backend.py`、`backend/agent/rag/README.md`、`backend/agent/memory/embedding.py`
-> 背景参考：[`PRD-RAG-1`](./【已完成】PRD-RAG-1-统一知识召回与索引.md)、[`PRD-RAG-4`](./【已完成】PRD-RAG-4-召回评分过滤与质量控制.md)、[pgvector](https://github.com/pgvector/pgvector)、[USearch](https://github.com/unum-cloud/USearch)
+> 背景参考：[`PRD-RAG-1`](%5B已完成%5DPRD-RAG-1-统一知识召回与索引.md)、[`PRD-RAG-4`](%5B已完成%5DPRD-RAG-4-召回评分过滤与质量控制.md)、[pgvector](https://github.com/pgvector/pgvector)、[USearch](https://github.com/unum-cloud/USearch)
 
 ## 0. 实际状态
 
@@ -78,7 +80,7 @@ B 对目标授权语料中的全部有效向量做精确相似度计算。C 的 
 
 ### 3.3 评估产物边界
 
-本 PRD 阶段只新增评估文档。实际执行评估时，报告、可重复基准脚本和任何隔离索引存储应作为单独评估改动提出；不得在本阶段修改生产检索、数据库迁移、依赖锁文件或用户运行配置。若需要 devserver 真实用户数据，必须先使用经批准的只读、隔离快照，不把正文或可识别字段写入仓库报告。
+本 PRD 阶段只新增评估文档。实际执行评估时，报告、可重复基准脚本和任何隔离索引存储应作为单独评估改动提出；不得在本阶段修改生产检索、数据库迁移、依赖锁文件或用户运行配置。若需要测试环境真实用户数据，必须先使用经批准的只读、隔离快照，不把正文或可识别字段写入仓库报告。
 
 ## 4. 验证与上线
 

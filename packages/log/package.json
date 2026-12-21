@@ -1,0 +1,23 @@
+{
+  "name": "@gugu/log",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/event.js",
+    "./runtime": "./dist/runtime.js",
+    "./file": "./dist/file/write.js",
+    "./file/read": "./dist/file/read.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "6.0.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  }
+}

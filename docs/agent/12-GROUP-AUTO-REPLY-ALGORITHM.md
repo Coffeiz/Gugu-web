@@ -1,6 +1,8 @@
 # 群聊自动回复算法
 
-> 这份文档用简单流程说明咕咕何时进入 Run、何时回答。详细规则见 [注意力门控 PRD-IM-17](../prds/PRD-IM-17-群聊注意力门控.md) 和 [回复选择 PRD-IM-16](../prds/PRD-IM-16-群聊自动回复选择门.md)。注意力词根和句法规则目前主要针对中文优化。
+[目录](00-INDEX.md) · [English](en/12-GROUP-AUTO-REPLY-ALGORITHM.md)
+
+> 这份文档用简单流程说明咕咕何时进入 Run、何时回答。详细规则见 [注意力门控 PRD-IM-17](../prds/%5B已完成%5DPRD-IM-17-群聊注意力门控.md) 和 [回复选择 PRD-IM-16](../prds/%5B已完成%5DPRD-IM-16-群聊自动回复选择门.md)。注意力词根和句法规则目前主要针对中文优化。
 
 ## 先记住两件事
 
@@ -49,10 +51,10 @@ CAP(m)=V_{action}(m)\land O_{capability}(m)\land K_{request}(m)
 $$
 
 $$
-MEMBER\_ACTIVE(m)=\mathbf{1}\left[\exists r:\;r.scope=m.scope\land r.sender=m.sender\land r.status=ACCEPTED\land 0<m.received\_at-r.accepted\_at<180000\;\mathrm{ms}\right]
+\mathrm{MEMBER\_ACTIVE}(m)=\mathbf{1}\left[\exists r\in R_m:\;0<t_m-t_r<180\,000\;\mathrm{ms}\right]
 $$
 
-这里 `scope` 是同一平台、Bot 和群；`ACCEPTED` 表示平台接受了最终答复。快捷准入不改变工具权限。
+其中 `R_m` 是同一平台、机器人和群内，发给当前成员、符合续聊条件且已被平台接受的最终回复集合。用新消息的接收时间（`eventReceivedMs`）减去回复的发送时间（`sentAtMs`），差值须大于 0 且小于 180 秒。快捷准入不改变工具权限。
 
 ### 2. 普通评分：COLD 和 TOPIC
 
@@ -159,9 +161,18 @@ $$
 
 只有平台接受的最终答复会更新话题锚点和对应成员的 180 秒续聊时间；工具通知、失败发送和静默都不会更新。
 
+## 算例：同一分数在不同模式下的结果
+
+假设消息已通过前置过滤，进入普通分数比较分支，未覆盖默认阈值。得分 65 在安静模式（85）下不准入，在自然模式（65）和活跃模式（55）下均准入。降为 64 时自然模式不再准入。达到阈值后，开放问题仍可能等待并重新评分。进入 Run 后还要决定是否发言。原生提及、已核实的直接续聊和自主模式有各自分支。
+
+## 分开验证准入与送达
+
+用相同的模拟群、发件人和时间基准逐项改变输入。先固定为仅响应原生提及的模式，分别发送带平台提及字段的事件和只包含同名文本的事件。再启用自动回复，分别记录准入判断、是否启动 Run、是否选择静默和平台回执。
+
+对同一事件重复投递时检查去重记录。用不同事件模拟相同话题时，分别测试发送成功、发送失败和静默，确认后两项不会刷新成功回复的续聊窗口。
+
 ## 代码入口
 
-- 评分和硬路由：`backend/agent/im/auto_reply/attention_algorithm.py`、`runtime.py`
-- 开放问题等待：`backend/agent/im/auto_reply/pending_ask.py`
-- Run 内回复/静默选择：`backend/agent/im/auto_reply/decision.py`
-- 详细规范：[PRD-IM-17](../prds/PRD-IM-17-群聊注意力门控.md)、[PRD-IM-16](../prds/PRD-IM-16-群聊自动回复选择门.md)
+- [共享评分和路由](../../packages/core/src/im/attention/algorithm.ts)与[模式阈值](../../packages/core/src/im/attention/types.ts)。
+- [Web 网关](../../apps/web-host/src/modules/im/gateway/attention/)中的 `gate.ts`、`runtime.ts`、`ledger.ts` 与 `policy.ts` 负责准入、等待状态和记录。
+- [IM 场景](../../packages/core/src/agent/scenes/im/)负责 Run 内的回复或静默选择。

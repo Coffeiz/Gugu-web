@@ -1,16 +1,16 @@
 # ContextBranch Phase 4 AB 测试报告（脱敏）
 
 日期：2026-08-28
-环境：devserver（当前模型预设；只读快照，不写回数据库）
-目的：对比迁移前的 provider 直连反思路径与 `ContextBranch` 路径在反思、压缩分支中的输入稳定性、耗时和输出效果。迁移前实现未作为工作树代码保留，但可由 Git `HEAD` 复原；本次已在 devserver 独立 detached worktree 中直接运行 Git `HEAD` 的旧 `complete_json`，主工作树未修改。
+环境：测试环境（当前模型预设；只读快照，不写回数据库）
+目的：对比迁移前的 provider 直连反思路径与 `ContextBranch` 路径在反思、压缩分支中的输入稳定性、耗时和输出效果。迁移前实现未作为工作树代码保留，但可由 Git `HEAD` 复原；本次已在测试环境中独立 detached worktree 中直接运行 Git `HEAD` 的旧 `complete_json`，主工作树未修改。
 
-补测：2026-08-28 使用当前 devserver MiniMax-M3 预设，对反思分支直接读取 provider 原始 usage，验证缓存字段。
+补测：2026-08-28 使用当前测试环境 MiniMax-M3 预设，对反思分支直接读取 provider 原始 usage，验证缓存字段。
 
 ## 测试前提
 
-- 从 devserver 抽取 3 个真实会话的最近 120 条消息作为快照，脱敏标识为 S388、S386、S511；覆盖 web、群聊和长会话场景。
+- 从测试环境抽取 3 个真实会话的最近 120 条消息作为快照，脱敏标识为 S388、S386、S511；覆盖 web、群聊和长会话场景。
 - 每个快照分别执行 reflection 与 compaction；同一分支先跑旧实现，再跑 ContextBranch。
-- 两种实现使用相同 system prompt、相同 delta、相同 devserver 模型预设和 max_tokens；不触发任何 writer、RAG 索引或主 session 更新。
+- 两种实现使用相同 system prompt、相同 delta、相同测试环境模型预设和 max_tokens；不触发任何 writer、RAG 索引或主 session 更新。
 - `ContextBranch` 的 scope/revision 仅用于审计，不进入 provider user 正文。
 
 ## 结果

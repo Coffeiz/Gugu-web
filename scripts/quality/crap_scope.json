@@ -1,39 +1,21 @@
 {
   "version": 1,
   "exclusions": [
-    "本轮仅选两个确定性单元测试目标；不扫描同目录其他模块。",
+    "定向模式只运行列出的前端单元测试。",
     "不连接真实模型、网络、IM、Docker、PTY、共享 Redis/Postgres 或用户文件。",
     "变异测试属于 Phase 2，本报告不运行，也不推断 mutation score。",
-    "全量模式只扫描声明目录内的源文件（.py/.ts/.tsx，排除测试与类型声明）；低风险条目仅计数不逐条列出。"
+    "全量模式只扫描声明目录内的 .ts 和 .tsx 文件，排除测试与类型声明。低风险条目仅计数。"
   ],
   "scopes": [
     {
-      "language": "python",
-      "source": "backend/agent/context/budget.py",
-      "tests": [
-        "backend/tests/agent/context/test_context_budget.py"
-      ],
-      "function_tests": {
-        "atomic_message_units": [
-          "backend/tests/agent/context/test_context_budget.py"
-        ],
-        "enforce_provider_overflow_fallback": [
-          "backend/tests/agent/context/test_context_budget.py"
-        ]
-      },
-      "domain": "Agent 上下文预算",
-      "layer": "L0 单元测试",
-      "ci": "普通 pytest 随 runtime-integration 自动执行；CRAP 报告与变异测试仅周期性手动运行，不由 CI 自动触发"
-    },
-    {
       "language": "typescript",
-      "source": "frontend/src/utils/optimisticMutation.ts",
+      "source": "apps/ui/src/shared/utils/optimisticMutation.ts",
       "tests": [
-        "frontend/tests/files/optimisticMutation.test.ts"
+        "apps/ui/tests/files/optimisticMutation.test.ts"
       ],
       "function_tests": {
         "optimisticMutation": [
-          "frontend/tests/files/optimisticMutation.test.ts"
+          "apps/ui/tests/files/optimisticMutation.test.ts"
         ]
       },
       "domain": "文件库乐观更新时序",
@@ -42,16 +24,9 @@
     }
   ],
   "full_scan": {
-    "python": {
-      "include_dirs": [
-        "backend/agent",
-        "backend/app"
-      ],
-      "exclude": []
-    },
     "typescript": {
       "include_dirs": [
-        "frontend/src"
+        "apps/ui/src"
       ],
       "exclude": []
     }

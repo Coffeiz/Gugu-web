@@ -1,5 +1,7 @@
 # VERIFY：PRD-TEST-2 Phase 0–1 CRAP 基线报告
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
+
 > 报告日期：2026-09-13
 > Commit：0bdc6f877564ee8b6323e53a688c2e01942ba5d3（工作区修改：是）
 > 状态：passed（非阻断；本次未运行变异测试）
@@ -13,39 +15,39 @@
 
 | 语言 | 源码 | 测试入口 | 领域 / 层级 | CI 状态 | 测试结果 | 耗时 |
 |---|---|---|---|---|---|---|
-| python | [backend/agent/context/budget.py](../../backend/agent/context/budget.py) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py), [backend/tests/test_session_history.py](../../backend/tests/test_session_history.py) | Agent 上下文预算 / L0 单元测试 | 普通 pytest 随 runtime-integration 自动执行；CRAP 报告与变异测试仅周期性手动运行，不由 CI 自动触发 | passed | 1683 ms |
-| typescript | [frontend/src/utils/optimisticMutation.ts](../../frontend/src/utils/optimisticMutation.ts) | [frontend/test/optimisticMutation.test.ts](../../frontend/test/optimisticMutation.test.ts) | 文件库乐观更新时序 / L0 单元测试 | 普通 Vitest 随 runtime-integration 自动执行；CRAP 报告与变异测试仅周期性手动运行，不由 CI 自动触发 | passed | 3002 ms |
+| python | backend/agent/context/budget.py（原路径 `../../backend/agent/context/budget.py`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`）, backend/tests/test_session_history.py（原路径 `../../backend/tests/test_session_history.py`） | Agent 上下文预算 / L0 单元测试 | 普通 pytest 随 runtime-integration 自动执行；CRAP 报告与变异测试仅周期性手动运行，不由 CI 自动触发 | passed | 1683 ms |
+| typescript | frontend/src/utils/optimisticMutation.ts（原路径 `../../frontend/src/utils/optimisticMutation.ts`） | frontend/test/optimisticMutation.test.ts（原路径 `../../frontend/test/optimisticMutation.test.ts`） | 文件库乐观更新时序 / L0 单元测试 | 普通 Vitest 随 runtime-integration 自动执行；CRAP 报告与变异测试仅周期性手动运行，不由 CI 自动触发 | passed | 3002 ms |
 
 ## CRAP 明细
 
 | 风险 | CRAP | CC | Cov | 函数 | 源码位置 | 函数级测试关联 |
 |---|---:|---:|---:|---|---|---|
-| 高 | 342.0000 | 18 | 0.0% | enforce_provider_overflow_fallback | [backend/agent/context/budget.py:428](../../backend/agent/context/budget.py#L428) | 待人工关联 |
-| 高 | 30.6075 | 30 | 91.2% | truncate_messages | [backend/agent/context/budget.py:293](../../backend/agent/context/budget.py#L293) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py) |
-| 中 | 19.1195 | 6 | 28.6% | _truncate_value | [backend/agent/context/budget.py:272](../../backend/agent/context/budget.py#L272) | 待人工关联 |
-| 低 | 12.0000 | 3 | 0.0% | is_context_overflow_error | [backend/agent/context/budget.py:490](../../backend/agent/context/budget.py#L490) | 待人工关联 |
-| 低 | 10.0000 | 10 | 100.0% | from_messages | [backend/agent/context/budget.py:44](../../backend/agent/context/budget.py#L44) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py) |
-| 低 | 10.0000 | 10 | 100.0% | from_parts | [backend/agent/context/budget.py:83](../../backend/agent/context/budget.py#L83) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py), [backend/tests/test_session_history.py](../../backend/tests/test_session_history.py) |
-| 低 | 6.0000 | 2 | 0.0% | with_history | [backend/agent/context/budget.py:150](../../backend/agent/context/budget.py#L150) | 待人工关联 |
-| 低 | 5.9259 | 5 | 66.7% | _blocks | [backend/agent/context/budget.py:205](../../backend/agent/context/budget.py#L205) | 待人工关联 |
-| 低 | 4.2500 | 4 | 75.0% | _fit_oversized_message | [backend/agent/context/budget.py:282](../../backend/agent/context/budget.py#L282) | 待人工关联 |
-| 低 | 4.0120 | 4 | 90.9% | _truncate_text | [backend/agent/context/budget.py:256](../../backend/agent/context/budget.py#L256) | 待人工关联 |
-| 低 | 4.0000 | 4 | 100.0% | _units | [backend/agent/context/budget.py:235](../../backend/agent/context/budget.py#L235) | 待人工关联 |
-| 低 | 3.7085 | 3 | 57.1% | estimate_tool_schema_tokens | [backend/agent/context/budget.py:194](../../backend/agent/context/budget.py#L194) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py) |
-| 低 | 3.0988 | 3 | 77.8% | enforce_message_budget | [backend/agent/context/budget.py:399](../../backend/agent/context/budget.py#L399) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py) |
-| 低 | 3.0000 | 3 | 100.0% | _has_tool_call | [backend/agent/context/budget.py:214](../../backend/agent/context/budget.py#L214) | 待人工关联 |
-| 低 | 3.0000 | 3 | 100.0% | _has_tool_result | [backend/agent/context/budget.py:220](../../backend/agent/context/budget.py#L220) | 待人工关联 |
-| 低 | 3.0000 | 3 | 100.0% | _consecutive_tool_result_indices | [backend/agent/context/budget.py:226](../../backend/agent/context/budget.py#L226) | 待人工关联 |
-| 低 | 3.0000 | 3 | 100.0% | optimisticMutation | [frontend/src/utils/optimisticMutation.ts:41](../../frontend/src/utils/optimisticMutation.ts#L41) | [frontend/test/optimisticMutation.test.ts](../../frontend/test/optimisticMutation.test.ts) |
-| 低 | 2.0000 | 1 | 0.0% | hard_history_capacity_tokens | [backend/agent/context/budget.py:146](../../backend/agent/context/budget.py#L146) | 待人工关联 |
-| 低 | 1.0000 | 1 | 100.0% | non_history_tokens | [backend/agent/context/budget.py:110](../../backend/agent/context/budget.py#L110) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py) |
-| 低 | 1.0000 | 1 | 100.0% | total_tokens | [backend/agent/context/budget.py:122](../../backend/agent/context/budget.py#L122) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py) |
-| 低 | 1.0000 | 1 | 100.0% | soft_limit_tokens | [backend/agent/context/budget.py:126](../../backend/agent/context/budget.py#L126) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py) |
-| 低 | 1.0000 | 1 | 100.0% | compression_cap_tokens | [backend/agent/context/budget.py:131](../../backend/agent/context/budget.py#L131) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py) |
-| 低 | 1.0000 | 1 | 100.0% | truncation_limit_tokens | [backend/agent/context/budget.py:136](../../backend/agent/context/budget.py#L136) | 待人工关联 |
-| 低 | 1.0000 | 1 | 100.0% | history_capacity_tokens | [backend/agent/context/budget.py:141](../../backend/agent/context/budget.py#L141) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py), [backend/tests/test_session_history.py](../../backend/tests/test_session_history.py) |
-| 低 | 1.0000 | 1 | 100.0% | diagnostics | [backend/agent/context/budget.py:165](../../backend/agent/context/budget.py#L165) | [backend/tests/test_context_budget.py](../../backend/tests/test_context_budget.py) |
-| 低 | 1.0000 | 1 | 100.0% | atomic_message_units | [backend/agent/context/budget.py:251](../../backend/agent/context/budget.py#L251) | 待人工关联 |
+| 高 | 342.0000 | 18 | 0.0% | enforce_provider_overflow_fallback | backend/agent/context/budget.py:428（原路径 `../../backend/agent/context/budget.py#L428`） | 待人工关联 |
+| 高 | 30.6075 | 30 | 91.2% | truncate_messages | backend/agent/context/budget.py:293（原路径 `../../backend/agent/context/budget.py#L293`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`） |
+| 中 | 19.1195 | 6 | 28.6% | _truncate_value | backend/agent/context/budget.py:272（原路径 `../../backend/agent/context/budget.py#L272`） | 待人工关联 |
+| 低 | 12.0000 | 3 | 0.0% | is_context_overflow_error | backend/agent/context/budget.py:490（原路径 `../../backend/agent/context/budget.py#L490`） | 待人工关联 |
+| 低 | 10.0000 | 10 | 100.0% | from_messages | backend/agent/context/budget.py:44（原路径 `../../backend/agent/context/budget.py#L44`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`） |
+| 低 | 10.0000 | 10 | 100.0% | from_parts | backend/agent/context/budget.py:83（原路径 `../../backend/agent/context/budget.py#L83`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`）, backend/tests/test_session_history.py（原路径 `../../backend/tests/test_session_history.py`） |
+| 低 | 6.0000 | 2 | 0.0% | with_history | backend/agent/context/budget.py:150（原路径 `../../backend/agent/context/budget.py#L150`） | 待人工关联 |
+| 低 | 5.9259 | 5 | 66.7% | _blocks | backend/agent/context/budget.py:205（原路径 `../../backend/agent/context/budget.py#L205`） | 待人工关联 |
+| 低 | 4.2500 | 4 | 75.0% | _fit_oversized_message | backend/agent/context/budget.py:282（原路径 `../../backend/agent/context/budget.py#L282`） | 待人工关联 |
+| 低 | 4.0120 | 4 | 90.9% | _truncate_text | backend/agent/context/budget.py:256（原路径 `../../backend/agent/context/budget.py#L256`） | 待人工关联 |
+| 低 | 4.0000 | 4 | 100.0% | _units | backend/agent/context/budget.py:235（原路径 `../../backend/agent/context/budget.py#L235`） | 待人工关联 |
+| 低 | 3.7085 | 3 | 57.1% | estimate_tool_schema_tokens | backend/agent/context/budget.py:194（原路径 `../../backend/agent/context/budget.py#L194`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`） |
+| 低 | 3.0988 | 3 | 77.8% | enforce_message_budget | backend/agent/context/budget.py:399（原路径 `../../backend/agent/context/budget.py#L399`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`） |
+| 低 | 3.0000 | 3 | 100.0% | _has_tool_call | backend/agent/context/budget.py:214（原路径 `../../backend/agent/context/budget.py#L214`） | 待人工关联 |
+| 低 | 3.0000 | 3 | 100.0% | _has_tool_result | backend/agent/context/budget.py:220（原路径 `../../backend/agent/context/budget.py#L220`） | 待人工关联 |
+| 低 | 3.0000 | 3 | 100.0% | _consecutive_tool_result_indices | backend/agent/context/budget.py:226（原路径 `../../backend/agent/context/budget.py#L226`） | 待人工关联 |
+| 低 | 3.0000 | 3 | 100.0% | optimisticMutation | frontend/src/utils/optimisticMutation.ts:41（原路径 `../../frontend/src/utils/optimisticMutation.ts#L41`） | frontend/test/optimisticMutation.test.ts（原路径 `../../frontend/test/optimisticMutation.test.ts`） |
+| 低 | 2.0000 | 1 | 0.0% | hard_history_capacity_tokens | backend/agent/context/budget.py:146（原路径 `../../backend/agent/context/budget.py#L146`） | 待人工关联 |
+| 低 | 1.0000 | 1 | 100.0% | non_history_tokens | backend/agent/context/budget.py:110（原路径 `../../backend/agent/context/budget.py#L110`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`） |
+| 低 | 1.0000 | 1 | 100.0% | total_tokens | backend/agent/context/budget.py:122（原路径 `../../backend/agent/context/budget.py#L122`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`） |
+| 低 | 1.0000 | 1 | 100.0% | soft_limit_tokens | backend/agent/context/budget.py:126（原路径 `../../backend/agent/context/budget.py#L126`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`） |
+| 低 | 1.0000 | 1 | 100.0% | compression_cap_tokens | backend/agent/context/budget.py:131（原路径 `../../backend/agent/context/budget.py#L131`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`） |
+| 低 | 1.0000 | 1 | 100.0% | truncation_limit_tokens | backend/agent/context/budget.py:136（原路径 `../../backend/agent/context/budget.py#L136`） | 待人工关联 |
+| 低 | 1.0000 | 1 | 100.0% | history_capacity_tokens | backend/agent/context/budget.py:141（原路径 `../../backend/agent/context/budget.py#L141`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`）, backend/tests/test_session_history.py（原路径 `../../backend/tests/test_session_history.py`） |
+| 低 | 1.0000 | 1 | 100.0% | diagnostics | backend/agent/context/budget.py:165（原路径 `../../backend/agent/context/budget.py#L165`） | backend/tests/test_context_budget.py（原路径 `../../backend/tests/test_context_budget.py`） |
+| 低 | 1.0000 | 1 | 100.0% | atomic_message_units | backend/agent/context/budget.py:251（原路径 `../../backend/agent/context/budget.py#L251`） | 待人工关联 |
 
 ## 结果摘要
 

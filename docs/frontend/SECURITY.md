@@ -2,15 +2,15 @@
 
 ## 请求与身份
 
-- 普通 API 请求统一复用 `frontend/src/services/api.ts`，不得在页面中复制鉴权、CSRF 或错误解析逻辑。
-- 用户请求使用 `user_token`，后台请求使用独立的 `admin_token`；Token 不得进入 URL、可见日志、错误文案或提交记录。
+- 普通 API 请求通过 `apps/ui/src/shared/services/api.ts` 复用 `apps/ui/src/shared/api/client.ts`，不得在页面中复制鉴权、CSRF 或错误解析逻辑。
+- Web 用户与管理后台使用独立的 HttpOnly 会话 Cookie。凭据不得进入 URL、前端持久存储、可见日志、错误文案或提交记录。
 - 非安全方法请求自动携带 `X-CSRF-Token`；写操作自动携带当前标签页的 `X-Client-Id`，用于 Live 回声识别。
 - 权限校验以服务端为准。前端路由守卫和按钮隐藏只负责体验，不能作为数据访问边界。
 - 401 由请求层统一清理用户登录态并跳转登录；业务组件不要自行复制这套处理。
 
 ## HTML、Markdown 与链接
 
-- `v-html` 只能接收 `frontend/src/utils/markdown.ts` 导出的安全渲染结果。
+- `v-html` 只能接收 `apps/ui/src/shared/utils/markdown.ts` 导出的安全渲染结果。
 - Markdown 必须经过 `DOMPurify`；不要直接把用户输入、后端返回 HTML 或流式 HTML 写入 DOM。
 - 普通 Markdown 只允许安全链接协议；聊天动作链接 `gugu://` 只能通过 `sanitizeChatHtml`，并交给受控的动作匹配器处理。
 - 外部链接统一使用 `target="_blank"` 和 `rel="noopener noreferrer"`；禁止拼接未经转义的 href、title 或 HTML 属性。

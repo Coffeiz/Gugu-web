@@ -1,7 +1,9 @@
 # INVEST：F1 工具轮后的 Responses 失败
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 排查日期：2026-10-17
-> 排查环境：devserver
+> 排查环境：测试环境
 > 排查对象：QQ 私聊、MiniMax-M3.1-Flash-Preview、Responses 协议
 > 排查目的：区分工具执行、请求组装、Skill、上游响应与错误归因问题
 
@@ -96,7 +98,7 @@ F1 原始请求的重建回放曾连续 3 次收到上游 `response.failed / int
 
 ## 7. 测试脚本与产物
 
-保留可复用脚本 [`probe_responses_trace_replay.py`](../../backend/scripts/diagnostics/probe_responses_trace_replay.py)。初版临时脚本已清理，仓库脚本的原始变体请求与先前保留请求逐字段核对一致；正文提及的原始/非流式/Skill/timeout/强制工具/原始 SSE 变体均可通过该脚本重建。
+保留可复用脚本 [`probe_responses_trace_replay.py`](https://github.com/Coffeiz/gugu-workspace/blob/bc7b4bc2863b38434a5f74ed15691b00ceb30b7b/backend/scripts/diagnostics/probe_responses_trace_replay.py)。初版临时脚本已清理，仓库脚本的原始变体请求与先前保留请求逐字段核对一致；正文提及的原始/非流式/Skill/timeout/强制工具/原始 SSE 变体均可通过该脚本重建。
 
 从 backend 目录执行，路径使用受控目录占位符；每次使用新的输出子目录：
 
@@ -113,7 +115,7 @@ PYTHONPATH=. .venv/bin/python scripts/diagnostics/probe_responses_trace_replay.p
 
 也可使用 `--trace-db ../loopscope/data/loopscope.db --run-id '<目标run>'` 代替 `--trace-export`。数据库以 SQLite 只读 URI 打开，模型预设只在探针进程内复制并恢复 Responses 协议；不写回运行配置。
 
-原始 trace、请求、SSE 和结果保留于 `<devserver临时目录>/gugu-f1-investigation-20261017/`，目录权限为 0700，尚未清理；临时调查助手已清理，没有向服务植入运行时探针。此目录含真实开发正文，不能提交或公开分享。控制台只输出结构摘要，原始详情写仓库外产物；不保存凭据与请求头。
+原始 trace、请求、SSE 和结果保留于 `<临时目录>/gugu-f1-investigation-20261017/`，目录权限为 0700，尚未清理；临时调查助手已清理，没有向服务植入运行时探针。此目录含真实开发正文，不能提交或公开分享。控制台只输出结构摘要，原始详情写仓库外产物；不保存凭据与请求头。
 
 可用于供应商关联的原始回放响应 ID：
 
@@ -123,7 +125,7 @@ PYTHONPATH=. .venv/bin/python scripts/diagnostics/probe_responses_trace_replay.p
 
 ## 8. 回归验证
 
-在 devserver 串行执行：
+在测试环境中串行执行：
 
 ```bash
 PYTHONPATH=. .venv/bin/pytest -q \

@@ -1,5 +1,7 @@
 # PRD-FS-8 Phase 1：分页 API 与 PostgreSQL 查询计划
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 本阶段增加文件、直属文件夹和回收站的有界 keyset API；增加文件/文件夹详情定位、祖先路径读取和有限批量 Markdown 相对路径解析。旧页面仍可使用旧数组接口，Phase 2 迁移消费者后再移除无界接口。
@@ -30,4 +32,4 @@
 
 ## 回归验证
 
-`backend/tests/storage/files/test_file_listing_pagination.py`、文件/文件夹 API 与回收站测试合计 70 项通过。查询计划数据为合成数据，不访问 devserver 或用户数据。
+`backend/tests/storage/files/test_file_listing_pagination.py`、文件/文件夹 API 与回收站测试合计 70 项通过。查询计划数据为合成数据，不访问测试环境或用户数据。

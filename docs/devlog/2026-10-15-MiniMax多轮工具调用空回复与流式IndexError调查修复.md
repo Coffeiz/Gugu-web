@@ -1,7 +1,9 @@
 # MiniMax 多轮工具调用空回复与流式 IndexError 调查修复
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 排查日期：2026-10-15
-> 排查环境：devserver，Python 3.12
+> 排查环境：测试环境，Python 3.12
 > 排查对象：MiniMax Anthropic 兼容接口、多轮工具调用、空回复恢复
 > 状态：已实施修复并完成专项验证；尚未完成发布级全量验证
 
@@ -66,20 +68,20 @@ message_stop
 
 主要实现：
 
-- [`backend/agent/providers/errors.py`](../../backend/agent/providers/errors.py)
-- [`backend/agent/loop/provider.py`](../../backend/agent/loop/provider.py)
-- [`backend/agent/errors.py`](../../backend/agent/errors.py)
-- [`frontend/src/i18n/sections/common.ts`](../../frontend/src/i18n/sections/common.ts)
+- [`backend/agent/providers/errors.py`](https://github.com/Coffeiz/gugu-workspace/blob/001a413184dd255ec5d247272e5b0ce350fb843a/backend/agent/providers/errors.py)
+- [`backend/agent/loop/provider.py`](https://github.com/Coffeiz/gugu-workspace/blob/001a413184dd255ec5d247272e5b0ce350fb843a/backend/agent/loop/provider.py)
+- [`backend/agent/errors.py`](https://github.com/Coffeiz/gugu-workspace/blob/001a413184dd255ec5d247272e5b0ce350fb843a/backend/agent/errors.py)
+- [`frontend/src/i18n/sections/common.ts`](https://github.com/Coffeiz/gugu-workspace/blob/001a413184dd255ec5d247272e5b0ce350fb843a/frontend/src/i18n/sections/common.ts)
 
 ### 空回复重试状态
 
 每个连续无进展阶段最多重试 2 次；工具成功推进后重置额度。失败或等待确认的普通工具结果不重置额度，避免无限空转。
 
-主要实现：[`reply_runtime.py`](../../backend/agent/loop/reply_runtime.py)、[`runner.py`](../../backend/agent/loop/runner.py)。
+主要实现：[`reply_runtime.py`](https://github.com/Coffeiz/gugu-workspace/blob/001a413184dd255ec5d247272e5b0ce350fb843a/backend/agent/loop/reply_runtime.py)、[`runner.py`](https://github.com/Coffeiz/gugu-workspace/blob/001a413184dd255ec5d247272e5b0ce350fb843a/backend/agent/loop/runner.py)。
 
 ## SDK 升级与官方修复核对
 
-devserver 的 `anthropic` 从 1.4.0 升级为 1.14.0；[`backend/requirements.txt`](../../backend/requirements.txt) 要求调整为 `anthropic>=1.14.0,<2.0.0`。安装新增其所需的 `opentelemetry-api`，未批量升级无关依赖。
+测试环境的 `anthropic` 从 1.4.0 升级为 1.14.0；[`backend/requirements.txt`](https://github.com/Coffeiz/gugu-workspace/blob/001a413184dd255ec5d247272e5b0ce350fb843a/backend/requirements.txt) 要求调整为 `anthropic>=1.14.0,<2.0.0`。安装新增其所需的 `opentelemetry-api`，未批量升级无关依赖。
 
 截至排查日检查的 [v1.14.0 发布说明](https://github.com/anthropics/anthropic-sdk-python/releases/tag/v1.14.0) 包含其他流式事件顺序相关调整，但 [该版本累积器源码](https://github.com/anthropics/anthropic-sdk-python/blob/v1.14.0/src/anthropic/lib/streaming/_messages.py#L493) 对 `content_block_stop` 仍直接按索引访问内容块。没有证据表明升级已修复本次捕获的缺块停止事件，因此保留应用侧恢复。
 
@@ -87,11 +89,11 @@ devserver 的 `anthropic` 从 1.4.0 升级为 1.14.0；[`backend/requirements.tx
 
 永久回归测试：
 
-- [`test_anthropic_stream_recovery.py`](../../backend/tests/agent/providers/test_anthropic_stream_recovery.py)：使用真实 SDK 流与事件类型，验证缺块 stop/delta、恢复失败、已有可见输出、普通 IndexError 隔离，以及主循环中工具不重复执行。
-- [`test_agent_loop_modules.py`](../../backend/tests/agent/test_agent_loop_modules.py)、[`test_core_loop_characterization.py`](../../backend/tests/agent/test_core_loop_characterization.py)：保护空回复额度上限及工具成功后重置行为。
-- [`test_error_presentation.py`](../../backend/tests/agent/test_error_presentation.py)：保护错误分类及可见信息边界。
+- [`test_anthropic_stream_recovery.py`](https://github.com/Coffeiz/gugu-workspace/blob/001a413184dd255ec5d247272e5b0ce350fb843a/backend/tests/agent/providers/test_anthropic_stream_recovery.py)：使用真实 SDK 流与事件类型，验证缺块 stop/delta、恢复失败、已有可见输出、普通 IndexError 隔离，以及主循环中工具不重复执行。
+- [`test_agent_loop_modules.py`](https://github.com/Coffeiz/gugu-workspace/blob/001a413184dd255ec5d247272e5b0ce350fb843a/backend/tests/agent/test_agent_loop_modules.py)、[`test_core_loop_characterization.py`](https://github.com/Coffeiz/gugu-workspace/blob/001a413184dd255ec5d247272e5b0ce350fb843a/backend/tests/agent/test_core_loop_characterization.py)：保护空回复额度上限及工具成功后重置行为。
+- [`test_error_presentation.py`](https://github.com/Coffeiz/gugu-workspace/blob/001a413184dd255ec5d247272e5b0ce350fb843a/backend/tests/agent/test_error_presentation.py)：保护错误分类及可见信息边界。
 
-在 devserver 后端目录串行执行：
+在测试环境中后端目录串行执行：
 
 ```sh
 PYTHONPATH=. .venv/bin/pytest -q \
@@ -105,7 +107,7 @@ SDK 升级后结果：**379 passed，21.73 秒**。此前单独进行的 i18n �
 
 另进行了真实网络恢复验证：先注入已知异常流，再连接真实 MiniMax 完成一次非流式请求。记录到一次流式尝试、一次恢复调用，恢复返回工具调用；探针禁止业务工具分发，执行次数为 0。它验证恢复通道可用，不等同于完整业务端到端验收。
 
-临时回放脚本曾位于本地及 devserver 的 `/tmp/gugu_anthropic_index_probe.py`，连接真实 provider，并读取经授权的真实配置、数据库历史；未执行业务工具，未修改运行配置。该脚本及临时结构探针源文件、测试文件均已清理，未作为永久测试提交。永久保留的是上述使用合成数据的回归测试；报告只记录脱敏结构摘要，不附原始用户内容或原始回放产物。临时脚本已删除，因此不提供已不存在的脚本链接或未经核实的重跑命令。
+临时回放脚本曾位于本地及测试环境的 `/tmp/gugu_anthropic_index_probe.py`，连接真实 provider，并读取经授权的真实配置、数据库历史；未执行业务工具，未修改运行配置。该脚本及临时结构探针源文件、测试文件均已清理，未作为永久测试提交。永久保留的是上述使用合成数据的回归测试；报告只记录脱敏结构摘要，不附原始用户内容或原始回放产物。临时脚本已删除，因此不提供已不存在的脚本链接或未经核实的重跑命令。
 
 环境验证：`pip check` 无依赖冲突；服务重启后四个目标服务均处于 active，健康检查返回正常。没有在本次任务触发 GitHub CI、Docker 构建或完整后端测试。
 

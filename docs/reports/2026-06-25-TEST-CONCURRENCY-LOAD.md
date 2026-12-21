@@ -1,11 +1,13 @@
 # 咕咕 · 并发压测结果
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 验证 P1-①（worker 串行→有界并发）的实测数据。
-> 相关：[并发优化ROADMAP](并发优化ROADMAP.md)。
+> 相关：并发优化ROADMAP（原路径 `并发优化ROADMAP.md`）。
 
 ## 测试方法
 
-- **环境**：devserver（`<测试网络地址>`），provider = MiniMax-M3（`api.minimaxi.com/anthropic`），单 key。
+- **环境**：测试环境（`<测试网络地址>`），provider = MiniMax-M3（`api.minimaxi.com/anthropic`），单 key。
 - **被测**：`run_ephemeral`（完整 agent，只读 DB、不发 IM、不落库），用 `asyncio.Semaphore` 模拟有界并发。
 - **两类负载**：无工具（prompt 明确「不要调用工具」，单轮 1 次 LLM）/ 带工具（强制 `list_trash`，2 轮）。
 - 并发逻辑（保序/去重/限流）另用假 `handle` 单测验证。

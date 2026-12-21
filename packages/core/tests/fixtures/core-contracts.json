@@ -1,0 +1,606 @@
+[
+  {
+    "method": "normalize",
+    "input": [
+      "准备",
+      {
+        "label": "执行",
+        "todos": [
+          "整理资料",
+          "复核"
+        ]
+      }
+    ],
+    "expected": {
+      "result": [
+        {
+          "key": "s0",
+          "label": "准备",
+          "todos": []
+        },
+        {
+          "key": "s1",
+          "label": "执行",
+          "todos": [
+            {
+              "id": "t1",
+              "text": "整理资料",
+              "done": false
+            },
+            {
+              "id": "t2",
+              "text": "复核",
+              "done": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "method": "normalize",
+    "input": [
+      {
+        "label": "准备",
+        "todos": null
+      }
+    ],
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "准备计划",
+      "summary": "  简述  ",
+      "progress": 0,
+      "archived": false
+    },
+    "expected": {
+      "result": {
+        "name": "准备计划",
+        "summary": "简述",
+        "progress": 0,
+        "archived": false
+      }
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "日期计划",
+      "deadline": "2026-02-29"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "日期计划",
+      "start_date": "2026-11-12",
+      "deadline": "2026-11-11"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "空阶段计划",
+      "current_stage": "s0"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "计划",
+      "stages": [
+        {
+          "key": "s0",
+          "label": "准备",
+          "todos": [
+            {
+              "id": "t1",
+              "text": "复核",
+              "done": false
+            }
+          ]
+        }
+      ],
+      "current_stage": "s0"
+    },
+    "expected": {
+      "result": {
+        "name": "计划",
+        "current_stage": "s0",
+        "stages_json": "[{\"key\": \"s0\", \"label\": \"准备\", \"todos\": [{\"id\": \"t1\", \"text\": \"复核\", \"done\": false}]}]"
+      }
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "计划",
+      "stages": [
+        {
+          "key": "s0",
+          "label": "准备"
+        },
+        {
+          "key": "s0",
+          "label": "重复"
+        }
+      ]
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": " 小北 ",
+      "phone": null,
+      "notes": ""
+    },
+    "expected": {
+      "result": {
+        "name": " 小北 ",
+        "phone": null,
+        "notes": ""
+      }
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "小北",
+      "extra": "拒绝"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "   "
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "replace",
+    "input": [
+      {
+        "key": "s1",
+        "label": "归档"
+      },
+      {
+        "key": "s0",
+        "label": "启动"
+      }
+    ],
+    "old": [
+      {
+        "key": "s0",
+        "label": "准备",
+        "todos": [
+          {
+            "id": "t1",
+            "text": "整理",
+            "done": true
+          }
+        ]
+      },
+      {
+        "key": "s1",
+        "label": "完成",
+        "todos": []
+      }
+    ],
+    "current": "s0",
+    "expected": {
+      "result": [
+        [
+          {
+            "key": "s1",
+            "label": "归档",
+            "todos": []
+          },
+          {
+            "key": "s0",
+            "label": "启动",
+            "todos": [
+              {
+                "id": "t1",
+                "text": "整理",
+                "done": true
+              }
+            ]
+          }
+        ],
+        "s0"
+      ]
+    }
+  },
+  {
+    "method": "replace",
+    "input": [
+      {
+        "key": "s0",
+        "label": "准备",
+        "todos": [
+          "重新整理"
+        ]
+      }
+    ],
+    "old": [
+      {
+        "key": "s0",
+        "label": "准备",
+        "todos": [
+          {
+            "id": "t1",
+            "text": "整理",
+            "done": true
+          }
+        ]
+      }
+    ],
+    "current": "s0",
+    "expected": {
+      "result": [
+        [
+          {
+            "key": "s0",
+            "label": "准备",
+            "todos": [
+              {
+                "id": "t2",
+                "text": "重新整理",
+                "done": false
+              }
+            ]
+          }
+        ],
+        "s0"
+      ]
+    }
+  },
+  {
+    "method": "replace",
+    "input": [
+      {
+        "label": "同名"
+      }
+    ],
+    "old": [
+      {
+        "key": "s0",
+        "label": "同名",
+        "todos": []
+      },
+      {
+        "key": "s1",
+        "label": "同名",
+        "todos": []
+      }
+    ],
+    "current": "s0",
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "client",
+    "input": {},
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": null
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    },
+    "expected": {
+      "result": {
+        "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      }
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "合成",
+      "address": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "expected": {
+      "result": {
+        "name": "合成",
+        "address": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "合成",
+      "address": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "合成",
+      "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "expected": {
+      "result": {
+        "name": "合成",
+        "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "合成",
+      "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "合成",
+      "phone": "11111111111111111111111111111111111111111111111111"
+    },
+    "expected": {
+      "result": {
+        "name": "合成",
+        "phone": "11111111111111111111111111111111111111111111111111"
+      }
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "合成",
+      "phone": "111111111111111111111111111111111111111111111111111"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "合成",
+      "notes": null
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "合成",
+      "phone": 123
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "合成",
+      "notes": ""
+    },
+    "expected": {
+      "result": {
+        "name": "合成",
+        "notes": ""
+      }
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "phone": null
+    },
+    "creating": false,
+    "expected": {
+      "result": {
+        "phone": null
+      }
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "email": null,
+      "notes": ""
+    },
+    "creating": false,
+    "expected": {
+      "result": {
+        "email": null,
+        "notes": ""
+      }
+    }
+  },
+  {
+    "method": "client",
+    "input": {},
+    "creating": false,
+    "expected": {
+      "result": {}
+    }
+  },
+  {
+    "method": "client",
+    "input": {
+      "name": "　"
+    },
+    "creating": false,
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    },
+    "expected": {
+      "result": {
+        "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      }
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "合成",
+      "summary": "     "
+    },
+    "expected": {
+      "result": {
+        "name": "合成",
+        "summary": null
+      }
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "合成",
+      "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "合成",
+      "start_date": "2024-02-29",
+      "deadline": "2024-02-29"
+    },
+    "expected": {
+      "result": {
+        "name": "合成",
+        "start_date": "2024-02-29",
+        "deadline": "2024-02-29"
+      }
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "合成",
+      "priority": "urgent"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "合成",
+      "progress": -1
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "合成",
+      "progress": 100
+    },
+    "expected": {
+      "result": {
+        "name": "合成",
+        "progress": 100
+      }
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "合成",
+      "archived": 1
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "合成",
+      "owner_id": "拒绝身份"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  },
+  {
+    "method": "create",
+    "input": {
+      "name": "合成",
+      "current_stage": "unknown"
+    },
+    "expected": {
+      "error": "invalid_request"
+    }
+  }
+]

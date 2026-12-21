@@ -1,7 +1,9 @@
 # OPT-RAG：约 1.9 万篇 RAG 三阶段 Python/TS A/B 测试报告
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 测试日期：2026-09-12
-> 测试环境：devserver `<测试网络地址>`，现有数据库与本地 Storage
+> 测试环境：测试环境 `<测试网络地址>`，现有数据库与本地 Storage
 > 测试对象：RAG 全量 worker replace、`index_cache_get`、Memory 来源加载
 > 测试目的：对照现行 Python 路径与 TS 候选路径的耗时，并验证 Memory 文档投影一致性
 > 数据保护：使用真实数据库和 Storage 只读数据；不记录 owner 标识、正文、标题、文件名或凭据
@@ -10,7 +12,7 @@
 
 ## 1. 结论
 
-本轮在同一 devserver、同一数据窗口各运行 3 轮。最终数据集有 19,082 条有效索引记录。
+本轮在同一测试环境、同一数据窗口各运行 3 轮。最终数据集有 19,082 条有效索引记录。
 
 - 全量 worker replace：Python 中位数 `5,018.79ms`，TS 候选 `4,783.14ms`，低约 `4.7%`。这是小幅优势，尚不足以单独证明整体迁移收益。
 - 冷 `index_cache_get`：Python `7,113.59ms`，TS 候选 `5,364.90ms`，低约 `24.6%`。但 TS 候选没有加载持久向量缓存，阶段范围不等价，不能将该差值当作完整链路的确定收益。
@@ -109,7 +111,7 @@
 
 ## 5. 数据安全与副作用
 
-- 连接真实 devserver 数据库并读取真实索引数据；读取 Storage 中 Memory 文件/持久索引。未调用真实 LLM/provider。
+- 连接真实测试环境数据库并读取真实索引数据；读取 Storage 中 Memory 文件/持久索引。未调用真实 LLM/provider。
 - Python 基线显式禁用 `PersistentMemoryIndex.replace`，并将 Storage `.put` 替换为拒绝写入的函数；Storage 写入字段报告为 `disabled`。
 - TS/Python worker 索引目录使用独立临时目录，不触碰正式索引目录。脚本执行后检查到匹配的临时目录数量为 `0`。
 - 未修改数据库、Memory 文件、正式向量索引或服务配置；未重启服务。
@@ -117,9 +119,9 @@
 
 ## 6. 测试脚本与复现
 
-脚本：[`rag-three-stage-ab.ts`](../../backend/ts/scripts/rag-three-stage-ab.ts)
+脚本：`rag-three-stage-ab.ts`（原路径 `../../backend/ts/scripts/rag-three-stage-ab.ts`）
 
-devserver 运行时由 backend Python venv 调用 `get_settings()` 读取已有受保护配置，在进程内把数据库 URL 与 Storage 根目录传给 TS 子进程；实际值不打印、不写入命令记录。TS 入口参数为：
+测试环境运行时由 backend Python venv 调用 `get_settings()` 读取已有受保护配置，在进程内把数据库 URL 与 Storage 根目录传给 TS 子进程；实际值不打印、不写入命令记录。TS 入口参数为：
 
 ```bash
 GUGU_STORAGE_BACKEND=local node --import tsx scripts/rag-three-stage-ab.ts --allow-real-data --rounds 3
@@ -131,7 +133,7 @@ GUGU_STORAGE_BACKEND=local node --import tsx scripts/rag-three-stage-ab.ts --all
 
 ## 7. 顺序反转复测：Python 先、TS 后
 
-在首轮 TS-first 三轮测试后，将执行顺序反转为 Python baseline 先完成，再执行 TS 候选；本轮两轮，中位数按两次耗时的平均值计算。仍使用同一 devserver 真实数据，自动选中数据规模接近 19,000 的 owner；没有重启服务或触碰正式索引。
+在首轮 TS-first 三轮测试后，将执行顺序反转为 Python baseline 先完成，再执行 TS 候选；本轮两轮，中位数按两次耗时的平均值计算。仍使用同一测试环境真实数据，自动选中数据规模接近 19,000 的 owner；没有重启服务或触碰正式索引。
 
 | 阶段 | Python（2 轮） | TS（2 轮） | TS 相对变化 |
 | --- | ---: | ---: | ---: |
@@ -194,7 +196,7 @@ GUGU_STORAGE_BACKEND=local node --import tsx scripts/rag-three-stage-ab.ts --all
 }
 ```
 
-复现入口（运行目录为 devserver 仓库 `backend/ts`；执行器先从 backend 的受保护配置读取并注入 `GUGU_DATABASE_URL` 与 `GUGU_STORAGE_ROOT`，不输出变量值）：
+复现入口（运行目录为测试环境仓库 `backend/ts`；执行器先从 backend 的受保护配置读取并注入 `GUGU_DATABASE_URL` 与 `GUGU_STORAGE_ROOT`，不输出变量值）：
 
 ```bash
 GUGU_STORAGE_BACKEND=local node --import tsx scripts/rag-three-stage-ab.ts --allow-real-data --rounds 2 --order python-first

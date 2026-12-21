@@ -1,5 +1,7 @@
 # Anthropic 工具轮 thinking 历史恢复与跨 run 缓存前缀
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 现象
 
 同一会话先执行工具，下一轮继续对话时，provider 的 round1 缓存命中明显低于上一轮最后一个 round。排查范围限定为 BYOK Anthropic 兼容 API 的真实请求，不通过浏览器模拟。
@@ -17,7 +19,7 @@
 
 ## 真实复测
 
-使用 devserver 上的 Python 脚本直接调用现有 `run_collect`，两步共享同一会话：
+使用测试环境中的 Python 脚本直接调用现有 `run_collect`，两步共享同一会话：
 
 1. 第一 run 明确要求并确认真实调用 `web_search`；LoopScope run：`run-590740d1279c-a102f7`。
 2. 第二 run 基于前一轮继续对话，要求不调用工具；确认无工具调用且只有一个 LLM round1。LoopScope run：`run-bafb3a72ecda-ebe5a6`。
@@ -31,14 +33,14 @@
 ## 回归验证
 
 - 新增多条历史工具轮恢复测试，覆盖每一轮签名 thinking 回到其对应调用前，且重复恢复不产生重复块。
-- 本地及 devserver 定向 pytest：51 项通过。
+- 本地及测试环境定向 pytest：51 项通过。
 - 临时探针已移除；本次修复与测试留在工作区，未单独提交。
 
 ## 后续调查：JSONB 重排工具参数键序
 
 用户重启后端后提供会话 909 的连续 run：`run-894713f87950-b3c8d2` 最后 round5 缓存读取 59,410 / 总输入 62,720（94.7226%），`run-b777f5d8f7a1-b7f42b` round1 缓存读取 39,192 / 总输入 63,904（61.3295%）。这说明只恢复 thinking 还没有完成跨 run 的前缀保真。
 
-本次实际请求结构显示历史第 28、30、32 条 assistant 工具轮均已恢复 thinking；system 和工具 Schema 摘要一致。按现有 provider 投影重建并恢复 thinking 后，前 34 条消息逐条语义相等，但工具参数对象的键序不同：实时轮为 `max_results, query`，数据库重建轮为 `query, max_results`。查询 devserver 的实际列类型确认 `conversation_messages.content_json` 是 PostgreSQL `jsonb`，与 ORM 声明的泛型 JSON 不同；JSONB 不保留对象键序。
+本次实际请求结构显示历史第 28、30、32 条 assistant 工具轮均已恢复 thinking；system 和工具 Schema 摘要一致。按现有 provider 投影重建并恢复 thinking 后，前 34 条消息逐条语义相等，但工具参数对象的键序不同：实时轮为 `max_results, query`，数据库重建轮为 `query, max_results`。查询测试环境的实际列类型确认 `conversation_messages.content_json` 是 PostgreSQL `jsonb`，与 ORM 声明的泛型 JSON 不同；JSONB 不保留对象键序。
 
 使用会话对应用户的实际 BYOK MiniMax-M3.1-Flash-Preview 配置发起五次受控请求。测试内容是虚构记录，不执行工具、不改会话或运行配置；唯一变量是工具 input 的键序。A 为原顺序，B 为相反顺序：
 
@@ -57,8 +59,8 @@
 ## 键序保真修复与复测
 
 - 新增回归测试经过真实 Anthropic Driver 解析、live 工具轮、canonical 持久化及历史回放路径，模拟 JSONB 对对象键序的重排，比较最终工具 input 的序列化结果；包含嵌套对象、数组、null 和空对象。修复前非空嵌套参数失败、空对象通过；修复后均通过。
-- 本地和 devserver 定向 pytest 均为 88 项通过，覆盖工具往返、usage、thinking 续接、canonical history 和跨 run 前缀。
-- devserver 新建独立测试会话，仅调用真实搜索、不修改业务项目及用户运行配置。第一 run `run-dcde02bd9a24-f551f2` 确认执行工具，3 个 LLM rounds；最后 round cache read 25,794 / input 27,475（93.8817%）。第二 run `run-85b35c9f1fef-1b5417` 无工具调用，仅 round1；cache read 27,533 / input 27,700（99.3971%），fresh input 167。
+- 本地和测试环境定向 pytest 均为 88 项通过，覆盖工具往返、usage、thinking 续接、canonical history 和跨 run 前缀。
+- 测试环境新建独立测试会话，仅调用真实搜索、不修改业务项目及用户运行配置。第一 run `run-dcde02bd9a24-f551f2` 确认执行工具，3 个 LLM rounds；最后 round cache read 25,794 / input 27,475（93.8817%）。第二 run `run-85b35c9f1fef-1b5417` 无工具调用，仅 round1；cache read 27,533 / input 27,700（99.3971%），fresh input 167。
 - 进程内临时截获出站请求，仅用于比较；共同前缀 14 条消息语义无差异，工具 input 的序列化无差异；实际数据库中两个工具调用的 `arguments` 均为字符串。截获代码没有写入应用源文件。
 - 脚本结束时出现子进程 transport 在事件循环关闭后的析构警告；两个 run 均无错误、trace 上报完成，此警告不属于 provider 调用或缓存失败。
 
@@ -66,6 +68,6 @@
 
 ## 验收与补丁整理
 
-用户确认 devserver 实测已修复。提交前补跑 Web 后台生成配置传递回归，与前述定向测试合计 101 项通过。BYOK 请求已经解析的 `run_config` 必须传入后台生成任务，否则其推理续接策略可能丢失；该修复与 thinking 恢复、参数键序保真分别承担不同职责，均保留。
+用户确认测试环境实测已修复。提交前补跑 Web 后台生成配置传递回归，与前述定向测试合计 101 项通过。BYOK 请求已经解析的 `run_config` 必须传入后台生成任务，否则其推理续接策略可能丢失；该修复与 thinking 恢复、参数键序保真分别承担不同职责，均保留。
 
 临时探针和已否定的运行时补丁没有残留，不为凑清理改动而删除必要逻辑。提交只纳入本次缓存调查相关代码、行为测试与记录；工作区其他部署、CRUD、UI 和测试整理改动保留，不混入本次提交。

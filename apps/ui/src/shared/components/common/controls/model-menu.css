@@ -1,0 +1,9 @@
+.chat-model-group-title { font-weight: 600; }
+.chat-model-group-title--divided {
+  margin-top: 6px;
+  border-top: 1px solid var(--panel-divider);
+}
+.chat-model-section { padding: 6px 10px; color: var(--content-tertiary); font-size: 11px; }
+.chat-model-section.chat-model-group-title--divided { padding-top: 10px; }
+.chat-composer-option { display: flex; align-items: center; gap: 8px; }
+.chat-composer-option > span { white-space: normal; overflow-wrap: anywhere; }

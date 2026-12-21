@@ -1,7 +1,9 @@
 # 测试清单人工复核
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 来源：docs/reports/2026-08-31-TEST-INVENTORY.json  
-> 详细测试名称见：[测试清单详细测试项](./2026-08-31-TEST-INVENTORY-DETAILS.md)。  
+> 详细测试名称见：[测试清单详细测试项](https://github.com/Coffeiz/gugu-workspace/blob/068c5424956cd110ec71b5bbc524df04ea4aad65/docs/reports/2026-08-31-TEST-INVENTORY-DETAILS.md)。
 > 用途：确认测试资产的职责、实际覆盖内容、owner 和 skip 例外。
 
 ## 当前结论

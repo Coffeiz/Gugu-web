@@ -1,11 +1,29 @@
 packages:
-  - "frontend"
+  - "packages/updater"
+  - "packages/scheduler"
+  - "packages/core"
+  - "packages/email"
+  - "packages/auth"
+  - "packages/users"
+  - "packages/sync"
+  - "packages/desktop-contracts"
+  - "packages/database"
+  - "packages/charts"
+  - "packages/fs"
+  - "packages/gateway"
+  - "packages/model-gateway"
+  - "packages/log"
+  - "packages/loopscope"
+  - "packages/sandbox"
+  - "packages/search"
+  - "packages/cli"
+  - "packages/acp"
+  - "apps/desktop"
+  - "apps/web-host"
+  - "apps/ui"
   - "loopscope/frontend"
   - "loopscope/apps/*"
   - "loopscope/packages/*"
-  - "backend/ts/packages/*"
-  - "backend/ts/workers/*"
-  - "backend/ts"
 # pnpm 10+ 默认禁止依赖跑安装脚本；pnpm 12 用 allowBuilds 显式放行（布尔值）。
 # 这三个包需要编译/装平台二进制：better-sqlite3(node-gyp)、esbuild(平台二进制)、vue-demi(接口切换)。
 allowBuilds:
@@ -14,15 +32,17 @@ allowBuilds:
   vue-demi: true
 
 overrides:
+  '@tanstack/vue-virtual>@tanstack/virtual-core': 3.19.2
   '@vitest/mocker': 4.1.12
   brace-expansion@2: 2.1.7
   brace-expansion@5: 5.0.12
-  dompurify: 3.4.17
+  cross-spawn@7: 7.1.2
+  dompurify: 3.5.1
   esbuild@0.18.20: 0.25.12
   fast-uri: 3.1.8
-  follow-redirects: 1.16.1
+  follow-redirects: 1.16.3
   js-yaml: 4.3.2
   katex: 0.18.2
   qs: 6.16.0
   source-map-js: 1.2.2
-  undici: 7.29.1
+  undici: 7.30.1

@@ -11,7 +11,7 @@
 
 ## 实验设计及隔离
 
-使用 devserver 当前绑定的 MiniMax 配置，模型 `MiniMax-M3.1-Flash-Preview`。仅在进程内复制配置切换三种 API 和 reasoning_persistence；没有修改用户配置。Anthropic 使用对应协议入口，Chat Completions 和 Responses 使用同一供应商的兼容入口。
+使用测试环境当前绑定的 MiniMax 配置，模型 `MiniMax-M3.1-Flash-Preview`。仅在进程内复制配置切换三种 API 和 reasoning_persistence；没有修改用户配置。Anthropic 使用对应协议入口，Chat Completions 和 Responses 使用同一供应商的兼容入口。
 
 输入来自同一条真实历史：172 条消息、4 个工具声明、30 个原生 thinking 块。读取加密续接状态并恢复 trace 深层截断参数，重建 wire 摘要 `c4abac2b70a0171f` 与原请求完全相同。真实上下文、签名、密钥未写入报告或探针结果。
 

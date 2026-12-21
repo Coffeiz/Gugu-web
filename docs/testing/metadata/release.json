@@ -1,0 +1,66 @@
+{
+  "packages/updater/tests/update.test.ts": {
+    "domain": "release",
+    "layer": "L0",
+    "owner": "packages/updater",
+    "productionEntry": "packages/updater/src/index.ts",
+    "keyBehavior": "校验版本顺序、更新地址、发布清单和差分任务边界",
+    "ci": "quality"
+  },
+  "apps/web-host/tests/admin/ops/update-delta.test.ts": {
+    "domain": "release",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "packages/updater/src/delta/zstd.ts",
+    "keyBehavior": "差分还原逐字节一致并拒绝错误基线、清单和损坏补丁",
+    "ci": "web-host"
+  },
+  "scripts/release/prune-container-tags.test.ts": {
+    "domain": "release",
+    "layer": "L1",
+    "owner": "scripts/release",
+    "productionEntry": "scripts/release/prune-container-tags.ts",
+    "keyBehavior": "验证稳定版容器标签保留策略和清理范围",
+    "ci": "docker-release"
+  },
+  "scripts/release/strip-loopscope.test.ts": {
+    "domain": "release",
+    "layer": "L1",
+    "owner": "scripts/release",
+    "productionEntry": "scripts/release/strip-loopscope.ts",
+    "keyBehavior": "桌面和 Web 发布制品移除采集依赖，保留可装载的运行入口",
+    "ci": "docker-release"
+  },
+  "scripts/release/web-release.test.ts": {
+    "domain": "release",
+    "layer": "L1",
+    "owner": "scripts/release",
+    "productionEntry": "scripts/release/stage-web.ts",
+    "keyBehavior": "Web 发布暂存保留间接生产依赖、源码导出和许可，排除配置、开发工具和本地数据。容器入口只在服务启动时初始化用户目录，保留已有文件，拒绝异常路径。实际镜像检查内置运行根与 Node 去重、空库迁移、重启持久化、旧库拒绝，以及缺少资源隔离时拒绝沙盒和容器系统执行。",
+    "ci": "docker-release"
+  },
+  "scripts/release/version.test.ts": {
+    "domain": "release",
+    "layer": "L1",
+    "owner": "scripts/release",
+    "productionEntry": "scripts/release/version.ts",
+    "keyBehavior": "Changesets 固定组升版、根包同步、预发布转正式版、双语归档、标签与发布目标校验。",
+    "ci": "docker-release"
+  },
+  "scripts/release/desktop-assets.test.ts": {
+    "domain": "release",
+    "layer": "L1",
+    "owner": "scripts/release/version.ts",
+    "productionEntry": "桌面安装包制品收集",
+    "keyBehavior": "按当前产品版本收集两端顶层安装包及可选 blockmap，排除解包目录和调试文件；发布失败不留下部分制品，目标目录已有同名制品时禁止覆盖",
+    "ci": "docker-release"
+  },
+  "scripts/release/r2-channels.test.ts": {
+    "domain": "release",
+    "layer": "L1",
+    "owner": "scripts/release/r2-channels.ts",
+    "productionEntry": "R2 发布通道归档与保留",
+    "keyBehavior": "按版本号独立保留正式版和预发布版，补发旧版本不挤掉新版本；仅删除对应版本的合法附件并最后删除清单；新发版只保存双架构索引摘要，不接受镜像归档或缺失摘要",
+    "ci": "docker-release"
+  }
+}

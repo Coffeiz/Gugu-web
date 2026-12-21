@@ -1,10 +1,12 @@
 # PRD-LLM-33：决策模型最终筛选与能力预注入
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：方案待确认，尚未实施
 > 创建：2026-10-08
 > 最近更新：2026-10-08
 > 关联模块：`backend/agent/rag/`、`backend/agent/capabilities/`、`backend/agent/run/preparation.py`、`backend/agent/providers/`、`backend/app/byok/`、`backend/app/api/v1/`、`frontend/src/components/common/profile/ProfileByokPane.vue`、Admin Agent 配置页
-> 背景参考：`docs/prds/【已完成】PRD-RAG-1-统一知识召回与索引.md`、`docs/prds/【已完成】PRD-RAG-4-召回评分过滤与质量控制.md`、`docs/prds/【已完成】PRD-LLM-9-工具与Skill注册制及按需注入.md`、`docs/prds/PRD-LLM-30-Provider思考深度与API格式能力配置.md`；TypeSafe 官方 [API](https://api.typesafe.ai/redoc)、[RAG passage 分类示例](https://docs.typesafe.ai/cookbooks/classifying_rag_passages)、[Skill suggestion 示例](https://docs.typesafe.ai/cookbooks/skill_suggestion)
+> 背景参考：`docs/prds/[已完成]PRD-RAG-1-统一知识召回与索引.md`、`docs/prds/[已完成]PRD-RAG-4-召回评分过滤与质量控制.md`、`docs/prds/[已完成]PRD-LLM-9-工具与Skill注册制及按需注入.md`、`docs/prds/PRD-LLM-30-Provider思考深度与API格式能力配置.md`；TypeSafe 官方 [API](https://api.typesafe.ai/redoc)、[RAG passage 分类示例](https://docs.typesafe.ai/cookbooks/classifying_rag_passages)、[Skill suggestion 示例](https://docs.typesafe.ai/cookbooks/skill_suggestion)
 
 ## 0. 实际状态
 

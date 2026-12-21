@@ -1,7 +1,9 @@
 # INVEST：Shell 续答失败的跨协议隔离测试
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 日期：2026-10-18
-> 环境：devserver
+> 环境：测试环境
 > 对象：MiniMax-M3.1-Flash-Preview、Responses 与 Anthropic
 > 目的：检查连续 Shell 工具后的失败是否来自本地 Responses 请求组装或 SDK 解析。
 
@@ -56,9 +58,9 @@
 
 ## 测试脚本与产物
 
-- 重建请求及 Responses 初始组使用 [`probe_responses_trace_replay.py`](../../backend/scripts/diagnostics/probe_responses_trace_replay.py)。跨协议转换、原生状态组和结构比较由独立调查进程执行；生成的请求体与结果保存在同一受控目录。
-- 新增 [`probe_saved_provider_request.py`](../../backend/scripts/diagnostics/probe_saved_provider_request.py)，直接读取保存的 SDK 请求体，以原始 SSE 或非流式方式回放。最终交错流式/非流式组及去重后的规范组使用该脚本，避免重新构造请求引入隐含变量。
-- 原始请求、响应和 summary 位于 `<devserver临时目录>/gugu-responses-isolation-20261018-<随机后缀>/`，根目录权限为 0700，尚未清理；包含真实开发正文，不可提交或公开分享。目录中的原始产物没有凭据或请求头。
+- 重建请求及 Responses 初始组使用 [`probe_responses_trace_replay.py`](https://github.com/Coffeiz/gugu-workspace/blob/bc7b4bc2863b38434a5f74ed15691b00ceb30b7b/backend/scripts/diagnostics/probe_responses_trace_replay.py)。跨协议转换、原生状态组和结构比较由独立调查进程执行；生成的请求体与结果保存在同一受控目录。
+- 新增 [`probe_saved_provider_request.py`](https://github.com/Coffeiz/gugu-workspace/blob/bc7b4bc2863b38434a5f74ed15691b00ceb30b7b/backend/scripts/diagnostics/probe_saved_provider_request.py)，直接读取保存的 SDK 请求体，以原始 SSE 或非流式方式回放。最终交错流式/非流式组及去重后的规范组使用该脚本，避免重新构造请求引入隐含变量。
+- 原始请求、响应和 summary 位于 `<临时目录>/gugu-responses-isolation-20261018-<随机后缀>/`，根目录权限为 0700，尚未清理；包含真实开发正文，不可提交或公开分享。目录中的原始产物没有凭据或请求头。
 
 从 backend 目录复测保存的规范请求，每次使用新输出目录：
 
@@ -97,7 +99,7 @@ PYTHONPATH=. .venv/bin/python scripts/diagnostics/probe_saved_provider_request.p
 - 后端串行运行失败捕获、reasoning 驱动、trace 恢复、快照分支请求前缀回归，共 73 项通过；新增捕获测试覆盖正常响应不记录、失败原生项保留、凭据拒绝、捕获后源对象变化、深层 Schema 往返，以及缺失或篡改捕获时拒绝重放。
 - Collector HTTP 合成测试 2 项、存储测试 3 项通过；新增 HTTP 用例经过真实 Collector、Schema 校验和临时 SQLite，确认 UI 读取接口返回的子节点关联和 `request_json` 不变。复用现有通用 Input 展示，不增加前端业务逻辑。Collector TypeScript 检查通过。
 - 本轮新增测试元数据以 HEAD 为基线校验通过；全分支默认基线校验另有既存 `providerWebSearch.test.ts` 元数据缺项，不在本次范围内修改。
-- 经用户确认重启 devserver 四个后台服务，服务均恢复运行，后端健康检查正常，Worker 已开启 LoopScope。没有切换模型预设；只对后续实际走 Responses 的失败轮生效。
+- 经用户确认重启测试环境四个后台服务，服务均恢复运行，后端健康检查正常，Worker 已开启 LoopScope。没有切换模型预设；只对后续实际走 Responses 的失败轮生效。
 - 这些是合成回归与服务健康验证，没有再次调用真实模型、执行 Shell 工具或发送 IM 消息，也没有取得新的线上失败样本。根因仍待真实捕获对照确认；定位完成后应清理临时捕获接入。
 
 ## 再次失败：精确请求回放
@@ -124,7 +126,7 @@ PYTHONPATH=. .venv/bin/python scripts/diagnostics/probe_saved_provider_request.p
 
 本地驱动的瞬时错误重试只覆盖 `client.responses.create()` 阶段；HTTP 请求建立后收到 `response.failed` 会直接抛出 `ResponsesStreamError`，因此没有利用该错误提示中的重试建议。若后续增加恢复，应以本轮是否已提交文本、工具调用和其他副作用为边界，单独设计并验证，不能无条件重跑 Shell 或整个业务轮次。本次没有修改重试、业务驱动或运行配置。
 
-原始请求、SSE、SDK 事件及非流式结果保存在 `<devserver临时目录>/gugu-responses-20261018-2253-<随机后缀>/` 的受控目录中，目录权限为 0700，不进入 Git。实验使用 Python 3.12.3、OpenAI SDK 3.31.0、httpx 0.28.1；当前配置仅在诊断进程内读取，没有写入用户配置、业务数据库或发送 IM 消息。
+原始请求、SSE、SDK 事件及非流式结果保存在 `<临时目录>/gugu-responses-20261018-2253-<随机后缀>/` 的受控目录中，目录权限为 0700，不进入 Git。实验使用 Python 3.12.3、OpenAI SDK 3.31.0、httpx 0.28.1；当前配置仅在诊断进程内读取，没有写入用户配置、业务数据库或发送 IM 消息。
 
 ## 续接开启但没有 reasoning：BYOK 与驱动隔离对照
 

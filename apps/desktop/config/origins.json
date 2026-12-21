@@ -1,0 +1,10 @@
+{
+  "official": {
+    "cloud": "https://api.gugugu.site",
+    "release": "https://api.gugugu.site"
+  },
+  "development": {
+    "cloud": "http://127.0.0.1:9595",
+    "release": "http://127.0.0.1:9595"
+  }
+}

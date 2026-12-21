@@ -1,209 +1,79 @@
-# 工具与 Skill 架构
+# 工具与技能
 
-> 本文描述当前 Gugu Agent 的工具与 Skill 能力层。它记录模块关系、能力流转和安全边界；具体工具参数、字段约束和用户界面以代码、测试及对应 PRD 为准。
+[目录](00-INDEX.md) · [English](en/05-TOOLS-AND-SKILLS.md)
 
-## 1. 架构定位
+模型需要知道哪些工具可用、参数怎么填，以及操作何时真正生效。技能提供操作说明，宿主和共享注册表决定执行权限。
 
-工具和 Skill 是 Agent 的能力层：
+## 从模型声明到执行回执
 
-- **Tool** 是可以被 Agent 调用并产生真实副作用或查询结果的执行能力。
-- **Skill** 是对任务处理方法、步骤和约束的说明，不直接执行代码，也不新增权限。
-- **Capability Index** 将工具和 Skill 的注册信息合并为可查询的能力目录。
-- **Capability Selector / Injector** 根据当前请求和已有授权选择要展示、加载或注入的能力。
-- **Dispatch** 是执行前的最终边界，负责 Schema、归属、权限、确认和运行环境校验。
-
-能力层不替代 Agent Loop。它回答“有哪些能力、当前可以看到什么、如何调用”，不决定完整任务计划，也不绕过 Agent Loop 的状态机。
-
-## 2. 总体关系
-
-```text
-工具声明 ──────> ToolRegistry ───┐
-                                  ├──> CapabilityIndex
-Skill 元数据 ──> SkillRegistry ──┘          |
-                                             v
-                                 Selector / Injector
-                                  |       |       |
-                              目录信息  Schema   Skill 正文
-                                  |       |       |
-                                  +───────v───────+
-                                      Agent Loop
-                                             |
-                                      Tool Dispatch
-                                             |
-                           业务服务 / sandboxd / canonical history
+```mermaid
+flowchart TD
+  A["已授权定义"] --> B["目录与工具声明"] --> C["模型调用"] --> D["参数校验"] --> E["执行时授权"] --> F["执行与回执"]
+  E["执行时授权"] --> G["待确认"] --> H["确认后复核"] --> F["执行与回执"]
 ```
 
-注册表负责声明和索引，注入器负责模型可见上下文，dispatch 负责真实执行。三者不能互相代替。
+图中只画通过校验的路径。排查时对照原始参数、归一化记录与执行参数。例如 `session_id` 从数字字符串转换为整数时，目标解析与摘要必须使用一致的规范值。无法解析、越权或目标变化时停止执行。
 
-## 3. 注册表边界
+[调用计划](../../packages/core/src/agent/runner/tool-plan.ts)负责同轮的串并行分组。[持久投影](../../packages/core/src/agent/runner/tool-projection.ts)决定哪些参数与结果可以保存。模型输入、用户看到的摘要及业务回执可能不同，核对副作用时以业务记录为准。
 
-### 3.1 ToolRegistry
+## 从注册到执行
 
-工具注册的原子单位是单个工具，而不是领域工具组。工具声明至少包含：
+1. 在 [tools/](../../packages/core/src/agent/tools/README.md) 的领域组定义工具、参数、执行端口和副作用分类。宿主提供当前平台可以执行的端口，场景再依据可信身份、配置和授权限制可见范围。
+2. [capabilities/](../../packages/core/src/agent/capabilities/) 从本轮可用定义生成工具声明和可检索目录。`search_tools` 可以按名称或关键字发现工具。精确名称被拒绝时，先核对该 Run 的目录和权限，再看模型绑定及宿主端口。
+3. 工具简介用于发现。需要完整参数时按返回的 Schema 调用。执行器会重新校验能力、参数、取消状态和执行权。需要确认的操作必须绑定具体目标和可信确认。预授权工具仍需通过实时授权。
+4. 返回结果时保留调用关联。写入结果未知时查询回执和目标状态，避免重复写入。原始异常和凭据不得进入可见错误。
 
-- 稳定的工具名；
-- 面向模型和管理界面的短描述；
-- 当前源码中的规范 `input_schema`；
-- 类别、来源和关联 Skill 等 metadata；
-- 实际 handler 及其执行契约。
+## 自动批准与删除
 
-现有 `BaseSkill` 仍可用于 Python 模块内批量组织工具，但它只是导入和领域分组方式，不是模型侧的 Skill 能力。工具组或 Profile 只能作为筛选输入，不能替代单工具注册。
+桌面和 Web Host 在共享确认门内判断可恢复的删除。自动模式允许移入回收站、恢复文件或目录、软删日历事件和删除可撤销的用户技能。联系人、画布及其便签和关系、知识条目、永久删除仍需确认。切换模式不会批准已弹出的请求，也不会扩大工具可用范围。详见[删除操作的确认门](../../packages/core/src/agent/tools/README.md#删除操作的确认门)。
 
-### 3.2 SkillRegistry
+## 同轮调用如何排队
 
-系统 Skill 主要来自 `backend/agent/skills/*.md`，通过 metadata 注册简介和关联工具，再由 `use_skill` 按需加载正文。用户 Skill 使用同一套字段和校验模型，但来源和 ownership 不同。
+[注册表](../../packages/core/src/agent/tools/registry.ts)逐项判断调用能否并行。并发上限默认 5，配置值必须是 1 到 128 之间的整数。这个上限约束同一计划中的并发执行数。
 
-Skill 可以声明关联工具，用于发现和流程提示；关联关系不授予工具权限。Skill 正文也不能注册新的 handler、修改系统提示词或要求执行未授权工具。
+| 输入 | 调度决定 |
+| --- | --- |
+| 未知或停用工具、解析失败、参数不是对象 | 放入串行集合，派发时再返回具体错误 |
+| 声明为破坏性、需要交互、或调用 `ask_user`、`agent_wait`、`manage_mcp_servers` | 放入串行集合 |
+| 其余调用 | 可并行，仍需逐项核验权限和参数 |
 
-### 3.3 CapabilityIndex
+例如同一轮包含 6 个符合并行条件的查询和 1 个 `ask_user`。默认配置下最多同时执行 5 个查询，第六个等待空位，提问留在串行集合。只有串行项时整轮采用串行计划。若后一个调用依赖前一次读取结果，应先取得该结果再发起下一轮。
 
-`CapabilityIndex` 只合并 ToolRegistry 和 SkillRegistry 的可发现信息，生成不可变的能力快照。它不复制：
+## 技能来源与目录
 
-- 工具 handler；
-- Provider Schema；
-- 用户权限判断；
-- Skill 正文；
-- canonical history。
+[技能规范](../../packages/core/src/agent/skills/README.md)约定内置技能随 Core 发布。文件技能以 `SKILL.md` 为入口，通过 frontmatter 声明 `name`、`description` 等信息。`use_skill` 按需读取已授权正文；`related_tools` 提供提示，不能授权工具。
 
-快照可以被目录展示、selector、injector、Admin 和 LoopScope 使用；权限和执行判断仍回到 Runtime 的事实来源。
+| 来源 | 用户数据根目录下的位置 | Web Shell 只读视图 |
+| --- | --- | --- |
+| 自建 | `.agent/skills/user/<slug>/` | `/skills/user/<slug>/` |
+| ClawHub | `.agent/skills/clawhub/<slug>/` | `/skills/clawhub/<slug>/` |
 
-## 4. 能力快照与选择
+桌面使用当前账号的实际目录。加载前后核对来源、启用状态和 owner；群聊不能借用主人的私有文件技能。创建、更新和删除走共享文件技能服务，保留文件事务及撤销记录。
 
-能力选择大致经过以下边界：
+## 媒体工具
 
-```text
-已注册能力
-    -> 当前用户 / 平台 / 会话授权交集
-    -> Capability Snapshot
-    -> Selector（按请求选择或排序）
-    -> Injector（生成目录或固定 Adapter 输入）
-```
+读取已有媒体用 `view_media`，语音转写依赖宿主的转写配置。生成图片用 `generate_image`，需要配置可用的生图模型。排查工具缺失时，先检查当前账号启用的模型、宿主注入的能力和会话权限。参考图仍需校验附件或文件访问权。
 
-Selector 可以减少本轮需要介绍的能力，不能扩大授权范围。Capability RAG（如果启用）只提供推荐顺序或软提示，不负责授权、不直接执行工具，也不应复制权限逻辑。
+## 跨会话工具
 
-工具注册表快照在进程内固定，工具新增或 Schema/metadata 修改必须重启 backend 才会进入新的快照；运行中不得静默追加或替换工具。用户 Skill 的目录 metadata 则固定在会话 snapshot 中，Skill 编辑不会改写当前 prompt，只有 `use_skill` 会按 owner 实时读取正文和最新 digest。用户权限、平台能力和确认门仍属于执行时事实，不能因为 snapshot 而放宽。
+子任务的委派、等待与回投见[子 Agent](13-SUBAGENT.md)。
 
-## 5. Tool Schema 与注入
+在具备相应端口与权限的主人会话中，可按以下顺序交接工作。列表能看到的会话未必能接收消息。
 
-当前工具 Schema 有两种产品模式，但共享同一份源码契约：
+| 工具 | 输入与行为 |
+| --- | --- |
+| `session_list` | 用 `source` 或 `status` 筛选当前账号的会话。状态可选 `all`、`idle`、`running`、`waiting_confirmation`，逐项读取 `execution_phase`。 |
+| `session_read` | 指定 `session_id`。默认读最近消息，或在 `query`、`before_seq`、`after_seq`、`around_message_id` 中任选一项。支持 `role` 过滤。根据 `has_more` 判断是否还有可展示消息。 |
+| `session_send` | 指定目标 `session_id` 和去掉首尾空白后长度为 1–4000 的 `message`。通过归属与目标校验后直接投递，不弹二次确认。 |
 
-- **简介模式（默认）**：首轮提供全部已授权工具的用途、字段签名、类型和必填状态，并保留有限路由信息，控制首轮上下文成本。
-- **全量模式**：注入当前工具源码中的规范 Schema，适用于参数结构复杂、准确性优先的场景。
+列举和读取默认返回 20 项，最多 50 项。发送只面向本人其他普通会话和桌面端核验通过的 IM 私聊。禁止发给当前会话、群聊或内部子会话。相同来源、目标和内容在十分钟内再次投递会重放回执，不重复插入。收到回执后，可用 `session_read` 核对目标进展。详见[消息来源](09-MESSAGE-PROTOCOL.md)与[渠道送达](08-CHANNELS.md)。
 
-按需场景通过固定的能力 Adapter 获取具体 Schema。Schema 是机器契约，负责表达类型、枚举、互斥字段、条件必填和边界；description 只补充无法结构化表达的简短语义。
+## 验证
 
-Provider 不维护第二份业务 Schema，也不能用自己的 wire 格式重新定义工具语义。Provider 只负责把统一能力输入转换成 Anthropic、OpenAI-compatible 或 Ollama 所需的请求格式。
+分别验证 Web、桌面、已验证主人的 IM 私聊与群聊，以及普通成员。新增能力时同时检查发现、完整 Schema、实际调用和撤权。涉及付费或外部写入的测试使用受控替身。检查 [LoopScope](11-LOOPSCOPE.md) 中的工具目录与实际请求即可验证发现链路。
 
-## 6. Skill 正文加载
+## 源码入口
 
-Skill 的常驻信息和正文分开处理：
+从注册表的 plan 与 dispatch 跟到单次调用。
 
-```text
-首轮：Skill 短描述目录
-  -> Agent 判断需要某个 Skill
-  -> use_skill 加载正文
-  -> 内容指纹与使用标记进入当前 Run
-  -> 后续 round 通过 history 复用，不重复注入正文
-```
-
-Skill 使用标记用于判断同一会话中是否已经加载过正文；它不是权限凭证。正文经过压缩或截断后，如果使用事实和正文一同消失，后续 Run 才可以重新加载。
-
-## 7. 工具调用与执行链
-
-```text
-模型能力目录 / 已加载 Schema
-        |
-        v
-解析 tool name 与 arguments
-        |
-Schema / 条件约束校验
-        |
-ownership / 用户、平台、会话权限校验
-        |
-destructive confirmation（如需要）
-        |
-业务 handler 或 sandboxd
-        |
-canonical Tool Result
-        |
-history、LoopScope 与渠道事件
-```
-
-工具成功和失败都必须形成结构化结果。没有真实执行回执时，Agent 不能把模型文字当成操作已完成。工具结果进入 canonical history 后，由不同渠道适配为各自展示格式。
-
-## 8. 权限与安全边界
-
-能力“可发现”、Schema“已注入”和工具“可执行”是三个不同状态：
-
-1. 注册表确认能力存在且结构合法。
-2. Selector / Injector 根据授权决定模型能否看到或加载。
-3. Dispatch 在执行时再次检查用户归属、平台限制、会话状态和工具权限。
-4. 破坏性操作进入确认门；Shell 操作进入 workspace、网络、配额和 sandboxd 边界。
-
-隐藏目录不能作为安全措施。用户 Skill 不能通过正文恢复未授权工具、伪造系统来源、跨用户读取数据或修改注册表。公开资源查询也必须经过 ownership 校验。
-
-## 9. Provider 与历史边界
-
-工具和 Skill 的统一语义在 Provider 之前形成：
-
-```text
-Capability metadata / canonical tool event
-        -> Provider adapter
-        -> provider wire schema / messages
-        -> model response
-        -> canonical tool call / result / interaction
-```
-
-Provider adapter 可以改变字段包装和协议格式，但不能：
-
-- 改变工具名、参数语义或结果归属；
-- 删除工具调用与结果之间的关联；
-- 把 Provider wire JSON 当作历史事实；
-- 越过统一权限和确认门。
-
-Skill 正文、工具调用、工具结果和交互状态的持久化边界由 Context 与 Agent Loop 负责，不由渠道或 Provider 私自维护。
-
-## 10. 当前模块与职责
-
-| 模块 | 职责 |
-|---|---|
-| `backend/agent/capabilities/models.py` | 能力 metadata、快照和选择结果结构 |
-| `backend/agent/capabilities/tool_registry.py` | 从工具注册表生成工具能力目录 |
-| `backend/agent/capabilities/skill_registry.py` | Skill 元数据、来源和用户 Skill 校验 |
-| `backend/agent/capabilities/index.py` | 合并工具与 Skill 的能力索引 |
-| `backend/agent/capabilities/selector.py` | 授权能力选择及可替换的推荐策略 |
-| `backend/agent/capabilities/injector.py` | 目录、固定 Adapter 和按需 Schema 注入 |
-| `backend/agent/tools/base.py` | Tool、BaseSkill、注册和 dispatch 基础契约 |
-| `backend/agent/tools/` | 业务工具及其 handler |
-| `backend/agent/skills/` | 系统 Skill 正文和 metadata |
-| `backend/agent/providers/` | Provider 协议适配 |
-| `backend/agent/context/canonical_tool_history.py` | canonical 工具事件及 Provider history 投影 |
-
-## 11. 可观测性与测试
-
-能力层诊断应区分：
-
-- 注册能力数量；
-- 授权能力数量；
-- 本轮选择和省略的能力；
-- 目录与 Schema 的字节/token 成本；
-- Skill 加载、Schema 获取、工具调用和 dispatch 结果。
-
-诊断只能记录脱敏 metadata、digest、状态和耗时，不能把用户正文、附件名、工具凭据或完整敏感参数写入普通日志。
-
-当前主要回归覆盖：
-
-- `test_capability_registry.py`：注册表与快照；
-- `test_capability_selector.py`：授权选择；
-- `test_capability_injection.py`：目录和 Schema 注入；
-- `test_user_skills.py`：用户 Skill 来源、归属和校验；
-- `test_tool_schema_validation.py`：工具 Schema 与 dispatch；
-- `test_canonical_tool_history.py`：工具事件跨 Provider 历史投影。
-
-## 12. 当前限制与后续方向
-
-- Capability RAG 只负责软推荐，默认关闭或处于 shadow 观测时不改变授权目录。
-- 当前不开放用户自定义可执行 Tool、任意第三方代码热加载或自动安装插件。
-- 用户 Skill 可以复用已有工具，但不能提升工具权限或绕过确认门。
-- 具体工具契约和 Provider parity 以源码规范 Schema、测试和 PRD-LLM-16 为准。
-- 后续 06–10 文档分别补充 RAG/Knowledge、Memory/Reflection、渠道、消息协议和可靠性架构，不在本文重复展开。
+[`tools/registry.ts`](../../packages/core/src/agent/tools/registry.ts) → [`runner/tool-plan.ts`](../../packages/core/src/agent/runner/tool-plan.ts) → [`runner/tool-execution.ts`](../../packages/core/src/agent/runner/tool-execution.ts)

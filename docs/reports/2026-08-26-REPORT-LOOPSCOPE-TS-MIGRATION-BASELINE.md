@@ -1,5 +1,7 @@
 # LoopScope TypeScript 迁移基线报告
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 1. 基线
 
 - 日期：2026-08-26
@@ -82,5 +84,5 @@ Phase 0 已完成。Phase 1 已提取 Storage Core，LoopScope 后端迁移不�
 Phase 1：提取 TypeScript Storage Core
 Phase 2：补齐 HTTP API 兼容
 Phase 3：Python/TypeScript 双实现对照
-Phase 4：Docker、devserver 切换与 Python 清理
+Phase 4：Docker、测试环境切换与 Python 清理
 ```

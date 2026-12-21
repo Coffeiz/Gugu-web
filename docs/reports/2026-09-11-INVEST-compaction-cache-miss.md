@@ -1,7 +1,9 @@
 # INVEST：会话压缩场景缓存命中率 0.1% 根因分析与修复
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 排查日期：2026-09-10 至 2026-09-11
-> 排查环境：devserver（<测试网络地址>，systemd gugu-backend/gugu-worker，MiniMax-M3 走 anthropic 兼容端点）
+> 排查环境：测试环境（<测试网络地址>，systemd gugu-backend/gugu-worker，MiniMax-M3 走 anthropic 兼容端点）
 > 排查对象：Admin 用量页 `compaction` 场景缓存命中率（364.7K 输入 / 0.1% 命中）
 > 排查目的：追加式压缩上线当天场景命中率仍接近 0%，定位原因并修复
 
@@ -108,13 +110,13 @@ baseline 复用上线后做生产规模复测（预设 120k、合成填充触发
 
 - 提交 `d62f4fbb2`（dev 分支，未推送）：`compaction.py`、`branch_types.py`、`branch.py`、`provider_runner.py`、`core.py` + 单测（前缀头锚定与角色投影、工具贯通含不设 tool_choice 的断言）+ devlog（`docs/devlog/2026-09-10-压缩分支前缀缓存命中修复.md`）。
 - 定向测试 65 passed；全量后端测试 **2467 passed**（约 3 分 36 秒）。
-- devserver 服务 23:53 已带新代码重启；远端文件 mtime 早于服务启动时间，代码内容 grep 确认。
+- 测试环境服务 23:53 已带新代码重启；远端文件 mtime 早于服务启动时间，代码内容 grep 确认。
 
 ## 6. 排查手法备注
 
 - 在 `provider_runner._record_usage` 插桩是本次最可靠的观测点：直接拿到每次分支调用的真实 usage，避免按数据库行号对轮次（多个进程都会写 `compaction` 行）。
 - wire 帧比对（拦截 anthropic 客户端的请求，逐条消息做哈希对照）用于定位「主 run 与分支从第几条消息开始失配」。
-- 所有探针只落在本机 `/tmp`，未进仓库，验证后已清理；探针产生的测试会话、填充消息与对应用量行已从 devserver 数据库清除。
+- 所有探针只落在本机 `/tmp`，未进仓库，验证后已清理；探针产生的测试会话、填充消息与对应用量行已从测试环境数据库清除。
 
 ## 7. 结论
 

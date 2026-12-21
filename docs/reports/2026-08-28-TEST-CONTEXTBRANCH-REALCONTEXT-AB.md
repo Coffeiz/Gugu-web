@@ -1,14 +1,14 @@
 # ContextBranch 真实上下文 A/B 测试报告（脱敏）
 
 日期：2026-08-28
-环境：devserver 当前 MiniMax-M3 模型预设；不写回数据库、运行配置或线上会话。
+环境：测试环境当前 MiniMax-M3 模型预设；不写回数据库、运行配置或线上会话。
 目的：使用真实 LoopScope provider 输入，对比旧的压缩调用边界与 `ContextBranch` 调用边界。
 
 ## 测试前提与范围
 
 - 输入来自真实 LoopScope 导出 `loopscope-runs-2026-08-28T04-46-55-073Z.json`，共 2 个真实 trace、7 个 round。
 - 每个 round 使用其完整 provider `messages` 快照；保留真实 system prompt 与消息顺序，按旧压缩语义排除固定 system 后，将全部历史消息作为压缩候选。
-- 旧路径在 Git `HEAD` detached worktree 中运行；新路径在当前工作树运行。两侧均调用同一 devserver 模型、同一 `compress_conv.md` 和同一 provider 边界。
+- 旧路径在 Git `HEAD` detached worktree 中运行；新路径在当前工作树运行。两侧均调用同一测试环境模型、同一 `compress_conv.md` 和同一 provider 边界。
 - 模型配置仅在进程内加载；临时 worktree、脚本和远端临时文件已清理，服务和主工作树未被测试写入。
 - 本测试关注真实上下文候选、输出与时延；由于压缩 helper 不向调用方暴露 provider usage，本次不能把单次 A/B 调用的 cache_read 当作可比指标。原始 LoopScope 中的生产 cache 比例单独列出。
 
@@ -53,7 +53,7 @@
 
 ## Cache A/B 补测（2026-08-28）
 
-为补齐上项，使用同一真实 trace `eb8246189476` 的连续 3 个 round，在 devserver 上分别按旧路径和 `ContextBranch` 路径发起 provider 请求，并直接读取 Anthropic usage。两侧请求的 system、历史消息和 provider 参数完全一致；每组均在同一测试进程中连续运行，避免把首次冷启动误判为缓存差异。
+为补齐上项，使用同一真实 trace `eb8246189476` 的连续 3 个 round，在测试环境中分别按旧路径和 `ContextBranch` 路径发起 provider 请求，并直接读取 Anthropic usage。两侧请求的 system、历史消息和 provider 参数完全一致；每组均在同一测试进程中连续运行，避免把首次冷启动误判为缓存差异。
 
 | 分支 | round 数 | fresh input | cache_read | 总输入 | 综合命中率 |
 |---|---:|---:|---:|---:|---:|

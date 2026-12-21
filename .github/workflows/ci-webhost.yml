@@ -1,0 +1,95 @@
+name: webhost
+on:
+  workflow_call:
+permissions:
+  contents: read
+
+jobs:
+  isolated:
+    name: 独立单元与模拟路由
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - name: 安装 WebHost、共享包与 Vite 测试依赖
+        run: |
+          pnpm install --filter @gugu/web-host... --filter @gugu/ui... --frozen-lockfile
+          pnpm --filter @gugu/web-host build
+      - run: node scripts/ci/webhost.ts 0 4
+      - name: WebHost 类型检查
+        working-directory: apps/web-host
+        run: pnpm exec tsc -p tsconfig.json
+      - name: 第三方许可检查
+        run: |
+          node --test scripts/licenses/*.test.ts
+          node scripts/licenses/generate-licenses.ts
+          node scripts/licenses/check-licenses.ts
+
+  web-host:
+    name: 服务集成 · ${{ matrix.shard }}/4
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: web_test
+          POSTGRES_USER: web_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U web_test -d web_test"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+      redis:
+        image: redis:8
+        ports: ['127.0.0.1:6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      GUGU_WEBUI_TEST_DATABASE_URL: &db postgres://web_test@127.0.0.1:5432/web_test
+      GUGU_IM_GATEWAY_TEST_DATABASE_URL: *db
+      GUGU_DESKTOP_AUTH_TEST_DATABASE_URL: *db
+      # 1–5 分配给独立服务，6、8、12–14 留给专项测试，9 用于 Web Host。
+      GUGU_WEBUI_TEST_REDIS_URL: redis://127.0.0.1:6379/9
+      GUGU_IM_GATEWAY_TEST_REDIS_URL: redis://127.0.0.1:6379/1
+      GUGU_IM_BOOTSTRAP_TEST_REDIS_URL: redis://127.0.0.1:6379/2
+      GUGU_DESKTOP_AUTH_TEST_REDIS_URL: redis://127.0.0.1:6379/3
+      GUGU_TEST_REDIS_URL: redis://127.0.0.1:6379/4
+      GUGU_WORKER_TEST_REDIS_URL: redis://127.0.0.1:6379/5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - name: 安装音视频集成测试依赖
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: 安装 WebHost、共享包与 Vite 测试依赖
+        run: |
+          pnpm install --filter @gugu/web-host... --filter @gugu/ui... --frozen-lockfile
+          pnpm --filter @gugu/web-host build
+      - name: 在临时 PostgreSQL 执行和校验迁移
+        env:
+          GUGU_WEBUI_DATABASE_URL: postgres://web_test@127.0.0.1:5432/web_test
+          GUGU_WEBUI_REDIS_URL: redis://127.0.0.1:6379/9
+        run: |
+          export SECRET_KEY
+          SECRET_KEY=$(openssl rand -hex 32)
+          export GUGU_CONFIG_OVERRIDE_FILE="$RUNNER_TEMP/override.json"
+          export STORAGE__LOCAL_PATH="$RUNNER_TEMP/storage"
+          mkdir -p "$STORAGE__LOCAL_PATH"
+          printf '{}\n' > "$GUGU_CONFIG_OVERRIDE_FILE"
+          echo "GUGU_CONFIG_OVERRIDE_FILE=$GUGU_CONFIG_OVERRIDE_FILE" >> "$GITHUB_ENV"
+          node apps/web-host/dist/migrate.js apply
+          node apps/web-host/dist/migrate.js check
+      - name: 隔离服务串行回归
+        run: node scripts/ci/webhost.ts ${{ matrix.shard }} ${{ strategy.job-total }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timings-${{ matrix.shard }}
+          path: apps/web-host/timings.json

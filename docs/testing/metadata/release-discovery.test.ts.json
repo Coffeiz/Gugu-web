@@ -1,0 +1,10 @@
+{
+  "apps/web-host/tests/release-discovery.test.ts": {
+    "domain": "admin",
+    "layer": "L1",
+    "owner": "apps/web-host/src/modules/admin/releases.ts",
+    "productionEntry": "Web Host 版本状态接口",
+    "keyBehavior": "管理员共享版本状态，手动检查立即刷新，普通用户不能触发请求",
+    "ci": "web-host"
+  }
+}

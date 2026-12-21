@@ -1,5 +1,7 @@
 # INVEST：强制工具选择（`tool_choice`）在群聊选择门的可用性实测
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 日期：2026-10-27
 > 结论摘要：**强制 `tool_choice` 不能一刀切启用**。它能否用取决于 provider × 协议 × thinking 三者组合，且判错会让整轮请求 400、直接打断群聊 run。最终采用「提示词 + 协议检测 + 纠错轮」的 provider 无关方案。
 
@@ -107,4 +109,4 @@ PYTHONPATH=. .venv/bin/python scripts/diagnostics/probe_forced_tool_choice.py \
     --allow-real-llm --warmup 2 --prefix-chars 30000
 ```
 
-可在 devserver 或本地测试环境运行；部分 provider 需要该环境自身的凭据与额度。本地与 devserver 的 `config.override.json` 是各自独立的一份，凭据不通用。
+可在测试环境中或本地测试环境运行；部分 provider 需要该环境自身的凭据与额度。本地与测试环境的 `config.override.json` 是各自独立的一份，凭据不通用。

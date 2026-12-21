@@ -16,7 +16,7 @@
 
 | 项目 | 值 |
 |---|---|
-| 环境 | devserver（<测试网络地址>） |
+| 环境 | 测试环境（<测试网络地址>） |
 | 数据 | 当前测试账号的 owner 记忆与两个 QQ 群 scope |
 | 检索来源 | Memory |
 | 词法检索 | Rust sidecar；不可用时使用 LegacyBM25 回退 |
@@ -49,7 +49,7 @@ GTA 6
 
 ## 3. Embedding 前置检查与补测
 
-devserver 当前配置为：
+测试环境当前配置为：
 
 ```text
 embedding.enabled = true
@@ -299,7 +299,7 @@ xychart-beta
 
 ## 10. 2026-08-24 embedding 开启后的补测结论
 
-本次只改变了 devserver 的 embedding 开关，没有修改仓库代码。验证结果：
+本次只改变了测试环境的 embedding 开关，没有修改仓库代码。验证结果：
 
 1. 配置开关已为 `true`；
 2. 当前模型的文本兼容接口仍为 404；

@@ -1,5 +1,7 @@
 # PRD-DEPLOY-2 Phase 1.6：Compose 沙箱拓扑收敛
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 问题
 
 默认 Compose 仍单独编排 `sandboxd` 与 `egress-proxy`，离线覆盖层还要求额外挂载沙箱 bundle manifest；生产分体 Compose 也把 Rootless manager 和 egress helper 的生命周期绑在同一个文件中。这与“一体化 app 自带 manager、分体业务部署由 external manager 管理”的部署边界不一致。

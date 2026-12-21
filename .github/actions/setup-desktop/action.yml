@@ -1,0 +1,21 @@
+name: setup-desktop
+description: setup-desktop
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-workspace
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cache/electron
+          ~/.cache/electron-builder
+          ~/Library/Caches/electron
+          ~/Library/Caches/electron-builder
+          ~/AppData/Local/electron/Cache
+          ~/AppData/Local/electron-builder/Cache
+        key: desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+    - name: 安装 Electron、Core 与现有前端依赖
+      shell: bash
+      run: |
+        pnpm --filter @gugu/desktop... --filter @gugu/ui... --filter @gugu/web-host... install --frozen-lockfile
+        node apps/desktop/node_modules/electron/install.js

@@ -7,7 +7,6 @@ packages/*/dist/
 *.tsbuildinfo
 .env
 .env.local
-backend/.venv/
 frontend/node_modules/
 frontend/dist/
 __pycache__/

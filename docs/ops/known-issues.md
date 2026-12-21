@@ -1,6 +1,6 @@
 # 已知问题
 
-记录需要跨版本留意的问题，包括仍在调查的故障和已确认的第三方平台/协议限制。跟 `CHANGELOG.md`（对外可见的改动记录）和 `DEVLOG.md`（开发过程流水账）不同，这里只放结论性的问题状态和排查入口，不记逐步开发流水；未查明根因的条目必须明确标注“调查中”，不得写成已经确认的平台限制。
+这里记录影响使用的已知问题、适用版本和复现条件。仍在调查的现象标注“调查中”。用户可见的改动见[更新日志](../../CHANGELOG.md)，排查过程见[开发记录](../devlog/README.md)。
 
 格式：
 
@@ -15,6 +15,22 @@
 ```
 
 ---
+
+## 2026-12-13 · Web Host 后台子任务的命令确认没有操作选项
+
+- 影响范围为启用隔离 Shell 的原生 Linux Web Host，普通模式下由 Searcher 子任务向父会话申请确认。
+- [生产入口集成测试](../../apps/web-host/tests/host/main/agent/searcher.integration.test.ts)在绑定项目的会话中派单。父任务登记后台等待并结束后，子任务进入 `waiting`，从父会话恢复的确认卡片没有可选动作。自动模式的同一项目写入和普通主会话的确认续跑均能完成。
+- [子任务的确认资格检查](../../apps/web-host/src/modules/agent/tools/confirm.ts)识别尚未结束的后台等待。[历史交互查询](../../packages/core/src/agent/sessions/interaction-history.ts)和[确认续跑](../../apps/web-host/src/modules/agent/interactions/resume.ts)在 PostgreSQL 上只认可运行中或等待中的父任务。
+- 可由主会话直接执行需要确认的操作。后续核对三处的判断条件，并覆盖父任务取消、超时、错误归属和确认重放。
+
+## 2026-12-09 · 调查中：QQ 合并转发在 Bot 入站正文中重复展开
+
+- 现象：QQ 客户端的合并转发卡片显示 3 条图片消息，咕咕聊天中却显示 6 条转发条目。
+- 影响范围：已在桌面 QQ 群聊复现。Web Host 使用相同的 QQ 解析逻辑，尚未独立实测。
+- 复现条件：在 QQ 群里发送一份含 3 张不同图片的合并转发，对比客户端卡片和 Bot 收到的消息正文。
+- 当前结论：探针在咕咕解析前记录到一个 QQ 群消息事件，其 `content` 已按 `A、B、C、A、B、C` 展开。样本没有可用于逐条去重的结构化子消息 ID。QQ 内部的重复环节待确认。[复现记录](../devlog/2026-12-09-QQ合并转发入站正文重复展开.md)
+- 临时规避：需要咕咕识图时可直接发送原图附件，绕开合并转发格式。
+- 后续跟进：向 QQ 核查 Bot 事件的转发序列化行为。评估共享网关兼容时，保留用户有意重复发送的消息。
 
 ## 2026-10-18 · 调查中：BYOK Responses 的 Shell 续答间歇性失败
 
@@ -37,7 +53,7 @@
 ## 2026-07-10 · 微信（iLink）引用消息无法识别原文
 
 - 现象：在微信里引用一条历史消息（无论是引用咕咕的回复还是引用用户自己发的文字）发送后，`getupdates` 拿到的 `ref_msg.message_item`（type=0）只有 `msg_id`/`create_time_ms`/`update_time_ms`/`is_completed`/空的 `button_item_list`，不带任何原文内容。
-- 影响范围：微信 iLink 适配器（[backend/agent/gateway/wechat.py](../../backend/agent/gateway/wechat.py)）的引用文字识别；引用图片不受影响（图片走独立的 CDN 下载逻辑，已修复，见下方"引用图片下载失败"记录于 devlog）。
+- 影响范围：微信 iLink 适配器（[当前引用解析入口](../../packages/gateway/src/platforms/wechat/message.ts)）的引用文字识别；引用图片不受影响（图片走独立的 CDN 下载逻辑，已修复，见下方"引用图片下载失败"记录于 devlog）。
 - 复现条件：任意一条被引用的文字消息，不区分发送者。
 - 当前结论：iLink `getupdates` 接口本身就不回传引用消息的原文，跟发消息的是谁无关，是平台/协议限制，不是解析代码漏字段或判断错类型。对照过两份参考实现：
   - 本地 `qwenpaw` 项目里没有对应的兜底方案；

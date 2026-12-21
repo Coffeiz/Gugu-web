@@ -1,7 +1,9 @@
 # PERF：RAG 完整召回链路 A/B 重放与 hybrid 混合检索延迟发现
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 日期：2026-09-14
-> 环境：devserver（i7-6700 @ 3.4GHz）vs 本机（Apple M2），同一真实 owner 数据（21k 持久文档 / 64MB 快照 / 838 条记忆 / 20MB memory_vec.json）
+> 环境：测试环境（i7-6700 @ 3.4GHz）vs 本机（Apple M2），同一真实 owner 数据（21k 持久文档 / 64MB 快照 / 838 条记忆 / 20MB memory_vec.json）
 > 方法：从 LoopScope collector 提取 5 个真实 run 的用户 query，构造 worker 协议级重放脚本，双机交替执行 `prepare_memory` + `unified_query`
 > 主提交：重放所测代码为 `d265c8a6`（dedup 塌缩）与 `9613a2b4`（延迟落盘）
 
@@ -21,7 +23,7 @@
 
 ### 热态（每轮增量）
 
-| query（真实用户消息） | Mac M2 | devserver i7-6700 |
+| query（真实用户消息） | Mac M2 | 测试环境 i7-6700 |
 |---|---|---|
 | 「bm25的rag数据是哪里的？」 | 120 / 67ms | 178ms |
 | 「具体数据是什么样的」 | 56ms | 139ms |
@@ -29,11 +31,11 @@
 | 「端到端延迟数据是什么」 | 65ms | 170ms |
 | **平均** | **73ms** | **166ms（2.3×）** |
 
-分段（devserver）：prepare_memory ~80–102ms + unified_query ~58–88ms；Mac：33–54ms + 23–66ms。
+分段（测试环境）：prepare_memory ~80–102ms + unified_query ~58–88ms；Mac：33–54ms + 23–66ms。
 
 ### 冷启动
 
-| | Mac M2 | devserver |
+| | Mac M2 | 测试环境 |
 |---|---|---|
 | 恢复 + 启动 | 2,396ms | 4,194ms（2.1×） |
 | **合计** | **~2.4s** | **~4.4s** |
@@ -54,7 +56,7 @@
 
 ## 4. 结论
 
-1. worker 侧计算 Mac 比 devserver 快 2.1–2.3×（恢复 2.4s vs 4.2s；热态 73ms vs 166ms），但绝对值都小——**迁移硬件的体感收益有限**。
+1. worker 侧计算 Mac 比测试环境快 2.1–2.3×（恢复 2.4s vs 4.2s；热态 73ms vs 166ms），但绝对值都小——**迁移硬件的体感收益有限**。
 2. 生产热态 ~1s 的构成 = worker 计算 ~150ms + query 向量外部调用 ~200–400ms + 20MB 向量解析 ~200ms + Python 调度/回连剩余。**下一个值得做的优化是向量缓存增量化**（同时利好冷热），query 向量缓存次之。
 3. hybrid-rrf 是功能变重（召回质量换延迟），不是性能退化；对比延迟时必须区分 fusion 模式——**重放/基准必须带上与生产一致的 `vector_version`**，否则测的不是同一条链路（本次方法论教训）。
 4. 数据安全：真实快照与记忆副本仅存于受控目录（Mac `<本地基准数据目录>`，0700），`/tmp` 中的非脱敏副本与凭据文件已全部删除。
