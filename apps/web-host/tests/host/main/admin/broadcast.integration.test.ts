@@ -27,7 +27,7 @@ test('生产广播真实PG/Redis/SSE闭环，定向隔离且离线上线可补�
    CREATE TABLE audit_logs(id serial PRIMARY KEY,username text,action text,description text,ip text,created_at timestamptz)`)
   const owner=randomUUID(),other=randomUUID();await pool.query("INSERT INTO users(id,username,email,is_active,account_status,security_version,created_at) VALUES($1,'小北','a@example.test',true,'active',1,'2025-01-01'),($2,'小月','b@example.test',true,'active',1,'2025-01-01')",[owner,other])
   const override=join(root,'config.json');await writeFile(override,'{}')
-  const secret='synthetic-broadcast-secret',port=await freePort(),env={GUGU_WEBUI_DATABASE_URL:scoped.toString(),GUGU_WEBUI_SECRET_KEY:secret,GUGU_CONFIG_OVERRIDE_FILE:override,GUGU_WEBUI_HOST:'127.0.0.1',GUGU_WEBUI_PORT:String(port),GUGU_WEBUI_REDIS_URL:redis!,STORAGE__LOCAL_PATH:root,ADMIN_USERNAME:'synthetic-admin',ADMIN_PASSWORD:'synthetic-password'}
+  const secret='synthetic-broadcast-secret',port=await freePort(),env={GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_REPEATING_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_DATABASE_URL:scoped.toString(),GUGU_WEBUI_SECRET_KEY:secret,GUGU_CONFIG_OVERRIDE_FILE:override,GUGU_WEBUI_HOST:'127.0.0.1',GUGU_WEBUI_PORT:String(port),GUGU_WEBUI_REDIS_URL:redis!,STORAGE__LOCAL_PATH:root,ADMIN_USERNAME:'synthetic-admin',ADMIN_PASSWORD:'synthetic-password'}
   host=await startServer(env)
   const auth={authorization:`Bearer ${signedUserToken(secret,owner)}`},foreign={authorization:`Bearer ${signedUserToken(secret,other)}`}
   const stream=await fetch(`http://127.0.0.1:${port}/api/v1/live/stream`,{headers:auth,signal:abort.signal});assert.equal(stream.status,200)

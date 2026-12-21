@@ -41,7 +41,7 @@ test('生产管理员通知历史经过真实认证和Core PG，删除幂等且�
     const address = server.address()
     assert.ok(address && typeof address !== 'string')
     await new Promise<void>(resolve => server.close(() => resolve()))
-    host = await startServer({ GUGU_WEBUI_DATABASE_URL: scoped.toString(), GUGU_WEBUI_SECRET_KEY: 'synthetic-notification-secret',
+    host = await startServer({ GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_REPEATING_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_DATABASE_URL: scoped.toString(), GUGU_WEBUI_SECRET_KEY: 'synthetic-notification-secret',
       GUGU_CONFIG_OVERRIDE_FILE: override, GUGU_WEBUI_HOST: '127.0.0.1', GUGU_WEBUI_PORT: String(address.port), GUGU_WEBUI_REDIS_URL: '',
       STORAGE__LOCAL_PATH: root, ADMIN_USERNAME: 'synthetic-admin', ADMIN_PASSWORD: 'synthetic-password' })
     assert.equal((await host.app.inject({ url: '/api/v1/admin/notifications/history' })).statusCode, 401)

@@ -27,7 +27,7 @@ test('生产导出下载、HttpOnly 票据与属主删除闭环，读取失败�
   await pool.query("INSERT INTO users(id,username,email,is_active,account_status,security_version,created_at) VALUES($1,'小北','a@example.test',true,'active',1,'2025-01-01'),($2,'小月','b@example.test',true,'active',1,'2025-01-01')",[owner,other])
   await pool.query("INSERT INTO data_export_jobs VALUES($1,$2,'ready',$3,$4,$5,$6)",[job,owner,key,encrypted.length,sha,new Date(Date.now()+3600000).toISOString()])
   const override=join(root,'config.json');await import('node:fs/promises').then(fs=>fs.writeFile(override,'{}'))
-  host=await startServer({GUGU_WEBUI_DATABASE_URL:scoped.toString(),GUGU_WEBUI_SECRET_KEY:'synthetic-secret',GUGU_CONFIG_OVERRIDE_FILE:override,GUGU_WEBUI_HOST:'127.0.0.1',GUGU_WEBUI_PORT:String(await port()),GUGU_WEBUI_REDIS_URL:'',STORAGE__LOCAL_PATH:root})
+  host=await startServer({GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_REPEATING_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_DATABASE_URL:scoped.toString(),GUGU_WEBUI_SECRET_KEY:'synthetic-secret',GUGU_CONFIG_OVERRIDE_FILE:override,GUGU_WEBUI_HOST:'127.0.0.1',GUGU_WEBUI_PORT:String(await port()),GUGU_WEBUI_REDIS_URL:'',STORAGE__LOCAL_PATH:root})
   const headers={authorization:`Bearer ${signedUserToken('synthetic-secret',owner)}`},foreign={authorization:`Bearer ${signedUserToken('synthetic-secret',other)}`},base=`/api/v1/data-portability/exports/${job}`
   assert.equal((await host.app.inject({url:`${base}/download`})).statusCode,401)
   assert.equal((await host.app.inject({url:`${base}/download`,headers:foreign})).statusCode,404)

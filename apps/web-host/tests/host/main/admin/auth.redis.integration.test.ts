@@ -34,7 +34,7 @@ test('生产 Host 使用共享 Redis 撤销版本并在 Redis 故障时拒绝认
   try {
     await writeFile(overridePath, '{}')
     await pool.query('CREATE TABLE audit_logs(id serial PRIMARY KEY,username text NOT NULL,action text NOT NULL,description text NOT NULL,ip text,created_at timestamptz NOT NULL)')
-    const env = { GUGU_WEBUI_DATABASE_URL: scoped.toString(), GUGU_WEBUI_SECRET_KEY: 'synthetic-admin-main-secret',
+    const env = { GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_REPEATING_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_DATABASE_URL: scoped.toString(), GUGU_WEBUI_SECRET_KEY: 'synthetic-admin-main-secret',
       GUGU_CONFIG_OVERRIDE_FILE: overridePath, GUGU_WEBUI_HOST: '127.0.0.1', GUGU_WEBUI_REDIS_URL: redisUrl!,
       ADMIN_USERNAME: 'synthetic-admin', ADMIN_PASSWORD: 'synthetic-password' }
     for (let i = 0; i < 2; i++) hosts.push(await startServer({ ...env, GUGU_WEBUI_PORT: String(await freePort()) }))

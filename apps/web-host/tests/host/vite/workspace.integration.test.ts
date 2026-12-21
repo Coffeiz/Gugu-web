@@ -59,7 +59,7 @@ test('Vite→Node Host→isolated PostgreSQL keeps Local workspace directory CRU
         ON workspace_directories(user_id, name) WHERE deleted_at IS NULL;
       CREATE TABLE workspaces (
         id serial PRIMARY KEY, user_id uuid NOT NULL, name text NOT NULL, kind text NOT NULL,
-        directory_id integer, enabled boolean NOT NULL, is_default boolean NOT NULL DEFAULT false,
+        directory_id integer, is_default boolean NOT NULL DEFAULT false,
         created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
       );
       CREATE TABLE files (

@@ -1,3 +1,6 @@
+import { initializeSchema } from '../../../../database/src/migrations/baseline/sqlite.js'
+import { logicalMigrations } from '../../../../database/src/migrations/catalog.js'
+import { migrateSqliteLogical } from '../../../../database/src/sqlite/logical-migrations.js'
 import { withVoiceHistory } from '../../../src/agent/attachments/current-turn.js'
 import SQLite from 'better-sqlite3'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -114,28 +117,18 @@ it('升级旧附件表保留记录和字节，拒绝再写旧路径', async () =
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-attachment-cutover-'))
   const path = join(directory, 'core.db')
   try {
-    await initializeSqlite(path)
-    const { runtime, ownerId } = await openSqliteRuntime(path)
-    const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
-    await runtime.close()
     const old = new SQLite(path)
-    const owner = ownerId.replaceAll('-', '')
     const id = 'a'.repeat(32)
+    let sessionId: number | bigint
+    let ownerId: string
+    let owner: string
     try {
-      const { sql: schema } = old.prepare("SELECT sql FROM sqlite_schema WHERE name='chat_attachments'").get() as { sql: string }
-      old.exec('DROP TABLE chat_attachments')
-      old.exec(schema.replace('.chat_attachments/', 'agent-attachments/'))
-      // 从 0074 起重放后续迁移，新增的表、触发器和列一并还原成旧库状态。
-      old.prepare("DELETE FROM gugu_logical_migrations WHERE id >= '0074_desktop_chat_attachment_directory'").run()
-      old.exec('DROP TRIGGER IF EXISTS desktop_contact_insert')
-      old.exec('DROP TRIGGER IF EXISTS desktop_contact_update')
-      old.exec('DROP TRIGGER IF EXISTS desktop_contact_delete')
-      old.exec('DROP TABLE IF EXISTS desktop_contact_clock')
-      old.exec('DROP TABLE IF EXISTS desktop_contact_sync')
-      old.exec('DROP TABLE IF EXISTS agent_session_send_receipts')
-      old.exec('ALTER TABLE agent_messages DROP COLUMN origin')
-      old.exec('ALTER TABLE projects DROP COLUMN contact_id')
-      old.exec('ALTER TABLE calendar_events DROP COLUMN contact_id')
+      initializeSchema(old)
+      migrateSqliteLogical(old, 'apply', logicalMigrations.filter(item => item.id < '0074'))
+      ownerId = old.prepare("SELECT value FROM core_runtime_meta WHERE key='owner_id'").pluck().get() as string
+      owner = ownerId.replaceAll('-', '')
+      sessionId = old.prepare(`INSERT INTO conversation_sessions(user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
+        VALUES (?,'合成会话',0,'',1,'2026-01-01','2026-01-01')`).run(owner).lastInsertRowid
       old.prepare(`INSERT INTO chat_attachments(attach_id,user_id,storage_key,name,ext,kind,size,state,created_at)
         VALUES (?,?,?,'旧附件','txt','text',0,'draft','2026-01-01')`).run(id, owner, `agent-attachments/${id}`)
     } finally { old.close() }
@@ -145,7 +138,7 @@ it('升级旧附件表保留记录和字节，拒绝再写旧路径', async () =
     try {
       expect((await sql`SELECT storage_key FROM chat_attachments`.execute(upgraded.runtime.db)).rows).toEqual([{ storage_key: `.chat_attachments/${id}` }])
       expect(await readFile(join(directory, '.chat_attachments', id), 'utf8')).toBe('')
-      expect((await sql`SELECT id FROM agent_sessions WHERE id=${session.id}`.execute(upgraded.runtime.db)).rows).toHaveLength(1)
+      expect((await sql`SELECT id FROM agent_sessions WHERE id=${sessionId}`.execute(upgraded.runtime.db)).rows).toHaveLength(1)
       await expect(sql`INSERT INTO chat_attachments(attach_id,user_id,storage_key,name,ext,kind,size,state,created_at)
         VALUES (${id},${owner},${'agent-attachments/' + id},'旧附件','txt','text',0,'draft','2026-01-01')`.execute(upgraded.runtime.db)).rejects.toThrow()
       const store = createDesktopChatAttachmentStore(upgraded.runtime.db)

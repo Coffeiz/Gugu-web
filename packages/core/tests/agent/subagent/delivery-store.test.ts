@@ -1,3 +1,7 @@
+import SQLite from 'better-sqlite3'
+import { initializeSchema } from '../../../../database/src/migrations/baseline/sqlite.js'
+import { logicalMigrations } from '../../../../database/src/migrations/catalog.js'
+import { migrateSqliteLogical } from '../../../../database/src/sqlite/logical-migrations.js'
 import { createSqliteAgentSessionSource } from '../../../src/agent/context/sqlite-source.js'
 import { admitSqliteBackgroundWake } from '../../../src/agent/run/sqlite-admission.js'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -34,35 +38,30 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
   const path = join(directory, 'agent.sqlite')
   const secret = '合成迁移密钥'
   try {
-    await initializeSqlite(path)
-    const first = await openSqliteRuntime(path)
+    const currentPath = join(directory, 'current.sqlite')
+    await initializeSqlite(currentPath)
+    const first = await openSqliteRuntime(currentPath)
     let parent, child
     try {
       const session = await first.runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, first.ownerId, '合成父会话'))
       parent = { ownerId: first.ownerId, sessionId: String(session.id), runId: '原始父运行' }
       const store = createSubagentDeliveryStore(first.runtime.db, secret, undefined, 'sqlite')
       child = await store.admit(parent, '派单', '合成请求', { input: { task: '合成任务' }, modelIdentity: '合成模型' })
-      await first.runtime.db.transaction().execute(async tx => {
-        await sql`INSERT INTO agent_subagent_sessions(child_run_id,child_session_id)
-          SELECT child_run_id,child_session_id FROM agent_subagent_executions`.execute(tx)
-        await sql`INSERT INTO agent_subagent_launches(child_run_id,nonce,payload)
-          SELECT child_run_id,nonce,payload FROM agent_subagent_executions`.execute(tx)
-        // 模拟 0073 之前的连续迁移记录，重新打开时一并重放后续 SQLite 迁移。
-        await sql`DELETE FROM gugu_logical_migrations WHERE id >= '0073_desktop_subagent_executions'`.execute(tx)
-        await sql`DROP TABLE agent_subagent_executions`.execute(tx)
-        await sql`DROP TABLE agent_subagent_bindings`.execute(tx)
-        // 后续迁移新增的表、触发器和列一并还原，保证重放顺序与真实旧库一致。
-        await sql`DROP TRIGGER IF EXISTS desktop_contact_insert`.execute(tx)
-        await sql`DROP TRIGGER IF EXISTS desktop_contact_update`.execute(tx)
-        await sql`DROP TRIGGER IF EXISTS desktop_contact_delete`.execute(tx)
-        await sql`DROP TABLE IF EXISTS desktop_contact_clock`.execute(tx)
-        await sql`DROP TABLE IF EXISTS desktop_contact_sync`.execute(tx)
-        await sql`DROP TABLE IF EXISTS agent_session_send_receipts`.execute(tx)
-        await sql`ALTER TABLE agent_messages DROP COLUMN origin`.execute(tx)
-        await sql`ALTER TABLE projects DROP COLUMN contact_id`.execute(tx)
-        await sql`ALTER TABLE calendar_events DROP COLUMN contact_id`.execute(tx)
-      })
     } finally { await first.runtime.close() }
+    const old = new SQLite(path)
+    try {
+      initializeSchema(old, parent.ownerId)
+      migrateSqliteLogical(old, 'apply', logicalMigrations.filter(item => item.id < '0073'))
+      old.prepare('ATTACH DATABASE ? AS current_fixture').run(currentPath)
+      old.exec(`
+        INSERT INTO conversation_sessions SELECT * FROM current_fixture.agent_sessions;
+        INSERT INTO agent_subagent_deliveries SELECT * FROM current_fixture.agent_subagent_deliveries;
+        INSERT INTO agent_subagent_sessions(child_run_id,child_session_id)
+          SELECT child_run_id,child_session_id FROM current_fixture.agent_subagent_executions;
+        INSERT INTO agent_subagent_launches(child_run_id,nonce,payload)
+          SELECT child_run_id,nonce,payload FROM current_fixture.agent_subagent_executions;
+      `)
+    } finally { old.close() }
     const reopened = await openSqliteRuntime(path)
     try {
       const store = createSubagentDeliveryStore(reopened.runtime.db, secret, undefined, 'sqlite')

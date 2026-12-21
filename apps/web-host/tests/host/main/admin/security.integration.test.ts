@@ -65,7 +65,7 @@ test('生产 Host 安全事件 API 经 Core 查询正式迁移的 PostgreSQL，�
     const configPath = join(root, 'config.test.json')
     await writeFile(configPath, '{}')
     host = await startServer({
-      GUGU_WEBUI_DATABASE_URL: scoped.toString(), GUGU_WEBUI_SECRET_KEY: secret,
+      GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_REPEATING_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_DATABASE_URL: scoped.toString(), GUGU_WEBUI_SECRET_KEY: secret,
       GUGU_CONFIG_OVERRIDE_FILE: configPath, STORAGE__LOCAL_PATH: join(root, 'storage'),
       GUGU_WEBUI_HOST: '127.0.0.1', GUGU_WEBUI_PORT: String(await freePort()),
       GUGU_WEBUI_REDIS_URL: '', ADMIN_USERNAME: 'synthetic-admin', ADMIN_PASSWORD: 'synthetic-password',

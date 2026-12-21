@@ -38,7 +38,7 @@ test('生产Host只读取当前认证用户的导入导出状态，不暴露内�
     const override=join(root,'config.json');await writeFile(override,'{}')
     const socket=createServer();await new Promise<void>(resolve=>socket.listen(0,'127.0.0.1',resolve));const address=socket.address();assert.ok(address&&typeof address!=='string');await new Promise<void>(resolve=>socket.close(()=>resolve()))
     const secret='synthetic-portability-secret'
-    host=await startServer({GUGU_WEBUI_DATABASE_URL:scoped.toString(),GUGU_WEBUI_SECRET_KEY:secret,GUGU_CONFIG_OVERRIDE_FILE:override,GUGU_WEBUI_HOST:'127.0.0.1',GUGU_WEBUI_PORT:String(address.port),GUGU_WEBUI_REDIS_URL:'',STORAGE__LOCAL_PATH:root,LOOPSCOPE_ENDPOINT:`http://127.0.0.1:${collectorAddress.port}`})
+    host=await startServer({GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_REPEATING_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_DATABASE_URL:scoped.toString(),GUGU_WEBUI_SECRET_KEY:secret,GUGU_CONFIG_OVERRIDE_FILE:override,GUGU_WEBUI_HOST:'127.0.0.1',GUGU_WEBUI_PORT:String(address.port),GUGU_WEBUI_REDIS_URL:'',STORAGE__LOCAL_PATH:root,LOOPSCOPE_ENDPOINT:`http://127.0.0.1:${collectorAddress.port}`})
     const auth={authorization:`Bearer ${signedUserToken(secret,a)}`}, other={authorization:`Bearer ${signedUserToken(secret,b)}`}
     assert.equal((await host.app.inject({url:'/api/v1/dev/loopscope/sessions'})).statusCode,401)
     const collectorRead=await host.app.inject({url:'/api/v1/dev/loopscope/sessions?tag=a&tag=b',headers:auth});assert.equal(collectorRead.statusCode,200);assert.deepEqual(collectorRead.json(),{synthetic:true})

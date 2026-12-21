@@ -215,7 +215,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
     }) as typeof setTimeout
     try {
       host = await startServer({
-      GUGU_WEBUI_DATABASE_URL: scopedUrl.toString(),
+      GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_REPEATING_TASK_WORKER_ENABLED: 'false', GUGU_WEBUI_DATABASE_URL: scopedUrl.toString(),
       GUGU_WEBUI_SECRET_KEY: secret,
       GUGU_CONFIG_OVERRIDE_FILE: overridePath,
       GUGU_WEBUI_HOST: '127.0.0.1',

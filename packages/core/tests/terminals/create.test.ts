@@ -18,9 +18,9 @@ function setup() {
     pty_pid INTEGER,pty_sandbox_id TEXT,pty_cols INTEGER,pty_rows INTEGER,
     created_at TEXT NOT NULL,updated_at TEXT NOT NULL,closed_at TEXT
   ); CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
-  CREATE TABLE workspaces(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL,enabled INTEGER NOT NULL);`)
+  CREATE TABLE workspaces(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);`)
   native.prepare('INSERT INTO agent_sessions VALUES(?,?)').run(71, owner.replaceAll('-', ''))
-  native.prepare('INSERT INTO workspaces VALUES(?,?,?)').run(41, owner.replaceAll('-', ''), 1)
+  native.prepare('INSERT INTO workspaces VALUES(?,?)').run(41, owner.replaceAll('-', ''))
   return { native, db }
 }
 
@@ -48,17 +48,15 @@ test('终端创建按 owner 校验绑定、权限和模式，持久化 DTO 并�
   } finally { await state.db.destroy(); state.native.close() }
 })
 
-test('终端创建拒绝跨 owner 会话/工作区、停用工作区和缺少 Shell/PTY 权限', async () => {
+test('终端创建拒绝跨 owner 会话/工作区和缺少 Shell/PTY 权限', async () => {
   const state = setup()
   try {
     state.native.prepare('INSERT INTO agent_sessions VALUES(?,?)').run(72, other.replaceAll('-', ''))
-    state.native.prepare('INSERT INTO workspaces VALUES(?,?,?)').run(42, other.replaceAll('-', ''), 1)
-    state.native.prepare('INSERT INTO workspaces VALUES(?,?,?)').run(43, owner.replaceAll('-', ''), 0)
+    state.native.prepare('INSERT INTO workspaces VALUES(?,?)').run(42, other.replaceAll('-', ''))
     const create = createTerminalCreator(state.db, 'sqlite', async () => {}, { workspaceSupported: true })
     const input = { name: '终端', sessionId: null, workspaceId: null, mode: 'agent-events' as const, ...allowed, ptyEnabled: false, origin: null }
     await assert.rejects(create(owner, { ...input, sessionId: 72 }), (e: unknown) => e instanceof CoreError && e.code === 'not_found')
     await assert.rejects(create(owner, { ...input, workspaceId: 42 }), (e: unknown) => e instanceof CoreError && e.code === 'not_found')
-    await assert.rejects(create(owner, { ...input, workspaceId: 43 }), (e: unknown) => e instanceof CoreError && e.code === 'not_found')
     await assert.rejects(create(owner, { ...input, preferences: { shell_enabled: false } }), (e: unknown) => (e as { statusCode?: number }).statusCode === 403)
     await assert.rejects(create(owner, { ...input, mode: 'interactive-pty' }), (e: unknown) => (e as { statusCode?: number }).statusCode === 403)
     assert.equal((state.native.prepare('SELECT count(*) AS n FROM terminal_sessions').get() as { n: number })?.n, 0)
