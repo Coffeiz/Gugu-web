@@ -28,6 +28,7 @@ patch('node_modules/libnpmdiff/lib/tarball.js', 'tar.c(tarCreateOptions(manifest
   "require('node:stream/consumers').buffer(tar.c(tarCreateOptions(manifest), files))")
 const diff = 'node_modules/libnpmdiff/lib/untar.js'
 patch(diff, 'tar.list({', 'tar.listSync({ input: item,')
+patch(diff, 'filter: (path, entry) => {', 'onEntry(entry) { const path = entry.path')
 patch(diff, 'entry.concat()', 'Buffer.from(entry.bytes())')
 patch(diff, /\.on\('error',[\s\S]*?\.end\(item\)/, '')
 patch('node_modules/node-gyp/lib/install.js', 'tar.extract({\n                strip:',

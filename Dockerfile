@@ -33,7 +33,10 @@ RUN npm install --ignore-scripts --no-audit --no-fund npm@12.2.3 tar@8.1.12 \
     && cli=/tools/node_modules/npm/bin/npm-cli.js \
     && node "$cli" pack --offline \
     && node "$cli" install --offline --ignore-scripts --no-audit --no-fund ./sample-1.0.0.tgz \
-    && test -f node_modules/sample/package.json
+    && test -f node_modules/sample/package.json \
+    && mkdir modified && echo '{"name":"sample","version":"1.0.1"}' > modified/package.json \
+    && node "$cli" diff --offline --diff=./node_modules/sample --diff=./modified --diff-name-only > diff.txt \
+    && grep -qx package.json diff.txt
 
 FROM debian:bookworm-slim AS sandbox-root
 ARG DEBIAN_MIRROR=http://deb.debian.org
@@ -44,13 +47,21 @@ RUN --mount=type=bind,source=packages/sandbox/native/linux/rootfs/packages.txt,t
     && DEBIAN_FRONTEND=noninteractive xargs apt-get install -y --no-install-recommends < /tmp/base.txt \
     && python3 -m venv /tmp/build-env \
     && /tmp/build-env/bin/python -m pip install --only-binary=:all: --no-cache-dir --no-compile --target=/tmp/wheels \
-        pip==26.3.1 setuptools==84.2.1 matplotlib==3.11.2 pillow==13.0.0 fonttools==4.69.1 munkres==1.1.4 \
+        pip==26.3.1 setuptools==80.10.2 matplotlib==3.11.2 pillow==13.0.0 fonttools==4.69.1 munkres==1.1.4 \
     && sed -i '1c#!/usr/bin/python3' /tmp/wheels/bin/* \
     && cp -a /tmp/wheels/bin/. /usr/bin/ && rm -rf /tmp/wheels/bin \
     && cp -a /tmp/wheels/. /usr/lib/python3/dist-packages/ \
     && ln -s ../usr/lib/python3/dist-packages/matplotlib/mpl-data/matplotlibrc /etc/matplotlibrc \
     && rm -rf /tmp/build-env /tmp/wheels /tmp/base.txt \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+
+# pip 仍内嵌旧版 pkg_resources。改为复用兼容该接口的 setuptools，并同步依赖清单。
+RUN cd /usr/lib/python3/dist-packages \
+    && rm -rf pip/_vendor/pkg_resources && ln -s ../../pkg_resources pip/_vendor/pkg_resources \
+    && sed -i '/vendor_path :=/s/__file__/os.path.realpath(__file__)/' pkg_resources/__init__.py \
+    && sed -i 's/70\.3\.0/80.10.2/g' pip/_vendor/vendor.txt pip/_vendor/bom.cdx.json \
+    && python3 -c 'import pip._vendor.pkg_resources as pkg; assert str(pkg.parse_version("1.2")) == "1.2"' \
+    && pip --version
 
 FROM debian:bookworm-slim AS sandbox-build
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libseccomp-dev
