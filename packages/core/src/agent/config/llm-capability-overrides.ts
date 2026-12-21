@@ -1,5 +1,4 @@
 import {ensureLlmPresets,LlmStrategyConfigurationError,type LlmStrategyMutator} from './llm-strategy.js'
-import {llmAiSegment} from './llm-preset-selection.js'
 
 export class LlmCapabilityOverrideError extends Error {
  override name='LlmCapabilityOverrideError'
@@ -20,7 +19,6 @@ export function createLlmCapabilityOverrideSetter(mutate:LlmStrategyMutator,inva
    }) as Record<string,unknown>|undefined
    if(!item)throw new LlmCapabilityOverrideError('not_found','预设不存在')
    item.capability_overrides={...overrides};item.capability_checked_at='';item.capability_fingerprint=''
-   if(presets.active_id===id)document.ai=llmAiSegment(item)
   })}catch(error){if(error instanceof LlmCapabilityOverrideError)throw error;throw new LlmStrategyConfigurationError()}
   await invalidate()
   return {capability_overrides:overrides}

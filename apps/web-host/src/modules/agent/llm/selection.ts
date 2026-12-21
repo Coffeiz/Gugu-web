@@ -4,7 +4,7 @@ export interface ModelPreset extends ProviderConfig { readonly id: string }
 export class ModelPresetUnavailable extends Error {}
 export interface ModelSettingsSnapshot {
   readonly ai: ProviderConfig
-  readonly ai_presets?: { readonly items?: readonly ModelPreset[] }
+  readonly ai_presets?: { readonly initialRef?: string; readonly items?: readonly ModelPreset[] }
   readonly byokEnabled: boolean
   readonly systemPrompt: string
   /** 入队时冻结的上下文 scope key，供恢复时和可信选择策略逐项比较。 */
@@ -14,9 +14,10 @@ export interface ModelSettingsSnapshot {
 }
 
 export function createModelSelector(read: (ownerId: string, signal: AbortSignal) => Promise<ModelSettingsSnapshot>) {
-  return async (ownerId: string, signal: AbortSignal, ref = 'active') => {
+  return async (ownerId: string, signal: AbortSignal, ref?: string) => {
     const settings = await read(ownerId, signal)
     signal.throwIfAborted()
+    ref ??= settings.ai_presets?.initialRef ?? 'active'
     const model = ref === 'active'
       ? settings.ai
       : settings.ai_presets?.items?.find(item => ref === `preset:${item.id}`)

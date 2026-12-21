@@ -1,3 +1,4 @@
+import { modelIdPattern } from '../byok/model-catalog.js'
 import { applySessionPinCommand } from '@gugu/core/agent-sessions'
 import { registerAgentSessionStateRoute } from './sessions/read.js'
 import { registerAgentSessionDeleteRoute } from './sessions/delete.js'
@@ -38,7 +39,7 @@ export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions,
               const modelId = request.method === 'PUT' && request.body && typeof request.body === 'object' && 'modelId' in request.body
                 ? request.body.modelId : undefined
               if (!Number.isSafeInteger(id) || id < 1 || request.method === 'PUT'
-                && (typeof modelId !== 'string' || !/^(platform|[1-9][0-9]{0,15})$/.test(modelId)))
+                && (typeof modelId !== 'string' || !modelIdPattern.test(modelId)))
                 return reply.code(422).send({ detail: '会话模型参数无效' })
               const result = await sessionModel(userIdFromRequest(request), id, typeof modelId === 'string' ? modelId : undefined)
               return result ?? reply.code(404).send({ detail: '会话或模型不可用' })

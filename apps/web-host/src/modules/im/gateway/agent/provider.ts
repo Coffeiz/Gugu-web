@@ -1,3 +1,4 @@
+import { modelChoiceOf } from '../../../byok/model-catalog.js'
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import { stableJson, type ContextSourceSelection, type RunIdentity } from '@gugu/core/agent'
@@ -66,7 +67,7 @@ export async function createConfiguredImAgentProviderBinding(options: {
         'SELECT model_id FROM agent_sessions WHERE id=$1 AND user_id=$2', [identity.sessionId, identity.ownerId],
       )
       const id = rows[0]?.model_id
-      return id === 'platform' ? null : id == null ? undefined : Number(id)
+      return modelChoiceOf(id)
     } finally { client.release() }
   }
   return {

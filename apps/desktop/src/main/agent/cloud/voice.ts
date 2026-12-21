@@ -6,7 +6,7 @@ import { DesktopError } from '../../core-host.js'
 export function createDesktopCloudVoice(sessions: { read(): Promise<RemoteSession | null> }, request: typeof fetch) {
   async function current() {
     const session = await sessions.read()
-    if (!session || session.provider !== 'managed') return null
+    if (!session) return null
     const send = bindRemoteSession(request)(session)
     if (!send) return null
     const scope = createHash('sha256').update(JSON.stringify([session.origin, session.accountId])).digest('hex')
@@ -32,7 +32,7 @@ export function createDesktopCloudVoice(sessions: { read(): Promise<RemoteSessio
     },
     async transcribe(scope: string, raw: Uint8Array, signal: AbortSignal) {
       const binding = await current()
-      const unavailable = () => new DesktopError('model_unavailable', '咕咕云语音不可用，请检查登录状态或语音模型设置')
+      const unavailable = () => new DesktopError('model_unavailable', '远程语音不可用，请检查登录状态或语音模型设置')
       if (binding?.scope !== scope) throw unavailable()
       try {
         const response = await binding.send('/api/v1/desktop/voice/transcribe', {

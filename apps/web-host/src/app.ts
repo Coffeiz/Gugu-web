@@ -13,7 +13,12 @@ import { registerAdminRoutes } from './modules/admin/routes.js'
 export type { AuthenticatedWebUser, UserFromRequest, WriteRequestMetadata, ClientResponse, ClientCreateInput, ClientOptions, EventOptions, NotificationOptions, TrackOptions, FeedbackOptions, WebUiOptions, UserAuthOptions } from './http/options.js'
 
 export function createApp(options: WebUiOptions) {
-  const app = Fastify({ logger: false, routerOptions: { ignoreTrailingSlash: true } })
+  const app = Fastify({
+    logger: false,
+    // preClose 等待 Agent 保存检查点并归还租约，避免框架在资源释放前关闭数据库。
+    pluginTimeout: 30_000,
+    routerOptions: { ignoreTrailingSlash: true },
+  })
   const jsonParser = app.getDefaultJsonParser('error', 'error')
   app.removeContentTypeParser('application/json')
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {

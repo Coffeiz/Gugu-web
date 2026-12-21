@@ -1,3 +1,4 @@
+import { modelIdPattern } from '../byok/model-catalog.js'
 import type { FastifyInstance } from 'fastify'
 import type { UserFromRequest } from '../../app.js'
 import { parseRequestInteger, writeRequestMetadata } from '../../http/request.js'
@@ -101,7 +102,7 @@ const schema = z.object({
   enabled: boolean, event_id: integer.nullable(), workspace_id: integer.nullable(),
   authorized_tools: z.array(z.string()), email_attachment_file_paths: z.array(z.string()).max(5),
   qq_delivery: delivery, im_delivery: delivery,
-  model_id: z.string().regex(/^(platform|[1-9][0-9]{0,15})$/),
+  model_id: z.string().regex(modelIdPattern),
 })
 
 const createSchema = schema.partial().extend({ name: z.string().min(1).max(100), schedule_kind: z.enum(['once', 'cron', 'interval']) })

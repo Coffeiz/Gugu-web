@@ -1,3 +1,4 @@
+import { modelChoice } from './model-catalog.js'
 import { PassThrough, Readable } from 'node:stream'
 import { once } from 'node:events'
 import type { FastifyInstance, preHandlerHookHandler, FastifyRequest } from 'fastify'
@@ -7,7 +8,7 @@ import type { JsonObject } from '@gugu/core/providers'
 import type { DesktopByokInference } from './desktop-inference.js'
 
 const refSchema = z.string().regex(desktopAccountModelRefPattern)
-const selectionSchema = z.object({ ref: refSchema.optional(), credential_id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional() }).strict()
+const selectionSchema = z.object({ ref: refSchema.optional(), credential_id: modelChoice.optional() }).strict()
   .refine(value => value.ref === undefined || value.credential_id === undefined)
 const payloadSchema = z.record(z.string(), z.unknown())
 const responseTypes = new Set(['text/event-stream', 'application/json', 'application/x-ndjson', 'application/ndjson'])

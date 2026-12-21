@@ -38,6 +38,7 @@ test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默
       core: absent as Parameters<typeof bindWebImageGeneration>[0]['core'],
       pool: {
         async query(sql: string, args: unknown[]) {
+          if (sql.includes('user_model_presets')) return { rows: [] }
           if (sql.includes('user_provider_credentials')) {
             credentialReads++
             assert.deepEqual(args, [identity.ownerId])

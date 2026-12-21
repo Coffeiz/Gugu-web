@@ -8,11 +8,11 @@ type Credential = Envelope & { provider: string; api_format: string; base_url: s
 
 export function createPostgresVoiceAvailabilityReader(pool: Pick<Pool, 'query'>, options: {
   enabled(): boolean | Promise<boolean>
-  readBaseSettings(): VoiceAvailabilitySettings
+  readBaseSettings(owner: string): VoiceAvailabilitySettings | Promise<VoiceAvailabilitySettings>
   decrypt(envelope: Envelope): Promise<string>
 }) {
   const available = createVoiceAvailabilityReader(async ownerId => {
-    const base = options.readBaseSettings()
+    const base = await options.readBaseSettings(ownerId)
     if (!await options.enabled()) return base
     const result = await pool.query<Credential>(`SELECT provider,api_format,base_url,model,encrypted_value,nonce,encrypted_data_key,key_version
       FROM user_provider_credentials WHERE user_id=$1 AND capability='speech_to_text' AND enabled IS TRUE ORDER BY id LIMIT 1`, [ownerId])
@@ -28,7 +28,7 @@ export function createPostgresVoiceAvailabilityReader(pool: Pick<Pool, 'query'>,
       } catch { baseUrl = '' }
     }
     if (!baseUrl) return base
-    const model = row.model.trim() || base.model || ''
+    const model = row.model.trim() || String(base.model || '')
     const apiFormat = row.api_format.trim().toLowerCase() || base.api_format || 'openai'
     return {
       model,

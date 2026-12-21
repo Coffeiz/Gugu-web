@@ -21,7 +21,7 @@ import type { createLlmPresetSelection } from '@gugu/core/agent/config/llm-prese
 
 
 type Preset = Record<string, unknown> & { id: string; provider: string; api_key: string; base_url: string; model: string }
-type Config = { ai_presets?: { active_id?: string; items?: Preset[] }; ai?: Record<string, unknown> }
+type Config = { ai_presets?: { items?: Preset[] }; ai?: Record<string, unknown> }
 export interface AdminLlmPresetOptions {
   requireAdmin: preHandlerHookHandler
   read: () => Config
@@ -55,14 +55,11 @@ function fail(status: number, message: string): never {
   throw error
 }
 function presets(config: Config) {
-  if (!config.ai_presets || !Array.isArray(config.ai_presets.items)) config.ai_presets = { active_id: '', items: [] }
+  if (!config.ai_presets || !Array.isArray(config.ai_presets.items)) config.ai_presets = { items: [] }
   return config.ai_presets
 }
 function show(item: Preset, snapshot: (value: Record<string, unknown>) => Record<string, unknown>) {
   return { ...item, api_key: maskSecret(item.api_key), declared_capabilities: snapshot(item) }
-}
-function activeSegment(item: Preset) {
-  return Object.fromEntries(aiKeys.map((key) => [key, item[key] ?? defaults[key]]))
 }
 function find(config: Config, id: string) {
   const all = presets(config), item = all.items!.find((row) => row.id === id)
@@ -100,7 +97,7 @@ export function registerAdminLlmPresetRoutes(app: FastifyInstance, options: Admi
   })
   app.get('/api/v1/admin/agent/llm-presets', { preHandler }, async () => {
     const config = options.read(), collection = presets(config)
-    return { active_id: collection.active_id ?? '', items: collection.items!.map((item) => show(item, capabilitySnapshot)) }
+    return { items: collection.items!.map((item) => show(item, capabilitySnapshot)) }
   })
 
   app.post('/api/v1/admin/agent/llm-presets', { preHandler }, async (request, reply) => {
@@ -108,7 +105,6 @@ export function registerAdminLlmPresetRoutes(app: FastifyInstance, options: Admi
     const item = itemFrom(request.body as Record<string, unknown>, id)
     const result = options.mutate((config) => {
       const collection = presets(config); collection.items!.push(item)
-      if (!collection.active_id) { collection.active_id = id; config.ai = activeSegment(item) }
       return { ...item, api_key: maskSecret(item.api_key) }
     })
     await invalidate()
@@ -118,7 +114,7 @@ export function registerAdminLlmPresetRoutes(app: FastifyInstance, options: Admi
   app.put<{ Params: { preset_id: string } }>('/api/v1/admin/agent/llm-presets/:preset_id', { preHandler }, async (request) => {
     const changes = request.body as Record<string, unknown>
     const result = options.mutate((config) => {
-      const { all, item } = find(config, request.params.preset_id)
+      const { item } = find(config, request.params.preset_id)
       const nextProvider = String(changes.provider ?? item.provider), nextFormat = String(changes.api_format ?? item.api_format ?? ''), nextUrl = String(changes.base_url ?? item.base_url)
       if (item.api_key && !changes.api_key && (nextProvider !== item.provider || nextFormat !== String(item.api_format ?? '') || nextUrl.replace(/\/$/, '') !== item.base_url.replace(/\/$/, ''))) fail(422, '服务商、接口格式或地址已变更，请重新填写 API Key')
       const next: Record<string, unknown> = { ...item, ...Object.fromEntries(Object.entries(changes).filter(([key, value]) => updateFields.has(key) && value !== null)), api_key: changes.api_key || item.api_key }
@@ -127,7 +123,6 @@ export function registerAdminLlmPresetRoutes(app: FastifyInstance, options: Admi
       if (!providerSupportsSearch(String(next.provider), String(next.api_format ?? ''))) next.web_search_enabled = false
       if (changes.capability_overrides !== undefined) { next.capability_checked_at = ''; next.capability_fingerprint = '' }
       Object.assign(item, next)
-      if (all.active_id === item.id) config.ai = activeSegment(item)
       return { ...item, api_key: maskSecret(item.api_key) }
     })
     await invalidate()
@@ -138,8 +133,6 @@ export function registerAdminLlmPresetRoutes(app: FastifyInstance, options: Admi
     const id = request.params.preset_id
     const result = options.mutate((config) => {
       const all = presets(config)
-      if (all.items!.length <= 1) fail(400, '至少保留一个预设')
-      if (all.active_id === id) fail(400, '无法删除当前激活的预设，请先切换到其他预设')
       if (!all.items!.some((item) => item.id === id)) fail(404, '预设不存在')
       all.items = all.items!.filter((item) => item.id !== id)
       return { deleted: id }
@@ -148,23 +141,16 @@ export function registerAdminLlmPresetRoutes(app: FastifyInstance, options: Admi
     await audit('llm_preset.delete', { preset_id: id })
     return result
   })
-  app.post<{ Params: { preset_id: string } }>('/api/v1/admin/agent/llm-presets/:preset_id/activate', { preHandler }, async (request) => {
-    const result = options.mutate((config) => { const { all, item } = find(config, request.params.preset_id); all.active_id = item.id; config.ai = activeSegment(item); return { active_id: item.id } })
-    await invalidate()
-    await audit('llm_preset.activate', { preset_id: request.params.preset_id })
-    return result
-  })
   app.put<{ Params: { preset_id: string } }>('/api/v1/admin/agent/llm-presets/:preset_id/capability-overrides', { preHandler }, async (request) => {
     const body = request.body
     const allowed = new Set(['thinking', 'structured_json', 'structured_schema', 'tools', 'parallel_tools', 'image', 'audio', 'video'])
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.entries(body).some(([key, value]) => !allowed.has(key) || typeof value !== 'boolean')) fail(400, '能力覆盖字段或值无效')
     const overrides = { ...(body as Record<string, boolean>) }
     const result = options.mutate((config) => {
-      const { all, item } = find(config, request.params.preset_id)
+      const { item } = find(config, request.params.preset_id)
       item.capability_overrides = overrides
       item.capability_checked_at = ''
       item.capability_fingerprint = ''
-      if (all.active_id === item.id) config.ai = activeSegment(item)
       return { capability_overrides: overrides }
     })
     await invalidate()
@@ -248,7 +234,6 @@ export function registerLlmPresetSelectionRoutes(app:FastifyInstance,options:Llm
    throw error
   }
  }
- app.post<{Params:{preset_id:string}}>('/api/v1/admin/agent/llm-presets/:preset_id/activate',{preHandler:options.requireAdmin},(request,reply)=>execute(()=>options.operations.activate(request.params.preset_id),reply))
  app.delete<{Params:{preset_id:string}}>('/api/v1/admin/agent/llm-presets/:preset_id',{preHandler:options.requireAdmin},(request,reply)=>execute(()=>options.operations.delete(request.params.preset_id),reply))
 }
 

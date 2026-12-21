@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { modelOrigin } from '@/utils/modelProviders'
 import { useWindowTitle } from '@desktop/useWindowTitle'
 import { PERSONAL_WORKSPACE_ID } from '@gugu/core/agent/commands/menu'
 import { isMailRecipient, openMailComposer, openMailDraft, readMailDraftLocation } from '@/api/mailLinks'
@@ -74,10 +75,7 @@ function invalidateModelCatalog() {
 if (hasDesktopAgentModelBridge()) {
   provide(chatModelCatalogKey, {
     selectionKey: 'gugu:desktop:chat-model',
-    modelSource(id) {
-      if (/^cloud_[a-f0-9]{20}_/.test(id)) return 'cloud'
-      return /^web_[a-f0-9]{20}_platform$/.test(id) ? 'server' : 'custom'
-    },
+    modelSource: modelOrigin,
     snapshot(sessionId) {
       if (!modelCatalogSnapshot) return undefined
       return {

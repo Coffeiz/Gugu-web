@@ -54,7 +54,7 @@ test('已保存预设媒体探测先鉴权与校验维度，并将明确结论�
   assert.equal(item.image, true)
   assert.equal(item.video, false)
   assert.equal(item.audio, true)
-  assert.equal((document.ai as Record<string, unknown>).image, true)
+  assert.equal(document.ai, undefined)
   assert.equal(invalidated, 1)
 })
 
@@ -94,7 +94,7 @@ test('单维度已保存预设探测经过生产 App、Core 和受控本地 Prov
     })
     const saved = JSON.parse(await readFile(configPath, 'utf8')) as { ai?: { image?: boolean }; ai_presets?: { items?: Array<{ image?: boolean }> } }
     assert.equal(saved.ai_presets?.items?.[0]?.image, true)
-    assert.equal(saved.ai?.image, true)
+    assert.equal(saved.ai, undefined)
     assert.equal(received.path, '/v1/chat/completions')
     assert.equal(received.authorization, 'Bearer synthetic-key')
     assert.equal(JSON.stringify(response.json()).includes('synthetic-key'), false)

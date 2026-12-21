@@ -8,18 +8,20 @@
         <div v-for="group in visibleGroups" :key="group.value" class="byok-group">
           <div class="byok-group-heading">
             <h3 class="byok-group-title">{{ t(group.labelKey) }}</h3>
-            <button type="button" class="pm-style-chip" @click="openEditor(group.value)">
+            <button v-if="personalEnabled" type="button" class="pm-style-chip" @click="openEditor(group.value)">
               <Icon name="action.add" size="sm" />
               {{ t('profileByokUi.addModel') }}
             </button>
           </div>
-          <div v-if="group.value === 'llm' && !onboarding && defaultModelOptions.length" class="byok-default-model">
+          <div v-if="hostOptions[group.value] || (group.value === 'llm' && !onboarding && defaultModelOptions.length)" class="byok-default-model">
             <span>{{ t('profileByokUi.defaultModel') }}</span>
-            <SelectPopup :model-value="defaultModelValue" :options="defaultModelOptions"
+            <ModelSelectPopup :model-value="hostOptions[group.value]?.value ?? defaultModelValue"
+              :options="hostOptions[group.value]?.options ?? defaultModelOptions"
               :placeholder="t('chatComposer.model')" :aria-label="t('profileByokUi.defaultModel')"
-              :disabled="saving || changingDefault" auto-flip @update:model-value="setDefaultModel" />
+              :disabled="saving || changingDefault"
+              @update:model-value="hostOptions[group.value] ? chooseHostModel(group.value, $event) : setDefaultModel($event)" />
           </div>
-          <div v-if="cloudFor(group.value)" class="byok-card byok-cloud"
+          <div v-if="!hostOptions[group.value] && cloudFor(group.value)" class="byok-card byok-cloud"
             :class="{ 'is-selected': cloudFor(group.value)?.selected }">
             <div class="byok-summary">
               <span class="byok-summary-icon"><Icon name="resource.cloud" /></span>
@@ -36,7 +38,7 @@
               {{ t('profileByokUi.useCloudVoice') }}
             </ActionButton>
           </div>
-          <div v-else-if="!itemsFor(group.value).length" class="byok-summary byok-empty">
+          <div v-else-if="!hostOptions[group.value] && !itemsFor(group.value).length" class="byok-summary byok-empty">
             <span class="byok-summary-icon"><Icon :name="group.icon" /></span>
             <div class="byok-summary-copy">
               <p class="byok-summary-title">{{ t(group.emptyTitleKey) }}</p>
@@ -167,11 +169,14 @@ import { notifyModelConfigChanged } from '@/services/modelConfigEvents'
 import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
 import { useDesktopProfile } from './desktopProfile'
 import { computed, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue'
+import { inject } from 'vue'
+import { hostModelsKey } from './hostModels'
+import { combineAccountModels, type HostModelCapability, type HostModelCatalog } from '@gugu/core/byok/contracts'
 import { byokApi } from '@/services/api'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ModelSettingsDialog from './ModelSettingsDialog.vue'
-import SelectPopup from '@/components/common/controls/SelectPopup.vue'
+import ModelSelectPopup from '@/components/common/controls/ModelSelectPopup.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
 import SpeechModelFields from '@/components/common/models/SpeechModelFields.vue'
 import { seedreamModelLabel } from '@gugu/core/models/seedream'
@@ -284,6 +289,26 @@ const emit = defineEmits<{ selectDefaultModel: [id: string] }>()
 const visibleGroups = computed(() => groups.filter(group =>
   (!props.capability || group.value === props.capability)
   && (!props.deviceApi || group.value === props.capability || group.value === 'speech_to_text' || group.value === 'embedding' || group.value === 'image_generation')))
+const personalEnabled = ref(true)
+const hostModels = inject(hostModelsKey, null)
+const hosts = ref<Record<string, HostModelCatalog>>({})
+const hostOptions = computed(() => Object.fromEntries(Object.entries(hosts.value).map(([kind, catalog]) => {
+  const merged = combineAccountModels(catalog, itemsFor(kind))
+  return [kind, { options: modelDisplayOptions(merged.items, key => t(key)), value: merged.defaultId ?? '' }]
+})))
+async function chooseHostModel(kind: string, id: string) {
+  if (!hostModels || saving.value || !hostOptions.value[kind]?.options.some(item => item.value === id)) return
+  saving.value = true
+  try {
+    if (id.startsWith('preset:')) await hostModels.select(kind as HostModelCapability, id)
+    else if (kind === 'llm') await byokApi.selectLlm(Number(id))
+    else await modelApi.update(Number(id), { enabled: true })
+    await load()
+    notifyModelConfigChanged()
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : t('chatUi.networkError')
+  } finally { saving.value = false }
+}
 const modelApi = props.deviceApi ?? byokApi
 const fetchCapabilities = props.deviceApi?.capabilities ?? byokApi.capabilities
 const probeCapability = props.deviceApi?.mediaCapabilityProbe ?? byokApi.mediaCapabilityProbe
@@ -590,6 +615,16 @@ async function load() {
   error.value = ''
   try {
     const result = props.deviceApi ? await props.deviceApi.list() : { ...await byokApi.list(), cloudVoice: undefined, cloudImage: undefined }
+    if (hostModels) {
+      const kinds = (['llm','speech_to_text','image_generation'] as const).filter(kind => visibleGroups.value.some(group => group.value === kind))
+      const catalogs = await Promise.all(kinds.map(async kind => [kind, await hostModels.list(kind)] as const))
+      if (props.deviceApi && !result.cloudVoice?.selected) {
+        const speech = catalogs.find(([kind]) => kind === 'speech_to_text')?.[1]
+        if (speech) speech.defaultId = null
+      }
+      hosts.value = Object.fromEntries(catalogs.flatMap(([kind, catalog]) => catalog?.items.length ? [[kind, catalog]] : []))
+    }
+    personalEnabled.value = result.enabled !== false
     cloudVoice.value = result.cloudVoice
     cloudImage.value = result.cloudImage
     items.value = result.items as Item[]

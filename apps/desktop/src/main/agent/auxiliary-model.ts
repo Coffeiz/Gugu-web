@@ -254,6 +254,7 @@ export function auxiliaryModelHandlers(
   resolveProxy?: ResolveProxy,
   onEmbeddingChanged?: () => Promise<unknown>, cloud?: DesktopCloudVoice,
   cloudImage?: { configuration(): Promise<unknown> },
+  host?: ReturnType<typeof import('./web-byok-models.js').createDesktopWebByokModels>,
 ): IpcHandlers {
   const store = auxiliaryStore(directory, encryption)
   const read = async (): Promise<ReturnType<typeof desktopAuxiliaryModelStorage.parse>> => await store.read() ?? { nextId: 1, items: [] }
@@ -286,6 +287,18 @@ export function auxiliaryModelHandlers(
       if (!parsed.success) throw new DesktopError('invalid_request', '模型配置操作无效')
       const command = parsed.data
       switch (command.action) {
+        case 'hostModels': {
+          if (!host) return null
+          if (!command.id) return host.auxiliary(command.capability)
+          await host.auxiliary(command.capability, command.id, command.scope)
+          const scope = command.capability === 'speech_to_text' ? await cloud?.availableScope() : undefined
+          if (command.capability === 'speech_to_text' && (!scope || scope.slice(0, 20) !== command.scope)) throw new DesktopError('model_unavailable','语音模型不可用')
+          return mutate(state => {
+            if (scope) state.cloudVoiceScope = scope
+            else for (const item of state.items) if (item.capability === 'image_generation') item.enabled = false
+            return null
+          })
+        }
         case 'list': {
           const [state, scope, image] = await Promise.all([
             read(), cloud?.availableScope(), cloudImage?.configuration().catch(() => null),

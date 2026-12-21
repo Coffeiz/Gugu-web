@@ -46,7 +46,7 @@ function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = 
   document.body.appendChild(host)
   const noop = () => {}
   const props = {
-    textOnly: !catalog.supportsServerDefault, modelValue: references.length ? '查看 @本机文件.txt 和 @合成项目' : '',
+    textOnly: true, modelValue: references.length ? '查看 @本机文件.txt 和 @合成项目' : '',
     references, pendingAtt: [], attUploading: false, recording: false, voiceInputAvailable: false,
     recordSecs: 0, expanded: false, ownerZ: 0, streaming: false, vw: 800,
     automaticModeEnabled: false, automaticModeAvailable: false, automaticModeSaving: false,
@@ -70,7 +70,7 @@ function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = 
 
 it('聊天技能菜单使用当前宿主技能列表并只显示已启用技能', async () => {
   const list = vi.fn(async () => ({ skills: [{ id: 'demo', name: '文件技能', enabled: true }, { id: 'off', name: '停用技能', enabled: false }] }))
-  const { app, host } = mountComposer(createWebChatModelCatalog(() => 42), [], {}, list)
+  const { app, host } = mountComposer(createWebChatModelCatalog(() => 42), [], { textOnly: false }, list)
   try {
     host.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.global.t('chat.addAttachment')}"]`)?.click()
     await vi.waitFor(() => expect(list).toHaveBeenCalledOnce())
@@ -104,7 +104,7 @@ it('切换会话恢复各自模型，未选择的会话使用全局默认', asyn
   const stored = new Map<number, string>([[20, '9']])
   const selectModel = vi.fn(async (id: number, modelId: string | null) => { stored.set(id, modelId ?? 'platform') })
   const catalog: ChatModelCatalog = {
-    supportsServerDefault: false, selectionKey: 'test:account',
+    selectionKey: 'test:account',
     list: async () => ({ defaultId: '7', items: ['7', '8', '9'].map(id => ({ id, model: `模型 ${id}` })) }),
     read: async id => id === 20 ? sessionModel : stored.get(id) ?? null,
     select: selectModel,

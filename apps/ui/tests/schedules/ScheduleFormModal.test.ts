@@ -61,7 +61,7 @@ it.each([false, true])('任务模式保存具体模型并保留已有选择（�
   app.provide(scheduleAccessKey, { ...webScheduleAccess, storesSchedulesLocally: desktop,
     listModels: async () => ({ defaultId, items: [
       { id: '1', model: '模型甲' }, { id: '2', model: '模型乙' },
-      ...(desktop ? [{ id: 'cloud_0123456789abcdef0123_m4', model: '云端模型' }] : []),
+      ...(desktop ? [{ id: 'cloud_0123456789abcdef0123_m4', model: '云端模型' }] : [{ id: 'preset:demo', model: '服务器模型' }]),
     ] }),
   })
   app.use(i18n).use(createPinia()).mount(host)

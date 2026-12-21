@@ -56,7 +56,7 @@ export function createWebAgentProviderBinding(options: WebAgentProviderBindingOp
   }
 
   const bind = async (identity: RunIdentity, signal: AbortSignal,
-    recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }, credentialId?: number | null, effort?: string) => {
+    recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }, credentialId?: number | string | null, effort?: string) => {
     try { return await bindRecoverableProvider(identity, services, options.versionSecret, signal, recovery, credentialId, effort) }
     finally { permissions.delete(runKey(identity)) }
   }
@@ -75,7 +75,7 @@ export function createWebAgentProviderBinding(options: WebAgentProviderBindingOp
       identity: RunIdentity,
       signal: AbortSignal,
       recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string },
-      credentialId?: number | null, effort?: string,
+      credentialId?: number | string | null, effort?: string,
     ) {
       return bind(identity, signal, recovery, credentialId, effort)
     },

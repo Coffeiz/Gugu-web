@@ -1,3 +1,5 @@
+import { registerDesktopMedia } from './desktop-media.js'
+import { capability, presetRef } from './model-catalog.js'
 import { z } from 'zod'
 import { registerDesktopByokInference } from './desktop-inference-routes.js'
 import type { FastifyInstance, preHandlerHookHandler, FastifyRequest } from 'fastify'
@@ -165,6 +167,24 @@ export function registerByokRoutes(app: FastifyInstance, auth: UserAuthOptions, 
     }
 
     if (options.desktopByokInference) registerDesktopByokInference(routes, access, options.desktopByokInference)
+    if (options.desktopMedia) registerDesktopMedia(routes,access,options.desktopMedia,options.voiceAvailability)
+    const catalog = options.modelCatalog
+    if (catalog) {
+      const path = '/api/v1/byok/models/:capability'
+      routes.get(path, { preHandler: access.requireUser }, async (request,reply) => {
+        const params = z.object({ capability }).safeParse(request.params)
+        if (!params.success) return reply.code(422).send({ detail: '模型类型无效' })
+        return catalog.list(access.ownerIdFromRequest(request), params.data.capability)
+      })
+      routes.put(path, { preHandler: access.requireUser }, async (request,reply) => {
+        const params = z.object({ capability }).safeParse(request.params)
+        const input = z.object({ id: presetRef }).strict().safeParse(request.body)
+        if (!params.success || !input.success) return reply.code(422).send({ detail: '模型选择无效' })
+        if (!await catalog.select(access.ownerIdFromRequest(request), params.data.capability,input.data.id))
+          return reply.code(404).send({ detail: '模型不可用' })
+        return reply.code(204).send()
+      })
+    }
     const selectLlm = options.selectLlm
     if (selectLlm) routes.put('/api/v1/byok/llm-selection', { preHandler: access.requireUser }, async (request, reply) => {
       const parsed = llmSelectionSchema.safeParse(request.body)

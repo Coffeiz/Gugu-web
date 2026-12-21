@@ -38,7 +38,7 @@ function initialize(document: ConfigDocument): void {
     return
   }
   const ai = object(document.ai), provider = ai.provider ?? 'openai'
-  document.ai_presets = { active_id: 'default', items: [{ id: 'default', name: String(provider), provider,
+  document.ai_presets = { items: [{ id: 'default', name: String(provider), provider,
     api_key: ai.api_key ?? '', base_url: ai.base_url ?? '', model: ai.model ?? '', thinking: ai.thinking ?? 'disabled',
     reasoning_persistence: ai.reasoning_persistence ?? 'off', ollama_mode: ai.ollama_mode ?? 'local' }] }
 }

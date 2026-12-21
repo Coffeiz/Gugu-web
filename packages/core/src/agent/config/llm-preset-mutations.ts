@@ -36,14 +36,13 @@ export function createLlmPresetMutations(mutate:LlmStrategyMutator,invalidate:()
    item.web_search_enabled=input.web_search_enabled==null?supported:input.web_search_enabled
    if(item.web_search_enabled&&!supported)throw new LlmPresetMutationError(422,'当前 Provider 或 API 格式不支持联网搜索')
    item.image_detail=imageDetail(item.image_detail);item.id=newId()
-   return commit((doc,presets)=>{
+   return commit((_doc,presets)=>{
     if(!Array.isArray(presets.items))throw new LlmStrategyConfigurationError()
     presets.items.push(item)
-    if(!presets.active_id){presets.active_id=item.id;doc.ai=llmAiSegment(item)}
     return {...item,api_key:maskSecret(item.api_key as string)}
    })
   },
-  update(id:string,input:Input){return commit((doc,presets)=>{
+  update(id:string,input:Input){return commit((_doc,presets)=>{
    if(!Array.isArray(presets.items))throw new LlmStrategyConfigurationError()
    const item=presets.items.find(value=>value&&typeof value==='object'&&(value as Input).id===id) as Input|undefined
    if(!item)throw new LlmPresetMutationError(404,'预设不存在')
@@ -53,7 +52,6 @@ export function createLlmPresetMutations(mutate:LlmStrategyMutator,invalidate:()
    if(!supportsSearch(item.provider,item.api_format))item.web_search_enabled=false
    if(input.api_key)item.api_key=input.api_key
    if(input.capability_overrides!=null){item.capability_overrides=input.capability_overrides;item.capability_checked_at='';item.capability_fingerprint=''}
-   if(presets.active_id===id)doc.ai=llmAiSegment(item)
    return {...item,api_key:maskSecret(item.api_key as string)}
   })},
  }

@@ -1153,7 +1153,7 @@ else {
         ...pairingHandlers('qq', qqPairing, qqGateway.health),
         ...agentModelHandlers(agentModel),
         ...auxiliaryModelHandlers(dataDirectory, safeStorage, resolveModelProxy,
-          () => host.request('agent.memory.invalidateEmbedding'), cloudVoice, cloudImage),
+          () => host.request('agent.memory.invalidateEmbedding'), cloudVoice, cloudImage, webByokModels),
         ...files.handlers,
         ...desktopMail.handlers,
         [DESKTOP_CHANNELS.syncLocalWorkspace]: target => {

@@ -4,7 +4,6 @@ import type { ChatCommandOption } from '../composer/chatCommands'
 
 export interface ChatModelCatalog {
   selectionKey: string | (() => string | null)
-  supportsServerDefault?: boolean
   modelSource?: (id: string) => 'cloud' | 'server' | 'custom'
   select(sessionId: number, id: string | null): Promise<void>
   read(sessionId: number): Promise<string | null>

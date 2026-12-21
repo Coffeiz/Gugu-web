@@ -94,7 +94,7 @@ export async function createConfiguredWebAgentProviderBinding(options: {
     return binding.bind(...args)
   }
   return {
-    async pin(identity: RunIdentity, credentialId?: number | null, effort?: string) {
+    async pin(identity: RunIdentity, credentialId?: number | string | null, effort?: string) {
       let bound: Awaited<ReturnType<typeof binding.bind>> | undefined
       try {
         bound = await bind(identity, new AbortController().signal, undefined, credentialId, effort)
@@ -109,7 +109,7 @@ export async function createConfiguredWebAgentProviderBinding(options: {
       } finally { policies.delete(runKey(identity)); bound?.release() }
     },
     async bind(identity: RunIdentity, signal: AbortSignal,
-      recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }, credentialId?: number | null) {
+      recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }, credentialId?: number | string | null) {
       try {
         const bound = await bind(identity, signal, recovery, credentialId)
         return { ...bound, resolve: async (...args: Parameters<typeof bound.resolve>) => {

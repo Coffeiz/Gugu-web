@@ -26,14 +26,12 @@ export type LlmMessagePart = {
 export function useLlmPresets(adminStore: AdminStore, configStore: { saveConfig: (value: Record<string, Record<string, unknown>>) => Promise<unknown> }, agentDraft: AgentDraft) {
   const t = i18n.global.t
   const presets = ref<LlmPresetSummary[]>([])
-  const activePresetId = ref('')
   const presetsLoading = ref(false)
   const llmMsg = ref('')
   const llmMsgParts = ref<LlmMessagePart[]>([])
   const llmMsgError = ref(false)
   const llmMsgSuccess = ref(false)
   const testingId = ref<string | number | null>(null)
-  const activatingId = ref<string | number | null>(null)
   const probingId = ref<string | number | null>(null)
   const probingDim = ref<string | null>(null)
 
@@ -53,7 +51,7 @@ export function useLlmPresets(adminStore: AdminStore, configStore: { saveConfig:
     presetsLoading.value = true
     try {
       const res = await adminStore.authFetch('/api/v1/admin/agent/llm-presets')
-      const data = await res.json(); presets.value = data.items || []; activePresetId.value = data.active_id || ''
+      const data = await res.json(); presets.value = data.items || []
     } catch (error) { showMsg(t('adminAgentUi.loadFailed', { message: error instanceof Error ? error.message : String(error) }), true) }
     finally { presetsLoading.value = false }
   }
@@ -62,15 +60,6 @@ export function useLlmPresets(adminStore: AdminStore, configStore: { saveConfig:
     if (!Number.isFinite(value) || value < 1) { agentDraft.worker_concurrency = 16; return }
     try { await configStore.saveConfig({ agent: { worker_concurrency: value } }); showMsg(t('adminAgentUi.concurrencySaved', { value })) }
     catch (error) { showMsg(t('adminAgentUi.concurrencyFailed', { message: error instanceof Error ? error.message : String(error) }), true) }
-  }
-  async function activatePreset(id: string | number) {
-    activatingId.value = id
-    try {
-      const res = await adminStore.authFetch(`/api/v1/admin/agent/llm-presets/${id}/activate`, { method: 'POST' })
-      if (!res.ok) throw new Error(t('adminAgentUi.switchFailed', { status: res.status }))
-      activePresetId.value = String(id); showMsg(t('adminAgentUi.switched'))
-    } catch (error) { showMsg(error instanceof Error ? error.message : String(error), true) }
-    finally { activatingId.value = null }
   }
   async function deletePreset(id: string | number) {
     if (!await confirmDialog({ title: t('adminAgentUi.deletePresetTitle'), message: t('adminAgentUi.deletePresetMessage'), tone: 'danger', confirmText: t('adminAgentUi.deletePresetConfirm') })) return
@@ -88,5 +77,5 @@ export function useLlmPresets(adminStore: AdminStore, configStore: { saveConfig:
     } catch (error) { showMsg(t('adminAgentUi.testFailed', { message: error instanceof Error ? error.message : String(error) }), true) }
     finally { testingId.value = null }
   }
-  return { presets, activePresetId, presetsLoading, llmMsg, llmMsgParts, llmMsgError, llmMsgSuccess, testingId, activatingId, probingId, probingDim, showMsg, showMsgParts, fetchPresets, saveConcurrency, activatePreset, deletePreset, testPreset }
+  return { presets, presetsLoading, llmMsg, llmMsgParts, llmMsgError, llmMsgSuccess, testingId, probingId, probingDim, showMsg, showMsgParts, fetchPresets, saveConcurrency, deletePreset, testPreset }
 }

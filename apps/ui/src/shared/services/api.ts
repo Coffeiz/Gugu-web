@@ -187,7 +187,10 @@ export const scheduledTasksApi = {
 
 // ── 用户 BYOK ────────────────────────────────────────────────────────────────
 export const byokApi = {
-  list: () => get<{ enabled: boolean; status?: string; items: any[] }>('/byok'),
+  list: () => get<{ enabled: boolean; status?: string; items: any[] }>('/byok').catch(error => {
+    if (error?.status === 403) return { enabled: false, items: [], status: 'disabled' }
+    throw error
+  }),
   capabilities: (data: { provider: string; api_format?: string; base_url?: string; model?: string; ollama_api_mode?: string; ollama_mode?: string; local_runtime?: string }) => post<Record<string, any>>('/byok/capabilities', data),
   create: (data: any) => post(data.capability === 'llm' ? '/byok/saved' : '/byok', data),
   selectLlm: (credentialId: number | null) => put<void>('/byok/llm-selection', { credential_id: credentialId }),

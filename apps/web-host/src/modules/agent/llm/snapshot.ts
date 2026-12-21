@@ -1,3 +1,4 @@
+import { preferredPreset } from '../../byok/preference.js'
 import type { Pool, PoolClient } from 'pg'
 import type { RunIdentity } from '@gugu/core/agent'
 import type { ProviderConfig } from '@gugu/core/providers'
@@ -16,13 +17,19 @@ export function createAtomicAgentModelSnapshot(pool: Pick<Pool, 'connect'>, vers
   if (!versionSecret || !boundary) throw new Error('模型配置一致性边界不可用')
   const select = async (identity: RunIdentity, signal: AbortSignal, ref?: string, credentialId?: number | null): Promise<RecoverableModelSnapshot> => boundary.withLockedConfig(async () => {
     signal.throwIfAborted()
-    const selected = await boundary.readLockedModel(identity, ref, signal)
+    let selected: Awaited<ReturnType<ModelSnapshotBoundary['readLockedModel']>> | undefined
     let client: PoolClient | undefined, committed = false, discard = false
     try {
-      if (!selected.configVersion || !selected.modelRef || ref !== undefined && ref !== selected.modelRef) throw new Error('模型配置版本不可用')
       client = await pool.connect()
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
       const credentials = await readPostgresLlmCredentialSnapshot(client, identity.ownerId, versionSecret, credentialId)
+      // 恢复时只使用签名快照中的引用，偏好变更只影响新运行。
+      if (ref === undefined && credentialId === undefined && !credentials.credential) {
+        const preset = await preferredPreset(client,identity.ownerId,'llm')
+        if (preset) ref = 'preset:' + preset
+      }
+      selected = await boundary.readLockedModel(identity, ref, signal)
+      if (!selected.configVersion || !selected.modelRef || ref !== undefined && ref !== selected.modelRef) throw new Error('模型配置版本不可用')
       if (credentials.credential && !selected.byokEnabled && !selected.localDeployment) throw new LlmCredentialUnavailable()
       signal.throwIfAborted()
       const accessScope = await boundary.accessScope(identity, selected.configVersion, credentials.credentialVersion)
@@ -32,7 +39,7 @@ export function createAtomicAgentModelSnapshot(pool: Pick<Pool, 'connect'>, vers
       return { ...selected, ...credentials, ...accessScope }
     } catch (error) {
       if (client && !committed) try { await client.query('ROLLBACK') } catch { discard = true }
-      selected.release()
+      selected?.release()
       throw error
     } finally { client?.release(discard) }
   })
@@ -50,7 +57,7 @@ export function createAtomicAgentModelSnapshot(pool: Pick<Pool, 'connect'>, vers
         if (current.credentialVersion !== version) throw new LlmCredentialUnavailable()
       } finally {
         client?.release()
-        selected.release()
+        selected?.release()
       }
     })
   }

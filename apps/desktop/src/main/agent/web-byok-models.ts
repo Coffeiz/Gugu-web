@@ -1,3 +1,4 @@
+import { combineAccountModels, hostModelCatalog } from '@gugu/core/byok/contracts'
 import { createHash } from 'node:crypto'
 import { bindRemoteSession } from '@gugu/auth/client'
 import type { RemoteSession } from '@gugu/auth/contracts'
@@ -37,6 +38,23 @@ export function createDesktopWebByokModels(sessions: { read(): Promise<RemoteSes
   }
 
   return {
+    async auxiliary(kind: 'image_generation' | 'speech_to_text', id?: string, scope?: string) {
+      const session = await sessions.read()
+      if (!session || session.provider !== 'self-hosted') {
+        if (id) throw modelUnavailable()
+        return null
+      }
+      const path = '/api/v1/byok/models/' + kind
+      if (id) {
+        if (scope !== accountScope(session)) throw modelUnavailable()
+        await send(session,path,{ method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id}) })
+        await requireSameAccount(session)
+        return null
+      }
+      const catalog = hostModelCatalog.parse(await (await send(session,path,{})).json())
+      await requireSameAccount(session)
+      return { catalog, scope: accountScope(session) }
+    },
     async listCurrent() {
       const session = await sessions.read()
       if (!session || session.provider !== 'self-hosted') return null
@@ -47,18 +65,26 @@ export function createDesktopWebByokModels(sessions: { read(): Promise<RemoteSes
       if (catalog && !('items' in catalog)) throw modelUnavailable()
       await requireSameAccount(session)
       const prefix = accountPrefix(session)
-      const platform = { id: prefix + 'platform', model: '服务器提供的模型' }
-      const llm = (catalog?.items ?? []).filter(item => item.capability === 'llm')
-      const current = llm.find(item => item.enabled)
+      const host = hostModelCatalog.parse(await (await send(session, '/api/v1/byok/models/llm', {})).json())
+      await requireSameAccount(session)
+      const models = combineAccountModels(host, (catalog?.items ?? []).filter(item => item.capability === 'llm'))
+      const scoped = (id: string) => prefix + id.replace('preset:', 'preset_')
       return {
-        defaultId: current ? prefix + current.id : platform.id,
-        items: [platform, ...llm.filter(item => item.has_value).map(item => ({ id: prefix + item.id, provider: item.provider, reasoningEfforts: item.reasoningEfforts, model: item.model || item.provider }))],
+        defaultId: models.defaultId ? scoped(models.defaultId) : null,
+        items: models.items.map(item => ({ ...item, id: scoped(item.id) })),
       }
     },
     async selectCurrent(id: string) {
       const session = await sessions.read()
       if (!session || session.provider !== 'self-hosted') return false
       const prefix = accountPrefix(session)
+      if (id.startsWith(prefix + 'preset_')) {
+        await send(session, '/api/v1/byok/models/llm', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id.slice(prefix.length).replace('preset_', 'preset:') }),
+        })
+        await requireSameAccount(session)
+        return true
+      }
       const credentialId = id === prefix + 'platform' ? null
         : id.startsWith(prefix) && /^\d{1,16}$/.test(id.slice(prefix.length)) ? Number(id.slice(prefix.length)) : 0
       if (credentialId !== null && (!Number.isSafeInteger(credentialId) || credentialId < 1)) throw modelUnavailable()
@@ -70,7 +96,7 @@ export function createDesktopWebByokModels(sessions: { read(): Promise<RemoteSes
     },
     async resolveCurrent(modelId?: string) {
       const match = modelId === undefined ? null : desktopByokModelIdPattern.exec(modelId)
-      const catalogId = modelId === undefined ? null : /^web_([a-f0-9]{20})_(platform|[1-9][0-9]{0,15})$/.exec(modelId)
+      const catalogId = modelId === undefined ? null : /^web_([a-f0-9]{20})_(platform|preset_[A-Za-z0-9_-]{1,128}|[1-9][0-9]{0,15})$/.exec(modelId)
       if (modelId !== undefined && !match && !catalogId) return null
       const session = await sessions.read()
       if (!session || session.provider !== 'self-hosted') {
@@ -79,7 +105,7 @@ export function createDesktopWebByokModels(sessions: { read(): Promise<RemoteSes
       }
       if (match && match[2] !== accountScope(session)) throw modelUnavailable()
       if (catalogId && catalogId[1] !== accountScope(session)) throw modelUnavailable()
-      const credentialId = catalogId ? catalogId[2] === 'platform' ? null : Number(catalogId[2]) : undefined
+      const credentialId = catalogId ? catalogId[2] === 'platform' ? null : catalogId[2]!.startsWith('preset_') ? catalogId[2]!.replace('preset_', 'preset:') : Number(catalogId[2]) : undefined
       if (typeof credentialId === 'number' && !Number.isSafeInteger(credentialId)) throw modelUnavailable()
       const ref = match?.[1]
       const response = await send(session, desktopByokModelPath, {

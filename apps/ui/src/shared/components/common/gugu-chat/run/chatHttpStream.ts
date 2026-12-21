@@ -13,7 +13,7 @@ export interface ChatHttpStreamAccess {
     claimToken?: string | null
     attachments: ChatFile[]
     references: ChatReference[]
-    credentialId?: number | null
+    credentialId?: number | string | null
     reasoningEffort?: string
     greeting?: string
   }, signal?: AbortSignal): Promise<Response>

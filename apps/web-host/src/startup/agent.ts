@@ -1,3 +1,4 @@
+import { sessionModelChoice } from '../modules/byok/model-catalog.js'
 import { createPostgresSessionDelivery } from '../modules/agent/tools/session-delivery.js'
 import { imOwnerCanConfirm } from '@gugu/core/agent/scenes/im'
 import { createMcpConfirmationPolicy } from '../modules/agent/tools/mcp/ports.js'
@@ -801,7 +802,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const unpinConfirmation = confirmation('unpin_message')
       const delivery = createPostgresSessionDelivery({
         pool, db: core.db, dispatchSecret: config.secretKey, dispatchTtlSeconds: 604800,
-        pin: identity => providerBinding.pin(identity),
+        pin: async identity => providerBinding.pin(identity, await sessionModelChoice(pool, identity)),
         diagnose(identity, phase, error) {
           agentLog.diagnose('session_send_failed', { identity, phase, error })
         },

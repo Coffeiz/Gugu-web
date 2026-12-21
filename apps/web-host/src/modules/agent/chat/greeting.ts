@@ -1,3 +1,4 @@
+import { preferredPreset } from '../../byok/preference.js'
 import { readActiveLlmCredential } from '../../byok/store.js'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
@@ -204,7 +205,8 @@ export function createStandaloneGreetingCompleter(pool: Pick<Pool, 'query'>, ove
   const envelope = createConfiguredByokEnvelope(env)
   return async (ownerId: string, prompt: string, maxTokens: number, signal: AbortSignal): Promise<string> => {
     signal.throwIfAborted()
-    const selected = await select(ownerId, signal)
+    const preferred = await preferredPreset(pool,ownerId,'llm')
+    const selected = await select(ownerId, signal, preferred && 'preset:' + preferred)
     try {
       const local = selected.config.deployment_mode === 'local' || ['local', 'ollama'].includes((selected.config.provider ?? '').toLowerCase())
       const credential = selected.byokEnabled || local ? await readActiveLlmCredential(pool, ownerId) : null

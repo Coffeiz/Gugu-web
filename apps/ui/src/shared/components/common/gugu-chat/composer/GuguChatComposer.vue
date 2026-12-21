@@ -106,7 +106,7 @@
         </SelectPopup>
       </div>
       <div class="chat-composer-tools__group chat-composer-tools__end">
-        <SelectPopup ref="modelPopup" class="chat-model-picker" @click="modelCursor = null" @keydown="onModelKeydown" v-if="supportsServerDefault ? !textOnly : catalogModels.length > 0" v-model="modelChoice" :disabled="!modelsLoaded || selectingModel" :options="modelOptions" :placeholder="t('chatComposer.model')" preferred-placement="top" :aria-label="t('chatComposer.model')">
+        <SelectPopup ref="modelPopup" class="chat-model-picker" @click="modelCursor = null" @keydown="onModelKeydown" v-if="catalogModels.length > 0" v-model="modelChoice" :disabled="!modelsLoaded || selectingModel" :options="modelOptions" :placeholder="t('chatComposer.model')" preferred-placement="top" :aria-label="t('chatComposer.model')">
           <template #trigger="{ label }">
             <span class="chat-composer-label">{{ selectedModelLabel(label) }}</span>
           </template>
@@ -671,13 +671,12 @@ type ModelOption = { value: string; label: string; name?: string; ordinal?: stri
 const modelCatalog = inject(chatModelCatalogKey)
 const initialCatalog = props.previewOnly ? undefined : modelCatalog?.snapshot?.(props.sessionId)
 const catalogItems = ref<NonNullable<typeof initialCatalog>['items']>(initialCatalog?.items ?? [])
-const catalogModels = computed(() => modelDisplayOptions(catalogItems.value, key => t(key)).map((option, index) => ({
+const catalogModels = computed(() => modelDisplayOptions(catalogItems.value, key => t(key), modelCatalog?.modelSource).map((option, index) => ({
   ...option, free: catalogItems.value[index]?.free, reasoningEfforts: catalogItems.value[index]?.reasoningEfforts,
 })))
 const catalogDefaultId = ref(initialCatalog?.defaultId === 'platform' ? '' : initialCatalog?.defaultId ?? '')
-const supportsServerDefault = modelCatalog?.supportsServerDefault === true
 const modelGroups = computed(() => {
-  const server: ModelOption[] = supportsServerDefault ? [{ value: '', label: t('chatComposer.defaultModel') }] : []
+  const server: ModelOption[] = []
   const cloud: typeof server = []
   const custom = new Map<string, typeof server>()
   for (const model of catalogModels.value) {
@@ -685,7 +684,7 @@ const modelGroups = computed(() => {
     if (source === 'cloud') {
       cloud.push(model)
     } else if (source === 'server') {
-      server.push({ value: model.value, label: t('chatComposer.defaultModel') })
+      server.push(model)
     } else {
       const title = model.providerLabel || t('chatComposer.customModels')
       const options = custom.get(title) ?? []
@@ -701,7 +700,9 @@ const modelGroups = computed(() => {
 })
 const modelOptions = computed(() => modelGroups.value.flatMap(group => group.options))
 function selectedModelLabel(label: string) {
-  return modelCatalog?.modelSource?.(catalogDefaultId.value) === 'cloud'
+  const source = modelCatalog?.modelSource?.(catalogDefaultId.value)
+  if (source === 'server') return label + ' · ' + t('chatComposer.serverModels')
+  return source === 'cloud'
     ? t('chatComposer.cloudModelLabel', { model: label })
     : label
 }
@@ -750,7 +751,7 @@ const draftModelId = ref<string>()
 let modelLoadRevision = 0
 async function refreshModels() {
   const key = modelKey.value
-  if (!modelCatalog || !key || selectingModel.value || props.previewOnly || (props.textOnly && supportsServerDefault)) return
+  if (!modelCatalog || !key || selectingModel.value || props.previewOnly) return
   const revision = ++modelLoadRevision
   try {
     const sessionId = props.sessionId
@@ -760,7 +761,7 @@ async function refreshModels() {
     ])
     function applyCatalog(catalog: typeof result) {
       if (revision !== modelLoadRevision || key !== modelKey.value) return false
-      catalogDefaultId.value = storedId === 'platform' ? '' : storedId ?? catalog.defaultId ?? ''
+      catalogDefaultId.value = storedId === 'platform' ? catalog.items.find(item => modelCatalog?.modelSource?.(item.id) === 'server')?.id ?? '' : storedId ?? catalog.defaultId ?? ''
       catalogItems.value = catalog.items
       modelsLoaded.value = true
       return true

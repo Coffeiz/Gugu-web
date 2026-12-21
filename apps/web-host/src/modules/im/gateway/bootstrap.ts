@@ -1,3 +1,4 @@
+import { ByokDisabled } from '@gugu/core/agent/config'
 import { createByokService } from '../../byok/service.js'
 import { createPostgresAgentInteractionCommandEffects } from '../../agent/interactions/effects.js'
 import { sql } from 'kysely'
@@ -280,11 +281,12 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
         filesystemAuthorization: options.filesystemAuthorization,
         modelCatalog: {
           async list(ownerId) {
-            const result = await byok.credentialList.list(ownerId)
+            const result = await byok.credentialList.list(ownerId).catch(error => { if (error instanceof ByokDisabled) return {enabled:false,items:[]}; throw error })
+            const catalog = await byok.modelCatalog.list(ownerId,'llm')
             const items = (result.enabled ? result.items : []).filter(item => item.capability === 'llm' && item.has_value)
             return {
-              defaultId: String(items.find(item => item.enabled)?.id ?? ''),
-              items: [{ id: '', model: '服务端默认模型' }, ...items.map(item => ({ id: String(item.id), model: item.model || item.provider }))],
+              defaultId: String(items.find(item => item.enabled)?.id ?? catalog.defaultId ?? ''),
+              items: [...catalog.items, ...items.map(item => ({ id: String(item.id), model: item.model || item.provider }))],
             }
           },
         },

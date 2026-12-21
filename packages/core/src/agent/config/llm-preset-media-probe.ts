@@ -1,6 +1,5 @@
 import { capabilitySnapshot, type ProviderConfig } from '../providers/index.js'
 import { ensureLlmPresets, LlmStrategyConfigurationError, type LlmStrategyMutator } from './llm-strategy.js'
-import { llmAiSegment } from './llm-preset-selection.js'
 
 type Document = Record<string, unknown>
 export type LlmMediaDimension = 'image' | 'video' | 'audio'
@@ -71,7 +70,6 @@ export function createLlmPresetMediaProbe(ports: {
           const supported = results[currentDim]?.supported
           if (supported !== null && supported !== undefined) current[currentDim] = Boolean(supported)
         }
-        if (presets.active_id === id) document.ai = llmAiSegment(current)
       })
     } catch (error) {
       if (error instanceof LlmPresetMediaProbeError) throw error

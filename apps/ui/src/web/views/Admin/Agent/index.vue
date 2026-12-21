@@ -48,14 +48,12 @@
           :key="p.id"
           :model="p.model || p.provider"
           :provider="p.provider"
-          :active="p.id === activePresetId"
           :credential="p.api_key || t('agent.unsetKey')"
           :actions="[
             { id: 'edit', label: t('agent.edit'), run: () => openEditPreset(p) },
             { id: 'test', label: t(testingId === p.id ? 'agent.testing' : 'agent.test'), pending: testingId === p.id, run: () => testPreset(p.id) },
             { id: 'probe', label: t(probingId === p.id ? 'agent.probing' : 'agent.probe'), pending: probingId === p.id, run: () => probeMedia(p.id) },
-            ...(p.id !== activePresetId ? [{ id: 'activate', variant: 'activate' as const, label: t(activatingId === p.id ? 'agent.switching' : 'agent.setCurrent'), pending: activatingId === p.id, run: () => activatePreset(p.id) }] : []),
-            ...(p.id !== activePresetId || presets.length === 1 ? [{ id: 'delete', variant: 'del' as const, label: t('agent.delete'), run: () => deletePreset(p.id) }] : []),
+            { id: 'delete', variant: 'del' as const, label: t('agent.delete'), run: () => deletePreset(p.id) },
           ]"
         >
           <template #metadata>
@@ -291,7 +289,7 @@ const standaloneMode = computed(() => route.path === '/agent-behavior' ? 'behavi
 const runtimeConfig = useAgentRuntimeConfig()
 const { agentDraft, behaviorSaving, behaviorSaved, behaviorError, resetBehavior, saveBehavior, generalSearchDraft, deepResearchDraft, similarImageDraft, generalSearchSaving, generalSearchSaved, generalSearchError, deepResearchSaving, deepResearchSaved, deepResearchError, deepResearchTest, similarImageSaving, similarImageSaved, similarImageError, resetGeneralSearch, resetDeepResearch, resetSimilarImageSearch, searchTest, testSearch, testDeepResearch, saveDeepResearch, saveSearch } = runtimeConfig
 const llmPresets = useLlmPresets(adminStore, configStore, agentDraft)
-const { presets, activePresetId, presetsLoading, llmMsg, llmMsgParts, llmMsgError, testingId, activatingId, probingId, probingDim, showMsg, showMsgParts, fetchPresets, saveConcurrency, activatePreset, deletePreset, testPreset } = llmPresets
+const { presets, presetsLoading, llmMsg, llmMsgParts, llmMsgError, testingId, probingId, probingDim, showMsg, showMsgParts, fetchPresets, saveConcurrency, deletePreset, testPreset } = llmPresets
 const mcpSaving = ref(false)
 const mcpSaved = ref(false)
 const mcpError = ref('')

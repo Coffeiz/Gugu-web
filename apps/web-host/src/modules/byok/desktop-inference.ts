@@ -1,3 +1,4 @@
+import { preferredPreset } from './preference.js'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import type { Pool } from 'pg'
@@ -75,12 +76,14 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
     return { config, ref: expectedRef, release() {} }
   }
 
-  async function resolve(owner: string, signal: AbortSignal, ref?: string, credentialId?: number | null) {
+  async function resolve(owner: string, signal: AbortSignal, ref?: string, credentialId?: number | string | null) {
     const pinnedPlatform = ref !== undefined && desktopPlatformRefPattern.test(ref)
-    const byok = pinnedPlatform || credentialId === null ? null : await resolveByok(owner, ref, credentialId)
+    const byok = pinnedPlatform || typeof credentialId === 'string' || credentialId === null ? null : await resolveByok(owner, ref, credentialId)
     if ((ref !== undefined && !pinnedPlatform || typeof credentialId === 'number') && !byok) throw new DesktopModelUnavailable()
     const platform = byok ? undefined : options.platform
-    const bound = byok ?? await platform?.select(owner, signal, ref)
+    const selected = typeof credentialId === 'string' ? credentialId : undefined
+    const preferred = platform && !ref && credentialId === undefined ? await withPostgresTransaction(pool,client => preferredPreset(client,owner,'llm')) : undefined
+    const bound = byok ?? await platform?.select(owner, signal, ref, selected ?? (preferred && 'preset:' + preferred))
     if (!bound) throw new DesktopModelUnavailable()
     try {
       return { ...describe(bound.config, bound.ref, Boolean(platform)), platform, release: bound.release }
@@ -106,7 +109,7 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
   }
 
   return {
-    async describe(owner: string, ref?: string, credentialId?: number | null) {
+    async describe(owner: string, ref?: string, credentialId?: number | string | null) {
       const bound = await resolve(owner, AbortSignal.timeout(10_000), ref, credentialId)
       try { return bound.metadata }
       finally { bound.release() }

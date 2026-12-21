@@ -19,6 +19,7 @@ test('PG 快照按 owner 隔离并捕获密文变化，不依赖更新时间', {
     const writeSelection = createLlmSelectionWriter(db, { enabled: () => true, decrypt: async () => 'synthetic-key' })
     await pool.query(`CREATE TABLE user_provider_credentials (id integer PRIMARY KEY, user_id text, capability text, enabled boolean, provider text, api_format text, base_url text, model text, encrypted_value text, nonce text, encrypted_data_key text, key_version integer, max_tokens integer, context_tokens integer, thinking text, reasoning_effort text, reasoning_persistence text, image boolean, video boolean, audio boolean, image_detail text, web_search_enabled boolean, updated_at timestamptz DEFAULT now())`)
     await pool.query("INSERT INTO user_provider_credentials VALUES (1,'00000000-0000-4000-8000-000000000001','llm',true,'openai','','https://provider.example.test','model-a','synthetic-cipher-a','nonce','wrapped',1,NULL,NULL,NULL,NULL,'off',false,false,false,'auto',false), (2,'00000000-0000-4000-8000-000000000002','llm',true,'other','','','model-b','synthetic-cipher-b','nonce','wrapped',1,NULL,NULL,NULL,NULL,'off',false,false,false,'auto',false)")
+    await pool.query('CREATE TABLE user_model_presets(user_id text, capability text, preset_id text)')
     await pool.query(`CREATE TABLE user_provider_bindings AS
       SELECT user_id, capability, id AS credential_id FROM user_provider_credentials WHERE enabled`)
     await pool.query("ALTER TABLE user_provider_bindings ADD PRIMARY KEY (user_id, capability)")
@@ -40,7 +41,7 @@ test('PG 快照按 owner 隔离并捕获密文变化，不依赖更新时间', {
     assert.throws(() => createAtomicAgentModelSnapshot(pool, 'synthetic-key', null), /一致性边界不可用/)
     let locked = false, released = 0
     const select = createAtomicAgentModelSnapshot(pool, 'synthetic-key', { async withLockedConfig(work) { locked = true; try { return await work() } finally { locked = false } },
-      async readLockedModel(_id, ref) { assert.equal(locked, true); return { modelRef: ref ?? 'active', configVersion: 'config-v1', config: { model: 'platform' }, systemPrompt: '', byokEnabled: true, localDeployment: false, release() { released++ } } },
+      async readLockedModel(_id, ref) { assert.equal(locked, true); return { modelRef: ref ?? 'active', configVersion: 'config-v1', config: { model: ref?.startsWith('preset:') ? ref : 'platform' }, systemPrompt: '', byokEnabled: true, localDeployment: false, release() { released++ } } },
       async accessScope() { assert.equal(locked, true); return { contextScopeKey: 'b'.repeat(64), accessScopeHash: 'c'.repeat(64) } } })
     const snapshot = await select({ ownerId: '00000000-0000-4000-8000-000000000001', sessionId: '1', runId: 'run' }, new AbortController().signal)
     assert.equal(snapshot.credential?.model, 'model-a'); assert.equal(snapshot.configVersion, 'config-v1'); snapshot.release(); assert.equal(released, 1)
@@ -85,6 +86,18 @@ test('PG 快照按 owner 隔离并捕获密文变化，不依赖更新时间', {
     await pool.query("UPDATE user_provider_credentials SET base_url='',model='' WHERE id=3")
     await assert.rejects(bind(), /指定的 LLM 凭据不可用/)
     await writeSelection('00000000-0000-4000-8000-000000000001', null)
+    await pool.query("INSERT INTO user_model_presets VALUES ($1,'llm','first')",[run.ownerId])
+    const original = await bind()
+    const snapshotPin = { identity:run, modelIdentity: original.modelIdentity, accessScopeHash: original.accessScopeHash }
+    original.release()
+    await pool.query("UPDATE user_model_presets SET preset_id='second'")
+    const restored = await bindRecoverableProvider(run, services, 'synthetic-binding-key', signal, snapshotPin)
+    assert.equal((await restored.resolve(run,restored.modelIdentity,signal)).config.model,'preset:first')
+    restored.release()
+    const later = await bind()
+    assert.equal((await later.resolve(run,later.modelIdentity,signal)).config.model,'preset:second')
+    later.release()
+    await pool.query('DELETE FROM user_model_presets')
     const fallback = await bind()
     assert.equal((await fallback.resolve(run, fallback.modelIdentity, signal)).config.model, 'platform')
     const servicePin = { identity: run, modelIdentity: fallback.modelIdentity, accessScopeHash: fallback.accessScopeHash }

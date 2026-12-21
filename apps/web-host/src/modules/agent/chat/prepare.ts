@@ -1,3 +1,4 @@
+import { modelChoiceOf } from '../../byok/model-catalog.js'
 import { agentChatReceiptKey, postgresAgentChatReceipts } from '@gugu/core/agent/chat-admission'
 import type { Pool, PoolClient } from 'pg'
 import type { AgentChatInput } from './routes.js'
@@ -25,7 +26,7 @@ export type AgentChatScheduling = { mode: 'direct' } | {
    * 解析范围版本，使队列材料绑定本次真实模型/凭据/权限快照。
    */
   accessVersion: string | ((identity: RunIdentity) => Promise<string>)
-  pin?(identity: RunIdentity, credentialId?: number | null, effort?: string): Promise<RunModelPin & { accessVersion: string }>
+  pin?(identity: RunIdentity, credentialId?: number | string | null, effort?: string): Promise<RunModelPin & { accessVersion: string }>
   ttlSeconds: number
 }
 
@@ -119,7 +120,7 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
         'SELECT model_id FROM agent_sessions WHERE id=$1 AND user_id=$2', [sessionId, ownerId],
       )).rows[0]?.model_id
       const credential = input.credential_id !== undefined ? input.credential_id
-        : storedModel === 'platform' ? null : storedModel == null ? undefined : Number(storedModel)
+        : modelChoiceOf(storedModel)
       const pin = await scheduling.pin?.(identity, credential, input.reasoning_effort)
       if (credential !== undefined && !pin) throw new Error('指定凭据无法绑定到运行')
       if (isNew && input.credential_id !== undefined) await client.query(

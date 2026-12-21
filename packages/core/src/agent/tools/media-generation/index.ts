@@ -23,10 +23,11 @@ type Waiting = Extract<ToolResult, { kind: 'waiting' }>
 type Binding =
   | { provider?: 'minimax'; apiKey: string; baseUrl: string; version: string }
   | { provider: 'volcengine'; apiKey: string; baseUrl: string; model: string; version: string }
-  | { managed: true; version: string; priceCny: string }
+  | { managed: true; version: string; priceCny: string; provider?: 'minimax' }
+  | { managed: true; version: string; selfHosted: true; provider: 'volcengine' | 'minimax'; model: string }
 
 function imageGenerationProviderLabel(binding: Binding) {
-  if ('managed' in binding) return '咕咕云'
+  if ('managed' in binding) return 'selfHosted' in binding ? '自部署服务器' : '咕咕云'
   return binding.provider === 'volcengine' ? '火山方舟' : 'MiniMax'
 }
 export function imageGenerationConfirmationSummary(binding: Binding, references: number, count: number) {
@@ -156,7 +157,7 @@ export function createImageGenerationTool(ports: ImageGenerationPorts, selected:
           images.push(image)
           remaining -= image.bytes.byteLength
         }
-        if (ark && arkSchema) request = prepareSeedreamImageRequest(arkSchema.parse(input), images, ark.apiKey, ark.model)
+        if (ark && arkSchema && 'apiKey' in ark) request = prepareSeedreamImageRequest(arkSchema.parse(input), images, ark.apiKey, ark.model)
         else if ('apiKey' in selected)
           request = await prepareMiniMaxImageRequest(minimaxImageInput.parse(input), images, selected.apiKey, selected.baseUrl)
       } catch {
@@ -230,5 +231,35 @@ export function createImageGenerationTool(ports: ImageGenerationPorts, selected:
         return unknown
       }
     },
+  }
+}
+
+/** 桌面端只传图片内容，服务端按已绑定模型重新校验参数、格式和大小。 */
+export async function prepareRemoteImages(binding: Exclude<Binding, { managed: true }>, fields: Record<string,unknown>, encoded: string[]) {
+  const ark = binding.provider === 'volcengine' ? binding : null
+  const schema = ark ? seedreamImageInputFor(ark.model) : minimaxImageInput
+  const args = schema.parse({ ...fields, reference_images: encoded.length ? encoded.map((_,i) => ({ path: String(i) })) : undefined })
+  let remaining = ark ? Math.floor(ARK_IMAGE_BODY_LIMIT * 3 / 4) : MAX_REFERENCE_IMAGE_BYTES
+  const references = encoded.map(value => {
+    const bytes = Buffer.from(value,'base64')
+    remaining -= bytes.length
+    if (remaining < 0 || bytes.toString('base64') !== value || (ark && bytes.length > ARK_REFERENCE_IMAGE_LIMIT)) throw new Error('参考图无效')
+    return ark ? inspectSeedreamReference(bytes) : inspectGenerationImage(bytes,true)
+  })
+  const send = ark ? prepareSeedreamImageRequest(seedreamImageInputFor(ark.model).parse(args), references, binding.apiKey, ark.model)
+    : await prepareMiniMaxImageRequest(minimaxImageInput.parse(args), references, binding.apiKey, binding.baseUrl)
+  return async (transport: ProviderTransport, signal: AbortSignal) => {
+    const response = await send(transport, signal)
+    if (response.status !== 'accepted') throw new Error('生图请求失败')
+    const images: string[] = []
+    let limit = 48 * 1024 * 1024
+    for (const link of response.links) {
+      if (!link) continue
+      const image = ark ? await downloadSeedreamImage(transport,link,signal,ark.model) : await downloadMiniMaxImage(transport,link,signal)
+      limit -= image.bytes.length
+      if (limit < 0) break
+      images.push(Buffer.from(image.bytes).toString('base64'))
+    }
+    return { images }
   }
 }

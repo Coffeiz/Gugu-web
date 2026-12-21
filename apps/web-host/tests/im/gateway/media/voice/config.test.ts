@@ -86,6 +86,7 @@ test('隔离PG真实信封：同owner speech_to_text最小ID、用户Key目的�
   try{
     await admin.query(`CREATE SCHEMA "${schema}"`);pool=new Pool({connectionString:pgUrl,options:`-c search_path=${schema}`})
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
+      CREATE TABLE user_model_presets(user_id uuid,capability text,preset_id text);
       CREATE TABLE user_provider_credentials(id integer PRIMARY KEY,user_id uuid,capability text,enabled boolean,provider text,api_format text,base_url text,model text,
         encrypted_value text,nonce text,encrypted_data_key text,key_version integer)`)
     await pool.query("INSERT INTO users VALUES($1,true,'active'),($2,true,'active')",[owner,other])

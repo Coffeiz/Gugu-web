@@ -14,7 +14,7 @@ test('预设修改在注入锁内读取最新配置并原子发布，仅改变 a
       assert.equal(locked, false); locked = true; lockPath = target
       try { return work() } finally { locked = false }
     } })
-    assert.equal(service.read().ai_presets?.active_id, 'default')
+    assert.equal(service.read().ai_presets?.items?.[0]?.id, 'default')
     service.mutate(config => {
       assert.equal(locked, true)
       config.ai = { provider: 'openai', model: 'new' }

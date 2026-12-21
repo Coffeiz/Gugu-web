@@ -104,7 +104,8 @@ import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { chatModelCatalogKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 import { cancelWebChatSession, webChatSessionAccess } from '@web/chat/sessionAccess'
-import { createWebChatModelCatalog } from '@web/chat/modelCatalog'
+import { hostModelsKey } from '@/components/common/profile/hostModels'
+import { webHostModels, createWebChatModelCatalog } from '@web/chat/modelCatalog'
 import { respondToHttpInteraction } from '@/components/common/gugu-chat/interactions/chatInteractionAccess'
 import { chatHttpStream } from '@/components/common/gugu-chat/run/chatHttpStream'
 import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
@@ -174,6 +175,7 @@ watch(() => authStore.user?.id, (userId, _previous, onCleanup) => {
     document.removeEventListener('visibilitychange', reportPresence)
   })
 }, { immediate: true })
+provide(hostModelsKey, webHostModels)
 provide(chatModelCatalogKey, createWebChatModelCatalog(() => authStore.user?.id))
 const liveStore      = useLiveStore()
 const prefsStore     = usePreferencesStore()

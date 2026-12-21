@@ -1,3 +1,5 @@
+import { preferredPreset } from '../modules/byok/preference.js'
+import { createModelCatalog } from '../modules/byok/model-catalog.js'
 import { createPostgresScheduledTaskLease } from '../modules/scheduled-tasks/run/lease.js'
 import { enterpriseSessionIsRevoked } from '../modules/sync/projects.js'
 import { installEnterpriseProjectSync } from '@gugu/sync/postgres'
@@ -942,11 +944,12 @@ export async function createWebUiApp(
     environment: env, authorize: authorizeRecordingOwner })
   const recordingAudio = createImAudioProcessor()
   const recordingTransport = createNodeProviderTransportFactory({ environment: () => env })
-  const attachmentUpload = createPostgresAgentAttachmentUploadOperations(pool, config.storageLocalPath, (ownerId, input) =>
+  const transcribeRecording = (ownerId: string, input: ImVoiceInput) =>
     createImVoiceTranscriber<ImVoiceInput>({
       ownerId, voice: recordingVoice, authorize: () => authorizeRecordingOwner(ownerId), audio: recordingAudio,
       provider: { transportFactory: recordingTransport }, diagnose() {},
-    }).transcribe(input, AbortSignal.timeout(25_000)))
+    }).transcribe(input, AbortSignal.timeout(25_000))
+  const attachmentUpload = createPostgresAgentAttachmentUploadOperations(pool, config.storageLocalPath, transcribeRecording)
   const attachmentEgress = createPublicAgentEgress(createSafeEgressSettingsReader(env, runtimeConfigPath), config.secretKey)
   const scheduledAttachments = createWebScheduledAttachmentResources(config.storageLocalPath, downloadAttachment, {
     open: attachmentEgress.open, stage: attachmentUpload.stage,
@@ -1450,13 +1453,14 @@ export async function createWebUiApp(
       : legacySessionDelete.remove(ownerId, sessionId) },
     lookupAgentInteractionSession: createInteractionSessionLookup(pool).get,
     async agentSessionModel(ownerId, sessionId, modelId) {
+      const preset = modelId?.startsWith('preset:') && createModelCatalog(pool,runtimeConfigPath,env).entries('llm').some(item => item.id === modelId)
       const result = modelId === undefined
         ? await pool.query<{ model_id: string | null }>(
           'SELECT model_id FROM agent_sessions WHERE user_id=$1 AND id=$2', [ownerId, sessionId])
         : await pool.query<{ model_id: string }>(`UPDATE agent_sessions SET model_id=$3
-          WHERE user_id=$1 AND id=$2 AND ($3='platform' OR EXISTS (
+          WHERE user_id=$1 AND id=$2 AND ($4 OR $3='platform' OR EXISTS (
             SELECT 1 FROM user_provider_credentials WHERE user_id=$1 AND capability='llm' AND id::text=$3
-          )) RETURNING model_id`, [ownerId, sessionId, modelId])
+          )) RETURNING model_id`, [ownerId, sessionId, modelId,Boolean(preset)])
       return result.rows[0] ? { modelId: result.rows[0].model_id } : null
     },
     agentPins: createSessionPins(core.db, 'postgres'),
@@ -1899,7 +1903,7 @@ export async function createWebUiApp(
     },
     voiceAvailability: createPostgresVoiceAvailabilityReader(pool, {
       enabled: createByokGateReader(resolveConfigOverridePath(env), env),
-      readBaseSettings: () => resolveImVoiceSettings(readConfigOverride(runtimeConfigPath), env).settings,
+      readBaseSettings: async owner => resolveImVoiceSettings(readConfigOverride(runtimeConfigPath), env, await preferredPreset(pool,owner,'speech_to_text')).settings,
       decrypt: async row => createConfiguredByokEnvelope(env).decrypt({
         ciphertext: row.encrypted_value, nonce: row.nonce,
         encryptedDataKey: row.encrypted_data_key, keyVersion: row.key_version,
@@ -1926,6 +1930,8 @@ export async function createWebUiApp(
     }) },
     taskFilesystemAuthorization: createTaskFilesystemAuthorization(core.db, { confirmations: filesystemAuthorizationConfirmations, enabled: createTaskAuthorizationEnabledReader(resolveConfigOverridePath(env), env), fingerprint: createSecurityEventFingerprint(config.secretKey), ...(config.redisUrl ? { recordMetric: createRedisFilesystemAuthorizationMetric(config.redisUrl) } : {}) }),
     taskFilesystemRevoke: { revoke: createTaskFilesystemRevoker(core.db, { revokeConfirmation: (owner, summary, identity) => filesystemAuthorizationConfirmations.revoke(owner, summary, identity), fingerprint: createSecurityEventFingerprint(config.secretKey), ...(config.redisUrl ? { recordMetric: createRedisFilesystemRevokeMetric(config.redisUrl) } : {}) }) },
+    desktopMedia: { pool, core, env, path: runtimeConfigPath, transcribe: transcribeRecording,
+      authorize: authorizeRecordingOwner, transport: attachmentEgress.createTransport },
     ...createByokService(core.db, pool, env, {
       secret: config.secretKey, createTransport: attachmentEgress.createTransport,
       platform: {

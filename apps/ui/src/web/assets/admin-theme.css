@@ -3,6 +3,7 @@
   --palette-surface: #242424;
   --palette-surface-strong: #2c2c2c;
   --palette-surface-raised: #353535;
+  --theme-raised: var(--palette-surface-raised);
   --theme-page: #171717;
   --theme-auth-page: var(--theme-page);
   --theme-chat-main-bg: var(--theme-page);
@@ -11,4 +12,20 @@
   --theme-content-inverse: #181818;
 
 
+}
+
+/* 与 SaaS Admin 对齐正文、辅助说明和弱提示的文字层级。 */
+:root[data-family='mono'][data-theme='dark'] {
+  --theme-content-primary: #f0edf3;
+  --theme-content-secondary: #aaa3af;
+  --theme-content-tertiary: #7f7885;
+  --content-primary: var(--theme-content-primary);
+  --content-secondary: var(--theme-content-secondary);
+  --content-tertiary: var(--theme-content-tertiary);
+  --content-muted: var(--theme-content-tertiary);
+}
+:root[data-family='mono'][data-theme='light'] {
+  --theme-content-primary: #29262e;
+  --theme-content-secondary: #6f6975;
+  --theme-content-tertiary: #99929f;
 }

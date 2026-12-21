@@ -43,7 +43,7 @@ test('读取预设只返回遮蔽后的密钥并容忍无效旧记录', async ()
   } finally { await app.close() }
 })
 
-test('创建首个预设会激活并同步运行段，审计不包含密钥', async () => {
+test('创建预设不覆盖运行段，审计不包含密钥', async () => {
   const config = initial(); config.ai_presets.active_id = ''; config.ai_presets.items = []
   const { app, document, audits } = setup(config)
   try {
@@ -53,8 +53,8 @@ test('创建首个预设会激活并同步运行段，审计不包含密钥', as
     assert.equal(response.statusCode, 201)
     assert.equal(response.json().id, 'new-preset')
     assert.equal(response.json().api_key.includes('new-secret'), false)
-    assert.equal(document.ai_presets.active_id, 'new-preset')
-    assert.equal(document.ai.api_key, 'new-secret')
+    assert.equal(document.ai_presets.active_id, '')
+    assert.equal(document.ai_presets.items[0].api_key, 'new-secret')
     assert.equal(JSON.stringify(audits).includes('new-secret'), false)
   } finally { await app.close() }
 })
@@ -70,17 +70,17 @@ test('更新活跃预设不回显密钥，目的地变化要求重新提交密�
     assert.equal(updated.json().model, 'reasoner')
     assert.equal(updated.json().api_key.includes('synthetic-secret'), false)
     assert.equal(document.ai_presets.items[0].api_key, 'synthetic-secret')
-    assert.equal(document.ai.model, 'reasoner')
+    assert.deepEqual(document.ai, {})
   } finally { await app.close() }
 })
 
-test('激活后同步运行配置，拒绝删除最后一个或当前预设', async () => {
+test('移除全局激活接口，允许删除当前和最后一个预设', async () => {
   const { app, document } = setup()
   try {
     const switched = await app.inject({ method: 'POST', url: '/api/v1/admin/agent/llm-presets/other/activate', headers: { authorization: 'admin' } })
-    assert.deepEqual(switched.json(), { active_id: 'other' })
-    assert.equal(document.ai.model, 'gpt')
-    assert.equal((await app.inject({ method: 'DELETE', url: '/api/v1/admin/agent/llm-presets/other', headers: { authorization: 'admin' } })).statusCode, 400)
+    assert.equal(switched.statusCode, 404)
+    assert.deepEqual(document.ai, {})
+    assert.equal((await app.inject({ method: 'DELETE', url: '/api/v1/admin/agent/llm-presets/other', headers: { authorization: 'admin' } })).statusCode, 200)
     const removed = await app.inject({ method: 'DELETE', url: '/api/v1/admin/agent/llm-presets/active', headers: { authorization: 'admin' } })
     assert.deepEqual(removed.json(), { deleted: 'active' })
   } finally { await app.close() }
@@ -118,7 +118,7 @@ test('模型服务上游错误被脱敏，不向Admin返回异常正文', async 
   } finally { await app.close() }
 })
 
-test('能力覆盖只接受布尔白名单，重置探测元数据并同步活动运行段且不回显密钥', async () => {
+test('能力覆盖只接受布尔白名单，重置探测元数据且不回显密钥', async () => {
   const config = initial()
   config.ai_presets.items[0].capability_overrides = { tools: false }
   config.ai_presets.items[0].capability_checked_at = 'stale-check'
@@ -136,14 +136,14 @@ test('能力覆盖只接受布尔白名单，重置探测元数据并同步活�
     assert.deepEqual(document.ai_presets.items[0].capability_overrides, { tools: true, structured_json: true })
     assert.equal(document.ai_presets.items[0].capability_checked_at, '')
     assert.equal(document.ai_presets.items[0].capability_fingerprint, '')
-    assert.deepEqual(document.ai.capability_overrides, { tools: true, structured_json: true })
-    assert.equal(document.ai.api_key, 'synthetic-secret')
+    assert.deepEqual(document.ai_presets.items[0].capability_overrides, { tools: true, structured_json: true })
+    assert.equal(document.ai_presets.items[0].api_key, 'synthetic-secret')
     assert.deepEqual(invalidations, ['invalidated'])
   } finally { await app.close() }
 })
 
 
-test('创建、更新、切换和删除预设均使运行模型与推理状态失效', async () => {
+test('创建、更新和删除预设均使运行模型与推理状态失效', async () => {
   const { app, invalidations, reasoningInvalidations } = setup()
   const headers = { authorization: 'admin' }
   try {
@@ -151,9 +151,9 @@ test('创建、更新、切换和删除预设均使运行模型与推理状态�
       payload: { provider: 'openai', model: 'synthetic', base_url: 'https://model.example.test', max_tokens: 100, context_tokens: 1000 } })
     assert.equal(create.statusCode, 201)
     assert.equal((await app.inject({ method: 'PUT', url: '/api/v1/admin/agent/llm-presets/new-preset', headers, payload: { model: 'next' } })).statusCode, 200)
-    assert.equal((await app.inject({ method: 'POST', url: '/api/v1/admin/agent/llm-presets/new-preset/activate', headers })).statusCode, 200)
+    assert.equal((await app.inject({ method: 'POST', url: '/api/v1/admin/agent/llm-presets/new-preset/activate', headers })).statusCode, 404)
     assert.equal((await app.inject({ method: 'DELETE', url: '/api/v1/admin/agent/llm-presets/other', headers })).statusCode, 200)
-    assert.equal(invalidations.length, 4); assert.equal(reasoningInvalidations.length, 4)
+    assert.equal(invalidations.length, 3); assert.equal(reasoningInvalidations.length, 3)
   } finally { await app.close() }
 })
 

@@ -73,7 +73,7 @@ export function createReflectionModelScope(secret: string) {
 }
 
 /** recovery 必须来自已解密且验证 owner/run 的 checkpoint，不接受 HTTP 请求数据。 */
-export async function bindRecoverableProvider(identity: RunIdentity, services: RecoverableProviderServices, secret: string, signal: AbortSignal, recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }, requestedCredentialId?: number | null, requestedEffort?: string): Promise<{ modelIdentity: string; contextScopeKey: string; accessScopeHash: string; contextWindow: number; usageConfig: AgentUsageConfig; resolve: ProviderRuntimeOptions['resolve']; release(): void }> {
+export async function bindRecoverableProvider(identity: RunIdentity, services: RecoverableProviderServices, secret: string, signal: AbortSignal, recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }, requestedCredentialId?: number | string | null, requestedEffort?: string): Promise<{ modelIdentity: string; contextScopeKey: string; accessScopeHash: string; contextWindow: number; usageConfig: AgentUsageConfig; resolve: ProviderRuntimeOptions['resolve']; release(): void }> {
   identity = { ...identity }
   if (!secret || !identity.ownerId || !identity.sessionId || !identity.runId) throw new Error('模型身份无效')
   signal.throwIfAborted()
@@ -83,7 +83,8 @@ export async function bindRecoverableProvider(identity: RunIdentity, services: R
     previous = readRunModel(identity, recovery, secret)
   }
   let snapshot: RecoverableModelSnapshot
-  try { snapshot = await services.select(identity, signal, previous?.modelRef, previous ? previous.credentialId : requestedCredentialId) }
+  try { snapshot = await services.select(identity, signal, previous?.modelRef ?? (typeof requestedCredentialId === 'string' ? requestedCredentialId : undefined),
+    previous ? previous.credentialId : typeof requestedCredentialId === 'string' ? null : requestedCredentialId) }
   catch (error) {
     if (previous && error instanceof LlmCredentialUnavailable)
       throw new RecoverableProviderVersionError('原 LLM 凭据已失效，无法恢复')

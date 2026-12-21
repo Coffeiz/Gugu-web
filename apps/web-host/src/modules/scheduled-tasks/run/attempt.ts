@@ -1,3 +1,4 @@
+import { modelChoiceOf } from '../../byok/model-catalog.js'
 import { randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
 import { canonicalToolsUsed, type CanonicalRunContext, type RunIdentity } from '@gugu/core/agent'
@@ -29,7 +30,7 @@ export function createWebScheduledTaskAgentAttempt(options: {
     const identity = Object.freeze({ ownerId: input.task.ownerId,
       sessionId: `scheduled-task:${input.task.id}`, runId: randomUUID() })
     const modelId = input.task.modelId
-    const credentialId = modelId === 'platform' ? null : modelId === undefined ? undefined : Number(modelId)
+    const credentialId = modelChoiceOf(modelId)
     const { release, resolve, ...model } = await options.bindProvider(identity, new AbortController().signal, undefined, credentialId)
     let released = false
     const releaseModel = () => {

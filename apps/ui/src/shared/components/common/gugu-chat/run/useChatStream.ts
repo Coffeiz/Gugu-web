@@ -1034,7 +1034,7 @@ export function useChatStream(options: {
           text, clientMessageId, sessionId: ownerSid, reasoningEffort, queueId, itemKey: queuedItemKey,
           claimToken: queuedClaimToken, attachments: atts, references: refs,
           greeting: greetingForSession,
-          ...(draftModelId ? { credentialId: draftModelId === 'platform' ? null : Number(draftModelId) } : {}),
+          ...(draftModelId ? { credentialId: draftModelId === 'platform' ? null : draftModelId.startsWith('preset:') ? draftModelId : Number(draftModelId) } : {}),
         }, requestController.signal)
         if (isUnauthorizedResponse(res)) return
         serviceUnavailable = res.status === 502 || res.status === 503 || res.status === 504

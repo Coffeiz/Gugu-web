@@ -1,3 +1,4 @@
+import { userModelPresets } from './0083_user_model_presets.js'
 import { webChatAttachmentCleanup } from './0075_web_chat_attachment_cleanup.js'
 import { desktopChatAttachmentDirectory } from './0074_desktop_chat_attachment_directory.js'
 import { desktopSubagentExecutions } from './0073_desktop_subagent_executions.js'
@@ -50,4 +51,4 @@ import { workspaceLifecycle } from './0081_workspace_lifecycle.js'
 import { scheduledTaskLeases } from './0082_scheduled_task_leases.js'
 import { agentSessions } from './0080_agent_sessions.js'
 
-export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits, desktopCheckpointContext, postgresCheckpointContext, desktopProjectSync, desktopProjectSyncUnlink, desktopProjectSyncDirty, desktopProjectSyncDeleteTime, desktopWorkspaceSync, desktopCanvasSync, desktopTaskNoticeSync, desktopTaskNoticeFullContent, scheduledTaskModel, desktopSubagentExecutions, desktopChatAttachmentDirectory, webChatAttachmentCleanup, contactLinks, desktopContacts, conversationSessionSendReceipts, conversationMessageOrigin, agentSessions, workspaceLifecycle, scheduledTaskLeases] as const
+export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits, desktopCheckpointContext, postgresCheckpointContext, desktopProjectSync, desktopProjectSyncUnlink, desktopProjectSyncDirty, desktopProjectSyncDeleteTime, desktopWorkspaceSync, desktopCanvasSync, desktopTaskNoticeSync, desktopTaskNoticeFullContent, scheduledTaskModel, desktopSubagentExecutions, desktopChatAttachmentDirectory, webChatAttachmentCleanup, contactLinks, desktopContacts, conversationSessionSendReceipts, conversationMessageOrigin, agentSessions, workspaceLifecycle, scheduledTaskLeases, userModelPresets] as const

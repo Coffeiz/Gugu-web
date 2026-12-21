@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {createLlmCapabilityOverrideSetter} from '../../../../../../packages/core/src/agent/config/llm-capability-overrides.js'
 import {createLlmStrategyFileMutator} from '../../../../src/modules/admin/llm-strategy.js'
 
-test('人工能力覆盖校验白名单、替换、清指纹、active完整同步及错误顺序',async()=>{
+test('人工能力覆盖校验白名单、替换、清指纹、保留独立配置及错误顺序',async()=>{
  const base={ai:{provider:'openai',model:'old-model',api_key:'synthetic-old'},ai_presets:{active_id:'a',items:[{id:'a',provider:'openai',model:'a-model',api_key:'synthetic-a',capability_overrides:{audio:true},capability_checked_at:'old-check',capability_fingerprint:'old-fingerprint'},{id:'b',provider:'openai',model:'b-model',api_key:'synthetic-b',capability_checked_at:'other-check',capability_fingerprint:'other-fingerprint'}]},other:{keep:true}}
  const cases=[{id:'a',body:{tools:false,image:true}},{id:'b',body:{thinking:true,structured_json:false}},{id:'a',body:{}},{id:'missing',body:{tools:true}},{id:'missing',body:{unknown:true}},{id:'a',body:{tools:1}}]
  for(const [index,item] of cases.entries()){
@@ -22,7 +22,7 @@ test('人工能力覆盖校验白名单、替换、清指纹、active完整同�
    if(item.id==='a'){
     assert.equal(selected?.capability_checked_at,'')
     assert.equal(selected?.capability_fingerprint,'')
-    assert.deepEqual((document.ai as {capability_overrides:unknown}).capability_overrides,item.body)
+    assert.deepEqual(document.ai,base.ai)
    }
   }
   if(status===200){assert.equal(invalidated,1)}else{assert.deepEqual(document,base);assert.equal(invalidated,0)}
@@ -36,6 +36,6 @@ test('持久化预设能力覆盖，失效失败时文件仍已提交',async()=>
   await assert.rejects(()=>set('a',{tools:false,parallel_tools:false,image:true}),/synthetic state failure/)
   const snapshot=JSON.parse(await readFile(path,'utf8')).ai_presets.items[0].capability_overrides
   assert.deepEqual(snapshot,{tools:false,parallel_tools:false,image:true})
-  const document=JSON.parse(await readFile(path,'utf8'));assert.equal(document.ai_presets.items[0].capability_checked_at,'');assert.equal(document.ai_presets.items[0].capability_fingerprint,'');assert.deepEqual(document.other,{keep:true});assert.equal(Object.hasOwn(document.ai,'obsolete_field'),false)
+  const document=JSON.parse(await readFile(path,'utf8'));assert.equal(document.ai_presets.items[0].capability_checked_at,'');assert.equal(document.ai_presets.items[0].capability_fingerprint,'');assert.deepEqual(document.other,{keep:true});assert.equal(Object.hasOwn(document.ai,'obsolete_field'),true)
  }finally{await rm(root,{recursive:true,force:true})}
 })

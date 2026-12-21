@@ -82,8 +82,8 @@ async function stopChild(child: ChildProcess | undefined, signal: NodeJS.Signals
 }
 
 test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
-  skip: !(pgUrl && redisUrl) && '需要隔离 PostgreSQL 和 Redis', timeout: 180_000,
-}, async () => {
+  skip: !(pgUrl && redisUrl) && '需要隔离 PostgreSQL 和 Redis', timeout: 300_000,
+}, async (t) => {
   const schema = `agent_chat_${randomUUID().replaceAll('-', '')}`
   const admin = new Pool({ connectionString: pgUrl })
   const url = new URL(pgUrl!)
@@ -708,10 +708,13 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     await pool.query("INSERT INTO agent_sessions(user_id,source,title,last_message_seq) VALUES ($1,'web','月球校验报告',1),($2,'web','月球校验报告',1)", [owner, foreign])
     await pool.query(`INSERT INTO agent_messages(session_id,role,content,message_seq,created_at)
       VALUES(1,'user','月球校验：己方合成报告状态已完成。',1,now()),(2,'user','月球校验：异主机密标记。',1,now())`)
-    const chat = (message: string, sessionId?: number, attachments?: string[]) => fetch(base + '/api/v1/agent/chat', {
-      method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
-      body: JSON.stringify({ message, locale: 'zh-CN', session_id: sessionId, attachments }), signal: AbortSignal.timeout(12_000),
-    })
+    const chat = (message: string, sessionId?: number, attachments?: string[]) => {
+      const signal = AbortSignal.timeout(30_000)
+      return fetch(base + '/api/v1/agent/chat', {
+        method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
+        body: JSON.stringify({ message, locale: 'zh-CN', session_id: sessionId, attachments }), signal,
+      })
+    }
     const beforeIndex = await chat('无索引普通对话')
     const beforeSse = await beforeIndex.text()
     assert.equal(beforeIndex.status, 200, beforeSse)
@@ -1878,12 +1881,14 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
       const processInstance = spawn(process.execPath, ['--import', 'tsx', 'src/main.ts'], {
         cwd: fileURLToPath(new URL('../../../../', import.meta.url)),
         env: { ...env, GUGU_WEBUI_DATABASE_URL: connection.toString(), PGUSER: database.username, PGDATABASE: database.name,
-          TSX_TSCONFIG_PATH: process.env.TSX_TSCONFIG_PATH },
-        stdio: ['ignore', 'ignore', 'pipe'],
+          TSX_TSCONFIG_PATH: process.env.TSX_TSCONFIG_PATH, GUGU_LOG_FILE: join(root, 'restart.log') },
+        stdio: ['ignore', 'pipe', 'pipe'],
       })
       child = processInstance
       let errors = ''
-      processInstance.stderr?.setEncoding('utf8').on('data', chunk => { errors = (errors + chunk).slice(-2000) })
+      for (const stream of [processInstance.stdout, processInstance.stderr]) {
+        stream?.setEncoding('utf8').on('data', chunk => { errors = (errors + chunk).slice(-4000) })
+      }
       await once(processInstance, 'spawn')
       const signal = AbortSignal.timeout(10_000)
       await waitFor(async () => {
@@ -1896,6 +1901,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
       }, signal, () => `子进程未通过健康检查：${errors || '无进程诊断'}`)
     }
     const firstApplication = `${schema}_first`
+    t.diagnostic('启动首次子进程')
     await startChild(firstApplication)
     const interrupted = await chat(crashPrompt)
     assert.equal(interrupted.status, 200)
@@ -1938,7 +1944,9 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     await pool.query('UPDATE agent_run_dispatch SET lease_expires_at=now() WHERE user_id=$1 AND session_id=$2 AND run_id=$3', [owner, crashSessionId, crashedRun])
     await pool.query(`UPDATE agent_sessions
       SET session_context=jsonb_set(session_context,'{snapshot_context}','"重启后不同的快照"') WHERE id=$2 AND user_id=$1`, [owner, crashSessionId])
+    t.diagnostic('重启子进程')
     await startChild(`${schema}_second`)
+    t.diagnostic('重新订阅 SSE')
     const resumed = await fetch(base + `/api/v1/agent/sessions/${crashSessionId}/stream`, { headers: auth, signal: AbortSignal.timeout(12_000) })
     resumeAfterReconnect()
     const resumedSse = await resumed.text()

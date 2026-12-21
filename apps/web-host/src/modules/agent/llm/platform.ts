@@ -5,7 +5,7 @@ import type { ProviderConfig } from '@gugu/core/providers'
 export interface PlatformModelSettings {
   readonly ai: ProviderConfig
   readonly ai_presets: {
-    readonly active_id?: string
+    readonly initialRef?: string
     readonly items?: readonly (ProviderConfig & { id: string })[]
   }
   readonly byokEnabled: boolean
@@ -70,10 +70,12 @@ export function resolvePlatformModelSettings(document: RecordValue, env: NodeJS.
     throw new Error('BYOK运行策略格式无效')
   const aiOverride = record(document.ai)
   const ai = { ...defaults, ...parseAiEnvironment(env), ...aiOverride }
-  const effective = { ...document, ai }
+  const effective = { ...structuredClone(document), ai }
   const presets = ensureLlmPresets(effective) as RecordValue
   if (!presets || !Array.isArray(presets.items)) throw new Error('LLM 预设配置无效')
 
+  const available = presets.items.filter(isAvailablePreset)
+  const initial = available[0]
   const byokEnvironment = parseEnvironmentObject(env.BYOK, 'BYOK 环境配置无效')
   const aiEnvironment = parseEnvironmentObject(env.AI, 'AI 环境配置无效')
   let byokEnabled = parseBoolean(env.BYOK__ENABLED !== undefined
@@ -91,8 +93,13 @@ export function resolvePlatformModelSettings(document: RecordValue, env: NodeJS.
   byokEnabled ||= deploymentMode === 'local'
 
   return {
-    ai: structuredClone(ai) as unknown as ProviderConfig,
-    ai_presets: structuredClone(presets) as PlatformModelSettings['ai_presets'],
+    ai: (document.ai_presets ? initial ?? { ...defaults, api_key: '' } : ai) as ProviderConfig,
+    ai_presets: { items: structuredClone(available), ...(initial && { initialRef: 'preset:' + initial.id }) },
     byokEnabled,
   }
+}
+
+function isAvailablePreset(item: ProviderConfig & { id: string }) {
+  return Boolean(item && /^[A-Za-z0-9_-]{1,128}$/.test(item.id) && item.model?.trim()
+    && (item.api_key?.trim() || item.provider === 'local' || item.provider === 'ollama' && item.ollama_mode !== 'cloud'))
 }

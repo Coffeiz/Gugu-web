@@ -1,3 +1,4 @@
+import { preferredPreset } from '../byok/preference.js'
 import type { Pool, PoolClient } from 'pg'
 import { CompiledQuery, type Transaction } from 'kysely'
 import type { Database } from '@gugu/core/data'
@@ -13,12 +14,15 @@ import { createHmac } from 'node:crypto'
 type TaskWriteQuery = Pick<PoolClient, 'query'>
 
 async function taskModelId(client: TaskWriteQuery, owner: string, requested: unknown): Promise<string> {
+  if (typeof requested === 'string' && /^preset:[A-Za-z0-9_-]{1,128}$/.test(requested)) return requested
   if (requested === 'platform') return requested
   if (requested === undefined) {
     const { rows } = await client.query<{ credential_id: number }>(
       "SELECT credential_id FROM user_provider_bindings WHERE user_id=$1 AND capability='llm'", [owner],
     )
-    return rows[0] ? String(rows[0].credential_id) : 'platform'
+    if (rows[0]) return String(rows[0].credential_id)
+    const preset = await preferredPreset(client,owner,'llm')
+    return preset ? 'preset:' + preset : 'platform'
   }
   if (typeof requested !== 'string' || !/^[1-9][0-9]{0,15}$/.test(requested) || !Number.isSafeInteger(Number(requested)))
     throw new ScheduledTaskReferenceError('任务模型不可用')

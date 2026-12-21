@@ -19,9 +19,9 @@ export function createDesktopPlatformModel(configPath: string, env: NodeJS.Proce
   const select = createModelSelector(async () => ({
     ...resolvePlatformModelSettings(readConfigOverride(configPath), env), systemPrompt: '', accessScopeHash: '',
   }))
-  return async (owner: string, signal: AbortSignal, ref?: string) => {
+  return async (owner: string, signal: AbortSignal, ref?: string, selected?: string) => {
     const match = ref ? desktopPlatformRefPattern.exec(ref) : null
-    let modelRef: string | undefined
+    let modelRef = selected
     if (ref) {
       const settings = resolvePlatformModelSettings(readConfigOverride(configPath), env)
       modelRef = ['active', ...(settings.ai_presets.items ?? []).map(item => 'preset:' + item.id)].find(id => slot(id) === match?.[1])

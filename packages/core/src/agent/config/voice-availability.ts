@@ -1,9 +1,9 @@
 import { DEEPSEEK_ASR_MODEL } from '../providers/deepseek/asr.js'
 
 export interface VoiceAvailabilitySettings {
-  readonly model?: string
-  readonly api_format?: string
-  readonly dashscope_service?: string
+  readonly model?: unknown
+  readonly api_format?: unknown
+  readonly dashscope_service?: unknown
 }
 
 /** 根据语音配置判断模型是否可用。 */

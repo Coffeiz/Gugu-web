@@ -35,16 +35,16 @@ export class ImagePresetError extends Error {
   constructor(readonly statusCode: number, message: string) { super(message) }
 }
 
-function readCollection(document: ConfigDocument) {
+export function readImagePresets(document: ConfigDocument) {
   if (document.image_generation_presets === undefined) return { active_id: null, items: [] as ImagePreset[] }
   const decoded = collectionSchema.safeParse(document.image_generation_presets)
   if (!decoded.success) throw new ImagePresetError(500, '生图预设数据无效')
   return decoded.data
 }
 
-export function readActiveImagePreset(document: ConfigDocument) {
-  const collection = readCollection(document)
-  return collection.items.find(item => item.id === collection.active_id)
+export function readActiveImagePreset(document: ConfigDocument, id?: string) {
+  const collection = readImagePresets(document)
+  return collection.items.find(item => item.id === (id ?? collection.active_id))
 }
 
 function find(items: ImagePreset[], id: string) {
@@ -58,9 +58,9 @@ function summary({ credential: _credential, ...item }: ImagePreset) {
 }
 
 export function createImagePresetStore(path: string, env: NodeJS.ProcessEnv) {
-  function mutate(change: (collection: ReturnType<typeof readCollection>) => void, options?: { allowCreate?: boolean }) {
+  function mutate(change: (collection: ReturnType<typeof readImagePresets>) => void, options?: { allowCreate?: boolean }) {
     return mutateConfigOverride(path, document => {
-      const collection = readCollection(document)
+      const collection = readImagePresets(document)
       change(collection)
       document.image_generation_presets = collection
       return { active_id: collection.active_id, items: collection.items.map(summary) }
@@ -91,7 +91,7 @@ export function createImagePresetStore(path: string, env: NodeJS.ProcessEnv) {
 
   return {
     list() {
-      const collection = readCollection(readConfigOverride(path))
+      const collection = readImagePresets(readConfigOverride(path))
       return { active_id: collection.active_id, items: collection.items.map(summary) }
     },
     save,
@@ -114,7 +114,7 @@ export function createImagePresetStore(path: string, env: NodeJS.ProcessEnv) {
       const { provider, model, base_url, api_key, preset_id } = parsed.data
       let apiKey = api_key
       if (!apiKey && preset_id) {
-        const saved = find(readCollection(readConfigOverride(path)).items, preset_id)
+        const saved = find(readImagePresets(readConfigOverride(path)).items, preset_id)
         if (saved.provider !== provider || saved.base_url !== base_url) throw new ImagePresetError(422, '请为选定的接口地址填写 API Key')
         try { apiKey = await createConfiguredByokEnvelope(env).decrypt(saved.credential) }
         catch { throw new ImagePresetError(422, '凭据无法读取，请重新填写 API Key') }

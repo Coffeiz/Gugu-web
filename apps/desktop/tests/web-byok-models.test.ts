@@ -23,6 +23,14 @@ it('登录后从账号取当前模型，切换只写账号，退出后恢复设�
     expect(init?.redirect).toBe('error')
     const url = new URL(String(input))
     expect(url.origin).toBe(original.origin)
+    if (url.pathname === '/api/v1/byok/models/llm') {
+      if (init?.method === 'PUT') {
+        expect(JSON.parse(String(init.body))).toEqual({ id: 'preset:first' })
+        current = null
+        return new Response(null,{ status:204 })
+      }
+      return Response.json({ defaultId:'preset:first', items:[{ id:'preset:first', provider:'openai', model:'平台模型' }] })
+    }
     if (url.pathname === '/api/v1/byok') return Response.json({ enabled: true, status: 'ready', items: [1, 2].map(id => ({
       id, capability: 'llm', provider: 'openai', base_url: '', api_format: 'openai', model: `远程模型 ${id}`, has_value: true, enabled: current === id,
     })) })
@@ -123,4 +131,26 @@ it('推理传输只向已授权的登录源传递账号令牌，并保留流式�
   } finally {
     await closeHttpServer(server)
   }
+})
+
+it.each(['speech_to_text', 'image_generation'] as const)('桌面选择 %s 时拒绝向切换后的账号提交旧目录', async kind => {
+  const session: RemoteSession = {
+    origin: 'https://account.example.test', accountId: '10000000-0000-4000-8000-000000000001',
+    token: 'synthetic-session', provider: 'self-hosted',
+  }
+  const request = vi.fn<typeof fetch>(async (input, init) => {
+    expect(new URL(String(input)).pathname).toBe('/api/v1/byok/models/' + kind)
+    if (init?.method === 'PUT') {
+      expect(JSON.parse(String(init.body))).toEqual({ id: 'preset:demo' })
+      return new Response(null, { status: 204 })
+    }
+    return Response.json({ defaultId: null, items: [{ id: 'preset:demo', provider: 'minimax', model: 'demo' }] })
+  })
+  let current = session
+  const api = createDesktopWebByokModels({ read: async () => current }, request)
+  const result = await api.auxiliary(kind)
+  await api.auxiliary(kind, 'preset:demo', result!.scope)
+  current = { ...session, accountId: '10000000-0000-4000-8000-000000000002' }
+  await expect(api.auxiliary(kind, 'preset:demo', result!.scope)).rejects.toThrow()
+  expect(request).toHaveBeenCalledTimes(2)
 })

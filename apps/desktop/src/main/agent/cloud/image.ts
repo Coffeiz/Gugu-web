@@ -22,7 +22,7 @@ export function createDesktopCloudImage(sessions: { read(): Promise<RemoteSessio
   const path = '/api/v1/desktop/image'
   async function current() {
     const session = await sessions.read()
-    return session?.provider === 'managed' ? session : null
+    return session
   }
   return {
     async configuration(signal?: AbortSignal) {
@@ -39,6 +39,11 @@ export function createDesktopCloudImage(sessions: { read(): Promise<RemoteSessio
           const response = await send(path, { signal: requestSignal })
           if (response.ok) {
             const config = await response.json()
+            if (session?.provider === 'self-hosted') {
+              if (!await sameSession() || config.available !== true || typeof config.version !== 'string'
+                || !['volcengine','minimax'].includes(config.provider) || typeof config.model !== 'string') return null
+              return { managed: true, selfHosted: true, version: config.version, provider: config.provider, model: config.model }
+            }
             if (!await sameSession() || config.available !== true || typeof config.version !== 'string'
               || typeof config.priceCny !== 'string' || !/^\d{1,4}(?:\.\d{1,6})?$/.test(config.priceCny)) return null
             return { managed: true, version: config.version, priceCny: config.priceCny }
@@ -67,14 +72,15 @@ export function createDesktopCloudImage(sessions: { read(): Promise<RemoteSessio
           const response = await send(path + '/generate', request)
           const result = await response.json()
           if (!sameAccount(session, await current())) throw new DesktopError('conflict', '咕咕云账号已切换')
+          if (!response.ok && session?.provider === 'self-hosted') throw new DesktopError('invalid_request','服务器生图失败，请检查预设和权限')
           if (!response.ok) throw new DesktopError('invalid_request', imageFailure(response.status, result?.error?.message))
           return result
         } catch (error) {
           signal?.throwIfAborted()
           if (error instanceof DesktopError) throw error
           if (!sameAccount(session, await current())) throw new DesktopError('conflict', '咕咕云账号已切换')
-          if (attempt || !(error instanceof TypeError || error instanceof SyntaxError))
-            throw new DesktopError('invalid_request', '咕咕云图片传输中断，结果待核查，请勿重复提交')
+          if (session?.provider === 'self-hosted' || attempt || !(error instanceof TypeError || error instanceof SyntaxError))
+            throw new DesktopError('invalid_request', '远程图片传输中断，结果待核查，请勿重复提交')
         }
       }
     },

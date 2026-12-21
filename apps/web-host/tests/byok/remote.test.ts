@@ -1,3 +1,5 @@
+import { createConfiguredByokEnvelope } from '../../src/modules/byok/crypto.js'
+import { desktopByokModelPath } from '@gugu/core/byok/desktop-inference'
 import { bindRemoteSession } from '@gugu/auth/client'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -35,7 +37,13 @@ test('桌面凭据客户端使用当前 Web Host 会话管理备用凭据和独�
       VALUES ($1,'local-owner','owner@example.test','fixture'), ($2,'local-other','other@example.test','fixture')`, [owner, other])
     const secret = 'synthetic-remote-byok-auth'
     const config = join(root, 'config.json')
-    await writeFile(config, '{}')
+    const image = randomUUID()
+    const credential = await createConfiguredByokEnvelope({ CREDENTIALS_MASTER_KEY:'synthetic-remote-byok-master' }).encrypt('synthetic-admin-key')
+    await writeFile(config, JSON.stringify({
+      ai_presets: { active_id:'second', items:['first','second'].map(id => ({ id,provider:'openai',model:id,api_key:'synthetic-key',base_url:'https://provider.example.test/v1' })) },
+      voice_presets: { items:[{id:'voice',provider:'openai',model:'whisper-1',api_key:'synthetic-key'}] },
+      image_generation_presets: { active_id:null, items:[{ id:image,provider:'minimax',model:'MiniMax-H3-Image',base_url:'https://api.minimax.cn',credential }] },
+    }))
     const socket = createServer()
     await new Promise<void>(resolve => socket.listen(0, '127.0.0.1', resolve))
     const address = socket.address()
@@ -57,6 +65,38 @@ test('桌面凭据客户端使用当前 Web Host 会话管理备用凭据和独�
       provider: 'self-hosted' as const, accountId, origin,
       token: signedUserToken(secret, accountId),
     })
+    const call = (id:string,url:string,payload?:Record<string,unknown>,method:'GET'|'POST'|'PUT'=payload?'PUT':'GET') =>
+      host!.app.inject({ method,url,headers:{ authorization:'Bearer '+session(id).token },payload })
+    const models = '/api/v1/byok/models/'
+    const initial = await call(owner,models+'llm')
+    assert.equal(initial.statusCode,200,initial.body)
+    assert.equal(initial.json().defaultId,'preset:second')
+    assert.doesNotMatch(initial.body,/synthetic-key|base_url|api_key|example.test/)
+    assert.equal((await call(owner,models+'llm',{id:'preset:missing'})).statusCode,404)
+    assert.equal((await call(owner,models+'llm',{id:'preset:first'})).statusCode,204)
+    assert.equal((await call(other,models+'llm')).json().defaultId,'preset:second')
+    await pool.query("INSERT INTO agent_sessions(id,user_id,source) VALUES (12,$1,'web')",[owner])
+    const choice = '/api/v1/agent/sessions/12/model'
+    const selected = await call(owner,choice,{modelId:'preset:second'})
+    assert.equal(selected.statusCode,200,selected.body)
+    assert.equal((await call(other,choice,{modelId:'preset:first'})).statusCode,404)
+    assert.equal((await call(owner,choice)).json().modelId,'preset:second')
+    assert.equal((await call(owner,'/api/v1/desktop/voice/transcribe',{audio:'AAAA'},'POST')).statusCode,422)
+    assert.equal((await call(owner,'/api/v1/desktop/image/generate',{},'POST')).statusCode,422)
+    const pinned = await call(owner,desktopByokModelPath,{},'POST')
+    assert.equal(pinned.json().model,'first',pinned.body)
+    assert.equal((await call(owner,desktopByokModelPath,{credential_id:'preset:second'},'POST')).json().model,'second')
+    assert.equal((await call(owner,models+'llm',{id:'preset:second'})).statusCode,204)
+    assert.equal((await call(owner,desktopByokModelPath,{ref:pinned.json().ref},'POST')).json().model,'first')
+    for (const [kind,id,endpoint] of [['speech_to_text','voice','voice'],['image_generation',image,'image']] as const) {
+      const url=models+kind
+      const entries=await call(owner,url)
+      assert.equal(entries.json().items[0].id,'preset:'+id)
+      assert.doesNotMatch(entries.body,/credential|api_key|base_url|synthetic-key/)
+      assert.equal((await call(owner,url,{id:'preset:'+id})).statusCode,204)
+      assert.equal((await call(owner,'/api/v1/desktop/'+endpoint)).json().available,true)
+      assert.equal((await call(other,'/api/v1/desktop/'+endpoint)).json().available,false)
+    }
     const input = {
       capability: 'llm' as const, provider: 'openai', api_format: 'openai',
       base_url: '', model: 'example-model', value: 'synthetic-provider-key',

@@ -160,14 +160,20 @@ export function retainApiFormatForProvider(provider: string, selected: string, b
   return defaultApiFormatForProvider(provider)
 }
 
+export function modelOrigin(id: string) {
+  if (/^cloud_[a-f0-9]{20}_/.test(id)) return 'cloud'
+  if (id === 'platform' || id.startsWith('preset:') || /^web_[a-f0-9]{20}_(platform|preset_.+)$/.test(id)) return 'server'
+  return 'custom'
+}
+
 /** 仅重名时补充来源，保留厂商原始模型名和选择 ID。 */
 export function modelDisplayOptions<T extends { id: string; model: string; provider?: string }>(
-  items: readonly T[], translate: (key: string) => string,
+  items: readonly T[], translate: (key: string) => string, origin = modelOrigin,
 ) {
   const counts = new Map<string, number>()
   const normalize = (value: string) => value.trim().toLowerCase()
   for (const item of items) {
-    const key = normalize(item.model)
+    const key = JSON.stringify([origin(item.id), normalize(item.model)])
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   const seen = new Map<string, number>()
@@ -177,9 +183,9 @@ export function modelDisplayOptions<T extends { id: string; model: string; provi
     const providerLabel = provider ? translate(provider.labelKey) : item.provider ?? ''
     let ordinal = ''
     let source = ''
-    if (counts.get(normalize(name))! > 1) {
+    if (counts.get(JSON.stringify([origin(item.id), normalize(name)]))! > 1) {
       source = providerLabel
-      const key = JSON.stringify([normalize(name), source])
+      const key = JSON.stringify([origin(item.id), normalize(name), source])
       const index = (seen.get(key) ?? 0) + 1
       seen.set(key, index)
       if (!source || index > 1) {

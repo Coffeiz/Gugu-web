@@ -1,3 +1,4 @@
+import { preferredPreset } from '../../byok/preference.js'
 import { saveAgentDownload } from './files/downloads.js'
 import { createHash } from 'node:crypto'
 import { createImageGenerationTool, imageGenerationDestination, imageGenerationConfirmationSummary, type ImageGenerationPorts } from '@gugu/core/tools/media-generation'
@@ -32,40 +33,12 @@ export async function bindWebImageGeneration(options: {
     && !(lease.input.source === 'im' && options.verifiedImOwner))) return
   if (!confirmation && (lease.input.source !== 'im' || !await options.automatic())) return
   const owner = lease.identity.ownerId
-  const enabled = createByokGateReader(configurationPath, env)
   const authorize: ImageGenerationPorts['authorize'] = async (identity, signal) => {
     signal.throwIfAborted()
     return identity.ownerId === owner && identity.sessionId === lease.identity.sessionId
       && identity.runId === lease.identity.runId && await options.authorize()
   }
-  const readBinding = async (): ReturnType<ImageGenerationPorts['binding']> => {
-    const document = readConfigOverride(configurationPath)
-    const rows = enabled() ? (await pool.query<EmbeddingCredentialEnvelope & {
-      id: string; provider: string; api_format: string; model: string; base_url: string
-    }>(
-      `SELECT c.id,c.provider,c.api_format,c.model,c.base_url,c.encrypted_value,c.nonce,c.encrypted_data_key,c.key_version
-       FROM user_provider_credentials c JOIN users u ON u.id=c.user_id
-       WHERE c.user_id=$1 AND c.capability='image_generation' AND c.enabled IS TRUE
-       AND u.is_active IS TRUE AND COALESCE(u.account_status,'active')='active' ORDER BY c.id LIMIT 1`,
-      [owner])).rows : []
-    const [row] = rows
-    const preset = row ? undefined : readActiveImagePreset(document)
-    const config = row ?? preset
-    if (!config) return null
-    const target = imageGenerationDestination(row ?? (preset && {
-      ...preset, api_format: preset.provider === 'volcengine' ? 'ark-image' : 'minimax-image',
-    }) ?? {})
-    if (!target) return null
-    try {
-      const credential = row ? {
-        ciphertext: row.encrypted_value, nonce: row.nonce, encryptedDataKey: row.encrypted_data_key, keyVersion: row.key_version,
-      } : preset!.credential
-      const apiKey = await createConfiguredByokEnvelope(env).decrypt(credential)
-      if (!/^[\x21-\x7e]+$/u.test(apiKey)) return null
-      const binding = { apiKey, baseUrl: target.base_url, version: createHash('sha256').update(JSON.stringify(config)).digest('hex') }
-      return target.provider === 'volcengine' ? { ...binding, provider: target.provider, model: target.model } : binding
-    } catch { return null }
-  }
+  const readBinding = () => readImageBinding(pool,owner,configurationPath,env)
   if (!await options.authorizeConfiguration()) return
   const selected = await readBinding()
   if (!selected) return
@@ -99,3 +72,33 @@ export async function bindWebImageGeneration(options: {
     },
   }, selected)
 }
+
+export async function readImageBinding(pool: Pool, owner: string, configurationPath: string, env: NodeJS.ProcessEnv) {
+    const enabled = createByokGateReader(configurationPath, env)
+    const document = readConfigOverride(configurationPath)
+    const rows = enabled() ? (await pool.query<EmbeddingCredentialEnvelope & {
+      id: string; provider: string; api_format: string; model: string; base_url: string
+    }>(
+      `SELECT c.id,c.provider,c.api_format,c.model,c.base_url,c.encrypted_value,c.nonce,c.encrypted_data_key,c.key_version
+       FROM user_provider_credentials c JOIN users u ON u.id=c.user_id
+       WHERE c.user_id=$1 AND c.capability='image_generation' AND c.enabled IS TRUE
+       AND u.is_active IS TRUE AND COALESCE(u.account_status,'active')='active' ORDER BY c.id LIMIT 1`,
+      [owner])).rows : []
+    const [row] = rows
+    const preset = row ? undefined : readActiveImagePreset(document, await preferredPreset(pool,owner,'image_generation'))
+    const config = row ?? preset
+    if (!config) return null
+    const target = imageGenerationDestination(row ?? (preset && {
+      ...preset, api_format: preset.provider === 'volcengine' ? 'ark-image' : 'minimax-image',
+    }) ?? {})
+    if (!target) return null
+    try {
+      const credential = row ? {
+        ciphertext: row.encrypted_value, nonce: row.nonce, encryptedDataKey: row.encrypted_data_key, keyVersion: row.key_version,
+      } : preset!.credential
+      const apiKey = await createConfiguredByokEnvelope(env).decrypt(credential)
+      if (!/^[\x21-\x7e]+$/u.test(apiKey)) return null
+      const binding = { apiKey, baseUrl: target.base_url, version: createHash('sha256').update(JSON.stringify([owner,config])).digest('hex') }
+      return target.provider === 'volcengine' ? { ...binding, provider: target.provider, model: target.model } : binding
+    } catch { return null }
+  }

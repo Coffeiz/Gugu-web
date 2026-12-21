@@ -43,7 +43,7 @@ test('生产列表路由认证后读取 Core 投影且不需要启用重复注�
     const allowed = await app.inject({ url: '/api/v1/admin/agent/llm-presets', headers: { authorization: 'test-admin' } })
     assert.equal(allowed.statusCode, 200)
     const result = allowed.json()
-    assert.equal(result.active_id, 'p')
+    assert.equal(result.active_id, undefined)
     assert.equal(result.items[0].api_key, `syn${'•'.repeat(9)}cret`)
     assert.equal(result.items[0].declared_capabilities.provider, 'unknown')
     assert.equal(allowed.body.includes('synthetic-secret'), false)

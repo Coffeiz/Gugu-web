@@ -17,7 +17,7 @@ const props = defineProps({
   provider: { type: String, required: true },
   active: Boolean,
   detail: String,
-  credential: { type: String, required: true },
+  credential: String,
   actions: { type: Array as PropType<PresetAction[]>, required: true },
 })
 const { t } = useI18n()
@@ -28,7 +28,7 @@ const providerLabel = computed(() => {
 </script>
 
 <template>
-  <article class="preset-card" :class="{ 'preset-card--active': active }">
+  <article class="preset-card">
     <span class="provider-dot" :class="`dot-${provider}`" aria-hidden="true"></span>
     <div class="preset-card-body">
       <div class="preset-card-top">
@@ -39,7 +39,7 @@ const providerLabel = computed(() => {
       <div class="preset-card-meta">
         <span v-if="detail" class="preset-meta-item" :title="detail">{{ detail }}</span>
         <slot name="metadata" />
-        <span class="preset-key" :title="credential">{{ credential }}</span>
+        <span v-if="credential" class="preset-key" :title="credential">{{ credential }}</span>
       </div>
     </div>
     <div class="preset-card-actions">
@@ -61,12 +61,8 @@ const providerLabel = computed(() => {
   display: flex; align-items: center; gap: 14px;
   background: var(--control-bg);
   border: 1px solid var(--control-border); border-radius: 14px;
-  padding: 14px 16px;
+  padding: 14px var(--space-lg);
   transition: border-color 0.2s, background 0.2s;
-}
-.preset-card--active {
-  background: var(--action-soft);
-  border-color: var(--input-border-focus);
 }
 
 .provider-dot {
@@ -82,7 +78,7 @@ const providerLabel = computed(() => {
 .dot-glm { background: var(--status-info); }
 .preset-card-body { flex: 1; min-width: 0; }
 .preset-card-top  { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
-.preset-name { min-width: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.preset-name { min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--content-primary); }
 .active-badge {
   font-size: 10px; font-weight: 700; letter-spacing: 0.05em;
   padding: 1px 7px; border-radius: 20px;
@@ -94,18 +90,18 @@ const providerLabel = computed(() => {
   background: var(--control-bg); border-radius: 5px; padding: 1px 6px;
 }
 .preset-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; min-width: 0; }
-.preset-meta-item, :slotted(.preset-meta-item) { min-width: 0; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.preset-meta-item, :slotted(.preset-meta-item) { min-width: 0; font-size: 12px; line-height: 18px; color: var(--content-secondary); overflow-wrap: anywhere; }
 :slotted(.preset-meta-think), :slotted(.preset-meta-media) { display: inline-flex; align-items: center; gap: 3px; }
 :slotted(.preset-meta-think) { color: var(--action-primary); background: var(--action-soft); padding: 1px 6px; border-radius: 4px; }
 :slotted(.preset-meta-media) { color: var(--status-info); background: var(--status-info-bg); padding: 1px 6px; border-radius: 4px; }
 .preset-key   { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11px; color: var(--text-secondary); font-family: var(--font-family-mono); }
+  font-size: 11px; line-height: 18px; color: var(--content-secondary); font-family: var(--font-family-mono); }
 
-.preset-card-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.preset-card-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .pca-btn {
   padding: 5px 12px; border-radius: 8px; font-size: 12px; font-weight: 500;
   border: 1px solid var(--control-border); background: var(--control-bg);
-  color: var(--text-secondary); cursor: pointer; transition: all 0.15s;
+  color: var(--text-primary); cursor: pointer; transition: all 0.15s;
 }
 .pca-btn:hover:not(:disabled) { background: var(--control-bg-hover); color: var(--text-primary); }
 .pca-btn:disabled { opacity: 0.5; cursor: default; }

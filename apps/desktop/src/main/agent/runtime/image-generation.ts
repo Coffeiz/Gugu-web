@@ -26,7 +26,7 @@ export async function bindDesktopImageGeneration(options: {
     const { n = 1, reference_images = [] } = input as { n?: number; reference_images?: unknown[] }
     const binding = await imageBinding(identity, new AbortController().signal)
     if (!binding || binding.version !== snapshot.versionsDigest) throw new CoreError('conflict', '当前生图配置已变化，请重新发起')
-    if ('managed' in binding) {
+    if ('managed' in binding && !('selfHosted' in binding)) {
       const [whole = '0', decimal = ''] = binding.priceCny.split('.')
       const millionths = BigInt(whole) * 1_000_000n + BigInt(decimal.padEnd(6, '0'))
       const credits = Number((millionths * BigInt(n) + 99n) / 100n) / 10
@@ -39,6 +39,11 @@ export async function bindDesktopImageGeneration(options: {
       signal.throwIfAborted()
       return null
     })
+    if (result && typeof result === 'object' && 'selfHosted' in result && result.selfHosted === true
+      && 'version' in result && typeof result.version === 'string' && 'model' in result && typeof result.model === 'string'
+      && 'provider' in result && (result.provider === 'minimax' || result.provider === 'volcengine')) {
+      return { managed: true, selfHosted: true, version: result.version, model: result.model, provider: result.provider }
+    }
     if (result && typeof result === 'object' && 'managed' in result && result.managed === true &&
       'version' in result && typeof result.version === 'string' && 'priceCny' in result && typeof result.priceCny === 'string' && /^\d{1,4}(?:\.\d{1,6})?$/.test(result.priceCny)) {
       return { managed: true, version: result.version, priceCny: result.priceCny }

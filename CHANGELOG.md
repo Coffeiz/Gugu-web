@@ -1,6 +1,6 @@
 # Gugu · Changelog / 更新日志
 
-[Gugu v1.x.x](CHANGELOG-v1.md) · [Gugu v0.x.x](CHANGELOG-v0.md) · [Pending changes / 待发布变更](.changeset/)
+[Gugu v1.x.x](CHANGELOG-v1.md) · [Gugu v0.x.x](CHANGELOG-v0.md)
 
 The first entry is a snapshot of the 2.0 beta at `dea4ba37c`. The date marks the snapshot, not a stable release.
 

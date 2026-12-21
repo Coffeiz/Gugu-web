@@ -1,3 +1,4 @@
+import { modelChoice } from '../../byok/model-catalog.js'
 import { agentChatClientMessageIdSchema, agentChatLocaleSchema, agentChatRunIdSchema } from '@gugu/core/contracts'
 import { selectionSnapshotSchema } from '@gugu/core/agent'
 import { Readable } from 'node:stream'
@@ -12,7 +13,7 @@ const chatBody = z.object({
   message: z.string(),
   client_message_id: agentChatClientMessageIdSchema.nullish(),
   reasoning_effort: z.string().min(1).max(24).optional(),
-  credential_id: z.number().int().positive().max(2147483647).nullable().optional(),
+  credential_id: modelChoice.optional(),
   locale: agentChatLocaleSchema.nullish(),
   session_id: z.number().int().safe().nullish(),
   pending_queue_id: z.string().max(64).regex(/^[A-Za-z0-9_-]+$/).nullish(),

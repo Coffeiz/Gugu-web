@@ -1,3 +1,4 @@
+import { sessionModelChoice } from '../../byok/model-catalog.js'
 import { withBorrowedAgentPostgres } from '@gugu/core/data'
 import { withPostgresTransaction } from '../../../adapters/database/postgres-transaction.js'
 import { createSerialWorker, type SerialWorker } from '../../../workers/admission.js'
@@ -32,7 +33,7 @@ export function createWebAgentRunLifecycle(options: {
   redisUrl: string
   dispatchTtlSeconds: number
   accessVersion(identity: RunIdentity): Promise<string>
-  pin?(identity: RunIdentity, credentialId?: number | null, effort?: string): Promise<RunModelPin & { accessVersion: string }>
+  pin?(identity: RunIdentity, credentialId?: number | string | null, effort?: string): Promise<RunModelPin & { accessVersion: string }>
   reconstruct: ReturnType<typeof import('./reconstruct.js').createWebAgentReconstructor>
   reconstructChild?: ReturnType<typeof import('./reconstruct.js').createWebAgentReconstructor>
   project(event: import('@gugu/core/agent').RunEvent): Promise<readonly import('../chat/routes.js').AgentChatEvent[]>
@@ -70,7 +71,7 @@ export function createWebAgentRunLifecycle(options: {
   const backgroundInbox = backgroundWaitDb ? createAgentInbox(backgroundWaitDb, options.secretKey) : null
   async function enqueueWake(parent: RunIdentity) {
     const identity = { ...parent, runId: randomUUID() }
-    const pin = await options.pin?.(identity)
+    const pin = await options.pin?.(identity, await sessionModelChoice(options.pool, identity))
     const accessVersion = pin?.accessVersion ?? await options.accessVersion(identity)
     await withPostgresTransaction(options.pool, async client => {
       const session = await client.query<{ last_message_seq: string }>(`SELECT last_message_seq FROM agent_sessions

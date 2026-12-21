@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import ProfileByokPane from '@/components/common/profile/ProfileByokPane.vue'
+import { hostModelsKey } from '@/components/common/profile/hostModels'
 import { i18n } from '@/i18n'
 
 vi.mock('@/services/api', () => ({ byokApi: {} }))
@@ -272,4 +273,40 @@ it('打开模型菜单使用离线供应项，手动获取成功后只显示账�
   button(picker, '获取列表').click()
   await vi.waitFor(() => expect(options()).toContain('account-only'))
   expect(options()).not.toContain('DeepSeek-Flash')
+})
+
+it('已连接服务器的桌面用户可在语音和生图下拉框选择预设，并保留本机模型', async () => {
+  root = document.createElement('div')
+  document.body.appendChild(root)
+  deviceApi.list.mockResolvedValue({ enabled: true, items: [{ ...model, enabled: true, has_value: true }] })
+  const select = vi.fn(async () => {})
+  app = createApp(ProfileByokPane, { deviceApi })
+  app.provide(hostModelsKey, {
+    list: async kind => ({
+      defaultId: null, items: [{ id: 'preset:demo', provider: model.provider, model: kind === 'speech_to_text' ? model.model : '服务器-' + kind }],
+    }),
+    select,
+  })
+  app.use(i18n).mount(root)
+  await vi.waitFor(() => expect(root.querySelectorAll('.byok-default-model')).toHaveLength(2))
+  for (const [index, kind] of ['speech_to_text', 'image_generation'].entries()) {
+    const trigger = root.querySelectorAll('.byok-default-model')[index]!.querySelector('button')!
+    await vi.waitFor(() => expect(trigger.disabled).toBe(false))
+    trigger.click()
+    await nextTick()
+    const menu = await vi.waitFor(() => {
+      const popup = document.querySelector('.popup-menu-host:not(.menu-pop-leave-active)')
+      expect(popup?.textContent).toContain('服务器提供')
+      return popup!
+    })
+    if (kind === 'speech_to_text') {
+      expect(trigger.textContent).toContain('自定义配置')
+      expect(menu.textContent).toContain('自定义配置')
+      expect(menu.textContent).not.toContain('#2')
+      expect(menu.querySelectorAll('button')).toHaveLength(2)
+    }
+    button(menu, kind === 'speech_to_text' ? model.model : '服务器-' + kind).click()
+    await vi.waitFor(() => expect(select).toHaveBeenCalledWith(kind, 'preset:demo'))
+    expect(root.textContent).toContain(model.model)
+  }
 })

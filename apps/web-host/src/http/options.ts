@@ -380,6 +380,8 @@ export interface WebUiOptions {
   credentialDelete?: Omit<CredentialDeleteOptions, 'requireUser' | 'ownerIdFromRequest'>
   credentialCreate?: Omit<CredentialCreateOptions, 'requireUser' | 'ownerIdFromRequest'>
   desktopByokInference?: import('../modules/byok/desktop-inference.js').DesktopByokInference
+  desktopMedia?: import('../modules/byok/desktop-media.js').DesktopMedia
+  modelCatalog?: ReturnType<typeof import('../modules/byok/model-catalog.js').createModelCatalog>
   selectLlm?: LlmSelectionWriter
   credentialPatch?: Omit<CredentialPatchRouteOptions, 'requireUser' | 'ownerIdFromRequest'>
   credentialModelsPreview?: Omit<CredentialModelsPreviewRouteOptions, 'requireUser' | 'ownerIdFromRequest'>

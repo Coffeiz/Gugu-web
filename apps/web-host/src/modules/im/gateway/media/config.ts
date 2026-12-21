@@ -1,3 +1,4 @@
+import { preferredPreset } from '../../../byok/preference.js'
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import type { ProviderConfig } from '@gugu/core/providers'
@@ -31,7 +32,7 @@ function bool(value:unknown):boolean{
   throw invalid()
 }
 /** 只解析独立voice_presets；VOICE/AI模型不是Settings.voice属性的配置来源。 */
-export function resolveImVoiceSettings(document:unknown,environment:NodeJS.ProcessEnv){
+export function resolveImVoiceSettings(document:unknown,environment:NodeJS.ProcessEnv, preferred?: string){
   if(!object(document))throw invalid()
   const env=Object.fromEntries(Object.entries(environment).filter((entry):entry is[string,string]=>entry[1]!==undefined).map(([key,value])=>[key.toUpperCase(),value]))
   let presets:unknown=env.VOICE_PRESETS===undefined?{}:json(env.VOICE_PRESETS)
@@ -48,7 +49,7 @@ export function resolveImVoiceSettings(document:unknown,environment:NodeJS.Proce
     const provider=raw.provider??'openai',format=raw.api_format??'openai',service=raw.dashscope_service??'qwen3-asr'
     if(!['openai','qwen','minimax','deepseek','local'].includes(String(provider))||!['openai','dashscope','minimax-asr','deepseek-asr'].includes(String(format))
       ||!['qwen3-asr','qwen-audio','fun-asr'].includes(String(service))||!string(raw.model,200))throw invalid()
-    return{id:string(raw.id??'',200),provider,model:raw.model,api_key:string(raw.api_key??'',4096),base_url:string(raw.base_url??'',500),api_format:format,dashscope_service:service}
+    return{id:string(raw.id??'',200),provider:String(provider),model:String(raw.model),api_key:string(raw.api_key??'',4096),base_url:string(raw.base_url??'',500),api_format:String(format),dashscope_service:String(service)}
   })
   const rootByok=env.BYOK===undefined?{}:json(env.BYOK),rootAi=env.AI===undefined?{}:json(env.AI)
   if(!object(rootByok)||!object(rootAi))throw invalid()
@@ -57,7 +58,7 @@ export function resolveImVoiceSettings(document:unknown,environment:NodeJS.Proce
   const enabled=bool(overrideByok.enabled??env.BYOK__ENABLED??rootByok.enabled??true)
   const deployment=overrideAi.deployment_mode??env.AI__DEPLOYMENT_MODE??rootAi.deployment_mode??'cloud'
   if(typeof deployment!=='string')throw invalid()
-  return{settings:activeVoiceTestSettings({voice_presets:{active_id:active,items:normalized}}),byokEnabled:enabled||deployment==='local'}
+  return{items:normalized,defaultId:String(preferred ?? active),settings:activeVoiceTestSettings({voice_presets:{active_id:preferred ?? active,items:normalized}}),byokEnabled:enabled||deployment==='local'}
 }
 
 /** 当前账户与Bot授权由Host分别提供；只选择该owner独立speech_to_text凭据。 */
@@ -69,7 +70,7 @@ export function createImVoiceSelection(options:{pool:Pick<Pool,'query'>;document
   async function resolve(ownerId:string,signal:AbortSignal){
     signal.throwIfAborted();if(!await allowed(ownerId))throw denied()
     let settings:ReturnType<typeof resolveImVoiceSettings>,row:Credential|undefined
-    try{settings=resolveImVoiceSettings(await options.document(),options.environment)
+    try{settings=resolveImVoiceSettings(await options.document(),options.environment,await preferredPreset(options.pool,ownerId,'speech_to_text'))
       if(settings.byokEnabled){const result=await options.pool.query<Credential>(`SELECT c.id,c.provider,c.api_format,c.base_url,c.model,c.encrypted_value,c.nonce,c.encrypted_data_key,c.key_version
         FROM user_provider_credentials c JOIN users u ON u.id=c.user_id
         WHERE c.user_id=$1 AND c.capability='speech_to_text' AND c.enabled IS TRUE AND u.is_active IS TRUE
@@ -95,7 +96,7 @@ export function createImVoiceSelection(options:{pool:Pick<Pool,'query'>;document
       if(base){
         let service=config.dashscope_service
         if(format==='dashscope'){try{service=dashscopeAsrServiceForModel(model)}catch{throw invalid()}}
-        config={provider,model:model||config.model,api_key:normalizedApiKey(key),base_url:base,api_format:format,dashscope_service:service}
+        config={provider,model:model||config.model,api_key:normalizedApiKey(key),base_url:base,api_format:String(format),dashscope_service:String(service)}
         supported=supportsConfiguredVoiceModel({...config,model});isByok=true;credentialId=row.id
       }
     }

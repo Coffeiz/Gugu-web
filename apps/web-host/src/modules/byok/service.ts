@@ -1,3 +1,4 @@
+import { createModelCatalog } from './model-catalog.js'
 import { createByokListService, type ByokEnvelope } from '@gugu/core/agent/config'
 import { createProviderCapabilityPreview } from '@gugu/core/byok/capabilities-preview'
 import type { SqlDataRuntime } from '@gugu/core/data'
@@ -25,6 +26,7 @@ export function createByokService(db: SqlDataRuntime['db'], pool: Pool, env: Nod
   })
   const test = { enabled, decrypt, probe: createByokCredentialTestProbe(env) }
   return {
+    modelCatalog: createModelCatalog(pool,resolveConfigOverridePath(env),env),
     credentialCreate: { create: createCredentialCreator({
       enabled, encrypt,
       transaction: work => withPostgresTransaction(pool, client =>

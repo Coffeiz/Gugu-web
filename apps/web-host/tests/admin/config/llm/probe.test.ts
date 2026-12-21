@@ -70,7 +70,7 @@ test('能力探测经真实 App、Core、持久化配置与安全 Provider trans
     assert.ok(received.some(request => request.body && JSON.parse(request.body).response_format?.type === 'json_schema'))
     assert.equal(typeof item.capability_fingerprint, 'string')
     assert.deepEqual(item.capability_probe, response.json().results)
-    assert.equal((document.ai as Record<string, unknown>).model, 'synthetic-model')
+    assert.equal(document.ai, undefined)
     assert.equal(invalidated, 1)
     assert.equal(JSON.stringify(response.json()).includes('synthetic-key'), false)
   } finally {

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { resolvePlatformModelSettings } from '../../src/modules/agent/llm/platform.js'
 
-test('平台模型设置按默认值、环境和配置覆盖的顺序合并并保留预设列表', () => {
+test('显式预设覆盖旧运行段，未填密钥的云端模型不进入用户目录', () => {
   const settings = resolvePlatformModelSettings({
     ai: { provider: 'configured-provider', model: 'configured-model', max_tokens: 900 },
     ai_presets: { items: [
+      { id: 'available', provider:'openai', model:'ready',api_key:'synthetic-key' },
       { id: 'preset-a', provider: 'pool-provider', model: 'pool-model', api_key: '' },
     ] },
   }, {
@@ -15,16 +16,15 @@ test('平台模型设置按默认值、环境和配置覆盖的顺序合并并�
     BYOK__ENABLED: 'false',
   })
 
-  assert.equal(settings.ai.provider, 'configured-provider')
-  assert.equal(settings.ai.model, 'configured-model')
-  assert.equal(settings.ai.max_tokens, 900)
-  assert.equal(settings.ai.context_tokens, 64_000)
-  assert.equal(settings.ai_presets.items?.[0]?.model, 'pool-model')
+  assert.equal(settings.ai.provider, 'openai')
+  assert.equal(settings.ai.model, 'ready')
+  assert.equal(settings.ai_presets.initialRef,'preset:available')
+  assert.deepEqual(settings.ai_presets.items?.map(item=>item.id),['available'])
   assert.equal(settings.byokEnabled, false)
 })
 
 test('缺少预设时以有效模型配置创建默认预设', () => {
-  const settings = resolvePlatformModelSettings({}, { AI__PROVIDER: 'openai', AI__MODEL: 'env-model' })
+  const settings = resolvePlatformModelSettings({}, { AI__PROVIDER: 'openai', AI__MODEL: 'env-model', AI__API_KEY:'synthetic-key' })
   assert.equal(settings.ai.provider, 'openai')
   assert.equal(settings.ai.model, 'env-model')
   assert.equal(settings.ai.context_tokens, 256_000)

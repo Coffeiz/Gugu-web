@@ -10,7 +10,6 @@ function legacyPreset(document: RecordValue): RecordValue {
   const ai = record(document.ai) ? document.ai : {}
   const provider = ai.provider ?? 'openai'
   return {
-    active_id: 'default',
     items: [{
       id: 'default', name: String(provider), provider,
       api_key: ai.api_key ?? '', base_url: ai.base_url ?? '', model: ai.model ?? '',
@@ -28,7 +27,7 @@ export function readAdminLlmPresets(raw: unknown) {
     : legacyPreset(document)
   const collection = record(source) && Array.isArray(source.items)
     ? source
-    : { active_id: '', items: [] as unknown[] }
+    : { items: [] as unknown[] }
   const items = (collection.items as unknown[]).filter(record).map(item => ({
     ...item,
     api_key: maskSecret(String(item.api_key ?? '')),
@@ -38,7 +37,6 @@ export function readAdminLlmPresets(raw: unknown) {
     } as ProviderConfig),
   }))
   return {
-    active_id: collection.active_id ?? '',
     items,
   }
 }

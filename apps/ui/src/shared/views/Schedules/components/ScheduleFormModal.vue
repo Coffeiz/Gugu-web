@@ -9,17 +9,8 @@
           <TaskModeSwitch v-model="executionMode" class="sched-mode" />
           <div v-if="executionMode === 'instruction' && scheduleAccess?.listModels" class="field">
             <span>{{ t('scheduleUi.runModel') }}</span>
-            <SelectPopup v-model="modelId" class="schedule-model-select" :options="modelOptions"
-              :aria-label="t('scheduleUi.runModel')" :placeholder="t('scheduleUi.chooseRunModel')" auto-flip>
-              <template #options="{ select }">
-                <template v-for="(group, index) in modelGroups" :key="group.label">
-                  <div class="chat-model-section chat-model-group-title" :class="{ 'chat-model-group-title--divided': index > 0 }">{{ t(group.label) }}</div>
-                  <button v-for="option in group.options" :key="option.value" type="button"
-                    class="popup-menu-item chat-composer-option" :class="{ active: modelId === option.value }"
-                    :disabled="option.disabled" @mousedown.prevent @click="select(option.value)"><span>{{ option.label }}</span></button>
-                </template>
-              </template>
-            </SelectPopup>
+            <ModelSelectPopup v-model="modelId" class="schedule-model-select" :options="modelOptions"
+              :aria-label="t('scheduleUi.runModel')" :placeholder="t('scheduleUi.chooseRunModel')" />
           </div>
           <div v-if="!props.desktop" class="divider"></div>
 
@@ -172,6 +163,8 @@ import DatePicker from '@/components/common/controls/DatePicker.vue'
 import TimeInput from '@/components/common/controls/TimeInput.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
+import { modelDisplayOptions } from '@/utils/modelProviders'
+import ModelSelectPopup from '@/components/common/controls/ModelSelectPopup.vue'
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import { useScheduleAccess } from '@/services/scheduleAccess'
 import { usePreferencesStore } from '@/stores/preferences'
@@ -211,15 +204,7 @@ const modelOptions = computed<Array<{ value: string; label: string; disabled?: b
   ...(modelId.value && !availableModels.value.some(item => item.value === modelId.value)
     ? [{ value: modelId.value, label: t('scheduleUi.modelUnavailable'), disabled: true }] : []),
 ])
-const modelGroups = computed(() => {
-  const server = (id: string) => id === 'platform' || /^web_[a-f0-9]{20}_platform$/.test(id)
-  const cloud = (id: string) => /^cloud_[a-f0-9]{20}_/.test(id)
-  return [
-    { label: 'chatComposer.cloudModels', options: modelOptions.value.filter(option => cloud(option.value)) },
-    { label: 'chatComposer.serverModels', options: modelOptions.value.filter(option => server(option.value)) },
-    { label: 'chatComposer.customModels', options: modelOptions.value.filter(option => !cloud(option.value) && !server(option.value)) },
-  ].filter(group => group.options.length)
-})
+
 
 
 const REPEAT_OPTS = computed<{ v: RepeatMode; label: string }[]>(() => [
@@ -333,10 +318,10 @@ watch([() => props.show, () => props.task], async ([show, task], _, onCleanup) =
     const catalog = await scheduleAccess.listModels()
     if (stale) return
     availableModels.value = [
-      ...(!props.desktop ? [{ value: 'platform', label: t('chatComposer.defaultModel') }] : []),
-      ...catalog.items.map(item => ({ value: item.id, label: item.model })),
+      ...(modelId.value === 'platform' ? [{ value: 'platform', label: t('chatComposer.defaultModel') }] : []),
+      ...modelDisplayOptions(catalog.items, key => t(key)),
     ]
-    if (!modelId.value) modelId.value = catalog.defaultId ?? (props.desktop ? '' : 'platform')
+    if (!modelId.value) modelId.value = catalog.defaultId ?? ''
   } catch {
     if (!stale) formErr.value = t('scheduleUi.modelUnavailable')
   }
@@ -602,5 +587,3 @@ function submit() {
   .field-heading small { display: block; margin-top: var(--space-xs); text-align: left; }
 }
 </style>
-
-<style scoped src="../../../components/common/controls/model-menu.css"></style>

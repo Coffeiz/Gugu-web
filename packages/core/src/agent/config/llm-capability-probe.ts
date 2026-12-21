@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { capabilitySnapshot, providerSelection, type ProviderConfig, type ProviderHttpRequest, type ProviderTransport } from '../providers/index.js'
 import { ensureLlmPresets, LlmStrategyConfigurationError, type LlmStrategyMutator } from './llm-strategy.js'
-import { llmAiSegment } from './llm-preset-selection.js'
 
 type Document = Record<string, unknown>
 type ProbeStatus = { status: string; detail: string }
@@ -130,7 +129,6 @@ export function createLlmCapabilityProbe(ports: {
         current.capability_checked_at = checkedAt
         current.capability_fingerprint = expectedFingerprint
         current.capability_probe = results
-        if (presets.active_id === id) document.ai = llmAiSegment(current)
       })
     } catch (error) {
       if (error instanceof LlmCapabilityProbeError) throw error
