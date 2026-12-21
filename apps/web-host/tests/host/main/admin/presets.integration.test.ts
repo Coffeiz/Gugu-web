@@ -9,6 +9,7 @@ import {capabilitySnapshot} from '@gugu/core/providers'
 import {createServer} from 'node:net'
 import type {LightMyRequestResponse} from 'fastify'
 import {Pool} from 'pg'
+import {readConfigOverride} from '../../../../src/adapters/config/config-override-file.js'
 import {startServer} from '../../../../src/main.js'
 import {signedUserToken} from '../../../helpers/auth.js'
 const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL
@@ -34,7 +35,7 @@ test('生产LLM六项配置事务与PG状态，验证能力快照与状态失效
     [id,user,id===3?'expired':'active',id===2?'-1 hour':'1 hour'])
   }
   const socket=createServer();await new Promise<void>(done=>socket.listen(0,'127.0.0.1',done));const address=socket.address();assert.ok(address&&typeof address!=='string');await new Promise<void>(done=>socket.close(()=>done()))
-  host=await startServer({GUGU_WEBUI_DATABASE_URL:scoped.toString(),GUGU_WEBUI_SECRET_KEY:secret,GUGU_CONFIG_OVERRIDE_FILE:override,GUGU_WEBUI_HOST:'127.0.0.1',GUGU_WEBUI_PORT:String(address.port),GUGU_WEBUI_REDIS_URL:'',STORAGE__LOCAL_PATH:join(root,'storage'),ADMIN_USERNAME:'synthetic-admin',ADMIN_PASSWORD:'synthetic-password'})
+  host=await startServer({CREDENTIALS_MASTER_KEY:randomUUID(),GUGU_WEBUI_DATABASE_URL:scoped.toString(),GUGU_WEBUI_SECRET_KEY:secret,GUGU_CONFIG_OVERRIDE_FILE:override,GUGU_WEBUI_HOST:'127.0.0.1',GUGU_WEBUI_PORT:String(address.port),GUGU_WEBUI_REDIS_URL:'',STORAGE__LOCAL_PATH:join(root,'storage'),ADMIN_USERNAME:'synthetic-admin',ADMIN_PASSWORD:'synthetic-password'})
   const base='/api/v1/admin/agent/llm-presets'
   for(const [method,url] of [['DELETE',`${base}/b`],['PUT',`${base}/c/capability-overrides`],['POST',base],['PUT',`${base}/c`]] as const){assert.equal((await host.app.inject({method,url,payload:method==='DELETE'?undefined:{}})).statusCode,401);assert.equal((await host.app.inject({method,url,payload:method==='DELETE'?undefined:{},headers:{authorization:`Bearer ${signedUserToken(secret,owner)}`}})).statusCode,403)}
   const login:LightMyRequestResponse=await host.app.inject({method:'POST',url:'/api/v1/admin/auth/login',payload:{username:'synthetic-admin',password:'synthetic-password'}})
@@ -42,7 +43,9 @@ test('生产LLM六项配置事务与PG状态，验证能力快照与状态失效
   assert.equal((await host.app.inject({method:'PUT',url:`${base}/c`,headers,payload:{name:'新名称'}})).statusCode,200)
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM provider_reasoning_states WHERE status='invalidated' AND encrypted_payload='' AND payload_nonce='' AND encrypted_data_key='' AND payload_size=0 AND version=8")).rows[0].n,2)
   assert.equal((await pool.query('SELECT status,version FROM provider_reasoning_states WHERE id=3')).rows[0].status,'expired')
-  const preserved=JSON.parse(await readFile(override,'utf8'));assert.equal(preserved.ai_presets.active_id,undefined);assert.deepEqual(preserved.ai,document.ai);assert.deepEqual(preserved.other,document.other)
+  const preserved=JSON.parse(await readFile(override,'utf8'));assert.equal(preserved.ai_presets.active_id,undefined);assert.ok(preserved.ai.api_key_envelope)
+  assert.doesNotMatch(JSON.stringify(preserved),/synthetic-(active|pool|second)-key/)
+  assert.deepEqual(readConfigOverride(override).ai,document.ai);assert.deepEqual(preserved.other,document.other)
   const capabilities=`${base}/c/capability-overrides`
   const changed=await host.app.inject({method:'PUT',url:capabilities,headers,payload:{tools:'false',parallel_tools:0,image:'YES'}})
   assert.equal(changed.statusCode,200,changed.body);assert.deepEqual(changed.json(),{capability_overrides:{tools:false,parallel_tools:false,image:true}})
@@ -55,7 +58,11 @@ test('生产LLM六项配置事务与PG状态，验证能力快照与状态失效
   assert.equal((await readPreset(created.json().id)).model,'created-model')
   const edited=await host.app.inject({method:'PUT',url:`${base}/${created.json().id}`,headers,payload:{provider:'openai',model:'edited-model',base_url:'https://changed.example.invalid/v1',api_key:'',image_detail:'bad'}})
   assert.equal(edited.statusCode,200,edited.body);assert.equal(edited.json().web_search_enabled,false);assert.equal(edited.json().image_detail,'auto');assert.doesNotMatch(edited.body,/synthetic-created-secret/)
-  const afterEdit={ai:await readPreset(created.json().id)};assert.equal(afterEdit.ai.api_key,'synthetic-created-secret');assert.equal(afterEdit.ai.base_url,'https://changed.example.invalid/v1');assert.equal(afterEdit.ai.model,'edited-model')
+  const afterEdit={ai:await readPreset(created.json().id)};assert.ok(afterEdit.ai.api_key_envelope)
+  assert.doesNotMatch(await readFile(override,'utf8'),/synthetic-created-secret/)
+  const presets=readConfigOverride(override).ai_presets as {items: {id:string;api_key?:string}[]}
+  assert.equal(presets.items.find(item=>item.id===created.json().id)?.api_key,'synthetic-created-secret')
+  assert.equal(afterEdit.ai.base_url,'https://changed.example.invalid/v1');assert.equal(afterEdit.ai.model,'edited-model')
   assert.equal((await host.app.inject({method:'PUT',url:`${base}/${created.json().id}`,headers,payload:{web_search_enabled:true}})).statusCode,422)
   assert.equal((await host.app.inject({method:'DELETE',url:`${base}/${created.json().id}`,headers})).statusCode,200)
   assert.equal((await host.app.inject({method:'POST',url:`${base}/missing/activate`,headers})).statusCode,404)

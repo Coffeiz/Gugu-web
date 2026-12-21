@@ -71,6 +71,14 @@
     "keyBehavior": "隔离代理DoH和TLS安全边界",
     "ci": "web-host"
   },
+  "apps/web-host/tests/admin/config/model-secrets.test.ts": {
+    "domain": "api",
+    "layer": "L2",
+    "owner": "apps/web-host/src/adapters/config/model-secrets.ts",
+    "productionEntry": "apps/web-host/src/main.ts",
+    "keyBehavior": "模型密钥加密迁移、备份恢复与配置隔离",
+    "ci": "web-host"
+  },
   "apps/web-host/tests/admin/config/llm/models.test.ts": {
     "domain": "api",
     "layer": "L2",
