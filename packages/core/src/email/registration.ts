@@ -1,3 +1,4 @@
+import { renderSmtpDraftMessage } from './smtp-test.js'
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 export const REGISTRATION_CODE_TTL_SECONDS = 10 * 60
 export const REGISTRATION_CODE_COOLDOWN_SECONDS = 60
@@ -35,10 +36,12 @@ export function generateRegistrationCode(): string {
 
 export function registrationMessage(code: string) {
   if (!/^\d{6}$/.test(code)) throw new Error('Invalid registration code')
-  const subject = '咕咕 · 注册验证码'
-  const text = `你的咕咕注册验证码是：${code}\n\n验证码 10 分钟内有效，请勿向他人透露。`
-  const html = `<p>你的咕咕注册验证码是：</p><p><strong>${code}</strong></p><p>验证码 10 分钟内有效，请勿向他人透露。</p>`
-  return { subject, text, html }
+  return renderSmtpDraftMessage({
+    template: 'security', subject: '咕咕 · 注册验证码', title: '验证你的邮箱',
+    preheader: '请在注册页面输入下方验证码，完成咕咕账号注册。',
+    verificationCode: code,
+    body: `验证码 ${REGISTRATION_CODE_TTL_SECONDS / 60} 分钟内有效，请勿向他人透露。\n如果你没有申请注册，请忽略这封邮件。`,
+  })
 }
 
 export async function issueRegistrationCode(

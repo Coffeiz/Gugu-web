@@ -57,6 +57,12 @@ test('registration-code route delivers the reserved code through the system SMTP
     assert.equal(messages[0]?.subject, '咕咕 · 注册验证码')
     assert.match(String(messages[0]?.text), /042731/)
     assert.match(String(messages[0]?.html), /042731/)
+    const images = messages[0]?.attachments as { cid: string; content: Buffer }[]
+    assert.equal(images.length, 2)
+    for (const image of images) {
+      assert.ok(image.content.length > 0)
+      assert.ok(String(messages[0]?.html).includes('cid:' + image.cid))
+    }
   } finally {
     await app.close()
   }

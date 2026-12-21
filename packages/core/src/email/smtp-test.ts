@@ -1,13 +1,13 @@
 import type { EmailAttachment } from './attachments.js'
 export { createEmailAttachmentResolver, EmailAttachmentError, type EmailAttachmentReferences } from './attachments.js'
 import {emailPreviewImages} from './preview-assets.js'
-import {normalizeThemePalette,themePaletteColor,type ThemePalette} from '../preferences/palette.js'
+import {normalizeThemePalette,type ThemePalette} from '../preferences/palette.js'
 import {strip} from '../shared/values.js'
 import {renderEmailPreview,type EmailPreviewDraft} from './preview.js'
 
 export interface SmtpTestMessage {subject:string;plain:string;html:string;images:{cid:string;filename:string;base64:string}[]}
-export function emailTemplateImages(theme: 'light' | 'dark', palette: ThemePalette): SmtpTestMessage['images'] {
- return emailPreviewImages[themePaletteColor(palette, theme)]!.map((base64, index) => ({
+export function emailTemplateImages(theme: 'light' | 'dark', _palette: ThemePalette): SmtpTestMessage['images'] {
+ return emailPreviewImages[theme].map((base64, index) => ({
   base64, cid: index === 0 ? 'gugu-logo-mark' : 'gugu-logo-wordmark',
   filename: index === 0 ? 'logo-mark.png' : 'logo-wordmark.png',
  }))
@@ -19,7 +19,7 @@ export function renderSmtpDraftMessage(draft:EmailPreviewDraft):SmtpTestMessage 
  let html=rendered.html
  for(const image of images) html=html.replaceAll(`data:image/png;base64,${image.base64}`,`cid:${image.cid}`)
  // 去掉文档包装，并过滤模板中未获邮件允许的静态 CSS。
- const properties=new Set('background background-color border border-bottom border-left border-radius border-top color display color-scheme font-family font-size font-weight height line-height margin max-height max-width object-fit overflow padding text-align text-decoration width filter'.split(' '))
+ const properties=new Set('background background-color border border-bottom border-left border-radius border-top color display color-scheme font-family font-size font-weight height letter-spacing line-height margin max-height max-width object-fit overflow padding text-align text-decoration width filter'.split(' '))
  html=html.replace(/<style>[\s\S]*?<\/style>/gi,'').replace(/<!doctype html>|<\/?(?:html|head|body)\b[^>]*>/gi,'').replace(/style="([^"]*)"/g,(_,style:string)=>{
   const safe=style.split(';').flatMap(declaration=>{const colon=declaration.indexOf(':');if(colon<0)return [];const key=declaration.slice(0,colon).trim(),value=declaration.slice(colon+1).trim();return properties.has(key)&&value?[`${key}:${value}`]:[]}).join(';')
   return `style="${safe}"`

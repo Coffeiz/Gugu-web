@@ -5,7 +5,7 @@ import test from 'node:test'
 import { createApp } from '../../../src/app.js'
 import { createCsrfToken, createUserToken, type PublicUserRecord } from '../../../src/modules/auth/session/token.js'
 
-test('Vite forwards authenticated SMTP preview requests to Node Host and serves preview logo assets', async () => {
+test('Vite forwards authenticated SMTP preview requests to Node Host and embeds brand images', async () => {
   const ownerId = '00000000-0000-4000-8000-000000000081'
   const secret = 'synthetic-smtp-preview-vite-secret'
   const user: PublicUserRecord = {
@@ -70,9 +70,7 @@ test('Vite forwards authenticated SMTP preview requests to Node Host and serves 
     assert.match(html, /#9aaecd/)
     assert.match(html, /REMINDER/)
 
-    const logo = await fetch(`${base}/brand/bird-login.svg`)
-    assert.equal(logo.status, 200)
-    assert.match(logo.headers.get('content-type') ?? '', /image\/svg\+xml/)
+    assert.equal(html.match(/src="data:image\/png;base64,iVBOR/g)?.length, 2)
   } finally {
     if (vite) await vite.close()
     await app.close().catch(() => undefined)

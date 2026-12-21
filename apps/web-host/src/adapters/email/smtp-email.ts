@@ -86,9 +86,12 @@ export function createAuthEmailSender(
     },
     async sendRegistrationVerification({ to, code }) {
       if (!/^\d{6}$/.test(code)) return false
-      const { subject, text, html } = registrationMessage(code)
+      const { subject, plain: text, html, images } = registrationMessage(code)
+      const attachments = images.map(({ filename, base64, cid }) => ({
+        filename, cid, content: Buffer.from(base64, 'base64'), contentType: 'image/png', contentDisposition: 'inline' as const,
+      }))
       try {
-        await transport.sendMail({ from, to, subject, text, html })
+        await transport.sendMail({ from, to, subject, text, html, attachments })
         return true
       } catch {
         return false

@@ -5,6 +5,7 @@ import {normalizeThemePalette,themePaletteColor} from '../preferences/palette.js
 
 export interface EmailPreviewDraft {
  subject:string; title:string; body:string; preheader?:string
+ verificationCode?:string
  template?:string; theme?:string; palette?:string
  sections?:{heading?:string;text:string}[]
  actions?:{label:string;url:string}[]
@@ -41,7 +42,7 @@ function actionUrl(value:string):string{
  return url
 }
 
-/** 完整语义邮件预览；静态图片由参考 renderer 生成，不访问 SMTP、磁盘或用户配置。 */
+/** 完整语义邮件预览；使用内嵌品牌图，不访问 SMTP、磁盘或用户配置。 */
 export function renderEmailPreview(draft:EmailPreviewDraft):{html:string;plain:string}{
  const template=draft.template??'notification',theme=draft.theme??'light',palette=draft.palette??'neutral'
  if(!['notification','reminder','report','security','test'].includes(template))throw new EmailPreviewError('不支持的邮件模板')
@@ -65,24 +66,31 @@ export function renderEmailPreview(draft:EmailPreviewDraft):{html:string;plain:s
   if(!label)throw new EmailPreviewError('操作名称不能为空')
   return {label,url:actionUrl(item.url)}
  })
- const plainParts=[body,...sections.map(item=>item.heading?`${item.heading}\n${item.text}`:item.text)]
+ const code=draft.verificationCode
+ if(code!==undefined && (template!=='security'||typeof code!=='string'||!/^\d{6}$/.test(code)))throw new EmailPreviewError('验证码必须为六位数字')
+ const plainParts=[...(code?[`你的咕咕注册验证码是：${code}`]:[]),body,...sections.map(item=>item.heading?`${item.heading}\n${item.text}`:item.text)]
  if(actions.length)plainParts.push(actions.map(item=>`${item.label}: ${item.url}`).join('\n'))
- const images=emailPreviewImages[brand]!
+ const images=emailPreviewImages[dark ? "dark" : "light"]
  const scrollbarStyle=dark?`<style>html{color-scheme:dark}::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:${token.canvas}}::-webkit-scrollbar-thumb{background:${token.border};border-radius:5px}</style>`:''
- const logoHeader=`<div style="text-align:center;padding:0 0 24px;margin:0;border-bottom:1px solid ${token.border}"><table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td valign="middle" style="width:92px"><img src="data:image/png;base64,${images[0]}" alt="" width="96" height="96" style="display:block;width:96px;height:96px;object-fit:contain"></td><td valign="middle" width="190" style="width:190px;text-align:center"><img src="data:image/png;base64,${images[1]}" alt="咕咕" width="190" height="90" style="display:block;width:190px;height:90px;object-fit:contain;margin:0 auto"><table role="presentation" cellpadding="0" cellspacing="0" style="width:190px;margin:0 auto"><tr><td style="padding:2px 0 0;text-align:center;color:${token.muted};font-size:10px;letter-spacing:.08em">${escape(template.toUpperCase())}</td></tr></table></td></tr></table></div>`
+ const logoHeader = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid ${token.border}"><tr>
+  <td width="48" valign="middle" style="padding:0 6px 18px 0"><img src="data:image/png;base64,${images[0]}" alt="" width="48" height="48" style="display:block"></td>
+  <td valign="middle" style="padding:0 0 18px"><img src="data:image/png;base64,${images[1]}" alt="咕咕" width="100" height="35" style="display:block"></td>
+  <td align="right" valign="middle" style="padding:0 0 18px;color:${token.muted};font-size:10px;font-weight:600">${escape(template.toUpperCase())}</td>
+ </tr></table>`
  const rows=[logoHeader,'<div style="height:20px;line-height:20px;font-size:1px">&nbsp;</div>',`<h1 style="margin:0;color:${token.text};font-size:24px;line-height:1.35">${escape(title)}</h1>`]
  if(preheader)rows.push('<div style="height:8px;line-height:8px;font-size:1px">&nbsp;</div>',`<p style="margin:0;color:${token.muted};font-size:13px">${escape(preheader)}</p>`)
+ if(code)rows.push(`<div style="margin:22px 0 0;padding:18px 0;background:${token.canvas};border:1px solid ${token.border};border-radius:10px;color:${token.text};text-align:center;font-family:Menlo,Consolas,monospace;font-size:32px;font-weight:700;letter-spacing:6px;line-height:1.3">${code}</div>`)
  rows.push('<div style="height:24px;line-height:24px;font-size:1px">&nbsp;</div>',`<div style="color:${token.text};font-size:15px;line-height:1.75">${escape(body).replaceAll('\n','<br>')}</div>`)
  for(const item of sections){
   const heading=item.heading?`<strong style="display:block;margin-bottom:6px;color:${token.text};font-size:13px">${escape(item.heading)}</strong>`:''
   rows.push('<div style="height:22px;line-height:22px;font-size:1px">&nbsp;</div>',`<div style="padding:17px;border-left:3px solid ${token.brand};border-radius:0 8px 8px 0;background:${token.canvas};color:${token.muted};font-size:14px;line-height:1.7">${heading}${escape(item.text).replaceAll('\n','<br>')}</div>`)
  }
- if(actions.length)rows.push(actions.map(item=>`<table role="presentation" cellpadding="0" cellspacing="0" style="display:inline-table;margin:20px 8px 0 0"><tr><td style="padding:9px 13px;background:${token.brand};border:1px solid transparent;border-radius:8px;text-align:center;white-space:nowrap"><a href="${escape(item.url)}" style="display:block;color:#fff;text-decoration:none;font-size:12px;line-height:1.3;font-weight:600">${escape(item.label)}</a></td></tr></table>`).join(''))
+ if(actions.length)rows.push(actions.map(item=>`<table role="presentation" cellpadding="0" cellspacing="0" style="display:inline-table;margin:20px 8px 0 0"><tr><td style="padding:9px 13px;background:${token.brand};border:1px solid transparent;border-radius:8px;text-align:center;white-space:nowrap"><a href="${escape(item.url)}" style="display:block;color:${dark ? token.canvas : "#fff"};text-decoration:none;font-size:12px;line-height:1.3;font-weight:600">${escape(item.label)}</a></td></tr></table>`).join(''))
  const html=`<!doctype html><html><head>${scrollbarStyle}</head><body style="margin:0;background:${token.canvas};font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:${token.text};color-scheme:${dark?'dark':'light'}">
 <div style="display:none;max-height:0;overflow:hidden">${escape(preheader)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${token.canvas};padding:28px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:760px;background:${token.surface};border:1px solid ${token.border};border-radius:14px"><tr><td style="padding:40px">${rows.join('')}
-<p style="margin:28px 0 0;padding:16px 0 0;border-top:1px solid ${token.border};color:${token.muted};font-size:12px">由咕咕发送 · SMTP 已接受不代表最终送达</p></td></tr></table></td></tr></table></body></html>`
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:${token.surface};border:1px solid ${token.border};border-radius:14px"><tr><td style="padding:24px">${rows.join('')}
+<p style="margin:28px 0 0;padding:16px 0 0;border-top:1px solid ${token.border};color:${token.muted};font-size:12px">由咕咕发送</p></td></tr></table></td></tr></table></body></html>`
  // 参考 preview_html 对整份 HTML 替换 CID，包括语义字段中的同名字面量；纯文本不替换。
  return {html:html.replaceAll('cid:gugu-logo-mark',`data:image/png;base64,${images[0]}`).replaceAll('cid:gugu-logo-wordmark',`data:image/png;base64,${images[1]}`),plain:plainParts.join('\n\n')}
 }

@@ -67,7 +67,7 @@ async function loadPasswordResetAvailability() {
   }
 }
 
-onMounted(() => { if (!loginAdapter) void loadPasswordResetAvailability() })
+onMounted(() => { void loadPasswordResetAvailability() })
 
 async function handleLogin() {
   if (!form.username || !form.password) { error.value = t('auth.fillCredentials'); return }

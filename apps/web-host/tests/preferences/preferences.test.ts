@@ -515,8 +515,7 @@ test('SMTP style preview is available without saved SMTP settings and validates 
     assert.match(html, /#a9c2b5/)
     assert.match(html, /SECURITY/)
     assert.match(html, /当前模板：security/)
-    assert.match(html, /bird-login\.svg/)
-
+    assert.equal(html.match(/src="data:image\/png;base64,iVBOR/g)?.length, 2)
     const invalid = await app.inject({
       method: 'POST', url: '/api/v1/preferences/smtp/preview',
       headers: { authorization: 'Bearer valid' }, payload: { theme: 'system' },

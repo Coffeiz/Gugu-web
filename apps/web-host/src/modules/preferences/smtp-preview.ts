@@ -1,4 +1,5 @@
-import { CoreError, isThemePalette, themePaletteColor, type ThemePalette } from '@gugu/core'
+import { renderEmailPreview } from '@gugu/core/email-preview'
+import { CoreError, isThemePalette, type ThemePalette } from '@gugu/core'
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify'
 
 export type SmtpPreviewTemplate = 'notification' | 'reminder' | 'report' | 'security' | 'test'
@@ -7,12 +8,6 @@ export type SmtpPreviewPalette = ThemePalette
 
 const templates = new Set<SmtpPreviewTemplate>(['notification', 'reminder', 'report', 'security', 'test'])
 const themes = new Set<SmtpPreviewTheme>(['light', 'dark'])
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[character]!)
-}
 
 function previewInput(value: unknown): { template: SmtpPreviewTemplate; theme: SmtpPreviewTheme; palette: SmtpPreviewPalette } {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -36,56 +31,14 @@ function previewInput(value: unknown): { template: SmtpPreviewTemplate; theme: S
 
 export function renderUserSmtpPreview(value: unknown): { html: string } {
   const { template, theme, palette } = previewInput(value)
-  const dark = theme === 'dark'
-  const colors = {
-    canvas: dark ? '#171925' : '#f3f4f8',
-    surface: dark ? '#232638' : '#ffffff',
-    brand: themePaletteColor(palette, theme),
-    text: dark ? '#f3f4f8' : '#20222b',
-    muted: dark ? '#b7bbca' : '#6f7486',
-    border: dark ? '#41465c' : '#dfe2eb',
-  }
-  const heading = escapeHtml('邮件样式测试')
-  const preheader = escapeHtml('咕咕为你整理了一封结构清晰的邮件')
-  const body = escapeHtml('这是来自咕咕开发页面的邮件样式测试，收到即表示 SMTP 配置和邮件模板均可用。')
-  const sectionHeading = escapeHtml('模板预览')
-  const sectionText = escapeHtml(`当前模板：${template}`)
-  const scrollbar = dark
-    ? `<style>html{color-scheme:dark}::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:${colors.canvas}}::-webkit-scrollbar-thumb{background:${colors.border};border-radius:5px}</style>`
-    : ''
-  const logo = `
-    <div style="text-align:center;padding:0 0 24px;margin:0;border-bottom:1px solid ${colors.border}">
-      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr>
-        <td valign="middle" style="width:92px">
-          <div role="img" aria-label="咕咕" style="width:96px;height:96px;background:${colors.brand};-webkit-mask:url('/brand/bird-login.svg') center/contain no-repeat;mask:url('/brand/bird-login.svg') center/contain no-repeat"></div>
-        </td>
-        <td valign="middle" width="190" style="width:190px;text-align:center">
-          <div role="img" aria-label="咕咕" style="width:190px;height:90px;background:${colors.brand};-webkit-mask:url('/brand/wordmark-login.svg') center/contain no-repeat;mask:url('/brand/wordmark-login.svg') center/contain no-repeat;margin:0 auto"></div>
-          <div style="width:190px;margin:0 auto;padding:2px 0 0;text-align:center;color:${colors.muted};font-size:10px;letter-spacing:.08em">${escapeHtml(template.toUpperCase())}</div>
-        </td>
-      </tr></table>
-    </div>`
-  const html = `<!doctype html>
-    <html><head>${scrollbar}</head>
-    <body style="margin:0;background:${colors.canvas};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:${colors.text};color-scheme:${dark ? 'dark' : 'light'}">
-      <div style="display:none;max-height:0;overflow:hidden">${preheader}</div>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${colors.canvas};padding:28px 12px"><tr><td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:760px;background:${colors.surface};border:1px solid ${colors.border};border-radius:14px"><tr><td style="padding:40px">
-          ${logo}
-          <div style="height:20px;line-height:20px;font-size:1px">&nbsp;</div>
-          <h1 style="margin:0;color:${colors.text};font-size:24px;line-height:1.35">${heading}</h1>
-          <div style="height:8px;line-height:8px;font-size:1px">&nbsp;</div>
-          <p style="margin:0;color:${colors.muted};font-size:13px">${preheader}</p>
-          <div style="height:24px;line-height:24px;font-size:1px">&nbsp;</div>
-          <div style="color:${colors.text};font-size:15px;line-height:1.75">${body}</div>
-          <div style="height:22px;line-height:22px;font-size:1px">&nbsp;</div>
-          <div style="padding:17px;border-left:3px solid ${colors.brand};border-radius:0 8px 8px 0;background:${colors.canvas};color:${colors.muted};font-size:14px;line-height:1.7">
-            <strong style="display:block;margin-bottom:6px;color:${colors.text};font-size:13px">${sectionHeading}</strong>${sectionText}
-          </div>
-          <p style="margin:28px 0 0;padding:16px 0 0;border-top:1px solid ${colors.border};color:${colors.muted};font-size:12px">由咕咕发送 · SMTP 已接受不代表最终送达</p>
-        </td></tr></table>
-      </td></tr></table>
-    </body></html>`
+  const { html } = renderEmailPreview({
+    template, theme, palette,
+    subject: '咕咕 · 邮件样式测试',
+    title: '邮件样式测试',
+    preheader: '咕咕为你整理了一封结构清晰的邮件',
+    body: '这是来自咕咕开发页面的邮件样式测试，收到即表示 SMTP 配置和邮件模板均可用。',
+    sections: [{ heading: '模板预览', text: `当前模板：${template}` }],
+  })
   return { html }
 }
 
