@@ -56,7 +56,7 @@ interface EmailProfile extends EmailRow {
 
 export async function readEmailProfile(pool: Pick<Pool, 'query'>, ownerId: string): Promise<EmailProfile | undefined> {
   const result = await pool.query<EmailRow>(
-    `SELECT u.email AS owner_email,p.data AS preferences,s.host AS smtp_host,s.port AS smtp_port,
+    `SELECT u.email AS owner_email,p.data_json AS preferences,s.host AS smtp_host,s.port AS smtp_port,
             s."user" AS smtp_user,s.password AS smtp_password,s.from_addr AS smtp_from_addr,
             s.use_ssl AS smtp_use_ssl
        FROM users u

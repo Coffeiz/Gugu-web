@@ -221,7 +221,7 @@ test('PostgreSQL 定时邮件只读取未删除的 owner 文件', { skip: !pgUrl
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`)
     await database.query(`CREATE TABLE users(id uuid PRIMARY KEY,email text);
-      CREATE TABLE user_preferences(user_id uuid,data jsonb);
+      CREATE TABLE user_preferences(user_id uuid,data_json text);
       CREATE TABLE user_smtp_configs(user_id uuid,enabled boolean,host text,port int,"user" text,password text,from_addr text,use_ssl boolean);
       CREATE TABLE files(id int PRIMARY KEY,user_id uuid,storage_key text,storage_backend text,size_bytes bigint,
         display_name text,ext text,mime_type text,deleted_at timestamptz)`)

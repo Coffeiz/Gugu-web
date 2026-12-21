@@ -129,7 +129,7 @@ test('Web 邮件经生产注册器与持久确认发送一次，改主题或伪�
     await admin.query(`CREATE SCHEMA "${schema}"`)
     await pool.query(`${tablesSql('postgres').receipts};
       CREATE TABLE users(id uuid PRIMARY KEY,email text,security_version integer,is_active boolean,account_status text);
-      CREATE TABLE user_preferences(user_id uuid,data json);
+      CREATE TABLE user_preferences(user_id uuid,data_json text);
       CREATE TABLE user_smtp_configs(user_id uuid,host text,port integer,"user" text,password text,from_addr text,use_ssl boolean,enabled boolean);
       CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);
@@ -212,6 +212,29 @@ test('Web 邮件经生产注册器与持久确认发送一次，改主题或伪�
     const receipts = (await pool.query('SELECT result_json FROM core_operation_receipts')).rows
     assert.equal(receipts.length, 2)
     assert.doesNotMatch(JSON.stringify(receipts), /合成私密正文|synthetic-smtp-password|receiver@example\.test/u)
+    const account = { id: 'synthetic', email: 'sender@example.test', receiveOnly: false }
+    let drafts = 0
+    const draftTool = createWebAgentEmailTool({
+      core, pool, confirmation, secretKey: 'synthetic-key', storageRoot: '/synthetic',
+      globalSmtp: { host: '', port: 465, user: '', password: '', fromAddress: '', enabled: false, useSsl: true },
+      async send() { throw new Error('草稿不得调用 SMTP') },
+      mail: {
+        store: { list: async () => [account], get: async () => account },
+        async execute(owner: string, command: { action: string }) {
+          assert.equal(owner, identity.ownerId)
+          assert.equal(command.action, 'draft')
+          drafts++
+          return { ok: true }
+        },
+      } as unknown as Parameters<typeof createWebAgentEmailTool>[0]['mail'],
+    })
+    const draftRegistry = createToolRegistry({ confirmationGatedDestructiveTools: [draftTool], authorize: async () => true })
+    const draftCall = { id: 'draft', name: action, input: { draft: true, subject: '合成草稿', title: '标题', body: '正文' } }
+    for (let i = 0; i < 2; i++) {
+      const result = await draftRegistry.tools.dispatch(draftCall, scope)
+      assert.ok(result.kind === 'completed' && result.successful, JSON.stringify(result))
+    }
+    assert.equal(drafts, 1)
   } finally {
     await core.close()
     await pool.end()
