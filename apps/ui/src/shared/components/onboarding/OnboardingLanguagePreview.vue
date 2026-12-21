@@ -1,6 +1,6 @@
 <template>
   <div class="language-preview">
-    <OnboardingThemePreview mode="calendar" class="workspace-preview" />
+    <OnboardingThemePreview :desktop="desktop" mode="calendar" />
 
     <div class="language-preview-window">
       <section class="language-preview-chat">
@@ -26,12 +26,12 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/common/icons/Icon.vue'
 import OnboardingThemePreview from '@/components/onboarding/OnboardingThemePreview.vue'
 
+defineProps<{ desktop?: boolean }>()
 const { t } = useI18n()
 </script>
 
 <style scoped>
-.language-preview { position: relative; width: 100%; height: 100%; padding: 22px 46px 54px; box-sizing: border-box; -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 100%); }
-.workspace-preview { position: absolute; top: 22px; right: 46px; left: 46px; width: auto; height: 100%; box-sizing: border-box; }
+.language-preview { position: relative; width: 100%; height: 100%; }
 .language-preview-window { position: absolute; z-index: 2; right: 18px; bottom: 12px; width: min(360px, calc(100% - 36px)); height: min(360px, calc(100% - 44px)); display: flex; overflow: hidden; border: 1px solid var(--gugu-chat-border, var(--glass-card-border)); border-radius: var(--gugu-chat-radius, var(--card-radius)); background: var(--gugu-chat-bg, var(--panel-bg)); box-shadow: var(--gugu-chat-shadow, var(--elevation-window)); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
 .language-preview-sidebar { position: relative; display: flex; flex: 0 0 154px; flex-direction: column; gap: 5px; padding: 18px 12px 14px; border-right: 1px solid var(--panel-divider); background: var(--surface-soft); }
 .language-preview-brand { display: flex; align-items: center; gap: 7px; margin: 0 5px 18px; color: var(--content-primary); font-size: 12px; font-weight: 700; }
@@ -99,5 +99,4 @@ const { t } = useI18n()
 .language-preview-composer { min-height: 38px; margin: 0; padding: 7px 9px; border: 0; border-top: 1px solid var(--gugu-chat-header-border, var(--panel-divider)); border-radius: 0; background: var(--gugu-chat-composer-bg, var(--surface-soft)); box-shadow: inset 0 1px 0 var(--border-highlight); }
 .language-preview-composer .send { margin-left: auto; }
 .language-preview-composer svg { width: 16px; height: 16px; }
-@media (max-width: 720px) { .language-preview { min-width: 660px; padding: 18px 16px 44px; transform: scale(.72); transform-origin: top left; width: 138%; height: 138%; } }
 </style>

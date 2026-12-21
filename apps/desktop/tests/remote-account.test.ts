@@ -670,3 +670,23 @@ it('开启统计后本地账号和自建服务器账号均不采集功能操作�
     track.stop()
   }
 })
+
+it('云同步权益失效后清除旧偏好覆盖，并交给本机保存配色', async () => {
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ palette: 'blue' }))
+    .mockResolvedValueOnce(Response.json({ error: { code: 'sync_membership_required' } }, { status: 403 }))
+  const sync = createDesktopPreferenceSync(request, vi.fn())
+  sync.setSession({ ...session, provider: 'managed', preferenceSync: true })
+  await sync.refresh()
+  expect(sync.overlay()).toEqual({ palette: 'blue' })
+  const patch = { palette: 'neutral', theme: 'light' }
+  expect(await sync.save(patch)).toEqual(patch)
+  expect(sync.overlay()).toEqual({})
+})
+
+it.each(['managed', 'self-hosted'] as const)('%s 普通拒绝访问仍报告偏好同步失败', async provider => {
+  const sync = createDesktopPreferenceSync(async () =>
+    Response.json({ error: { code: 'forbidden' } }, { status: 403 }), vi.fn())
+  sync.setSession({ ...session, provider, preferenceSync: true })
+  await expect(sync.save({ palette: 'neutral' })).rejects.toMatchObject({ code: 'preferences_sync_failed' })
+})

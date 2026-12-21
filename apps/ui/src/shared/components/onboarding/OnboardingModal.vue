@@ -11,56 +11,21 @@
         <section class="onboarding-step">
           <div class="onboarding-visual">
             <Transition name="onboarding-step-fade">
-              <div v-show="step === 'locale'" class="onboarding-visual-stage">
-                <OnboardingLanguagePreview class="language-preview-host" />
-              </div>
-            </Transition>
-            <Transition name="onboarding-step-fade">
-              <div v-show="step === 'features' || step === 'im'" class="onboarding-visual-stage">
-                <div class="feature-media-stage" aria-live="polite">
-                  <img
-                    v-if="featureMediaPrevious"
-                    class="onboarding-media feature-media feature-media-previous"
-                    :class="{ 'is-fading': featureMediaTransition }"
-                    :src="featureMediaPrevious"
-                    :alt="mediaAlt"
-                  />
-                  <img
-                    class="onboarding-media feature-media"
-                    :class="{ 'is-visible': featureMediaTransition }"
-                    :src="featureMediaCurrent"
-                    :alt="mediaAlt"
-                  />
+              <div :key="media || step" class="onboarding-visual-stage" :class="{ 'is-wide': clip === 'workflow', 'is-live': !media || mediaFailed }">
+                <OnboardingLanguagePreview v-if="step === 'locale'" :desktop="props.desktop" />
+                <OnboardingThemePreview v-else-if="!media || mediaFailed" :desktop="props.desktop" class="theme-preview-host" />
+                <video
+                  v-else
+                  :src="media"
+                  :aria-label="mediaAlt"
+                  autoplay muted playsinline disablepictureinpicture
+                  @ended="advanceMedia"
+                  @error="mediaFailed = true"
+                />
+                <div v-if="props.desktop && (!media || mediaFailed || hasTitleBar)" class="window-buttons" aria-hidden="true">
+                  <span v-if="mac" class="traffic-lights"><i /><i /><i /></span>
+                  <span v-else class="window-actions">─　□　×</span>
                 </div>
-              </div>
-            </Transition>
-            <Transition name="onboarding-step-fade">
-              <div v-show="step === 'style'" class="onboarding-visual-stage theme-visual-stage">
-                <OnboardingThemePreview class="theme-preview-host" />
-              </div>
-            </Transition>
-            <Transition name="onboarding-step-fade">
-              <div v-show="step === 'model'" class="onboarding-visual-stage">
-                <div class="feature-media-stage" aria-live="polite">
-                  <img
-                    v-if="modelMediaPrevious"
-                    class="onboarding-media feature-media feature-media-previous"
-                    :class="{ 'is-fading': modelMediaTransition }"
-                    :src="modelMediaPrevious"
-                    :alt="mediaAlt"
-                  />
-                  <img
-                    class="onboarding-media feature-media"
-                    :class="{ 'is-visible': modelMediaTransition }"
-                    :src="modelMediaCurrent"
-                    :alt="mediaAlt"
-                  />
-                </div>
-              </div>
-            </Transition>
-            <Transition name="onboarding-step-fade">
-              <div v-show="step === 'complete'" class="onboarding-visual-stage complete-visual-stage">
-                <OnboardingThemePreview class="complete-preview-host" />
               </div>
             </Transition>
           </div>
@@ -190,7 +155,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RiCheckFill } from '@remixicon/vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
@@ -211,7 +176,7 @@ import {
   setOnboardingGuideState,
 } from '@/composables/onboarding/useOnboardingGuide'
 
-const props = defineProps<{ show: boolean; fixedSystemTheme?: boolean; writeAppearance?: ThemePreferenceWriter }>()
+const props = defineProps<{ show: boolean; desktop?: boolean; fixedSystemTheme?: boolean; writeAppearance?: ThemePreferenceWriter }>()
 const emit = defineEmits<{ (event: 'close'): void }>()
 const { t } = useI18n()
 const preferences = usePreferencesStore()
@@ -227,37 +192,33 @@ const initializedForOpen = ref(false)
 const step = computed<Step>(() => steps[index.value])
 
 const mediaAlt = computed(() => t(`onboardingUi.demo.${step.value}.title`))
-const featureSlides: Record<string, string[]> = {
-  project: ['/onboarding/kanban-drag-1.gif', '/onboarding/file-drag-1.gif'],
-  calendar: ['/onboarding/calendar-1.gif'],
-  im: ['/onboarding/IM-messages-2.gif', '/onboarding/IM-messages-3.gif'],
-}
-const featureSequence = ['project', 'calendar', 'im']
-const featureDurations: Record<string, number> = {
-  '/onboarding/kanban-drag-1.gif': 8030,
-  '/onboarding/file-drag-1.gif': 8030,
-  '/onboarding/calendar-1.gif': 10030,
-  '/onboarding/IM-messages-1.gif': 10030,
-  '/onboarding/IM-messages-2.gif': 8030,
-  '/onboarding/IM-messages-3.gif': 10030,
-}
-const selectedFeature = ref('project')
-const featureSlideIndex = ref(0)
-const featureMediaCurrent = ref(featureSlides.project[0])
-const featureMediaPrevious = ref<string | null>(null)
-const featureMediaTransition = ref(true)
-const featureMedia = computed(() => featureSlides[selectedFeature.value][featureSlideIndex.value] || featureSlides.project[0])
-let featureCycleTimer: ReturnType<typeof setTimeout> | null = null
-let featureSwapTimer: ReturnType<typeof setTimeout> | null = null
-const modelSlides = ['/onboarding/IM-messages-1.gif', '/onboarding/note-write-1.gif']
-const modelMediaCurrent = ref(modelSlides[0])
-const modelMediaPrevious = ref<string | null>(null)
-const modelMediaTransition = ref(true)
-const mediaCrossfadeCleanupMs = 1050
-const featureMode = ref<'features' | 'im'>('features')
-let modelSlideIndex = 0
-let modelCycleTimer: ReturnType<typeof setTimeout> | null = null
-let modelSwapTimer: ReturnType<typeof setTimeout> | null = null
+const mac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform)
+const featureSlides = {
+  project: ['project', 'files'],
+  calendar: ['calendar'],
+  im: ['feedback', 'delivery'],
+} as const
+type Feature = keyof typeof featureSlides
+const modelSlides = ['workflow', 'notes']
+const selectedFeature = ref<Feature>('project')
+const slideIndex = ref(0)
+const slides = computed(() => {
+  if (step.value === 'model') return modelSlides
+  if (step.value === 'im') return featureSlides.im
+  if (step.value === 'features') return featureSlides[selectedFeature.value]
+  return []
+})
+const clip = computed(() => slides.value[slideIndex.value])
+const hasTitleBar = computed(() => ['notes','calendar','feedback','delivery'].includes(clip.value))
+const media = computed(() => {
+  if (!clip.value) return ''
+  const platform = !props.desktop && hasTitleBar.value ? '-web' : ''
+  const language = locale.value === 'zh-CN' ? 'zh' : 'en'
+  return `/onboarding/${clip.value}${platform}-${language}.webm`
+})
+const mediaFailed = ref(false)
+watch(media, () => { mediaFailed.value = false })
+
 const localeLabel = computed(() => localeOptions.find(option => option.value === locale.value)?.label || locale.value)
 
 const localeOptions: Array<{ value: SupportedLocale; label: string; native: string; code: string }> = [
@@ -270,113 +231,29 @@ const featureItems = [
   { key: 'project', icon: 'navigation.projects' },
   { key: 'calendar', icon: 'navigation.calendar' },
   { key: 'im', icon: 'communication.chat' },
-]
+] as const
 
-function stopFeatureCycle() {
-  if (featureCycleTimer) { clearInterval(featureCycleTimer); featureCycleTimer = null }
-  if (featureSwapTimer) { clearTimeout(featureSwapTimer); featureSwapTimer = null }
-}
-
-function swapFeatureMedia() {
-  const nextMedia = featureMedia.value
-  if (featureMediaCurrent.value === nextMedia) return
-  featureMediaPrevious.value = featureMediaCurrent.value
-  featureMediaCurrent.value = nextMedia
-  featureMediaTransition.value = false
-  if (featureSwapTimer) clearTimeout(featureSwapTimer)
-  setTimeout(() => { featureMediaTransition.value = true }, 16)
-  featureSwapTimer = setTimeout(() => {
-    featureMediaPrevious.value = null
-    featureSwapTimer = null
-  }, mediaCrossfadeCleanupMs)
-}
-
-function selectFeature(key: string) {
-  if (!featureSlides[key] || selectedFeature.value === key) return
+function selectFeature(key: Feature) {
+  if (selectedFeature.value === key) return
+  slideIndex.value = 0
   selectedFeature.value = key
-  featureSlideIndex.value = 0
-  swapFeatureMedia()
-  scheduleFeatureCycle()
 }
 
-function cycleFeature() {
-  const slides = featureSlides[selectedFeature.value] || featureSlides.project
-  if (featureSlideIndex.value + 1 < slides.length) {
-    featureSlideIndex.value += 1
-  } else if (featureMode.value === 'features') {
-    const currentIndex = featureSequence.indexOf(selectedFeature.value)
-    selectedFeature.value = featureSequence[(currentIndex + 1) % featureSequence.length]
-    featureSlideIndex.value = 0
-  } else {
-    featureSlideIndex.value = 0
+function advanceMedia(event: Event) {
+  if ((event.currentTarget as HTMLVideoElement).getAttribute('src') !== media.value) return
+  slideIndex.value = (slideIndex.value + 1) % slides.value.length
+  if (step.value === 'features' && slideIndex.value === 0) {
+    const next = featureItems.findIndex(item => item.key === selectedFeature.value) + 1
+    selectedFeature.value = featureItems[next % featureItems.length].key
   }
-  swapFeatureMedia()
-  scheduleFeatureCycle()
 }
 
-function scheduleFeatureCycle() {
-  if (featureCycleTimer) clearTimeout(featureCycleTimer)
-  featureCycleTimer = setTimeout(cycleFeature, featureDurations[featureMedia.value] || 8000)
-}
-
-function startFeatureCycle() {
-  stopFeatureCycle()
-  scheduleFeatureCycle()
-}
-
-function stopModelCycle() {
-  if (modelCycleTimer) { clearTimeout(modelCycleTimer); modelCycleTimer = null }
-  if (modelSwapTimer) { clearTimeout(modelSwapTimer); modelSwapTimer = null }
-}
-
-function cycleModelMedia() {
-  modelMediaPrevious.value = modelMediaCurrent.value
-  modelSlideIndex = (modelSlideIndex + 1) % modelSlides.length
-  modelMediaCurrent.value = modelSlides[modelSlideIndex]
-  modelMediaTransition.value = false
-  setTimeout(() => { modelMediaTransition.value = true }, 16)
-  if (modelSwapTimer) clearTimeout(modelSwapTimer)
-  modelSwapTimer = setTimeout(() => {
-    modelMediaPrevious.value = null
-    modelSwapTimer = null
-  }, mediaCrossfadeCleanupMs)
-  scheduleModelCycle()
-}
-
-function scheduleModelCycle() {
-  if (modelCycleTimer) clearTimeout(modelCycleTimer)
-  modelCycleTimer = setTimeout(cycleModelMedia, 10030)
-}
-
-function startModelCycle() {
-  stopModelCycle()
-  modelSlideIndex = 0
-  modelMediaCurrent.value = modelSlides[0]
-  modelMediaPrevious.value = null
-  modelMediaTransition.value = true
-  scheduleModelCycle()
-}
-
-watch(step, (value) => {
-  if (value === 'features' || value === 'im') {
-    featureMode.value = value
-    selectedFeature.value = value === 'features' ? 'project' : 'im'
-    featureSlideIndex.value = 0
-    featureMediaCurrent.value = featureSlides[selectedFeature.value][0]
-    featureMediaPrevious.value = null
-    featureMediaTransition.value = true
-    startFeatureCycle()
-    stopModelCycle()
-  } else if (value === 'model') {
-    stopFeatureCycle()
-    startModelCycle()
-  } else {
-    stopFeatureCycle()
-    stopModelCycle()
-  }
+watch([step, () => props.show], () => {
+  if (!props.show) return
+  selectedFeature.value = 'project'
+  slideIndex.value = 0
+  mediaFailed.value = false
 })
-
-onBeforeUnmount(() => { stopFeatureCycle(); stopModelCycle() })
 
 // 服务端只决定打开这一轮引导时从哪一步继续；打开后由本地 index 单独驱动 UI。
 watch(
@@ -500,95 +377,72 @@ async function next() {
   position: relative;
   z-index: 4;
   min-height: 0;
-  overflow: hidden;
-  display: grid;
-  background: transparent;
+  container-type: size;
+  pointer-events: none;
 }
 .onboarding-visual-stage {
-  position: relative;
-  grid-area: 1 / 1;
+  position: absolute;
+  top: var(--space-sm);
+  left: 50%;
+  width: 960px;
+  height: 496px;
+  transform-origin: top center;
+  transform: translateX(-50%) scale(calc(83cqw / 960px));
+  border-radius: var(--card-radius);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%);
+}
+.onboarding-visual-stage.is-live {
+  top: 50%;
+  height: 412px;
+  transform-origin: center;
+  transform: translate(-50%, -50%) scale(min(calc(94cqw / 960px), calc(96cqh / 412px)));
+  clip-path: inset(0 round var(--card-radius));
+}
+.onboarding-visual-stage.is-live :deep(.theme-preview) {
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+/* 多窗口演示自带背景和各窗口描边，画布横向铺满弹窗。 */
+.onboarding-visual-stage.is-wide {
+  top: 0;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1680 / 720;
+  transform: translateX(-50%);
+  border-radius: 0;
+  mask-image: linear-gradient(to bottom, #000 76%, transparent 96%);
+}
+.onboarding-visual-stage video {
   width: 100%;
   height: 100%;
+  border-radius: inherit;
+  display: block;
+  object-fit: contain;
 }
+.onboarding-visual-stage:not(.is-live, .is-wide)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.25px var(--border-strong);
+}
+.window-buttons { position: absolute; inset: 0; }
+.traffic-lights { position: absolute; top: 14px; left: 14px; display: flex; gap: 6px; }
+.traffic-lights i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
+.traffic-lights i:nth-child(2) { background: #febc2e; }
+.traffic-lights i:last-child { background: #28c840; }
+.window-actions { position: absolute; top: 10px; right: 14px; font-size: var(--font-size-sm); }
+video + .window-buttons { color: #555; }
 .onboarding-step-fade-enter-active,
 .onboarding-step-fade-leave-active {
   transition: opacity var(--motion-media-crossfade) var(--motion-ease-standard);
 }
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-step-fade-enter-active, .onboarding-step-fade-leave-active { transition: none; }
+}
 .onboarding-step-fade-enter-from,
 .onboarding-step-fade-leave-to {
   opacity: 0;
-}
-.onboarding-step-fade-leave-active {
-  position: absolute;
-  inset: 0;
-}
-
-.onboarding-media {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 100%);
-}
-.feature-media-stage {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 100%);
-}
-.feature-media-stage .onboarding-media {
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-.feature-media {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  opacity: 0;
-  pointer-events: none;
-}
-.feature-media-previous { z-index: 1; opacity: 1; }
-.feature-media-previous.is-fading {
-  animation: onboarding-media-fade-out var(--motion-media-crossfade) var(--motion-ease-standard) both;
-}
-.feature-media.is-visible {
-  animation: onboarding-media-fade-in var(--motion-media-crossfade) var(--motion-ease-standard) both;
-}
-@keyframes onboarding-media-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes onboarding-media-fade-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-.language-preview-host {
-  width: 100%;
-  height: 100%;
-}
-
-.onboarding-visual-stage.theme-visual-stage {
-  padding: var(--space-lg) 46px 52px;
-  box-sizing: border-box;
-  background: transparent;
-}
-.onboarding-visual-stage.complete-visual-stage { background: transparent; }
-
-.theme-preview-host {
-  width: 100%;
-  height: 100%;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 100%);
-}
-.complete-preview-host {
-  width: 100%;
-  height: 100%;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 100%);
 }
 
 .onboarding-content {
@@ -880,25 +734,18 @@ async function next() {
   width: 24px;
   height: 4px;
   border-radius: 999px;
-  background: var(--control-bg);
+  background: var(--content-primary);
+  opacity: .24;
   transition:
     width var(--motion-hover-control) var(--motion-ease-standard),
     background-color var(--motion-hover-control) var(--motion-ease-standard),
     opacity var(--motion-hover-control) var(--motion-ease-standard);
 }
-.onboarding-progress span.done { background: var(--action-primary); opacity: .42; }
-.onboarding-progress span.active { width: 34px; background: var(--action-primary); opacity: 1; }
+.onboarding-progress span.done { opacity: .54; }
+.onboarding-progress span.active { width: 34px; opacity: 1; }
 
 @media (max-width: 720px) {
   .onboarding-step { grid-template-rows: 318px minmax(0, 1fr); }
-  .onboarding-visual-stage.theme-visual-stage { padding: var(--space-md) var(--space-md) 42px; }
-  .theme-preview-host {
-    min-width: 660px;
-    width: 138%;
-    height: 138%;
-    transform: scale(.72);
-    transform-origin: top left;
-  }
   .onboarding-content {
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 1fr);

@@ -1,4 +1,4 @@
-import { bindRemoteSession } from '@gugu/auth/client'
+import { bindRemoteSession, readRemoteJson } from '@gugu/auth/client'
 import type { RemoteSession } from '@gugu/auth/contracts'
 import { desktopPreferenceSyncKeys, parseSyncedPreferences, type SyncedPreferences } from '@gugu/sync/preferences'
 import { DesktopError } from '../core-host.js'
@@ -17,7 +17,7 @@ export function createDesktopPreferenceSync(request: typeof fetch, changed: () =
     return result
   }
 
-  async function exchange(target: RemoteSession, patch?: SyncedPreferences, initialize = false) {
+  async function exchange(target: RemoteSession, patch?: SyncedPreferences, initialize = false): Promise<void | 'local-only'> {
     const send = bindRemoteSession(request)(target)
     const query = target.provider === 'self-hosted' ? '?sync=1' : ''
     const path = '/api/v1/preferences' + query + (initialize ? (query ? '&' : '?') + 'initialize=1' : '')
@@ -25,6 +25,19 @@ export function createDesktopPreferenceSync(request: typeof fetch, changed: () =
       signal: AbortSignal.timeout(5_000),
       ...(patch ? { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) } : {}),
     })
+    if (target.provider === 'managed' && response?.status === 403) {
+      const body = await readRemoteJson(response, 4096).catch(() => null) as { error?: { code?: string } } | null
+      if (body?.error?.code === 'sync_membership_required') {
+        if (session !== target) return
+        // 同步权益失效后，旧的云端快照不能覆盖本机新选择。
+        initialized = false
+        if (Object.keys(cached).length) {
+          cached = {}
+          changed()
+        }
+        return 'local-only'
+      }
+    }
     if (!response?.ok) throw new DesktopError('preferences_sync_failed', '无法同步账号通用设置')
     const data = parseSyncedPreferences(await response.json())
     if (!data) throw new DesktopError('preferences_sync_failed', '账号通用设置响应无效')
@@ -37,7 +50,7 @@ export function createDesktopPreferenceSync(request: typeof fetch, changed: () =
       const missing = Object.fromEntries(desktopPreferenceSyncKeys.flatMap(key =>
         !(key in data) && localPreferences[key] != null ? [[key, localPreferences[key]]] : []))
       if (Object.keys(missing).length) {
-        await exchange(target, missing, true)
+        if (await exchange(target, missing, true) === 'local-only') return 'local-only'
         if (session === target) initialized = true
         return
       }
@@ -88,12 +101,13 @@ export function createDesktopPreferenceSync(request: typeof fetch, changed: () =
       if (!Object.keys(patch).length) return input
       const validated = parseSyncedPreferences(patch)
       if (!validated) throw new DesktopError('invalid_request', '通用设置无效')
-      await enqueue(async () => {
+      const result = await enqueue(async () => {
         if (session !== target) throw new DesktopError('session_changed', '远程账号已切换')
-        await exchange(target, validated)
+        const mode = await exchange(target, validated)
         if (session !== target) throw new DesktopError('session_changed', '远程账号已切换')
+        return mode
       })
-      return Object.fromEntries(local)
+      return result === 'local-only' ? input : Object.fromEntries(local)
     },
   }
 }

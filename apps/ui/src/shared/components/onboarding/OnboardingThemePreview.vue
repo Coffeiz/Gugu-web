@@ -1,5 +1,10 @@
 <template>
-  <div class="theme-preview" :class="{ 'is-calendar': mode === 'calendar' }" aria-hidden="true">
+  <div class="theme-preview" inert :class="{ 'is-desktop': desktop, 'is-calendar': mode === 'calendar' }" aria-hidden="true">
+    <div v-if="desktop" class="preview-window-bar">
+      <SearchInput class="window-search" model-value="" :placeholder="t('common.desktopSearchPlaceholder')">
+        <template #suffix><kbd>{{ mac ? '⌘ K' : 'Ctrl K' }}</kbd></template>
+      </SearchInput>
+    </div>
     <aside class="preview-sidebar">
       <div class="preview-logo">
         <span class="preview-logo-wordmark" :aria-label="t('onboardingUi.brand')" />
@@ -8,10 +13,15 @@
         <span class="preview-nav-label">{{ t('navigation.workspace') }}</span>
         <span class="preview-nav-item" :class="{ active: mode === 'board' }"><Icon name="navigation.projects" size="sm" />{{ t('navigation.projects') }}</span>
         <span class="preview-nav-item" :class="{ active: mode === 'calendar' }"><Icon name="navigation.calendar" size="sm" />{{ t('navigation.calendar') }}</span>
-        <span class="preview-nav-item"><Icon name="canvas.note" size="sm" />{{ t('navigation.mind') }}</span>
+        <span class="preview-nav-item"><Icon name="canvas.note" size="sm" />{{ t('navigation.notes') }}</span>
+        <template v-if="desktop">
+          <span class="preview-nav-item"><Icon name="canvas.graph" size="sm" />{{ t('navigation.canvases') }}</span>
+          <span class="preview-nav-item"><Icon name="admin.alarm" size="sm" />{{ t('navigation.schedules') }}</span>
+        </template>
         <span class="preview-divider" />
         <span class="preview-nav-label">{{ t('navigation.resources') }}</span>
         <span class="preview-nav-item"><Icon name="file.folder" size="sm" />{{ t('navigation.files') }}</span>
+        <span class="preview-nav-item"><Icon name="resource.skill" size="sm" />{{ t('navigation.skills') }}</span>
       </nav>
       <div class="preview-user">
         <span class="preview-avatar">G</span>
@@ -20,9 +30,10 @@
     </aside>
 
     <section class="preview-main">
-      <header class="preview-topbar">
+      <ProjectBoardToolbar v-if="desktop && mode === 'board'" class="preview-project-toolbar" />
+      <header v-else-if="!desktop" class="preview-topbar">
         <div class="preview-title">
-          <b>{{ t('navigation.projects') }}</b>
+          <b>{{ t(mode === 'calendar' ? 'navigation.calendar' : 'navigation.projects') }}</b>
           <small>{{ $t('pageUi.designPreview') }}</small>
         </div>
         <div class="preview-search"><Icon name="action.search" size="xs" /><span>{{ t('common.search') }}</span></div>
@@ -31,13 +42,13 @@
       </header>
 
       <div v-if="mode === 'board'" class="preview-board">
-        <section v-for="column in columns" :key="column.title" class="preview-column">
+        <section v-for="(column, col) in columns" :key="column.title" class="preview-column">
           <header class="preview-column-head">
             <span class="preview-column-dot" />
             <b>{{ t(`onboardingUi.demo.board.${column.title}`) }}</b>
             <small>{{ column.cards.length }}</small>
           </header>
-          <article v-for="card in column.cards" :key="card.title" class="preview-card">
+          <article v-for="(card, row) in column.cards" :style="{ '--preview-accent': PROJECT_COLOR_OPTIONS[col + row * 3].value }" :key="card.title" class="preview-card">
             <div class="preview-card-title"><b>{{ t(`onboardingUi.demo.board.${card.title}`) }}</b><span>★</span></div>
             <small>{{ t(`onboardingUi.demo.board.${card.meta}`) }}</small>
             <div class="preview-progress"><i v-for="n in 4" :key="n" :class="{ done: n <= card.done }" /></div>
@@ -84,12 +95,16 @@
 </template>
 
 <script setup lang="ts">
+import { PROJECT_COLOR_OPTIONS } from '@/utils/projectColors'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import ProjectBoardToolbar from '@/views/Projects/components/ProjectBoardToolbar.vue'
+import SearchInput from '@/components/common/controls/SearchInput.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 
+const mac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform)
 const { t, locale } = useI18n()
-withDefaults(defineProps<{ mode?: 'board' | 'calendar' }>(), { mode: 'board' })
+withDefaults(defineProps<{ desktop?: boolean; mode?: 'board' | 'calendar' }>(), { mode: 'board' })
 const calendarDate = new Date(2026, 7, 1)
 const calendarPeriod = computed(() => new Intl.DateTimeFormat(locale.value, { year: 'numeric', month: 'long' }).format(calendarDate))
 const weekdayLabels = computed(() => Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(locale.value, { weekday: 'narrow' }).format(new Date(2026, 7, 10 + index))))
@@ -115,6 +130,41 @@ const columns = [
   color: var(--content-primary);
 }
 
+.theme-preview.is-desktop {
+  --preview-bar-height: 36px;
+  grid-template-rows: var(--preview-bar-height) minmax(0, 1fr);
+  background: var(--desktop-l0-surface, var(--sidebar-bg));
+}
+.preview-window-bar {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  place-items: center;
+}
+.preview-window-bar .window-search { width: 48%; max-width: 400px; zoom: .7; }
+.window-search kbd { font: inherit; font-size: var(--font-size-sm); color: var(--content-tertiary); white-space: nowrap; }
+.theme-preview.is-desktop .preview-sidebar {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1 / 3;
+  overflow: hidden;
+  padding-top: var(--preview-bar-height);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.is-desktop .preview-nav { gap: 2px; }
+.is-desktop .preview-nav-item { height: 22px; padding-block: 2px; }
+.theme-preview.is-desktop .preview-main {
+  overflow: hidden;
+  margin-right: var(--space-xs);
+  border: 1px solid var(--glass-card-border);
+  border-radius: var(--card-radius);
+  background: var(--panel-bg);
+}
+.is-desktop:not(.is-calendar) .preview-main { padding: var(--space-sm); gap: var(--space-sm); }
+.is-desktop .preview-board { padding: 0; }
+.preview-project-toolbar { zoom: .7; }
 .preview-sidebar {
   min-width: 0;
   display: flex;
@@ -197,7 +247,7 @@ const columns = [
 
 .preview-main { min-width: 0; display: flex; flex-direction: column; background: var(--surface-page); }
 .theme-preview.is-calendar .preview-main { background: var(--surface-page); }
-.theme-preview.is-calendar .preview-search { flex: 0 1 260px; max-width: 260px; margin-left: auto; }
+.theme-preview.is-calendar .preview-topbar .preview-search { flex: 0 1 260px; max-width: 260px; margin-left: auto; }
 .preview-topbar {
   flex: 0 0 48px;
   display: flex;
@@ -271,9 +321,8 @@ const columns = [
   margin-bottom: var(--space-sm);
   border: 1px solid var(--project-card-border);
   border-radius: var(--project-card-radius);
-  background: linear-gradient(90deg,
-    color-mix(in srgb,var(--action-primary) 16%,var(--surface-card-solid)),
-    var(--surface-card-solid));
+  padding-right: 34px;
+  background: var(--preview-accent) right / 24px 100% no-repeat, var(--surface-card-solid);
   box-shadow: var(--project-card-shadow);
 }
 .preview-card-title { display: flex; align-items: center; gap: var(--space-xs); }
@@ -282,7 +331,7 @@ const columns = [
 .preview-card > small { display: block; margin-top: 3px; color: var(--content-tertiary); font-size: 8px; }
 .preview-progress { display: grid; grid-template-columns: repeat(4,1fr); gap: 2px; margin-top: var(--space-sm); }
 .preview-progress i { height: 3px; border-radius: 999px; background: var(--border-subtle); }
-.preview-progress i.done { background: var(--action-primary); }
+.preview-progress i.done { background: var(--preview-accent); }
 .preview-add {
   width: 100%;
   height: 26px;

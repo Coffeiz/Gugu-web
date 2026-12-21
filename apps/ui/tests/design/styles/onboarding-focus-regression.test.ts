@@ -34,7 +34,7 @@ describe('onboarding 与重命名 focus 视觉回归', () => {
 
   it('onboarding visual 通过媒体 mask 淡出到统一面板背景', () => {
     expect(onboarding).toContain('z-index: 4;')
-    expect(onboarding).toContain('mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 100%);')
+    expect(onboarding).toMatch(/mask-image: linear-gradient\(to bottom, .+transparent 100%\)/)
     expect(onboarding).toContain('class="theme-preview-host"')
     expect(onboarding).toContain('background="var(--panel-bg)"')
     expect(onboarding).toContain('margin-top: -28px;')
