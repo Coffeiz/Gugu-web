@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '../icons/Icon.vue'
@@ -22,7 +23,7 @@ function show(page: LegalPage) {
   <i18n-t v-if="inline" keypath="auth.acceptLegal" tag="span" scope="global" class="legal-inline">
     <template v-for="(key, page) in legalKeys" #[page]>
       <button v-if="desktop" type="button" @click.stop.prevent="show(page)">{{ t(key) }}</button>
-      <a v-else :href="'/' + page" target="_blank" rel="noopener" @click.stop>{{ t(key) }}</a>
+      <RouterLink v-else :to="{ path: '/' + page, query: { from: 'register' } }" @click.stop>{{ t(key) }}</RouterLink>
     </template>
   </i18n-t>
   <div v-else class="legal-links">
