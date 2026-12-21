@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import type { Database } from '../../../data/schema.js'
 import type { RunIdentity, ToolCall } from '../../models.js'
-import { createConversationPins, type ConversationPins } from '../../sessions/pins.js'
+import { createSessionPins, type SessionPins } from '../../sessions/pins.js'
 import type { createConfirmationGate, ConfirmationClaimReference } from '../confirmation.js'
 import type { ToolDefinition } from '../contracts.js'
 
@@ -12,7 +12,7 @@ const inputSchema = z.strictObject({
   limit: z.number().int().min(1).max(10).default(5),
 })
 
-export function createListPinsTool(store: ConversationPins): ToolDefinition {
+export function createListPinsTool(store: SessionPins): ToolDefinition {
   return {
     definition: { name: 'list_pins', schema: { type: 'function', function: {
       name: 'list_pins',
@@ -61,7 +61,7 @@ export function createUnpinMessageTool(
     claim(tx: Transaction<Database>, reference: ConfirmationClaimReference, signal: AbortSignal): Promise<boolean>
   },
 ): ToolDefinition {
-  const store = createConversationPins(db, dialect)
+  const store = createSessionPins(db, dialect)
   async function reconcile(input: unknown, identity: RunIdentity & { roundId: string }, call: ToolCall) {
     const { pin_id } = input as z.infer<typeof unpinSchema>
     const session = Number(identity.sessionId)
@@ -110,7 +110,7 @@ export function createUnpinMessageTool(
       return db.transaction().execute(async tx => {
         if (!await confirmation.claim(tx, result.value, signal)) return unpinFailure
         signal.throwIfAborted()
-        if (!await createConversationPins(tx, dialect).unpin(identity.ownerId, session, pin_id)) return unpinFailure
+        if (!await createSessionPins(tx, dialect).unpin(identity.ownerId, session, pin_id)) return unpinFailure
         await sql`INSERT INTO conversation_unpin_receipts(session_id,run_id,round_id,tool_call_id,pin_id)
           VALUES (${session},${identity.runId},${roundId},${call.id},${pin_id})`.execute(tx)
         return unpinSuccess

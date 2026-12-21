@@ -1,6 +1,6 @@
 import { inject, shallowReactive, watch, watchEffect } from 'vue'
 import { agentApi } from '@/services/api'
-import { chatToolDetailsKey } from '../conversation/chatPresentationAccess'
+import { chatToolDetailsKey } from '../messages/chatPresentationAccess'
 import { readChatSources, type ChatSource } from './chatSources'
 import type { ChatMessage } from '../chatTypes'
 

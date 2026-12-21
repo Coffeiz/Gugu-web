@@ -1,6 +1,6 @@
 import { get, put } from '@/api/client'
 import { byokApi } from '@/services/api'
-import type { ChatModelCatalog } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import type { ChatModelCatalog } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 
 export function createWebChatModelCatalog(userId: () => number | string | null | undefined): ChatModelCatalog {
   return {

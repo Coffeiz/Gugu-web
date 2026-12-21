@@ -1,4 +1,4 @@
-import { agentOwnerSessionKey, createSqlConversationHistoryTrimmer, createSqlImPushWriter } from '@gugu/core/agent-sessions'
+import { agentOwnerSessionKey, createSqlSessionHistoryTrimmer, createSqlImPushWriter } from '@gugu/core/agent-sessions'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import type { ScheduledImRecipient, ScheduledTaskDeliveryPlan } from './targets.js'
 
@@ -15,7 +15,7 @@ export function createScheduledImPushHistory(core: SqlDataRuntime, redis: {
   eval(script: string, keyCount: number, ...args: string[]): Promise<unknown>
 }, removeUnreferenced: (ownerId: string, storageKey: string) => Promise<boolean>) {
   const write = createSqlImPushWriter(core.db, core.backend)
-  const trim = createSqlConversationHistoryTrimmer(core.db, core.backend, removeUnreferenced)
+  const trim = createSqlSessionHistoryTrimmer(core.db, core.backend, removeUnreferenced)
   return async (plan: ScheduledTaskDeliveryPlan, platform: 'qq' | 'feishu' | 'wechat' | 'telegram', target: ScheduledImRecipient) => {
     const group = target.chat_type === 'group'
     const recipient = group ? target.chat_id : target.puid

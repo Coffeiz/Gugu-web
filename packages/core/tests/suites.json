@@ -733,13 +733,13 @@
     "layer": "L2",
     "purpose": "postgres"
   },
-  "tests/unit/data/global-search-conversations.test.ts": {
+  "tests/unit/data/global-search-sessions.test.ts": {
     "markers": [],
     "layer": "L1",
     "purpose": "contract"
   },
   "tests/unit/data/global-search-sqlite.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/integration/postgres/global-search-conversations-parity.test.ts": {
+  "tests/integration/postgres/global-search-sessions-parity.test.ts": {
     "markers": ["external_service"],
     "layer": "L2",
     "purpose": "postgres"

@@ -36,7 +36,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-import { useChatActions } from '@/components/common/gugu-chat/conversation/useChatActions'
+import { useChatActions } from '@/components/common/gugu-chat/messages/useChatActions'
 
 it('链接按钮点击走应用内项目和画布导航，外站链接保留浏览器默认行为', () => {
   const push = vi.fn()

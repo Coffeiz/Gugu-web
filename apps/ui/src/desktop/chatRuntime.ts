@@ -3,7 +3,7 @@ import type { Pinia } from 'pinia'
 import { pathFileAccessKey } from '@/services/pathFileAccess'
 import { desktopPathFileAccess } from '@desktop/files/pathFileAccess'
 import { scheduleAccessKey } from '@/services/scheduleAccess'
-import { chatCalendarEventsKey, chatCitationSiteKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import { chatCalendarEventsKey, chatCitationSiteKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 import { desktopScheduleAccess } from './schedules/access'
 import { projectAccessKey } from '@/api/projects'
 import { desktopProjectAccess } from './projects/access'
@@ -16,7 +16,7 @@ import { desktopSkillsApi, readDesktopCitationSite } from './resources/transport
 import { skillAccessKey } from '@/services/resourceAccess'
 import { canOpenDesktopFile, getDesktopFileOpenPreference, openDesktopFile } from './files/fileOpen'
 import { useProjectStore } from '@/stores/projects'
-import { locateConversationMessageKey, openProjectReferenceKey } from '@/composables/mind/useMindRefActions'
+import { locateSessionMessageKey, openProjectReferenceKey } from '@/composables/mind/useMindRefActions'
 import { requestDesktopAgentSessions } from './shell/agent-session-transport'
 import { fileOpenAccessKey } from '@/services/fileOpenAccess'
 import { openPlatformPreviewKey } from '@/stores/preview'
@@ -30,7 +30,7 @@ export function installChatRuntime(app: App, pinia: Pinia) {
     }
     return useProjectStore(pinia).loadModalProject(id)
   })
-  app.provide(locateConversationMessageKey, messageId => requestDesktopAgentSessions({ action: 'messageLocation', messageId }))
+  app.provide(locateSessionMessageKey, messageId => requestDesktopAgentSessions({ action: 'messageLocation', messageId }))
   app.provide(pathFileAccessKey, desktopPathFileAccess)
   app.provide(scheduleAccessKey, desktopScheduleAccess)
   app.provide(chatCalendarEventsKey, desktopData.calendar)

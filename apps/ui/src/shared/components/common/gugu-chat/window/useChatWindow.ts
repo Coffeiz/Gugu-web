@@ -2,12 +2,12 @@
  * 窗口状态、样式与小窗高度跟随的唯一所有权：open / expanded / resizing、窗口坐标、
  * z-index、通知锚点、播放器样式和内容自适应高度。
  *
- * 不拥有：消息/会话/流式（useChatConversation）、附件/录音（useChatAttachments）、
+ * 不拥有：消息/会话/流式（useChatSession）、附件/录音（useChatAttachments）、
  * 音频播放（useChatAudio）、IM 连接（useChatImConnect）、FAB 行为。
  *
  * 依赖：useChatWindow 需要 windowRef（chat-window DOM 引用，由 GuguChatWindow.vue
  * 通过 defineExpose 暴露）、
- * messagesEl（消息容器 ref，由 useChatConversation 通过 messageListRef.el 提供）。
+ * messagesEl（消息容器 ref，由 useChatSession 通过 messageListRef.el 提供）。
  */
 import { ref, computed, watch, onMounted, onUnmounted, type ComputedRef, type Ref } from 'vue'
 import { animateChatBounds } from './animateChatBounds'

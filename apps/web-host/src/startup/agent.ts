@@ -5,7 +5,7 @@ import { createImAudioProcessor, videoProcessorPorts, type ImVoiceInput } from '
 import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
 import { createImVoiceSelection } from '../modules/im/gateway/media/config.js'
 import { createUnpinMessageTool } from '@gugu/core/tools'
-import { createConversationPins, createPostgresAgentConversationSessionsReader } from '@gugu/core/agent-sessions'
+import { createSessionPins, createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
 import { createWebScheduledShellBinding } from '../modules/scheduled-tasks/run/shell.js'
 import { createWebMailRuntime } from '../modules/mail/runtime.js'
 import { sceneAllowsPrompt } from '@gugu/core/agent'
@@ -119,7 +119,7 @@ import { createInteractionResumeEnqueuer } from '../modules/agent/interactions/r
 import { createPostgresSecretInteraction } from '../modules/agent/interactions/secrets.js'
 import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
 import { createPostgresAgentExecutionPhaseReader, createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
-import { createAgentConversationReadPort } from '../modules/agent/tools/conversations.js'
+import { createAgentSessionHistoryReadPort } from '../modules/agent/tools/sessions.js'
 import { bindWebImageGeneration } from '../modules/agent/tools/image-generation.js'
 import { createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
 import { adapterFor, type ProviderRuntimeOptions } from '@gugu/core/providers'
@@ -253,7 +253,7 @@ export async function createAgentServices(options: AgentDependencies) {
   const ownerResources = {
     projects: projectCreateRuntime,
     search: globalSearch,
-    conversations: createAgentConversationReadPort(pool),
+    sessionHistory: createAgentSessionHistoryReadPort(pool),
     workspaces: agentWorkspaces,
     workspaceMutations: createWorkspaceMutationPort(core),
     fileOverview: createProjectFileOverviewPort(pool, config.storageLocalPath),
@@ -812,7 +812,7 @@ export async function createAgentServices(options: AgentDependencies) {
           if (results.some(result => result.status === 'rejected')) writeTimestampedAgentDiagnostic('跨会话发送的提交后通知失败')
         },
       })
-      const sessions = createPostgresAgentConversationSessionsReader(pool, createPostgresAgentExecutionPhaseReader(pool))
+      const sessions = createPostgresAgentSessionDirectoryReader(pool, createPostgresAgentExecutionPhaseReader(pool))
       let webDownload: ReturnType<typeof createWebAgentDiskDownloadTool> | undefined
       if ((web || imOwner) && process.platform === 'linux') {
         try {
@@ -832,7 +832,7 @@ export async function createAgentServices(options: AgentDependencies) {
         ...(web || imOwner ? { imageGeneration: await imageTool(lease, imAuthorize) } : {}),
         ...(webDownload ? { webDownload } : {}),
         ...((web || privateIm) ? {
-          conversationPins: createConversationPins(core.db, 'postgres'),
+          sessionPins: createSessionPins(core.db, 'postgres'),
           ...(unpinConfirmation ? { unpinMessage: createUnpinMessageTool(core.db, 'postgres', unpinConfirmation) } : {}),
           listMail: createListMailTool(async (query, identity, signal) => {
             if (!await core.db.transaction().execute(tx => authorizeRunWrite(tx, identity, signal)))
@@ -1118,7 +1118,7 @@ export async function createAgentServices(options: AgentDependencies) {
       observation: loopScopeTrace?.observation,
       source,
       rag: {
-        conversationPins: createConversationPins(core.db, 'postgres'),
+        sessionPins: createSessionPins(core.db, 'postgres'),
         core, pool, storageRoot: config.storageLocalPath,
         enabled: () => ragEnabled && canRebuildAgentMemoryIndex(),
         async toolPorts(lease, _binding, context) {

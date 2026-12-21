@@ -152,7 +152,7 @@
 </template>
 
 <script setup lang="ts">
-import type { ConversationPin, ConversationPinCommand } from '@gugu/core/agent-sessions'
+import type { SessionPin, SessionPinCommand } from '@gugu/core/agent-sessions'
 import { RiArrowRightUpLine, RiPushpinLine, RiUnpinLine } from '@remixicon/vue'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { renderChatMd } from '../messages/markdown'
@@ -173,7 +173,7 @@ import Icon from '@/components/common/icons/Icon.vue'
  *
  * 内部持有三个 DOM/组件引用：windowEl（chat-window 本体，供窗口位形动画测量）、messageListRef（GuguChatMessageList 实例，暴露 el/scrollToIndex）、
  * composerRef（GuguChatComposer 实例，暴露 focus 等编辑器方法）。通过
- * defineExpose 暴露给父组件，父组件再注入 useChatWindow / useChatConversation。
+ * defineExpose 暴露给父组件，父组件再注入 useChatWindow / useChatSession。
  */
 import GuguChatSubagentStatus from '../messages/tools/GuguChatSubagentStatus.vue'
 import GuguChatMessageList from '../messages/GuguChatMessageList.vue'
@@ -215,7 +215,7 @@ const props = defineProps<{
   // 消息列表
   onRevealPin?: (id: number, eventId?: string) => Promise<boolean>
   pinAccountKey?: string | number
-  pinAccess?: (id: number, command: ConversationPinCommand) => Promise<{ items: ConversationPin[] }>
+  pinAccess?: (id: number, command: SessionPinCommand) => Promise<{ items: SessionPin[] }>
   messages: ChatMessage[]
   isGroupSession: boolean
   copiedId: number | null
@@ -334,7 +334,7 @@ const messageListRef = ref<InstanceType<typeof GuguChatMessageList> | null>(null
 const composerRef = ref<InstanceType<typeof GuguChatComposer> | null>(null)
 
 
-const pins = ref<ConversationPin[]>([])
+const pins = ref<SessionPin[]>([])
 const pinsOpen = ref(false)
 const pinList = ref<HTMLElement | null>(null)
 const pinScrollTop = defineModel<number>('pinScrollTop', { default: 0 })
@@ -344,7 +344,7 @@ const pinBusy = ref(false)
 const pinnedMessages = computed(() => new Set(pins.value.map(pin => pin.event_id ? `event:${pin.event_id}` : `message:${pin.message_id}`)))
 let pinRevision = 0
 
-async function updatePins(command: ConversationPinCommand) {
+async function updatePins(command: SessionPinCommand) {
   const id = props.sessionId
   if (!id || !props.pinAccess || props.previewOnly) return
   const revision = ++pinRevision

@@ -405,7 +405,7 @@ export interface DesktopAgentMessage {
   references?: DesktopAgentChatReference[]
   clientMessageId?: string
   runId?: string
-  runOutcome?: { status: 'failed' | 'interrupted'; runId: string; errorCode?: string; message?: string }
+  runOutcome?: { status: 'failed' | 'interrupted' | 'unknown'; runId: string; errorCode?: string; message?: string }
   platformUserId?: string
   platformUserName?: string
   toolTimeline?: DisplayItem[]
@@ -467,7 +467,7 @@ export type DesktopAgentChatEvent =
 
 
 export type DesktopAgentSessionCommand =
-  | { action: 'pins'; id: number; command: import('../agent/sessions/pins.js').ConversationPinCommand }
+  | { action: 'pins'; id: number; command: import('../agent/sessions/pins.js').SessionPinCommand }
   | { action: 'readMemory' }
   | { action: 'greeting'; locale: 'zh-CN' | 'ja-JP' | 'en-US' }
   | { action: 'goal'; id: number; goalAction: 'status' | 'pause' | 'cancel' | 'resume' }

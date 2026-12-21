@@ -15,7 +15,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
 import ImageGenerationStatus from '@/components/common/models/ImageGenerationStatus.vue'
-import { chatAttachmentImageKey } from '../conversation/chatPresentationAccess'
+import { chatAttachmentImageKey } from '../messages/chatPresentationAccess'
 import type { ChatFile } from '../chatTypes'
 import { makeLazyThumbDirective } from './lazyThumbDirective'
 import { attachmentName } from './messageDisplay'

@@ -4,6 +4,14 @@
 
 For a message sent from Web or Desktop, the host validates identity and stores data. Core coordinates model and tool calls. Follow this boundary when host behavior differs.
 
+## Sessions and runs
+
+A Session owns messages, pins, and a pending queue. Each Run can span multiple turns and user interactions. Reconnecting to its event stream preserves session identity. Context compaction leaves persisted history available.
+
+In GuguChat, [useChatSession](../../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSession.ts) coordinates the active session, [useChatSessions](../../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSessions.ts) manages the list and switching, and [run](../../../apps/ui/src/shared/components/common/gugu-chat/run/useChatStream.ts) handles streaming and recovery. Presentation and actions live in [messages](../../../apps/ui/src/shared/components/common/gugu-chat/messages/).
+
+Core separates [session directory and delivery](../../../packages/core/src/agent/tools/sessions/directory.ts) from [history and search](../../../packages/core/src/agent/tools/sessions/index.ts). IM Conversation identifies an external chat that maps to a Session. Database names, sequence mappings, retrieval source types, exports, and public tool names remain stable.
+
 ## Request boundaries
 
 ```mermaid
@@ -38,7 +46,7 @@ Keep common invariants, validation and lifecycle rules in Core. Inject storage, 
 
 ## Cross-session transaction boundaries
 
-[Shared tools](../../../packages/core/src/agent/tools/conversations/sessions.ts) validate input. The [reader](../../../packages/core/src/agent/sessions/session-tools.ts) scopes access by owner. [Web Host](../../../apps/web-host/src/modules/agent/tools/session-delivery.ts) writes the message, registers and queues the Run, and records the receipt in one transaction before notifying listeners. Desktop [persists delivery](../../../apps/desktop/src/main/agent/runtime/session-delivery.ts) first. Its [scheduler](../../../apps/desktop/src/main/agent/runtime/session-runs.ts) checks that the target is idle before starting a Run. Inspect the receipt and target Run before retrying.
+[Shared tools](../../../packages/core/src/agent/tools/sessions/directory.ts) validate input. The [reader](../../../packages/core/src/agent/sessions/session-tools.ts) scopes access by owner. [Web Host](../../../apps/web-host/src/modules/agent/tools/session-delivery.ts) writes the message, registers and queues the Run, and records the receipt in one transaction before notifying listeners. Desktop [persists delivery](../../../apps/desktop/src/main/agent/runtime/session-delivery.ts) first. Its [scheduler](../../../apps/desktop/src/main/agent/runtime/session-runs.ts) checks that the target is idle before starting a Run. Inspect the receipt and target Run before retrying.
 
 ## Example: a shared project with an inaccessible file
 

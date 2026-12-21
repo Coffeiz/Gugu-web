@@ -26,7 +26,7 @@ interface CachedSessionSnapshot {
  * sessions 派生的 webSessions/imSessions/currentSessionTitle。
  *
  * sessionId/sessions/ownerPlatformUserId/isGroupSession 这几个"当前会话
- * 身份"状态由 useChatConversation 创建并传入——它们同时也被 useChatStream
+ * 身份"状态由 useChatSession 创建并传入——它们同时也被 useChatStream
  * 读写（流里收到 session_id/session_title 事件时），真正双向共享的状态
  * 放在编排层创建一次、两边传引用，比硬塞进某一侧、再靠回调互相通知要简单。
  *

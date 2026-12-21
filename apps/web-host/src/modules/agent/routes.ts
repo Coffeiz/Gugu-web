@@ -1,4 +1,4 @@
-import { applyConversationPinCommand } from '@gugu/core/agent-sessions'
+import { applySessionPinCommand } from '@gugu/core/agent-sessions'
 import { registerAgentSessionStateRoute } from './sessions/read.js'
 import { registerAgentSessionDeleteRoute } from './sessions/delete.js'
 import { type FastifyInstance, type FastifyRequest } from 'fastify'
@@ -48,7 +48,7 @@ export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions,
         }
         const pins = options.agentPins
         if (pins) routes.post<{ Params: { sessionId: string } }>('/api/v1/agent/sessions/:sessionId/pins',
-          { preHandler: requireUser }, request => applyConversationPinCommand(pins, userIdFromRequest(request),
+          { preHandler: requireUser }, request => applySessionPinCommand(pins, userIdFromRequest(request),
             Number(request.params.sessionId), request.body))
         if (options.agentChat) registerAgentChatRoutes(routes, { requireUser, userIdFromRequest, service: options.agentChat })
         if (options.agentInteractionRespond) registerAgentInteractionRespondRoute(routes, { requireUser, userIdFromRequest, service: options.agentInteractionRespond })

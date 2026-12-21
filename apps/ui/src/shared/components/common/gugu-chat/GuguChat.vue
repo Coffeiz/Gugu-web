@@ -63,7 +63,7 @@
       :current-session-goal-active="currentSessionGoalActive"
       :current-session-goal-status="currentSessionGoalStatus"
       :session-id="sessionId" :pin-access="pinAccess ?? (badgeAuth.user ? agentApi.pins : undefined)" :pin-account-key="pinAccountKey"
-      v-model:pin-scroll-top="pinScrollTop" :on-reveal-pin="(id, eventId) => conversation._revealMessage(id, eventId)"
+      v-model:pin-scroll-top="pinScrollTop" :on-reveal-pin="(id, eventId) => activeSession._revealMessage(id, eventId)"
       :interaction-answer-mode="interactionAnswerMode"
       :presence-kind="presenceKind" :presence-text="presenceText" :presence-title="presenceTitle"
       :messages="messages" :is-group-session="isGroupSession"
@@ -136,9 +136,9 @@ import { subscribeModelConfigChanged } from '@/services/modelConfigEvents'
 let stopModelConfigRefresh: (() => void) | undefined
 import { selectionDraftEvent, type SelectionDraft } from '../selection/selectionDraft'
 import { mailRecipientFromClick } from '@/api/mailLinks'
-import type { ChatHttpStreamAccess } from './conversation/chatHttpStream'
+import type { ChatHttpStreamAccess } from './run/chatHttpStream'
 import type { ChatInteractionAccess } from './interactions/chatInteractionAccess'
-import { chatRetryKey, latestRetryCandidate } from './conversation/chatPresentationAccess'
+import { chatRetryKey, latestRetryCandidate } from './messages/chatPresentationAccess'
 import { provide, ref, shallowReactive, shallowRef, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -161,12 +161,12 @@ import { runtime } from '@/interaction/runtime'
 import { useRuntimeAction } from '@/interaction/runtime/vue'
 import { useChatAudio } from './audio/useChatAudio'
 import { useChatAttachments, type DraftAttachmentTarget } from './composer/useChatAttachments'
-import { useChatActions } from './conversation/useChatActions'
+import { useChatActions } from './messages/useChatActions'
 import { useChatInteractionResponses } from './interactions/useChatInteractionResponses'
 import { useChatMessageActions } from './messages/useChatMessageActions'
 import type { ReadHistoryThroughMessage } from './sessions/sessionMessageSync'
-import type { ConversationPin, ConversationPinCommand } from '@gugu/core/agent-sessions'
-import { useChatConversation, type ChatConversationAccess, type ChatGreetingAccess } from './conversation/useChatConversation'
+import type { SessionPin, SessionPinCommand } from '@gugu/core/agent-sessions'
+import { useChatSession, type ChatSessionAccess, type ChatGreetingAccess } from './sessions/useChatSession'
 import { useWebSessionBadges } from './sessions/useWebSessionBadges'
 import { useAuthStore } from '@/stores/auth'
 import { runChatNavigation } from './sessions/chatNavigation'
@@ -227,13 +227,13 @@ watch(() => uiStore.pendingChatNavigation, (request) => {
     open: () => { open.value = true },
     // 窗口使用 v-if；首次打开时先等消息列表挂载，再等待可能进行中的启动恢复结算。
     mount: () => nextTick(),
-    loadSession: (id) => conversation.loadSession(id),
-    waitForSessionSettlement: (id) => conversation.waitForSessionSettlement(id),
-    waitForStableScrollLayout: () => conversation.waitForStableScrollLayout(),
+    loadSession: (id) => activeSession.loadSession(id),
+    waitForSessionSettlement: (id) => activeSession.waitForSessionSettlement(id),
+    waitForStableScrollLayout: () => activeSession.waitForStableScrollLayout(),
     currentSessionId: () => sessionId.value,
     clear: uiStore.clearChatNavigation,
-    reveal: (id) => conversation._revealMessage(id),
-    flash: (id) => conversation._flashChatMessage(id),
+    reveal: (id) => activeSession._revealMessage(id),
+    flash: (id) => activeSession._flashChatMessage(id),
     showUnavailable: () => showAppError(t('chatUi.messageUnavailable')),
   })
 })
@@ -283,8 +283,8 @@ const props = defineProps<{
   readInteractionSession?: (promptId: number) => Promise<{ session_id: number }>
   trackMessageSent?: (turn: number) => void
   trackChatEvent?: (event: 'chat_open' | 'chat_expanded') => void
-  pinAccess?: (id: number, command: ConversationPinCommand) => Promise<{ items: ConversationPin[] }>
-  sessionAccess?: ChatConversationAccess
+  pinAccess?: (id: number, command: SessionPinCommand) => Promise<{ items: SessionPin[] }>
+  sessionAccess?: ChatSessionAccess
   localSessionBadges?: boolean
   httpStream?: ChatHttpStreamAccess
   resolveChatCommand?: ResolveChatCommand
@@ -346,7 +346,7 @@ watch(audioPlaying, (playing) => {
 
 // 窗口尺寸、层级与通知锚点由 useChatWindow 管理。
 const windowRef = ref<InstanceType<typeof GuguChatWindow> | null>(null)
-// 把 GuguChatWindow 暴露的 DOM/组件引用包装成 useChatConversation / useChatWindow 需要的形态。
+// 把 GuguChatWindow 暴露的 DOM/组件引用包装成 useChatSession / useChatWindow 需要的形态。
 const messageListRef = computed(() => windowRef.value?.messageListRef ?? null)
 const composerRef   = computed(() => windowRef.value?.composerRef ?? null)
 const messagesEl    = computed(() => windowRef.value?.messageListRef?.el ?? null)
@@ -621,7 +621,7 @@ onUnmounted(() => {
   window.removeEventListener('beforeunload', saveProgress)
 })
 
-// ── 对话状态：见 useChatConversation.ts（消息/会话/流式/状态气泡机制全部收在那）──
+// ── 对话状态：见 useChatSession.ts（消息/会话/流式/状态气泡机制全部收在那）──
 const fabJumping     = ref(false)
 function _chatTip(text: string) { messages.value.push({ id: mkid(), role: 'ai', text, time: now() }) }
 
@@ -647,7 +647,7 @@ const {
       }
     }
   } : undefined,
-  captureDraftTarget: (): DraftAttachmentTarget => conversation.captureDraftAttachmentTarget(),
+  captureDraftTarget: (): DraftAttachmentTarget => activeSession.captureDraftAttachmentTarget(),
   uploadAttachment: props.uploadAttachment,
   deleteDraftAttachment: props.deleteDraftAttachment,
   onError: (text) => _chatTip(text),
@@ -659,7 +659,7 @@ const {
 
 // 三个钩子回调由 useChatWindow 内部定义并通过本组件解构传进来，把「内容变化 → 窗口尺寸跟随」
 // 这条链收在 useChatWindow 内闭环，本组件不写中间层。
-const conversation = useChatConversation({
+const activeSession = useChatSession({
   greetingAccess: props.greetingAccess,
   deleteDraftAttachment: props.deleteDraftAttachment,
   sessionAccess: props.sessionAccess,
@@ -690,7 +690,7 @@ const {
   pendingQueue, removeQueued, steerQueued, changeQueued,
   scrollBottom, restoreWindowScrollPosition, saveCurrentScrollPosition,
   animateGreeting,
-} = conversation
+} = activeSession
 
 const workspaceAccess = computed(() => props.sessionAccess ? props.sessionAccess.workspace : {
   list: async () => (await workspacesApi.status()).items.filter(item => item.enabled),
@@ -732,7 +732,7 @@ const webSessionBadges = useWebSessionBadges({
 async function selectSidebarSession(id: number) {
   const waiting = webSessionBadges.value[id] === 'waiting_confirmation'
   if (await loadSession(id) !== 'loaded' || !waiting || sessionId.value !== id) return
-  await conversation.waitForStableScrollLayout()
+  await activeSession.waitForStableScrollLayout()
   if (sessionId.value !== id) return
   const index = messages.value.findLastIndex(message => message.interaction && !message.interaction.resolved)
   if (index >= 0) windowRef.value?.messageListRef?.scrollToIndex(index, { align: 'center' })

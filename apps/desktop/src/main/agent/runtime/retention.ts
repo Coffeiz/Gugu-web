@@ -1,5 +1,5 @@
 import type { SqlDataRuntime } from '#core-source/data/runtime.js'
-import { cleanupSubagentConversations } from '#core-source/agent/subagent/retention.js'
+import { cleanupSubagentSessions } from '#core-source/agent/subagent/retention.js'
 import { cleanupSqliteAgentRunRetention, compactSqliteAgentRunStorage } from '#core-source/agent/run/sqlite-retention.js'
 
 /** Agent Run 保留期维护：启动后先跑一次，之后每 6 小时再回收一次。 */
@@ -14,7 +14,7 @@ export function startDesktopAgentRetention(db: SqlDataRuntime['db'], hasActiveRu
   async function runRetentionMaintenance(): Promise<void> {
     if (retentionAbort.signal.aborted) return
     try {
-      const removedSubagents = await cleanupSubagentConversations(db, 'sqlite')
+      const removedSubagents = await cleanupSubagentSessions(db, 'sqlite')
       const cleaned = await cleanupSqliteAgentRunRetention(db)
       if (removedSubagents || cleaned.freedBytes > 0) compactPending = true
       if (compactPending && !hasActiveRuns()) {

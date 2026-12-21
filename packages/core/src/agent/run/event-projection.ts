@@ -39,8 +39,8 @@ export async function projectAgentRunEvent(event: RunEvent, ports: AgentRunEvent
       for (const item of payload.sealedTools) events.push({ type: 'display_event', item })
     }
     if (payload.status === 'failed' || payload.status === 'unknown') {
-      const message = typeof payload.text === 'string' && payload.text ? payload.text : '生成失败，请稍后重试'
-      events.push({ type: 'error', message, run_outcome: { status: 'failed', runId: event.identity.runId,
+      const message = typeof payload.text === 'string' && payload.text ? payload.text : payload.status === 'unknown' ? '执行结果尚未确认，请先核对。' : '生成失败，请稍后重试'
+      events.push({ type: 'error', message, run_outcome: { status: payload.status, runId: event.identity.runId,
         ...(typeof payload.errorCode === 'string' ? { errorCode: payload.errorCode } : {}), message } })
     }
     events.push({ type: 'done', run_id: event.identity.runId, cancelled: payload.status === 'cancelled',

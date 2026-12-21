@@ -1,9 +1,9 @@
-import { describeSessionSendTarget, parseSessionSendInput } from '../../../src/agent/tools/conversations/sessions.js'
+import { describeSessionSendTarget, parseSessionSendInput } from '../../../src/agent/tools/sessions/directory.js'
 import { currentRunQuery } from '../../../src/agent/context/assemble.js'
 import { Kysely, SqliteDialect } from 'kysely'
 import SQLite from 'better-sqlite3'
 import { expect, it } from 'vitest'
-import { createSqlAgentConversationSessionsReader, projectSessionMessageContent } from '../../../src/agent/sessions/session-tools.js'
+import { createSqlAgentSessionDirectoryReader, projectSessionMessageContent } from '../../../src/agent/sessions/session-tools.js'
 
 it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => {
   const owner = '11111111-1111-4111-8111-111111111111'
@@ -25,7 +25,7 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
     `)
     const insert = sqlite.prepare("INSERT INTO conversation_messages VALUES (?, 1, ?, 'user', ?, NULL, '2026-01-01', NULL, NULL)")
     for (let i = 1; i <= 210; i++) insert.run(i, i, i === 1 ? '更早 命中' : i === 207 ? '普通' : i === 210 ? '最近 命中' : '')
-    const reader = createSqlAgentConversationSessionsReader(db, 'sqlite', async () => new Map([[1, 'waiting_confirmation'], [2, 'running']]))
+    const reader = createSqlAgentSessionDirectoryReader(db, 'sqlite', async () => new Map([[1, 'waiting_confirmation'], [2, 'running']]))
     sqlite.prepare("INSERT INTO conversation_sessions VALUES (5, ?, '桌面 IM', 'web', NULL, '2026-01-05')").run(owner.replaceAll('-', ''))
     sqlite.prepare('INSERT INTO desktop_im_sessions VALUES (?, 5)').run(owner.replaceAll('-', ''))
     sqlite.exec("ALTER TABLE conversation_sessions ADD COLUMN chat_type TEXT")

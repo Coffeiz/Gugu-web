@@ -33,7 +33,7 @@ async function searchSource(
   return result.rows.map(row => source.map(row, query.queries))
 }
 
-async function searchConversations(pool: QueryPool, ownerId: string, query: GlobalSearchQuery, signal?: AbortSignal) {
+async function searchSessions(pool: QueryPool, ownerId: string, query: GlobalSearchQuery, signal?: AbortSignal) {
   signal?.throwIfAborted()
   const sessionHits = hitSql(['s.title'])
   const messageHits = hitSql(['m.content'])
@@ -76,7 +76,7 @@ export function createPostgresGlobalSearchSources(pool: QueryPool): GlobalSearch
       type: 'conversation', label: '对话',
       async search(ownerId, query, signal) {
         signal?.throwIfAborted()
-        return searchConversations(pool, ownerId, query, signal).finally(() => signal?.throwIfAborted())
+        return searchSessions(pool, ownerId, query, signal).finally(() => signal?.throwIfAborted())
       },
     },
   ]

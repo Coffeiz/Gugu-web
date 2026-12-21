@@ -3,7 +3,7 @@ import { Kysely, PostgresDialect } from 'kysely'
 import type { Database } from "@gugu/core/data"
 import { createPostgresSessionDelivery } from '../../../src/modules/agent/tools/session-delivery.js'
 
-import { createPostgresAgentConversationSessionsReader } from '@gugu/core/agent-sessions'
+import { createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
 
 import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
 import { createPostgresCurrentTurnReader } from '../../../src/modules/agent/context/source.js'
@@ -506,7 +506,7 @@ test('跨会话读取通过 PostgreSQL 真实阶段和 owner 校验', { skip: !u
     await pool.query("INSERT INTO interaction_prompts (id,user_id,session_id,status,expires_at) VALUES (1,$1,1,'active',now()+interval '1 hour')", [ownerId])
     await pool.query("INSERT INTO agent_interaction_bindings VALUES ($1,1,'synthetic',1)", [ownerId])
     await pool.query("INSERT INTO conversation_messages VALUES (1,1,1,'user','其他正文',NULL,now(),NULL,NULL),(2,1,2,'user','目标正文',NULL,now(),NULL,NULL)")
-    const reader = createPostgresAgentConversationSessionsReader(pool, createPostgresAgentExecutionPhaseReader(pool))
+    const reader = createPostgresAgentSessionDirectoryReader(pool, createPostgresAgentExecutionPhaseReader(pool))
     const identity = { ownerId, sessionId: '1', runId: 'synthetic' }
     const signal = new AbortController().signal
     assert.deepEqual((await reader.list(identity, { status: 'waiting_confirmation', limit: 10 }, signal)).map(item => item.session_id), [1])

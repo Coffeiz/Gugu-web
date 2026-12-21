@@ -119,10 +119,10 @@
     "keyBehavior": "双库工作区声明用户隔离、事务及目录名称同步",
     "ci": "core-node"
   },
-  "packages/core/tests/integration/postgres/global-search-conversations-parity.test.ts": {
+  "packages/core/tests/integration/postgres/global-search-sessions-parity.test.ts": {
     "domain": "search",
     "layer": "L2",
-    "owner": "packages/core/src/search/sqlite-conversations.ts",
+    "owner": "packages/core/src/search/sqlite-sessions.ts",
     "productionEntry": "packages/core/src/search/postgres.ts",
     "keyBehavior": "隔离PG与正式临时SQLite对照会话来源排序去重角色和owner，实测原生匹配差异且不开放公共能力",
     "ci": "core-node"

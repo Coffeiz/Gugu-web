@@ -52,7 +52,7 @@ import GuguChatToolRow from './GuguChatToolRow.vue'
 import { useDelayedSkeleton } from '@/composables/core/useDelayedSkeleton'
 import type { ChatMessage } from '../../chatTypes'
 import { agentApi } from '@/services/api'
-import { chatToolDetailsKey } from '../../conversation/chatPresentationAccess'
+import { chatToolDetailsKey } from '../../messages/chatPresentationAccess'
 
 const { t } = useI18n()
 const readToolDetails = inject(chatToolDetailsKey, agentApi.getToolEventDetails)

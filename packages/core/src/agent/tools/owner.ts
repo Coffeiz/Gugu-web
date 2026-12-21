@@ -1,4 +1,4 @@
-import { createListPinsTool } from './conversations/pins.js'
+import { createListPinsTool } from './sessions/pins.js'
 import { createProjectWorkspaceBindingTool, type ProjectWorkspaceBindingPort } from './workspaces/index.js'
 import { CoreError } from '../../contracts/index.js'
 import { agentProjectDispatchKey } from './projects/creation-port.js'
@@ -9,8 +9,8 @@ import { createNoteLifecycleTools, createNoteWriteTools, type NoteLifecyclePort,
 import { createLinkButtonsTools, type LinkButtonDeliveryPort } from './index.js'
 import { createAskUserTool, createCallToolAdapter, type AskUserAuthorizationPort } from './index.js'
 import type { FileDeletePort, RecentAttachmentsPort, FilePresentationPort } from './index.js'
-import { createConversationReadTool, createConversationSearchTool, type ConversationReadPort, type ConversationSearchPort } from './index.js'
-import { createSessionListTool, createSessionReadTool, createSessionSendTool, type ConversationSessionsPort, type SessionSendGatePort } from './index.js'
+import { createSessionHistoryReadTool, createSessionSearchTool, type SessionHistoryReadPort, type SessionSearchPort } from './index.js'
+import { createSessionListTool, createSessionReadTool, createSessionSendTool, type SessionDirectoryPort, type SessionSendGatePort } from './index.js'
 import { createMemorySearchTool, createRememberTool, type MemorySearchPort, type RememberMemoryPort } from './index.js'
 import { createKnowledgeReadTool, createKnowledgeWriteTools, type KnowledgeReadPort, type KnowledgeWritePort } from './index.js'
 import { createCanvasPlacementTools, createCanvasRelationTools, createCanvasEditTools, createCanvasBatchTool, createCanvasDeleteNoteTool, createCanvasDisconnectTool, createCanvasDeleteTool, type CanvasBatchPort, type CanvasDeleteNotePort, type CanvasDisconnectPort, type CanvasDeletePort, type CanvasEditPort } from './index.js'
@@ -44,14 +44,14 @@ export interface OwnerToolOptions {
   authorize(identity: RunIdentity, name: AuthorizedToolName | 'send_link_buttons' | 'ask_user' | 'restore_file' | 'restore_folder' | 'read_conversation' | 'search_conversations' | 'search_memory' | 'read_knowledge' | 'save_knowledge' | 'update_knowledge'): Promise<boolean>
   /** 历史正文读取必须限定可信 owner；缺少共享读取服务时不开放。 */
   unpinMessage?: import('./contracts.js').ToolDefinition
-  conversationPins?: import('../sessions/pins.js').ConversationPins
-  conversations?: ConversationReadPort
+  sessionPins?: import('../sessions/pins.js').SessionPins
+  sessionHistory?: SessionHistoryReadPort
   /** 会话互通：列表与读取端口（owner 限定）；缺少时不注册。 */
-  sessions?: ConversationSessionsPort
+  sessions?: SessionDirectoryPort
   /** 会话发送的事务内投递端口；缺少时不注册 session_send。 */
   sessionSend?: SessionSendGatePort
   /** 必须同时提供 owner 限定的 RAG 与会话定位能力。 */
-  conversationSearch?: ConversationSearchPort
+  sessionSearch?: SessionSearchPort
   /** Memory 文件、scope ACL、授权和可选 embedding 均须由可信 Host 完整提供。 */
   memorySearch?: MemorySearchPort
   remember?: RememberMemoryPort
@@ -176,7 +176,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
     ? publishContactMutation(createClientDeleteTool(options.clientDelete)) : undefined
   const groups: import('./contracts.js').ToolGroupDefinition[] = [
       ...(options.imageGeneration ? [{ id: 'media_generation', name: '生图', tools: [options.imageGeneration] }] : []),
-      ...(options.conversationPins ? [{ id: 'conversation_pins', name: '会话置顶', tools: [createListPinsTool(options.conversationPins)] }] : []),
+      ...(options.sessionPins ? [{ id: 'conversation_pins', name: '会话置顶', tools: [createListPinsTool(options.sessionPins)] }] : []),
       ...(options.subagentTools ? [{ id: 'subagents', name: '子 Agent', tools: options.subagentTools }] : []),
       { id: 'files', name: '文件和附件', tools: [
         ...(options.viewMedia ? [options.viewMedia] : []),
@@ -188,9 +188,9 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
       ] },
       ...(options.diskTrashTools ? [{ id: 'trash', name: '磁盘回收站', tools: options.diskTrashTools.filter(tool => !tool.destructive) }] : []),
       { id: 'clients', name: '联系人', tools: [...createClientTools(options.core).map(publishContactMutation), ...(clientDelete && !clientDelete.destructive ? [clientDelete] : [])] },
-      ...(options.conversations || options.conversationSearch || options.sessions ? [{ id:'conversations', name:'会话', tools:[
-        ...(options.conversations?[createConversationReadTool(options.conversations)]:[]),
-        ...(options.conversationSearch?[createConversationSearchTool(options.conversationSearch)]:[]),
+      ...(options.sessionHistory || options.sessionSearch || options.sessions ? [{ id:'conversations', name:'会话', tools:[
+        ...(options.sessionHistory?[createSessionHistoryReadTool(options.sessionHistory)]:[]),
+        ...(options.sessionSearch?[createSessionSearchTool(options.sessionSearch)]:[]),
         ...(options.sessions?[createSessionListTool(options.sessions), createSessionReadTool(options.sessions)]:[]),
       ] }] : []),
       ...(options.memorySearch || options.remember ? [{ id: 'memory', name: '记忆', tools: [

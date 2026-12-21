@@ -9,7 +9,7 @@ import { createAgentToolRegistry as createRegistry } from '../tools/registry.js'
 import type { AgentToolRegistryOptions } from '../tools/registry.js'
 import { createWebAgentRagToolPorts } from './tools.js'
 import { createWebAgentRagContextBuilder } from './context.js'
-import { bindAgentConversationSearchOwner } from '../tools/conversations.js'
+import { bindAgentSessionSearchOwner } from '../tools/sessions.js'
 import { createPostgresWebAgentMemorySnapshotReader, createWebAgentMemoryAuthorizer } from './run.js'
 import { createWebAgentRagRunAuthorization } from './authorize.js'
 import type { WebCalendarCanvasToolName } from './authorize.js'
@@ -44,7 +44,7 @@ export function createWebAgentProductionRagToolPorts(options: {
   })
   return {
     ...ports,
-    conversationSearch: bindAgentConversationSearchOwner(ports.conversationSearch, options.lease.identity.ownerId),
+    sessionSearch: bindAgentSessionSearchOwner(ports.sessionSearch, options.lease.identity.ownerId),
   }
 }
 
@@ -64,7 +64,7 @@ export function createWebAgentProductionRagContextBuilder(options: {
     resolve(ownerId: string, signal?: AbortSignal): Promise<RagQueryEmbeddingSettings | null>
     createTransport(settings: RagQueryEmbeddingSettings): ProviderTransport
   }
-  conversationMessageTime?(identity: import('@gugu/core/agent').HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
+  sessionMessageTime?(identity: import('@gugu/core/agent').HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
 }) {
   return createWebAgentRagContextBuilder(options)
 }
@@ -74,7 +74,7 @@ export function createWebAgentProductionRagContextBuilder(options: {
  * registry grant，因此这里用延迟闭包引用最终注册器，避免 Host 手工拼装时
  * 意外把授权检查接到另一份配置或仅有 search_memory 的替代注册器。
  */
-export function createWebAgentProductionToolRegistry(options: Omit<AgentToolRegistryOptions, 'conversationSearch' | 'memorySearch'> & {
+export function createWebAgentProductionToolRegistry(options: Omit<AgentToolRegistryOptions, 'sessionSearch' | 'memorySearch'> & {
   pool: Pick<Pool, 'query'>
   storageRoot: string
   lease: AgentDispatchLease
@@ -110,7 +110,7 @@ export function createWebAgentProductionToolRegistry(options: Omit<AgentToolRegi
  * 两条路径共享 owner、dispatch lease、embedding 解析及配置身份，避免 Host
  * 将自动注入和 search_conversations/search_memory 接到不同授权快照。
  */
-export function createWebAgentProductionRagRunPorts(options: Omit<AgentToolRegistryOptions, 'conversationSearch' | 'memorySearch'> & {
+export function createWebAgentProductionRagRunPorts(options: Omit<AgentToolRegistryOptions, 'sessionSearch' | 'memorySearch'> & {
   core: Pick<SqlDataRuntime, 'db' | 'backend'>
   pool: Pick<Pool, 'query'>
   storageRoot: string
@@ -123,7 +123,7 @@ export function createWebAgentProductionRagRunPorts(options: Omit<AgentToolRegis
     createTransport(settings: RagQueryEmbeddingSettings): ProviderTransport
   }
   observation?: AgentObservationPort
-  conversationMessageTime?(identity: import('@gugu/core/agent').HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
+  sessionMessageTime?(identity: import('@gugu/core/agent').HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
 }) {
   return {
     toolRegistry: createWebAgentProductionToolRegistry(options),
@@ -138,7 +138,7 @@ export function createWebAgentProductionRagRunPorts(options: Omit<AgentToolRegis
 export function createAuthorizedWebAgentProductionRagRunPorts(options: Omit<Parameters<typeof createWebAgentProductionRagRunPorts>[0], 'authorize' | 'preparation'> & {
   enabledPins?: boolean
   enabledUnpin?: boolean
-  enabledConversationRead?: boolean
+  enabledSessionHistoryRead?: boolean
   enabledSessions?: boolean
   enabledSessionSend?: boolean
   enabledTime?: boolean

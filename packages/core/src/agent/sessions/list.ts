@@ -1,6 +1,6 @@
 import { replacePlatformMentionIds } from '../context/messages/mentions.js'
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely'
-import { sqliteUserConversation } from './sqlite-user-conversations.js'
+import { sqliteUserSessionFilter } from './sqlite-user-sessions.js'
 import type { Pool } from 'pg'
 import { CoreError, dataContext } from '../../contracts/index.js'
 import { databaseTime, utc } from '../../data/codec.js'
@@ -88,11 +88,11 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
     const sessionSource = desktopIm ? sql`COALESCE(im.platform,s.source)` : sql`s.source`
     const chatType = desktopIm ? sql`CASE WHEN im.platform IS NOT NULL THEN COALESCE(s.chat_type, 'c2c') ELSE s.chat_type END` : sql`s.chat_type`
     const imJoin = desktopIm ? sql`LEFT JOIN desktop_im_sessions im ON im.session_id=s.id AND im.owner_id=s.user_id` : sql``
-    const userConversation = backend === 'sqlite' ? sqliteUserConversation(owner) : sql`s.source IS DISTINCT FROM 'subagent'`
+    const userSessionFilter = backend === 'sqlite' ? sqliteUserSessionFilter(owner) : sql`s.source IS DISTINCT FROM 'subagent'`
     const desktopAccessible = desktopIm ? sql`AND (s.source IS NULL OR s.source='web')` : sql``
     const load = async (connection: Kysely<any> | Transaction<any>, web: boolean) => {
       const source = web ? sql`(${sessionSource} IS NULL OR ${sessionSource}='web')` : sql`(${sessionSource} IS NOT NULL AND ${sessionSource}<>'web')`
-      return (await sql<Row>`SELECT s.id,s.title,${titleBot} AS title_bot_id,${sessionSource} AS source,${chatType} AS chat_type,${workspaceName} AS workspace_name,s.session_context,${updated} AS updated_at_iso,${created} AS created_at_iso,${bound} AS unavailable_workspace_bound FROM conversation_sessions s ${workspaceJoin} ${imJoin} WHERE s.user_id=${owner} AND ${userConversation} ${desktopAccessible} AND ${source} ORDER BY s.updated_at DESC LIMIT 50`.execute(connection)).rows
+      return (await sql<Row>`SELECT s.id,s.title,${titleBot} AS title_bot_id,${sessionSource} AS source,${chatType} AS chat_type,${workspaceName} AS workspace_name,s.session_context,${updated} AS updated_at_iso,${created} AS created_at_iso,${bound} AS unavailable_workspace_bound FROM conversation_sessions s ${workspaceJoin} ${imJoin} WHERE s.user_id=${owner} AND ${userSessionFilter} ${desktopAccessible} AND ${source} ORDER BY s.updated_at DESC LIMIT 50`.execute(connection)).rows
     }
     const [web, im] = backend === 'sqlite'
       ? await db.transaction().execute(async tx => {

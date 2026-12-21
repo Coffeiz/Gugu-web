@@ -21,7 +21,7 @@ Host `domains/search/search.ts`保留 HTTP 路由及认证 owner 注入，生产
 
 SQLite会话来源接入前必须在LIMIT前处理全部可能排序记录的时间规范/精度，不能只检查前8条或用毫秒Date排序冒称无损。未经独立真实正式schema验收，不升级该来源能力。
 
-聊天会话交接的`sqlite-conversations.ts`最初通过`db.transaction()`触发BEGIN IMMEDIATE写保留锁。现已改为单条只读SQL：在同一语句快照中校验owner全部会话/消息时间，再按规范文本的完整微秒排序，输出受限标题和最多8条消息。共享纯SQL谓词`data/sqlite-time-sql.ts`检查Gregorian日期、固定六位小数、ASCII格式及NUL，兼容UTF8/UTF16；不修复或改写旧时间，当前仍未装配到共享全局搜索。验证仍扫描该owner全部时间，不能声称规模成本已解决。
+聊天会话交接的`sqlite-sessions.ts`最初通过`db.transaction()`触发BEGIN IMMEDIATE写保留锁。现已改为单条只读SQL：在同一语句快照中校验owner全部会话/消息时间，再按规范文本的完整微秒排序，输出受限标题和最多8条消息。共享纯SQL谓词`data/sqlite-time-sql.ts`检查Gregorian日期、固定六位小数、ASCII格式及NUL，兼容UTF8/UTF16；不修复或改写旧时间，当前仍未装配到共享全局搜索。验证仍扫描该owner全部时间，不能声称规模成本已解决。
 
 驱动核对：SqliteAdapter声明单连接，RuntimeDriver通过ConnectionMutex串行化acquire/release，DefaultConnectionProvider在finally归还连接，同连接consumer另由SingleConnectionProvider串行化。真实测试验证事务句柄可直接调用来源，另一顶层查询等待持有连接的事务释放后读取已提交值；不能在已占连接回调内await根db重入。现有worker普通读命令仍被runtime.transaction包裹为BEGIN IMMEDIATE，尚无搜索命令，未验收Worker端搜索。未改全局调度或手写BEGIN DEFERRED绕开连接管理。better-sqlite3同步执行不能由AbortSignal在SQL中途打断，只能等待结束清理后传播取消；单语句一致性也不承诺跨来源统一快照。
 

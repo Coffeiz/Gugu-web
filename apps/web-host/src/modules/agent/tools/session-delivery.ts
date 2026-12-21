@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
 import type { RunIdentity } from '@gugu/core/agent'
-import type { ConversationSessionsPort, SessionSendGatePort } from '@gugu/core/tools'
+import type { SessionDirectoryPort, SessionSendGatePort } from '@gugu/core/tools'
 import type { Database } from '@gugu/core/data'
 import type { Kysely } from 'kysely'
 import { enqueueAgentRunLocked, type RunModelPin } from '../run/dispatch.js'
@@ -19,7 +19,7 @@ export function createPostgresSessionDelivery(options: {
   dispatchTtlSeconds: number
   pin(identity: RunIdentity): Promise<RunModelPin & { accessVersion: string }>
   notify(identity: RunIdentity): Promise<void>
-}): { sessionSend: SessionSendGatePort; receipt: NonNullable<ConversationSessionsPort['receipt']> } {
+}): { sessionSend: SessionSendGatePort; receipt: NonNullable<SessionDirectoryPort['receipt']> } {
   const { pool } = options
   const readReceipt = async (client: { query<T extends Record<string, unknown>>(text: string, values: unknown[]): Promise<{ rows: T[] }> }, sender: Sender, targetId: number, callId: string) =>
     (await client.query<Receipt>(`SELECT r.message_id,r.target_run_id FROM conversation_session_send_receipts r

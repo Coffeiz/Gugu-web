@@ -60,7 +60,7 @@ test('历史增量与展示顺序同事务提交，回滚与重放不产生重�
       await writer(client, identity, { outcome: 'interruption', context, text: '已经生成的回复' }, interrupted)
       const interruptedRows = (await client.query('SELECT role, content, run_id, run_outcome, display_timeline FROM conversation_messages ORDER BY conversation_seq')).rows
       assert.deepEqual(interruptedRows, [
-        { role: 'user', content: '问题', run_id: identity.runId, run_outcome: { status: 'failed', runId: identity.runId, errorCode: 'tool_result_unknown' }, display_timeline: null },
+        { role: 'user', content: '问题', run_id: identity.runId, run_outcome: { status: 'unknown', runId: identity.runId, errorCode: 'tool_result_unknown' }, display_timeline: null },
         { role: 'assistant', content: '已经生成的回复', run_id: identity.runId, run_outcome: null, display_timeline: interrupted.displayTimeline },
       ])
       await client.query('ROLLBACK')

@@ -3,7 +3,7 @@ import type { Pool } from 'pg'
 import { CoreError, dataContext } from '../../contracts/index.js'
 import type { AgentSessionRepository } from './application.js'
 import { asciiDecimalDigits, decimalDigitPattern } from '../../shared/unicode-decimal.js'
-import { createSqlAgentConversationSessionsReader } from './session-tools.js'
+import { createSqlAgentSessionDirectoryReader } from './session-tools.js'
 
 // 桌面历史、跳转和引用正文使用同一条展示消息条件，查询统一使用 m 作为消息别名。
 export const desktopDisplayMessage = sql`m.role IN ('user','assistant')
@@ -47,7 +47,7 @@ export function createPostgresAgentSessionRepository(pool: Pick<Pool, 'query' | 
 }
 
 /** 同一查询校验归属，取最近的普通正文；供 Web 与桌面共用。 */
-export function createSqlAgentConversationTextReader(db:Kysely<any>,backend:'postgres'|'sqlite') {
+export function createSqlAgentSessionTextReader(db:Kysely<any>,backend:'postgres'|'sqlite') {
  return async (rawOwner:string,sessionId:number,limit:number,signal?:AbortSignal)=>{
   signal?.throwIfAborted()
   if(!Number.isSafeInteger(sessionId)||sessionId<1)return null
@@ -65,17 +65,17 @@ export function createSqlAgentConversationTextReader(db:Kysely<any>,backend:'pos
    messages:result.rows.filter(row=>row.content).map(row=>({role:row.role==='user'?'你':'咕咕',content:[...row.content!].slice(0,1200).join('')}))}
  }
 }
-export function createPostgresAgentConversationSessionsReader(pool: Pick<Pool, 'query' | 'connect'>,
-  executionPhases?: Parameters<typeof createSqlAgentConversationSessionsReader>[2]) {
-  return createSqlAgentConversationSessionsReader(new Kysely<any>({ dialect: new PostgresDialect({ pool: pool as Pool }) }), 'postgres', executionPhases)
+export function createPostgresAgentSessionDirectoryReader(pool: Pick<Pool, 'query' | 'connect'>,
+  executionPhases?: Parameters<typeof createSqlAgentSessionDirectoryReader>[2]) {
+  return createSqlAgentSessionDirectoryReader(new Kysely<any>({ dialect: new PostgresDialect({ pool: pool as Pool }) }), 'postgres', executionPhases)
 }
 
-export function createPostgresAgentConversationTextReader(pool:Pick<Pool,'query'|'connect'>) {
- return createSqlAgentConversationTextReader(new Kysely<any>({dialect:new PostgresDialect({pool:pool as Pool})}),'postgres')
+export function createPostgresAgentSessionTextReader(pool:Pick<Pool,'query'|'connect'>) {
+ return createSqlAgentSessionTextReader(new Kysely<any>({dialect:new PostgresDialect({pool:pool as Pool})}),'postgres')
 }
 
 /** 历史搜索共用的近期会话与旧消息 ID 定位；不会访问其他 owner 的会话。 */
-export function createSqlAgentConversationSearchSources(db:Kysely<any>,backend:'postgres'|'sqlite') {
+export function createSqlAgentSessionSearchSources(db:Kysely<any>,backend:'postgres'|'sqlite') {
  const key=(raw:string)=>{const owner=dataContext(raw).ownerId;return backend==='sqlite'?owner.replaceAll('-',''):owner}
  function positive(value:unknown):number|null{
   let number:number

@@ -5,6 +5,10 @@ description: 前端开发约定。Vue 3 script setup、TypeScript 严格模式�
 
 # 前端开发约定
 
+## Agent 会话命名
+
+GuguChat 当前会话编排使用 `sessions/useChatSession`，列表和切换使用 `sessions/useChatSessions`，执行流放在 `run/`，展示与消息操作放在 `messages/`。参见[会话架构](../../docs/agent/02-ARCHITECTURE.md)。
+
 ## 代码风格
 
 - Vue 3 使用 `<script setup>`；新增代码保持现有渐进式 TypeScript 风格。

@@ -22,7 +22,7 @@ const contextLine=(row:MessageRow):string=>{
 }
 
 /** 持久索引重建复用会话记录投影。 */
-export function createConversationRagSource(db:Kysely<any>,backend:'postgres'|'sqlite'):RagRebuildSource {
+export function createSessionRagSource(db:Kysely<any>,backend:'postgres'|'sqlite'):RagRebuildSource {
  return async(rawOwner,sourceId,signal)=>{
   signal?.throwIfAborted()
   const owner=dataContext(rawOwner).ownerId,ownerKey=backend==='sqlite'?owner.replaceAll('-',''):owner
@@ -65,6 +65,6 @@ export function createConversationRagSource(db:Kysely<any>,backend:'postgres'|'s
    }
   }
   signal?.throwIfAborted()
-  return buildSourceDocuments({conversations:records})
+  return buildSourceDocuments({sessions:records})
  }
 }

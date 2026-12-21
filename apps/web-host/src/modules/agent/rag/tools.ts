@@ -2,9 +2,9 @@ import type { SqlDataRuntime } from '@gugu/core/data'
 import type { AgentObservationPort, RunIdentity } from '@gugu/core/agent'
 import type { AuthorizedMemoryScope, MemorySearchSnapshot, RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import type { ProviderTransport } from '@gugu/core/providers'
-import type { ConversationSearchPort, MemorySearchPort } from '@gugu/core/tools'
+import type { SessionSearchPort, MemorySearchPort } from '@gugu/core/tools'
 import { createWebOwnerMemorySearchPort } from '../tools/memory/search.js'
-import { createCoreAgentConversationSearchPort } from '../tools/conversations.js'
+import { createCoreAgentSessionSearchPort } from '../tools/sessions.js'
 
 /**
  * Web Agent Run 共用的 RAG 工具端口。
@@ -26,7 +26,7 @@ export interface WebAgentRagToolPortOptions {
 }
 
 export interface WebAgentRagToolPorts {
-  conversationSearch: ConversationSearchPort
+  sessionSearch: SessionSearchPort
   memorySearch: MemorySearchPort
 }
 
@@ -37,7 +37,7 @@ export function createWebAgentRagToolPorts(options: WebAgentRagToolPortOptions):
     throw new TypeError('Web Agent RAG 授权或快照端口未装配')
 
   return {
-    conversationSearch: createCoreAgentConversationSearchPort(options.core, undefined,
+    sessionSearch: createCoreAgentSessionSearchPort(options.core, undefined,
       options.identity ? { identity: options.identity, observation: options.observation } : undefined),
     memorySearch: createWebOwnerMemorySearchPort(options.core, {
       storageRoot: options.storageRoot,

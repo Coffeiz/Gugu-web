@@ -1,7 +1,7 @@
 import { agentApi } from '@/services/api'
-import type { ChatConversationAccess } from '@/components/common/gugu-chat/conversation/useChatConversation'
+import type { ChatSessionAccess } from '@/components/common/gugu-chat/sessions/useChatSession'
 
-export const webChatSessionAccess: ChatConversationAccess = {
+export const webChatSessionAccess: ChatSessionAccess = {
   listSessions: agentApi.listSessions,
   readHistory: (id, beforeId) => agentApi.getMessages(id, { beforeId, limit: 50 }),
   readFirstPage: id => agentApi.getMessages(id, { restoreInteractions: true }),

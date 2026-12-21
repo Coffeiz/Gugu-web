@@ -21,7 +21,7 @@ import Icon from '@/components/common/icons/Icon.vue'
 import { decodeMindFileReference } from '@/composables/mind/fileReference'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import type { ChatFile, ChatReference } from '../../chatTypes'
-import { chatAttachmentImageKey } from '../../conversation/chatPresentationAccess'
+import { chatAttachmentImageKey } from '../../messages/chatPresentationAccess'
 import { makeLazyThumbDirective } from '../lazyThumbDirective'
 
 const props = defineProps<{ file: ChatFile & { reference?: string }; index: number }>()

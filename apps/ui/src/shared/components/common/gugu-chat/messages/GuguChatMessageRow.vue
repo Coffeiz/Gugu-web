@@ -130,7 +130,7 @@
     </Transition>
   </template>
   <div v-if="msg.runOutcome && (msg.role === 'user' || msg.runOutcome.errorCode === 'insufficient_credits')" class="msg-run-outcome" :class="{ 'is-credit-error': msg.runOutcome.errorCode === 'insufficient_credits' }" role="status">
-    <Icon v-if="msg.runOutcome.status === 'failed'" name="status.warning" :size="15" tone="danger" />
+    <Icon v-if="msg.runOutcome.status !== 'interrupted'" name="status.warning" :size="15" tone="danger" />
     <template v-if="msg.runOutcome.errorCode === 'insufficient_credits'">
       <span class="msg-run-outcome-label">{{ t('auth.insufficientCredits') }}</span>
       <ActionButton v-if="billingUrl" fit :href="billingUrl" target="_blank" rel="noopener noreferrer">
@@ -139,7 +139,7 @@
     </template>
     <template v-else>
       <span class="msg-run-outcome-label">
-        {{ t(msg.runOutcome.status === 'interrupted' ? 'chatUi.runInterrupted' : 'chatUi.runFailed') }}
+        {{ t(msg.runOutcome.status === 'interrupted' ? 'chatUi.runInterrupted' : isUnconfirmedOutcome(msg.runOutcome) ? 'chatUi.runUnconfirmed' : 'chatUi.runFailed') }}
       </span>
       <button v-if="retryAction?.available(msg)" type="button" class="msg-run-retry" @click.stop="retryAction.retry(msg)">
         <Icon name="action.refresh" :size="13" />{{ t('chatUi.sessionListRetry') }}
@@ -198,12 +198,12 @@ import type { ChatSource } from '../sessions/chatSources'
 import GuguChatInteraction from '../interactions/GuguChatInteraction.vue'
 import { findClickedChatReference, type ChatMessage, type ChatFile, type ChatReference, type InteractionAnswerMode } from '../chatTypes'
 import { renderMdStream, renderChatMd } from './markdown'
-import { useStreamText } from '../conversation/useStreamText'
+import { useStreamText } from '../run/useStreamText'
 import {
   isImageFile, isAnimatedImageFile, canPreview, attachmentName,
   fmtSize, fmtDur, displayQQFaces,
 } from './messageDisplay'
-import { chatRetryKey, chatBillingUrlKey, chatAttachmentImageKey } from '../conversation/chatPresentationAccess'
+import { isUnconfirmedOutcome, chatRetryKey, chatBillingUrlKey, chatAttachmentImageKey } from '../messages/chatPresentationAccess'
 import { makeLazyThumbDirective } from './lazyThumbDirective'
 import { fileIconColor, fileListIcon } from '@/utils/fileTypes'
 import { formatToolDuration, imageGenerationCallKey } from './tools/toolActivity'
@@ -313,7 +313,8 @@ function toggleTranscript(file: ChatFile) {
 const retryAction = inject(chatRetryKey, null)
 const runOutcomeDetail = computed(() => {
   const outcome = props.msg.runOutcome
-  if (outcome?.status !== 'failed') return ''
+  if (!outcome || outcome.status === 'interrupted') return ''
+  if (outcome.errorCode === 'interaction_resume_timeout') return t('chatUi.resumeTimeoutDetail')
   if (outcome.errorCode === 'minimax_balance_insufficient') return t('chatUi.minimaxBalanceInsufficient')
   if (outcome.errorCode === 'tool_result_unknown') return t('chatUi.toolResultUnknown')
   if (!outcome.messageKey) return outcome.message ?? ''

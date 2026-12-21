@@ -10,10 +10,10 @@ import { usePanelGeometry } from '../../chat-fab/usePanelGeometry'
 import { chatFabHost } from '../../chat-fab/bridge'
 import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
-import { chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import { chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 import type { DesktopBridge, DesktopChatModelList } from '@gugu/core/desktop'
 import { type ChatReference, type QueuedMessagePayload } from '@/components/common/gugu-chat/chatTypes'
-import type { ChatConversationAccess } from '@/components/common/gugu-chat/conversation/useChatConversation'
+import type { ChatSessionAccess } from '@/components/common/gugu-chat/sessions/useChatSession'
 import { createDesktopChatImAccess } from '../../im/chat-access'
 import type { ChatInteractionAccess } from '@/components/common/gugu-chat/interactions/chatInteractionAccess'
 import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
@@ -155,7 +155,7 @@ async function readHistory(id: number, before?: number) {
   return { ...history, pendingQueue: pendingQueue as QueuedMessagePayload[] }
 }
 
-const sessionAccess: ChatConversationAccess = {
+const sessionAccess: ChatSessionAccess = {
   workspace: {
     async list(id) {
       const result = await requestDesktopAgentSessions({ action: 'workspace', id, workspaceAction: 'list', operationId: crypto.randomUUID() })
@@ -377,7 +377,7 @@ function onVisibility(visible: boolean) {
     }
   } else chatFabHost?.setChatVisible(visible)
 }
-function desktopPinAccess(id: number, command: import('@gugu/core/agent-sessions').ConversationPinCommand) {
+function desktopPinAccess(id: number, command: import('@gugu/core/agent-sessions').SessionPinCommand) {
   return requestDesktopAgentSessions({ action: 'pins', id, command })
 }
 

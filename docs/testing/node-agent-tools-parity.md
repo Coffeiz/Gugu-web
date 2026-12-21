@@ -1015,7 +1015,7 @@ Core 交互协调器测试 18 项、Host 注册器与交互描述 16 项通过�
 
 ### 历史对话正文读取（2026-11-15）
 
-`read_conversation` 按旧版工具组放入 tools/conversations.ts，注册器仅在可信 Host 显式装配历史读取并授权时开放。共享会话历史数据适配器在同一 PostgreSQL 查询内限定 owner、排除 content_json 非 SQL NULL 的结构化记录，先取最近 N 条再按顺序输出；空正文在取数后过滤，单条截取 1200 个 Unicode 字符。不存在和跨 owner 使用相同错误，取消和撤权不返回正文。关键词搜索仍需 1.7.7 TypeScript RAG；不以站内搜索替代 BM25。生产 Host 和桌面 SQLite 历史读取能力仍待装配。
+`read_conversation` 按旧版工具组放入 tools/sessions/index.ts，注册器仅在可信 Host 显式装配历史读取并授权时开放。共享会话历史数据适配器在同一 PostgreSQL 查询内限定 owner、排除 content_json 非 SQL NULL 的结构化记录，先取最近 N 条再按顺序输出；空正文在取数后过滤，单条截取 1200 个 Unicode 字符。不存在和跨 owner 使用相同错误，取消和撤权不返回正文。关键词搜索仍需 1.7.7 TypeScript RAG；不以站内搜索替代 BM25。生产 Host 和桌面 SQLite 历史读取能力仍待装配。
 
 隔离 PostgreSQL 随机 schema 的工具调用测试 1 项通过，覆盖真实授权查询、空会话、最近顺序、JSON null、截断、跨用户、非法上限、撤权、组禁用与取消。Core Agent 运行测试 63 项通过，新增用例将工具结果送入模型下一轮（历史读取为明确替身）；Host 注册器 14 项通过；Python 对应 owner/跨用户测试 2 项通过。Core 构建和 Host 类型检查通过。第一次新增 PG 测试误将注册器追加的错误提示当成业务不一致，修正测试以检查原始错误字段后重跑通过，未放宽旧断言。真实 Redis、生产运行、桌面 SQLite 和 RAG 未验收。
 
@@ -1084,13 +1084,13 @@ Core schema 17 增加 `knowledge_index_entries` 的 SQLite/PostgreSQL DDL 和范
 
 新增 `canvas-source.ts`，并在 Mind 共享读取服务加入 `listForRag`：通过单个 owner 约束查询存活画布项/画布/节点，按稳定 item ID keyset 分页；保留旧版标题、纯文本优先、分组路径及 item 更新时间/节点版本投影，再经旧 canvas adapter 和持久 Worker 写入正式索引。临时依赖隔离配置运行 Core SQLite RAG/迁移回归：两个文件 **81/81 通过**（RAG 对话/索引/来源 40 项、schema/备份升级 41 项）；新增行为覆盖合成 SQLite 实际来源读取、跨 owner 隔离、非法 ID、取消、Worker/索引写入和软删除墓碑。`canvas-source.ts` 与 Mind 读取文件的 NodeNext 严格类型检查通过。此前 RAG 对应 Python pytest 为 32 项通过，本轮未因 canvas 来源新增回归重跑 Python；因此 Python canvas 投影差分仍未验收。Core Worker 生产调度及 Agent 生产装配、PG 正式迁移仍未完成。
 
-`search_conversations` 新增真实 Host 工具边界回归：使用临时正式 SQLite schema，经 `createCoreAgentConversationSearchPort`、Node 工具注册器和真实 dispatch 查询事实表；覆盖模型伪传 owner 不生效、关键词检索排除群聊、OR/AND、空结果和 Python 一致的标题/摘要/正文 snippet。固定 Jieba 切词为测试替身，不代表真实 Jieba 依赖或向量召回验收。Core 定向 RAG/工具测试 **72/72 通过**（使用临时 Vitest 配置绕过并行会话中新测试未登记导致的 suites 清单不一致；未改清单）；Host SQLite dispatch 测试 **1/1 通过**；隔离 PG/文件工具测试 **1 通过、2 跳过**（未设置测试库）。对应 Python pytest 未能启动：2.0 后端没有项目 venv，系统 Python 无 pytest，借用 Gugu-web venv 时缺少 2.0 的 `gugu_core` 模块。Core 标准构建 **通过**。Host 全量类型检查仍失败于并行会话的 user-list 测试 fixture 元数据缺项及 BYOK 测试导入缺失，未修改对方文件。生产 PostgreSQL、真实 Jieba/向量、重建调度与 Agent Run 装配仍未完成。
+`search_conversations` 新增真实 Host 工具边界回归：使用临时正式 SQLite schema，经 `createCoreAgentSessionSearchPort`、Node 工具注册器和真实 dispatch 查询事实表；覆盖模型伪传 owner 不生效、关键词检索排除群聊、OR/AND、空结果和 Python 一致的标题/摘要/正文 snippet。固定 Jieba 切词为测试替身，不代表真实 Jieba 依赖或向量召回验收。Core 定向 RAG/工具测试 **72/72 通过**（使用临时 Vitest 配置绕过并行会话中新测试未登记导致的 suites 清单不一致；未改清单）；Host SQLite dispatch 测试 **1/1 通过**；隔离 PG/文件工具测试 **1 通过、2 跳过**（未设置测试库）。对应 Python pytest 未能启动：2.0 后端没有项目 venv，系统 Python 无 pytest，借用 Gugu-web venv 时缺少 2.0 的 `gugu_core` 模块。Core 标准构建 **通过**。Host 全量类型检查仍失败于并行会话的 user-list 测试 fixture 元数据缺项及 BYOK 测试导入缺失，未修改对方文件。生产 PostgreSQL、真实 Jieba/向量、重建调度与 Agent Run 装配仍未完成。
 
 本轮为上述 Host SQLite dispatch 用例补充 Python `test_conversation_adapter_searches_owned_history_before_baseline` 对照：baseline 之前仍保留在事实表的历史可搜索，LIKE `%`/`_` 是字面字符；同时排除其他 owner、群聊和工具角色，并验证 Host 拒绝工具权限时不泄露命中正文。测试尚待测试环境重跑；该补充不改变上段已验证状态。真实 Agent Run、PostgreSQL、正式 Jieba、综合 RAG 向量接线仍未完成。
 
 ### 会话索引来源与持久 Worker 写入（2026-11-15）
 
-新增 `conversation-index-source.ts`，对应 Python `build_source_records(conversation)`：按可信 owner 读取会话/消息，应用 baseline、user/assistant 和非空正文过滤，生成摘要与消息记录；消息上下文按历史序列取相邻合格记录并截断 600 个 Unicode 码点，群会话保留平台、bot、group 授权 scope。支持全量、单消息和单摘要重建；非法/越界 ID 被拒绝。新增临时正式 SQLite 行为测试，从持久任务队列实际 dispatch Worker 并写入 `knowledge_index_entries`，检查 baseline 排除、工具角色排除、上下文、群 scope 元数据和任务状态。Core 会话/RAG 测试文件 **41/41 通过**，包含上述行为；新增来源文件独立 NodeNext strict 类型检查及 Core build 通过。对应 Python `test_search_tools.py` / 来源基准 pytest 未能运行：测试环境 2.0 工作区没有项目 pytest，系统 Python 也未安装 pytest。PG 来源行为、版本时间序列化差分、生产调度与 Agent 装配仍未验收，不改变生产状态。
+新增 `session-index-source.ts`，对应 Python `build_source_records(conversation)`：按可信 owner 读取会话/消息，应用 baseline、user/assistant 和非空正文过滤，生成摘要与消息记录；消息上下文按历史序列取相邻合格记录并截断 600 个 Unicode 码点，群会话保留平台、bot、group 授权 scope。支持全量、单消息和单摘要重建；非法/越界 ID 被拒绝。新增临时正式 SQLite 行为测试，从持久任务队列实际 dispatch Worker 并写入 `knowledge_index_entries`，检查 baseline 排除、工具角色排除、上下文、群 scope 元数据和任务状态。Core 会话/RAG 测试文件 **41/41 通过**，包含上述行为；新增来源文件独立 NodeNext strict 类型检查及 Core build 通过。对应 Python `test_search_tools.py` / 来源基准 pytest 未能运行：测试环境 2.0 工作区没有项目 pytest，系统 Python 也未安装 pytest。PG 来源行为、版本时间序列化差分、生产调度与 Agent 装配仍未验收，不改变生产状态。
 
 ### Host RAG 重建调度器（2026-11-15）
 
@@ -1159,7 +1159,7 @@ Core tokenizer 用例中的 Jieba 是确定性替身；Host golden 用例使用�
 
 ### `search_conversations` 经 AgentRuntime Runner 续轮（2026-11-15）
 
-Host SQLite 会话回归新增一条完整的 Node Agent 调用路径：实际 `createAgentRuntime` / Core Runner 发现并暴露 `search_conversations` schema，mock Provider 返回工具调用，真实 Host registry dispatch 通过 `createCoreAgentConversationSearchPort` 查询 owner 限定的会话事实表，再由 Provider 续轮实际收到 Python 兼容结果字段（会话标题、摘要、来源、时间、角色和 snippet）。此路径匹配 Python `ConversationAdapter`：事实表产生 OR/AND 候选、排除群聊及非 user/assistant 消息，再交统一 ranker；不以持久索引 BM25 代替旧 SQL 来源。另一组工具回归单独验证持久索引适配器和 Worker。对应测试文件 **3/3 通过**，包括原有事实表/持久索引行为和 Runner 续轮用例。测试使用隔离 SQLite、合成 Provider transport、RunStore、上下文和授权；查询适配器、工具注册器及 Runner 为实际实现，不调用真实 Provider。
+Host SQLite 会话回归新增一条完整的 Node Agent 调用路径：实际 `createAgentRuntime` / Core Runner 发现并暴露 `search_conversations` schema，mock Provider 返回工具调用，真实 Host registry dispatch 通过 `createCoreAgentSessionSearchPort` 查询 owner 限定的会话事实表，再由 Provider 续轮实际收到 Python 兼容结果字段（会话标题、摘要、来源、时间、角色和 snippet）。此路径匹配 Python `ConversationAdapter`：事实表产生 OR/AND 候选、排除群聊及非 user/assistant 消息，再交统一 ranker；不以持久索引 BM25 代替旧 SQL 来源。另一组工具回归单独验证持久索引适配器和 Worker。对应测试文件 **3/3 通过**，包括原有事实表/持久索引行为和 Runner 续轮用例。测试使用隔离 SQLite、合成 Provider transport、RunStore、上下文和授权；查询适配器、工具注册器及 Runner 为实际实现，不调用真实 Provider。
 
 该用例证明 Harness/Runner → 工具注册 → Core RAG → Provider 续轮的 Node 行为链，不证明 `main.ts` 已生产装配 `createAgentToolRegistry`，也不覆盖真实 PostgreSQL、生产凭据/授权服务或 Python pytest。Host 全量 TypeScript 检查仍由并行 `user-list`、BYOK、文件夹写入及定时任务测试类型错误阻断；本次 RAG Runner 测试没有新增诊断。
 
@@ -1268,7 +1268,7 @@ Core 持久索引读取遇到无法解析的 `metadata_json` 时，原先把 `JS
 
 ### `search_conversations` 恢复 Python 事实表召回语义（2026-11-16）
 
-逐项核对 `ConversationAdapter.retrieve` 后确认 Python 工具从 owner 会话事实表查询，不依赖压缩索引：它排除群聊与非 user/assistant 消息、按每个会话选最新命中，再应用 BM25 候选上限。因此 Host 工具搜索改用 TypeScript `createSqlRagConversationSearch` 和正式 Jieba；不会让 baseline 以前仍在事实表中的消息漏检，也不会让同一会话的多条索引记录占满候选窗口。测试环境 Host 工具/Runner 调用链 **4/4 通过**，Python `test_search_tools.py -k conversation` **4/4 通过**；Python RAG 与相邻搜索/schema 基准 **317 通过、1 项环境失败**（native-extension 子进程重置 `PYTHONPATH` 后找不到仓库内 `gugu_core`），RAG owner 配置 pytest **2/2 通过**。旧会话索引仍用于持久来源重建及其他 RAG 消费者；本工具本身遵循 Python 的事实表 BM25 路径。生产 Agent Run 尚未装配 registry，真实 PostgreSQL 未验收。
+逐项核对 `ConversationAdapter.retrieve` 后确认 Python 工具从 owner 会话事实表查询，不依赖压缩索引：它排除群聊与非 user/assistant 消息、按每个会话选最新命中，再应用 BM25 候选上限。因此 Host 工具搜索改用 TypeScript `createSqlRagSessionSearch` 和正式 Jieba；不会让 baseline 以前仍在事实表中的消息漏检，也不会让同一会话的多条索引记录占满候选窗口。测试环境 Host 工具/Runner 调用链 **4/4 通过**，Python `test_search_tools.py -k conversation` **4/4 通过**；Python RAG 与相邻搜索/schema 基准 **317 通过、1 项环境失败**（native-extension 子进程重置 `PYTHONPATH` 后找不到仓库内 `gugu_core`），RAG owner 配置 pytest **2/2 通过**。旧会话索引仍用于持久来源重建及其他 RAG 消费者；本工具本身遵循 Python 的事实表 BM25 路径。生产 Agent Run 尚未装配 registry，真实 PostgreSQL 未验收。
 
 ### 测试环境追加验收（2026-11-16）
 
@@ -1592,7 +1592,7 @@ Admin IM 记忆维护 apply 现在通过 Host 注入的 RAG mutation 端口处�
 
 2026-11-17 知识写工具 Run 回归验收跟进：本地与测试环境对本次 8 个 TS 源码/测试文件哈希一致，无需 flush 即运行测试环境。Core `knowledge.test.ts` **7/7**、Core typecheck 通过；Host `agent-rag-tool-ports.test.ts` 与 `agent-web-rag-resources.test.ts` **8/8**，后者经实际 resource factory registry dispatch 保存、更新并从 owner FS 回读。Web Host production `tsc -p tsconfig.build.json --noEmit` 有 **2 项诊断**，均在未改动的 `sandbox-egress.ts`，为推断配置类型缺少 `network_profile`；本切片文件未报诊断。Python `test_knowledge.py`、`test_read_knowledge_tool.py`、`test_tool_schema_validation.py` **142/142**；首次运行一项因临时 venv 未构建 Cython 扩展失败，随后将两个扩展编入 `/tmp` 并重跑全组通过。Python 源码和三项 pytest 哈希均与测试环境一致。使用临时 SQLite/FS、合成 lease/PG authorization 与 Provider/embedding；Cython/venv/temp 配置退出时清理，未触及真实服务。
 
-2026-11-17 `read_conversation` Web Run 接线：`main.ts` 现在按 dispatch lease 注入 `createAgentConversationReadPort(pool)`；Reconstructor 仅当存在该 owner-bound 端口时将 `read_conversation` 加入可信配置，配置过滤器同步允许它，发现及执行仍复验同一 lease。Node 回归经真实 Core production RAG 组合器、工具 registry 和 ToolPort dispatch 验证仅有端口时可发现并读取合成正文；旧隔离 PostgreSQL host adapter 测试本轮因未配置专用 PG 跳过。测试环境 Core build、Host RAG/历史读取测试 **9 通过、2 个 PG 用例跳过、0 失败**，Web Host production `tsc -p tsconfig.build.json --noEmit` 通过。Python 基准为 `backend/tests/agent/test_conversation_read_parity.py` 与 `backend/tests/agent/test_tool_isolation.py::test_read_conversation_cross_user/test_read_conversation_owner_ok`；本轮未运行 Python pytest。真实 PostgreSQL、Provider Run、桌面 SQLite Host 未验收，故工具仍为“部分实现”。
+2026-11-17 `read_conversation` Web Run 接线：`main.ts` 现在按 dispatch lease 注入 `createAgentSessionHistoryReadPort(pool)`；Reconstructor 仅当存在该 owner-bound 端口时将 `read_conversation` 加入可信配置，配置过滤器同步允许它，发现及执行仍复验同一 lease。Node 回归经真实 Core production RAG 组合器、工具 registry 和 ToolPort dispatch 验证仅有端口时可发现并读取合成正文；旧隔离 PostgreSQL host adapter 测试本轮因未配置专用 PG 跳过。测试环境 Core build、Host RAG/历史读取测试 **9 通过、2 个 PG 用例跳过、0 失败**，Web Host production `tsc -p tsconfig.build.json --noEmit` 通过。Python 基准为 `backend/tests/agent/test_conversation_read_parity.py` 与 `backend/tests/agent/test_tool_isolation.py::test_read_conversation_cross_user/test_read_conversation_owner_ok`；本轮未运行 Python pytest。真实 PostgreSQL、Provider Run、桌面 SQLite Host 未验收，故工具仍为“部分实现”。
 
 2026-11-17 `get_current_time` Web Run 接线：`main.ts` 按可信 lease 注入 Host 时钟和 Core ContextData 的 owner 时区读取端口，Reconstructor 只在时钟端口存在时开放授权；模型参数不能覆盖时区，tool result 保留旧字段和 registry 的忽略字段说明。与 `read_conversation` 合并后测试环境 Core build、RAG/历史读取/时间 Node 测试 **9 通过、2 个隔离 PostgreSQL 用例跳过、0 失败**，Web Host production typecheck 通过。Node 新组合回归使用隔离 SQLite 和合成 owner/timezone/lease；Python `backend/tests/agent/test_time_tool.py` 本轮未重跑，先前单测通过记录不作为本轮结果。真实 Provider Run 和 PostgreSQL 时区读取未验收，状态为部分实现。
 

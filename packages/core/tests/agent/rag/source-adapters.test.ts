@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { textVersion, buildDocuments } from '../../../src/agent/rag/adapters/base.js'
 import { calendarAdapter } from '../../../src/agent/rag/adapters/calendar.js'
 import { canvasAdapter } from '../../../src/agent/rag/adapters/canvas.js'
-import { conversationAdapter } from '../../../src/agent/rag/adapters/conversations.js'
+import { sessionAdapter } from '../../../src/agent/rag/adapters/sessions.js'
 import { noteAdapter } from '../../../src/agent/rag/adapters/note.js'
 import { scheduledTaskAdapter } from '../../../src/agent/rag/adapters/scheduled-tasks.js'
 import { buildSourceDocuments } from '../../../src/agent/rag/index-builder.js'
@@ -91,7 +91,7 @@ describe('1.7.7 RAG source adapter projection compatibility', () => {
   })
 
   it('conversation separates ranking text from display title and preserves adjacent context', () => {
-    const documents = conversationAdapter.toDocuments([
+    const documents = sessionAdapter.toDocuments([
       {
         kind: 'summary', id: '1:summary', session_id: 1, summary: '讨论了部署', title: '部署会话',
         session_source: 'qq', session_updated_at: '2026-09-09T01:00:00',
@@ -118,7 +118,7 @@ describe('1.7.7 RAG source adapter projection compatibility', () => {
   })
 
   it('matches the shared conversation projection fixture field by field', () => {
-    const documents = conversationAdapter.toDocuments(projectionFixture.records.map(record => ({
+    const documents = sessionAdapter.toDocuments(projectionFixture.records.map(record => ({
       ...record,
       scope: projectionFixture.scope,
     })))

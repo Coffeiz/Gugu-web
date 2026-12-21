@@ -2,7 +2,7 @@ import { enterpriseSessionIsRevoked } from '../modules/sync/projects.js'
 import { installEnterpriseProjectSync } from '@gugu/sync/postgres'
 import { createWebHostMemoryCompaction } from '../modules/sync/memory-compaction.js'
 import { createWebHostMemoryReplica } from '../modules/sync/memory-replica.js'
-import { createConversationPins } from '@gugu/core/agent-sessions'
+import { createSessionPins } from '@gugu/core/agent-sessions'
 import { startScheduledTaskRefresh, notifyScheduledTaskWorker } from './scheduled-worker.js'
 import { createWebProjectWorkspaceSelection } from '../modules/workspaces/project-links.js'
 import { hasProjectExpiryJournalSchema, purgeDeletedProject } from '../modules/projects/lifecycle/expiry.js'
@@ -1462,7 +1462,7 @@ export async function createWebUiApp(
           )) RETURNING model_id`, [ownerId, sessionId, modelId])
       return result.rows[0] ? { modelId: result.rows[0].model_id } : null
     },
-    agentPins: createConversationPins(core.db, 'postgres'),
+    agentPins: createSessionPins(core.db, 'postgres'),
     listAgentMessages,
     locateAgentMessage: createPostgresAgentMessageLocator(pool),
     agentPendingQueueReads: {

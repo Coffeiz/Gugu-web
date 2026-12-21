@@ -28,7 +28,7 @@ test('未知执行结果仍在结束事件之前关闭原工具卡片', async ()
     status: 'unknown', remoteStatusUnknown: true, text: '执行结果尚未确认', sealedTools: [tool],
   }), ports), [
     { type: 'display_event', item: tool },
-    { type: 'error', message: '执行结果尚未确认', run_outcome: { status: 'failed', runId: 'run-1', message: '执行结果尚未确认' } },
+    { type: 'error', message: '执行结果尚未确认', run_outcome: { status: 'unknown', runId: 'run-1', message: '执行结果尚未确认' } },
     { type: 'done', run_id: 'run-1', cancelled: false, remote_status_unknown: true },
   ])
 })

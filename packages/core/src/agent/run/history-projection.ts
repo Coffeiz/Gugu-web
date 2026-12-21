@@ -33,7 +33,7 @@ export function projectCanonicalRunHistory(
       digest: digest({ messages: group.entries.map(entry => entry.message), metadata, run_id: identity.runId }).slice(0, 16),
     }
   })
-  const outcome = failed ? JSON.stringify({ status: 'failed', runId: identity.runId, errorCode: checkpoint.errorCode,
+  const outcome = failed ? JSON.stringify({ status: checkpoint.status, runId: identity.runId, errorCode: checkpoint.errorCode,
     ...(checkpoint.text ? { message: checkpoint.text } : {}) }) : null
   const hasDisplay = history.outcome !== 'silent' && Boolean(history.text || checkpoint.files.length || checkpoint.displayTimeline.length)
   const text = checkpoint.status === 'cancelled' && history.text ? `${history.text}\n\n[本轮已中止，以上内容未完成]` : history.text

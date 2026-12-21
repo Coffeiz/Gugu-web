@@ -10,7 +10,7 @@ import { projectAccessKey } from '@/api/projects'
 import { webProjectAccess } from '@web/projects/access'
 import { filesApi, pathFilesApi } from '@/services/api'
 import { createApp } from 'vue'
-import { locateConversationMessageKey, openProjectReferenceKey, useMindRefActions } from '@/composables/mind/useMindRefActions'
+import { locateSessionMessageKey, openProjectReferenceKey, useMindRefActions } from '@/composables/mind/useMindRefActions'
 import { showAppNotice } from '@/composables/core/useAppToast'
 import { i18n } from '@/i18n'
 
@@ -75,7 +75,7 @@ describe('useMindRefActions', () => {
       if (id === 19) throw Object.assign(new Error('消息不存在'), { code: 'not_found' })
       return { id, sessionId: 7 }
     })
-    app.provide(locateConversationMessageKey, locate)
+    app.provide(locateSessionMessageKey, locate)
     const { openMindRef, resolveMindRef } = app.runWithContext(useMindRefActions)
     const older = openMindRef('conversation', 17)
     await expect(openMindRef('conversation', 18)).resolves.toBe(true)

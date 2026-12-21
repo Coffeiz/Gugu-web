@@ -4,8 +4,8 @@ import test from 'node:test'
 import { Pool } from 'pg'
 import { createPostgresRuntime } from '@gugu/core/data'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
-import { createAgentConversationReadPort,createAgentConversationSearchPort,createCoreAgentConversationSearchPort } from '../../../src/modules/agent/tools/conversations.js'
-import { createSqlRagConversationSource } from '../../../../../packages/core/src/agent/rag/conversation-source.js'
+import { createAgentSessionHistoryReadPort,createAgentSessionSearchPort,createCoreAgentSessionSearchPort } from '../../../src/modules/agent/tools/sessions.js'
+import { createSqlRagSessionSource } from '../../../../../packages/core/src/agent/rag/session-source.js'
 
 const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
@@ -22,8 +22,8 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
    (4,1,4,'user','最近用户',NULL),(5,1,5,'assistant',$1,NULL),(6,1,6,'assistant','JSON null 不应出现','null'::jsonb),
    (7,2,1,'user','他人私有',NULL)`,['😀'.repeat(1201)])
   let allowed=true
-  const searchPort=createAgentConversationSearchPort(core,{search:async()=>[{message_id:4,text:'最近用户',role:'user'},{message_id:7,text:'他人私有'}]})
-  const registry=createAgentToolRegistry({core,conversations:createAgentConversationReadPort(pool),conversationSearch:searchPort,authorize:async()=>allowed})
+  const searchPort=createAgentSessionSearchPort(core,{search:async()=>[{message_id:4,text:'最近用户',role:'user'},{message_id:7,text:'他人私有'}]})
+  const registry=createAgentToolRegistry({core,sessionHistory:createAgentSessionHistoryReadPort(pool),sessionSearch:searchPort,authorize:async()=>allowed})
   const identity={ownerId:owner,sessionId:'99',runId:'run'},scope={identity,roundId:'1',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不可执行')}}
   assert.equal(await searchPort.resolve(identity,{session_id:2,message_id:4},scope.signal),null)
   assert.equal(await searchPort.resolve(identity,{message_id:7,source_id:1},scope.signal),null)
@@ -59,15 +59,15 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
   await pool.query("ALTER TABLE conversation_sessions ADD COLUMN chat_type text; ALTER TABLE conversation_messages ADD COLUMN created_at timestamptz DEFAULT '2026-01-01T00:00:00Z'")
   await pool.query("INSERT INTO conversation_sessions(id,user_id,title,source,summary,updated_at,chat_type) VALUES(5,$1,'群聊','im','','2026-01-01','group')",[owner])
   await pool.query("INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content) VALUES(9,5,1,'user','最近 群私有')")
-  const history=createSqlRagConversationSource(core.db,'postgres')
-  const actualPort=createAgentConversationSearchPort(core,{search:(ownerId,queries,mode,limit,signal)=>history(ownerId,{scope_type:'owner'},queries,mode,limit,signal)})
-  const actualRegistry=createAgentToolRegistry({core,conversationSearch:actualPort,authorize:async()=>true})
+  const history=createSqlRagSessionSource(core.db,'postgres')
+  const actualPort=createAgentSessionSearchPort(core,{search:(ownerId,queries,mode,limit,signal)=>history(ownerId,{scope_type:'owner'},queries,mode,limit,signal)})
+  const actualRegistry=createAgentToolRegistry({core,sessionSearch:actualPort,authorize:async()=>true})
   const actual=await actualRegistry.tools.dispatch({id:'history',name:'search_conversations',input:{query:'最近'}},scope)
   assert.match(JSON.stringify(actual),/最近用户/);assert.doesNotMatch(JSON.stringify(actual),/群私有|他人私有/)
   const foreignResults=await history(other,{scope_type:'owner'},['他人'],'OR',10)
   assert.equal(foreignResults[0]?.text,'他人私有')
-  const rankedPort=createCoreAgentConversationSearchPort(core,{cut:text=>[text]})
-  const rankedRegistry=createAgentToolRegistry({core,conversationSearch:rankedPort,authorize:async()=>true})
+  const rankedPort=createCoreAgentSessionSearchPort(core,{cut:text=>[text]})
+  const rankedRegistry=createAgentToolRegistry({core,sessionSearch:rankedPort,authorize:async()=>true})
   const rankedResult=await rankedRegistry.tools.dispatch({id:'ranked',name:'search_conversations',input:{query:'最近'}},scope)
   assert.match(JSON.stringify(rankedResult),/原对话/);assert.match(JSON.stringify(rankedResult),/最近用户/);assert.doesNotMatch(JSON.stringify(rankedResult),/群私有|他人私有/)
  }finally{await core.close();await pool.end();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end()}

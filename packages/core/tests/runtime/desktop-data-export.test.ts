@@ -15,7 +15,7 @@ import { skillBundleDirectory } from '../../src/agent/skills/bundle.js'
 import { createUserSkillBundle, discoverUserSkillBundles } from '../../src/agent/skills/bundle-store.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import { createSqlAgentSessionLister } from '../../src/agent/sessions/list.js'
-import { createSqliteConversationSearch } from '../../src/search/sqlite-conversations.js'
+import { createSqliteSessionSearch } from '../../src/search/sqlite-sessions.js'
 
 it('超过 2 MiB 的项目与联系人归档可往返，校验失败回滚且重复导入去重', async () => {
   const notes = '合成资料'.repeat(280_000)
@@ -349,7 +349,7 @@ it('排除内部子会话及旧归档导入的副本，保留普通同名对话'
       })
       const query = { q: '内部搜索任务', queries: ['内部搜索任务'], mode: 'OR', perType: 10, types: null } as const
       expect(await list(runtime.db)(ownerId)).toHaveLength(1)
-      expect(await createSqliteConversationSearch(runtime.db).search(ownerId, query)).toHaveLength(1)
+      expect(await createSqliteSessionSearch(runtime.db).search(ownerId, query)).toHaveLength(1)
 
       // 源端 web 会话模拟旧归档中丢失了 source 的子会话。
       const targetPath = join(directory, 'target.db')
@@ -360,7 +360,7 @@ it('排除内部子会话及旧归档导入的副本，保留普通同名对话'
         const plan = await importDesktopBusinessArchive(db, target.ownerId, file)
         await importDesktopBusinessArchive(db, target.ownerId, file, plan.digest)
         expect(await list(db)(target.ownerId)).toEqual([])
-        expect(await createSqliteConversationSearch(db).search(target.ownerId, query)).toEqual([])
+        expect(await createSqliteSessionSearch(db).search(target.ownerId, query)).toEqual([])
         expect(await readDesktopDataInventory(db, target.ownerId)).toMatchObject({ desktop_sessions: 0, desktop_messages: 0 })
       } finally {
         await target.runtime.close()

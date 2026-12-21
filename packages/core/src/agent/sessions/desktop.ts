@@ -379,7 +379,7 @@ export async function readDesktopAgentHistoryPage(
       ...(row.client_message_id ? { clientMessageId: row.client_message_id } : {}),
       ...(row.run_id ? { runId: row.run_id } : {}),
       ...(row.run_id && row.status && ['failed', 'unknown', 'cancelled'].includes(row.status)
-        ? { runOutcome: { status: row.status === 'cancelled' ? 'interrupted' : 'failed', runId: row.run_id,
+        ? { runOutcome: { status: row.status === 'cancelled' ? 'interrupted' : row.status === 'unknown' ? 'unknown' : 'failed', runId: row.run_id,
           ...(typeof row.error_code === 'string' && /^[a-z][a-z0-9_.-]{0,63}$/i.test(row.error_code) ? { errorCode: row.error_code } : {}),
         } } : {}),
       ...(toolTimeline.length ? { toolTimeline } : {}),

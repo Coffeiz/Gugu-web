@@ -24,7 +24,7 @@ function startInputKey(agentId: string, input: DelegatedAgentInput): string {
 /** 父子通信只读写持久记录，执行归普通 Agent 调度。 */
 export function createSubagentService(ports: {
   deliveries: Pick<ReturnType<typeof createSubagentDeliveryStore>, 'admit' | 'read' | 'childIdentity' | 'readLaunch' | 'pending'
-    | 'resolveConversation' | 'resolveWaitTarget' | 'list' | 'listConversations' | 'continueConversation' | 'activeExecutions'>
+    | 'resolveChildSession' | 'resolveWaitTarget' | 'list' | 'listChildSessions' | 'continueChildSession' | 'activeExecutions'>
   inbox: Pick<ReturnType<typeof createAgentInbox>, 'send' | 'pending'>
   childCheckpoints: Pick<RunStore<unknown>, 'read'>
   requestCancellation(identity: RunIdentity): Promise<void>
@@ -78,7 +78,7 @@ export function createSubagentService(ports: {
       signal.throwIfAborted()
       const replay = await ports.inbox.send(parent, { childId }, callId, message, true)
       if (replay) return { action: 'send' as const, childId, agentId: searcherDefinition.id, ...replay }
-      const next = await ports.deliveries.continueConversation(parent, childId, callId, {
+      const next = await ports.deliveries.continueChildSession(parent, childId, callId, {
         modelIdentity: bound.modelIdentity, workspaceFingerprint: bound.workspaceFingerprint,
         input: { task: message },
       })
@@ -88,7 +88,7 @@ export function createSubagentService(ports: {
       }
       const saved = await ports.inbox.send(parent, { childId }, callId, message)
       if (!saved) {
-        const delivery = (await ports.deliveries.resolveConversation(parent, childId))?.delivery
+        const delivery = (await ports.deliveries.resolveChildSession(parent, childId))?.delivery
           ?? await ports.deliveries.read(parent, childId)
         throw new SubagentServiceError(delivery?.outcome ? 'RUN_TERMINAL' : 'RUN_NOT_FOUND')
       }
@@ -116,9 +116,9 @@ export function createSubagentService(ports: {
     },
     async cancel(parent: RunIdentity, childId: string) {
       await binding(parent)
-      const conversation = await ports.deliveries.resolveConversation(parent, childId)
-      if (!conversation) throw new SubagentServiceError('RUN_NOT_FOUND')
-      const { delivery, parent: origin } = conversation
+      const childSession = await ports.deliveries.resolveChildSession(parent, childId)
+      if (!childSession) throw new SubagentServiceError('RUN_NOT_FOUND')
+      const { delivery, parent: origin } = childSession
       if (delivery.outcome) return { childId, agentId: searcherDefinition.id, status: delivery.outcome.status }
       const execution = await ports.deliveries.childIdentity(origin, delivery.runId)
       if (!execution) throw new SubagentServiceError('AGENT_UNAVAILABLE')
@@ -128,7 +128,7 @@ export function createSubagentService(ports: {
     async inspect(parent: RunIdentity, childId?: string, roundNumber?: number, lastRounds = 1, presentation = false) {
       await binding(parent)
       if (childId === undefined) {
-        const runs = await ports.deliveries.listConversations(parent) ?? await ports.deliveries.list(parent)
+        const runs = await ports.deliveries.listChildSessions(parent) ?? await ports.deliveries.list(parent)
         const entries = await Promise.all(runs.map(async ({ parentRunId, runId, ...run }) => {
           const checkpoint = run.status === 'queued' || run.status === 'running'
             ? await childCheckpoint({ ...parent, runId: parentRunId }, runId) : null
@@ -136,9 +136,9 @@ export function createSubagentService(ports: {
         }))
         return { view: 'list' as const, runs: entries }
       }
-      const conversation = await ports.deliveries.resolveConversation(parent, childId)
-      const origin = conversation?.parent ?? parent
-      const saved = conversation?.delivery ?? await ports.deliveries.read(parent, childId)
+      const childSession = await ports.deliveries.resolveChildSession(parent, childId)
+      const origin = childSession?.parent ?? parent
+      const saved = childSession?.delivery ?? await ports.deliveries.read(parent, childId)
       if (!saved) throw new SubagentServiceError('RUN_NOT_FOUND')
       const checkpoint = await childCheckpoint(origin, saved.runId)
       const outcome = saved.outcome ?? (checkpoint ? delegatedTerminalOutcome(checkpoint) : null)

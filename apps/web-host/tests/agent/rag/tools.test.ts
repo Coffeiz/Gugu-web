@@ -335,7 +335,7 @@ test('Web RAG Run 配置只公开只读工具并在每次授权时复验 Postgre
   isActive = true
   const conversationRead = createWebAgentRagRunAuthorization({ async query() {
     return { rowCount: isActive ? 1 : 0, rows: [] }
-  } } as never, lease, { enabledConversationRead: true })
+  } } as never, lease, { enabledSessionHistoryRead: true })
   assert.ok((await conversationRead.configuration(identity, signal)).toolNames.includes('read_conversation'))
   assert.equal(await conversationRead.authorize(identity, 'read_conversation', signal), true)
   assert.equal(await conversationRead.authorize({ ...identity, ownerId: 'other-owner' }, 'read_conversation', signal), false)
@@ -681,7 +681,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       core: runtime, pool: pool as never, storageRoot: join(directory, 'storage'), lease,
       selection: { contextPolicy: { loadOwnerContext: true, memoryEnabled: true }, contextScopeKey: lease.input.accessVersion, modelIdentity: 'synthetic-model' },
       enabled: async () => true,
-      enabledConversationRead: true,
+      enabledSessionHistoryRead: true,
       enabledTime: true,
       enabledCalendarRead: true,
       enabledUpcoming: true,
@@ -700,7 +700,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
         validate: (data: unknown) => ({ success: true as const, data }),
         async execute() { return { kind: 'completed' as const, successful: true, mutated: false, value: [] } },
       })),
-      conversations: { async read(candidate, sessionId) {
+      sessionHistory: { async read(candidate, sessionId) {
         assert.equal(candidate.ownerId, identity.ownerId)
         assert.equal(sessionId, 71)
         return { session_id: 71, title: '合成历史', source: 'web', messages: [{ role: '你', content: 'owner 正文' }] }
@@ -1063,7 +1063,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
       registry: { async capabilities() { return [{ name: 'search_memory' }] as never } },
       preparation,
     })
-    await assert.rejects(leaseBoundPorts.conversationSearch.recent(
+    await assert.rejects(leaseBoundPorts.sessionSearch.recent(
       { ...identity, ownerId: randomUUID() }, 5, new AbortController().signal,
     ), /运行身份不匹配/u)
     await mkdir(join(storageRoot, ownerId, '.agent', 'memories'), { recursive: true })
@@ -1073,7 +1073,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
     let embeddingCalls = 0
     const registry = createWebAgentProductionToolRegistry({ core: runtime, pool: pool as never, storageRoot, lease,
       preparation,
-      conversations: { async read(candidate, sessionId, limit, signal) {
+      sessionHistory: { async read(candidate, sessionId, limit, signal) {
         signal.throwIfAborted()
         assert.equal(candidate.ownerId, ownerId)
         assert.equal(sessionId, 71)

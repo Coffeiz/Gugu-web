@@ -163,7 +163,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
     return sessionBackend === 'sqlite' ? db.transaction().execute(settle) : settle(db)
   }
 
-  async function resolveConversation(caller: RunIdentity, childId: string) {
+  async function resolveChildSession(caller: RunIdentity, childId: string) {
     assertRunIdentity(caller)
     if (!sessionBackend) return null
     const { rows: [row] } = await sql<{ parent_run_id: string; child_id: string }>`
@@ -194,10 +194,10 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
   async function resolveWaitTarget(caller: RunIdentity, childId: string) {
     const local = await read(caller, childId)
     if (local) return { parent: caller, delivery: local }
-    const conversation = await resolveConversation(caller, childId)
-    if (!conversation) return null
-    const launch = await readLaunch(conversation.parent, conversation.delivery.runId, true)
-    return launch?.input.allowBackgroundReport ? conversation : null
+    const childSession = await resolveChildSession(caller, childId)
+    if (!childSession) return null
+    const launch = await readLaunch(childSession.parent, childSession.delivery.runId, true)
+    return launch?.input.allowBackgroundReport ? childSession : null
   }
 
   return {
@@ -212,7 +212,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
           AND parent_session_id=${recipient.sessionId} AND child_run_id=${childRunId} AND child_id=${childId}`.execute(db)
       return row ? decode({ ...recipient, runId: row.parent_run_id }, row) : null
     },
-    resolveConversation,
+    resolveChildSession,
     resolveWaitTarget,
     async readBackgroundWaitTarget(caller: RunIdentity, childId: string) {
       const target = await resolveWaitTarget(caller, childId)
@@ -221,7 +221,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
         ? { parentRunId: target.parent.runId, status }
         : null
     },
-    async listConversations(caller: RunIdentity) {
+    async listChildSessions(caller: RunIdentity) {
       assertRunIdentity(caller)
       const { rows } = await sql<SubagentDeliveryRow & { parent_run_id: string }>`
         SELECT c.child_id,d.child_run_id,d.status,d.updated_at,d.parent_run_id
@@ -284,7 +284,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
       })
     },
     readLaunch,
-    async continueConversation(parent: RunIdentity, childId: string, callId: string, launch: SavedLaunch) {
+    async continueChildSession(parent: RunIdentity, childId: string, callId: string, launch: SavedLaunch) {
       assertRunIdentity(parent)
       if (!sessionBackend) return null
       const receipt = `continue:${callId}`

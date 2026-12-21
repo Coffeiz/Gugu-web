@@ -1,4 +1,4 @@
-import type { ChatHttpStreamAccess } from './chatHttpStream'
+import type { ChatHttpStreamAccess } from '../run/chatHttpStream'
 import { ref, computed, nextTick, onUnmounted, watch, type Ref } from 'vue'
 import { CLIENT_ID, agentApi } from '@/services/api'
 import { i18n } from '@/i18n'
@@ -8,14 +8,14 @@ import { pickGreetingFallback } from '@/utils/greetingText'
 import type { ChatMessage, ChatFile, ChatSession, ChatReference, QueuedMessagePayload, ChatStatusItem } from '../chatTypes'
 import { renderMd } from '../messages/markdown'
 import { SESSION_KEY, LAST_SESSION_KEY } from '../chatConstants'
-import { ensureSessionMessageLoaded, findSessionMessageIndex, mapSessionMessageDelta, type ReadHistoryThroughMessage } from '../sessions/sessionMessageSync'
+import { ensureSessionMessageLoaded, findSessionMessageIndex, mapSessionMessageDelta, type ReadHistoryThroughMessage } from './sessionMessageSync'
 import {
   acceptsSidebarRunStatus, hasPendingMessageMarkdown, waitForSessionSettlement,
   type SessionScrollAnchor, type SidebarRunStatus,
-} from '../sessions/sessionLifecycle'
-import { type ChatQueueAccess, type ChatRunAccess, useChatStream } from './useChatStream'
-import { useChatSessions, type ChatSessionHistoryAccess } from '../sessions/useChatSessions'
-import { useChatHistoryPagination } from '../sessions/useChatHistoryPagination'
+} from './sessionLifecycle'
+import { type ChatQueueAccess, type ChatRunAccess, useChatStream } from '../run/useChatStream'
+import { useChatSessions, type ChatSessionHistoryAccess } from './useChatSessions'
+import { useChatHistoryPagination } from './useChatHistoryPagination'
 import type GuguChatComposer from '../composer/GuguChatComposer.vue'
 import type GuguChatMessageList from '../messages/GuguChatMessageList.vue'
 
@@ -38,7 +38,7 @@ export interface ChatGreetingAccess {
   read(): string
 }
 
-export interface ChatConversationAccess extends ChatSessionHistoryAccess {
+export interface ChatSessionAccess extends ChatSessionHistoryAccess {
   workspace?: import('../chatTypes').ChatWorkspaceAccess
   run?: ChatRunAccess
   queue: ChatQueueAccess
@@ -49,10 +49,10 @@ export interface ChatConversationAccess extends ChatSessionHistoryAccess {
   readRunState: (id: number) => Promise<{ active: boolean; runId?: string }>
 }
 
-export function useChatConversation(options: {
+export function useChatSession(options: {
   greetingAccess?: ChatGreetingAccess
   deleteDraftAttachment?: (id: string) => Promise<unknown>
-  sessionAccess?: ChatConversationAccess
+  sessionAccess?: ChatSessionAccess
   httpStream?: ChatHttpStreamAccess
   cancelSession?: (id: number) => Promise<{ outcome: string }>
   readHistoryThroughMessage?: ReadHistoryThroughMessage

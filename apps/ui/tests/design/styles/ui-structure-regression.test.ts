@@ -449,8 +449,8 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('MCP 管理工具完成时立即通知 MCP 页面刷新，回合收尾仍保留兜底通知', () => {
-    const chatStream = load('../../components/common/gugu-chat/conversation/useChatStream.ts')
-    const chatActions = load('../../components/common/gugu-chat/conversation/useChatActions.ts')
+    const chatStream = load('../../components/common/gugu-chat/run/useChatStream.ts')
+    const chatActions = load('../../components/common/gugu-chat/messages/useChatActions.ts')
     expect(chatStream).toContain("MCP_TOOLS.has(evt.name)) notifyResourceChanged('mcp')")
     expect(chatActions).toContain("if (has(MCP_TOOLS)) notifyResourceChanged('mcp')")
   })

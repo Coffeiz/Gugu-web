@@ -12,7 +12,7 @@ function time(value:unknown):string { return value instanceof Date?value.toISOSt
 function escapeLike(value:string):string { return value.replaceAll('\\','\\\\').replaceAll('%','\\%').replaceAll('_','\\_') }
 
 /** 从事实表读取压缩水位之前仍保留的会话历史。 */
-export function createSqlRagConversationSource(db:Kysely<any>,backend:'postgres'|'sqlite') {
+export function createSqlRagSessionSource(db:Kysely<any>,backend:'postgres'|'sqlite') {
  return async (rawOwner:string,scope:{scope_type:string},queries:readonly string[],mode:'OR'|'AND',limit:number,signal?:AbortSignal)=>{
   signal?.throwIfAborted()
   if(scope.scope_type!=='owner')throw new Error('历史对话检索范围无效')
@@ -37,8 +37,8 @@ export function createSqlRagConversationSource(db:Kysely<any>,backend:'postgres'
 }
 
 /** 会话工具基于事实表召回并统一排序，分词器由宿主预先装配。 */
-export function createSqlRagConversationSearch(db:Kysely<any>,backend:'postgres'|'sqlite',trace?:{identity:RunIdentity;observation?:AgentObservationPort}) {
- const source=createSqlRagConversationSource(db,backend)
+export function createSqlRagSessionSearch(db:Kysely<any>,backend:'postgres'|'sqlite',trace?:{identity:RunIdentity;observation?:AgentObservationPort}) {
+ const source=createSqlRagSessionSource(db,backend)
  let sequence=0
  return async (owner:string,queries:readonly string[],mode:'OR'|'AND',limit:number,signal?:AbortSignal)=>{
   const startedAt=Date.now(),spanId=`${trace?.identity.runId??'conversation-search'}:rag:conversation-search:${++sequence}`

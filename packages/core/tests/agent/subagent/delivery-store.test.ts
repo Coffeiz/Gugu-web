@@ -68,16 +68,16 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
       const store = createSubagentDeliveryStore(reopened.runtime.db, secret, undefined, 'sqlite')
       const inbox = createAgentInbox(reopened.runtime.db, secret)
       const nextParent = { ...parent, runId: '下一父运行' }
-      const resolved = await store.resolveConversation(nextParent, child.childId)
+      const resolved = await store.resolveChildSession(nextParent, child.childId)
       expect(resolved).toMatchObject({ parent, delivery: { childId: child.childId, runId: child.runId } })
       const execution = (await store.childIdentity(parent, child.runId))!
       expect(await inbox.send(nextParent, { childId: child.childId }, '追加', '后续问题')).not.toBeNull()
       expect(await inbox.pending(execution)).toMatchObject([{ message: '后续问题' }])
       const stranger = { ...nextParent, sessionId: '999' }
-      expect(await store.resolveConversation(stranger, child.childId)).toBeNull()
+      expect(await store.resolveChildSession(stranger, child.childId)).toBeNull()
       expect(await inbox.send(stranger, { childId: child.childId }, '追加', '越权消息')).toBeNull()
       expect(await store.complete(parent, child.runId, { status: 'completed', finalMessage: '原坐标加密结果' })).toBe(true)
-      expect((await store.resolveConversation(nextParent, child.childId))?.delivery.outcome)
+      expect((await store.resolveChildSession(nextParent, child.childId))?.delivery.outcome)
         .toMatchObject({ finalMessage: '原坐标加密结果' })
       const service = createSubagentService({ ...communicationPorts(reopened.runtime.db, secret), deliveries: store,
         childCheckpoints: {
@@ -109,8 +109,8 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
       await expect(service.inspect(stranger, child.childId)).rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
       const input = { input: { task: '空闲后继续' }, modelIdentity: '合成模型' }
       const attempts = await Promise.all([
-        store.continueConversation(nextParent, child.childId, '续聊', input),
-        store.continueConversation(nextParent, child.childId, '续聊', input),
+        store.continueChildSession(nextParent, child.childId, '续聊', input),
+        store.continueChildSession(nextParent, child.childId, '续聊', input),
       ])
       expect(attempts.map(attempt => attempt?.created).sort()).toEqual([false, true])
       const nextRunId = attempts[0]!.runId
@@ -121,7 +121,7 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
       expect(admitted.rows).toEqual([{ run_id: nextRunId }])
       expect(await store.complete(nextParent, nextRunId, { status: 'completed', finalMessage: '续聊恢复完成' })).toBe(true)
       const laterParent = { ...nextParent, runId: '再下一父运行' }
-      const queued = (await store.continueConversation(laterParent, child.childId, '最后追问', input))!
+      const queued = (await store.continueChildSession(laterParent, child.childId, '最后追问', input))!
       const queuedIdentity = (await store.childIdentity(laterParent, queued.runId))!
       const checkpoints = createSqliteAgentRunStore(reopened.runtime.db, secret, { async writeHistory() {} })
       const { cancellation } = createSqliteAgentRunCoordination(reopened.runtime.db, checkpoints)

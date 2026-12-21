@@ -43,7 +43,7 @@ export function createAgentRagContextBuilder(options: {
   vectors?(ownerId: string, signal?: AbortSignal): Promise<(ScopedRagVectors & {
     close?(): Promise<void>
   }) | null>
-  conversationMessageTime?(identity: HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
+  sessionMessageTime?(identity: HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
 }) {
   const bound = Object.freeze({ ...options.identity })
   const index = createSqlRagPersistentIndexReader(options.core.db, options.core.backend, { cacheSqliteOwner: true })
@@ -142,8 +142,8 @@ export function createAgentRagContextBuilder(options: {
         const source = item.citation.source_type || document?.source_type || 'knowledge'
         const title = item.citation.title || document?.title || '未命名来源'
         rows.push(`[${itemIndex + 1}] ${source} / ${title}`)
-        if (source === 'conversation' && document?.metadata?.message_id != null && document.updated_at && options.conversationMessageTime) {
-          const messageTime = await options.conversationMessageTime(input, document.updated_at, signal)
+        if (source === 'conversation' && document?.metadata?.message_id != null && document.updated_at && options.sessionMessageTime) {
+          const messageTime = await options.sessionMessageTime(input, document.updated_at, signal)
           signal?.throwIfAborted()
           if (messageTime) rows.push(messageTime)
         }

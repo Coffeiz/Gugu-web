@@ -979,7 +979,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/registry.ts；apps/web-host/src/modules/agent/tools/conversations.ts",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/registry.ts；apps/web-host/src/modules/agent/tools/sessions.ts",
     "keyBehavior": "Web Run 从同一授权 registry 发现并分派 RAG 工具；Web Run 拒绝与持久 lease 不一致的 owner 或 session 工具发现；Web Run 用同一 owner-scoped MCP 目录发现工具并把调用交给 Host MCP runtime",
     "ci": "web-host"
   },
@@ -991,11 +991,11 @@
     "keyBehavior": "Web 画布事务端口只复用 Core 写服务，确认端口缺失时危险工具不可见",
     "ci": "web-host"
   },
-  "apps/web-host/tests/agent/tools/conversations.postgres.test.ts": {
+  "apps/web-host/tests/agent/tools/sessions.postgres.test.ts": {
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/registry.ts；apps/web-host/src/modules/agent/tools/conversations.ts",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/registry.ts；apps/web-host/src/modules/agent/tools/sessions.ts",
     "keyBehavior": "真实历史工具读取当前 owner 最近普通消息，结构化消息和其他用户不可见；向量来源只读取可信 owner 的固定路径并拒绝符号链接；旧版持久索引按 owner 加载并以微秒和 ID 消费墓碑",
     "ci": "web-host"
   },

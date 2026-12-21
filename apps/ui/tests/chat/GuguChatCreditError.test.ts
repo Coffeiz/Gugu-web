@@ -3,7 +3,7 @@ import { createApp, reactive, nextTick } from 'vue'
 import { expect, it, vi } from 'vitest'
 import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
-import { chatBillingUrlKey, chatRetryKey, latestRetryCandidate } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import { chatBillingUrlKey, chatRetryKey, latestRetryCandidate } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 
 vi.mock('vue-i18n', async importOriginal => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
@@ -71,5 +71,25 @@ it('新消息发送后隐藏旧重试入口，回复完成后也不恢复', asyn
     await nextTick()
     expect(button()).toBeNull()
     expect(host.textContent).toContain('chatUi.runFailed')
+  } finally { app.unmount() }
+})
+
+it.each(['unknown', 'failed'] as const)('确认恢复超时保留警告且不可重试（%s）', status => {
+  const msg: ChatMessage = { id: 1, role: 'user', text: '测试', time: '',
+    runOutcome: { status, errorCode: 'interaction_resume_timeout' } }
+  const host = document.createElement('div')
+  const app = createApp(GuguChatMessageRow, {
+    msg, sessionId: 1, isGroupSession: false, interactionAnswerMode: 'inline',
+    copiedId: null, voicePlayingId: null, voiceBars: [],
+  })
+  app.config.globalProperties.$t = (key: string) => key
+  app.provide(chatRetryKey, { available: item => latestRetryCandidate([msg])?.id === item.id, retry: vi.fn() })
+  app.mount(host)
+  try {
+    const hint = host.querySelector('[role="status"]')
+    expect(hint?.textContent).toContain('chatUi.runUnconfirmed')
+    expect(hint?.textContent).toContain('chatUi.resumeTimeoutDetail')
+    expect(hint?.querySelector('svg')).toBeTruthy()
+    expect(hint?.querySelector('button')).toBeNull()
   } finally { app.unmount() }
 })

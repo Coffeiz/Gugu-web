@@ -1,7 +1,7 @@
 import type { RagDocument, RagSearchScope } from "../contracts.js";
 import { buildDocuments, type SourceAdapter, validScope } from "./base.js";
 
-export type ConversationSourceRecord = {
+export type SessionSourceRecord = {
   /** 记录标识规则：summary="<会话id>:summary"，message="<消息id>"。 */
   id: string | number;
   kind: "summary" | "message";
@@ -23,7 +23,7 @@ export type ConversationSourceRecord = {
   scope: RagSearchScope;
 };
 
-const buildMetadata = (record: ConversationSourceRecord): Record<string, string | number> => {
+const buildMetadata = (record: SessionSourceRecord): Record<string, string | number> => {
   const metadata: Record<string, string | number> = {
     session_id: String(record.session_id),
     kind: record.kind,
@@ -43,7 +43,7 @@ const buildMetadata = (record: ConversationSourceRecord): Record<string, string 
 };
 
 /** 对话适配器：会话摘要与会话消息两种文档；baseline/角色过滤由收集器完成。 */
-export const conversationAdapter: SourceAdapter<ConversationSourceRecord> = {
+export const sessionAdapter: SourceAdapter<SessionSourceRecord> = {
   sourceType: "conversation",
   toDocuments(records): RagDocument[] {
     return records.flatMap((record) => {

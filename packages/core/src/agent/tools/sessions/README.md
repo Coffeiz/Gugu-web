@@ -22,7 +22,7 @@
 
 读取指定历史对话的最近消息；先通过历史搜索确定会话 ID。
 
-实现与返回契约见 [createConversationReadTool](./index.ts#L31)。执行类型为 `read`。
+实现与返回契约见 [createSessionHistoryReadTool](./index.ts#L31)。执行类型为 `read`。
 
 | 参数 | 必填 | 类型与约束 |
 | --- | --- | --- |
@@ -33,7 +33,7 @@
 
 搜索历史对话；不传关键词时列出最近对话。
 
-实现与返回契约见 [createConversationSearchTool](./index.ts#L91)。执行类型为 `read`。
+实现与返回契约见 [createSessionSearchTool](./index.ts#L91)。执行类型为 `read`。
 
 | 参数 | 必填 | 类型与约束 |
 | --- | --- | --- |

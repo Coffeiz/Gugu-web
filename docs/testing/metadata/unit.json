@@ -111,10 +111,10 @@
     "keyBehavior": "工作区声明创建和更新保护用户关联隔离与事务回滚",
     "ci": "core-node"
   },
-  "packages/core/tests/unit/data/global-search-conversations.test.ts": {
+  "packages/core/tests/unit/data/global-search-sessions.test.ts": {
     "domain": "agent-sessions",
     "layer": "L1",
-    "owner": "packages/core/src/search/sqlite-conversations.ts",
+    "owner": "packages/core/src/search/sqlite-sessions.ts",
     "productionEntry": "GET /api/v1/search",
     "keyBehavior": "正式 SQLite 会话搜索归属、时间排序及 RAG 持久来源 baseline/上下文投影",
     "ci": "core-node"

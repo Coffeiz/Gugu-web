@@ -70,7 +70,7 @@ export type RagSourceBatch = {
   canvas?: Record<string, unknown>[];
   calendar?: Record<string, unknown>[];
   scheduled_task?: Record<string, unknown>[];
-  conversations?: Record<string, unknown>[];
+  sessions?: Record<string, unknown>[];
   knowledge?: Record<string, unknown>[];
 };
 

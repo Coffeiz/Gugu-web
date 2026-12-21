@@ -1,4 +1,4 @@
-import { sqliteUserConversation } from '../agent/sessions/sqlite-user-conversations.js'
+import { sqliteUserSessionFilter } from '../agent/sessions/sqlite-user-sessions.js'
 import { discoverSkillBundles } from '../agent/skills/bundle-store.js'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
@@ -33,7 +33,7 @@ export async function readDesktopDataInventory(db: Kysely<Database>, ownerId: st
       counts[category] = (counts[category] ?? 0) + Number(rows[0]!.count)
     }
     const { rows: [conversation] } = await sql<{ sessions: number; messages: number; batches: number; attachments: number }>`
-      WITH sessions AS (SELECT s.id FROM conversation_sessions s WHERE s.user_id = ${owner} AND ${sqliteUserConversation(owner)})
+      WITH sessions AS (SELECT s.id FROM conversation_sessions s WHERE s.user_id = ${owner} AND ${sqliteUserSessionFilter(owner)})
       SELECT (SELECT COUNT(*) FROM sessions) AS sessions,
              (SELECT COUNT(*) FROM conversation_messages m JOIN sessions s ON s.id = m.session_id) AS messages,
              (SELECT COUNT(*) FROM conversation_batches b JOIN sessions s ON s.id = b.session_id) AS batches,

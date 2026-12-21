@@ -2,7 +2,7 @@ import type { RagDocument, RagSourceBatch, RagSourceRecord } from "./contracts.j
 import { buildDocuments, validScope } from "./adapters/base.js";
 import { calendarAdapter } from "./adapters/calendar.js";
 import { canvasAdapter, type CanvasSourceRecord } from "./adapters/canvas.js";
-import { conversationAdapter, type ConversationSourceRecord } from "./adapters/conversations.js";
+import { sessionAdapter, type SessionSourceRecord } from "./adapters/sessions.js";
 import { noteAdapter, type NoteSourceRecord } from "./adapters/note.js";
 import { scheduledTaskAdapter } from "./adapters/scheduled-tasks.js";
 
@@ -25,7 +25,7 @@ export function buildSourceDocuments(batch: RagSourceBatch): RagDocument[] {
     ...canvasAdapter.toDocuments((batch.canvas || []) as CanvasSourceRecord[]),
     ...calendarAdapter.toDocuments((batch.calendar || []) as unknown as Parameters<typeof calendarAdapter.toDocuments>[0]),
     ...scheduledTaskAdapter.toDocuments((batch.scheduled_task || []) as unknown as Parameters<typeof scheduledTaskAdapter.toDocuments>[0]),
-    ...conversationAdapter.toDocuments((batch.conversations || []) as ConversationSourceRecord[]),
+    ...sessionAdapter.toDocuments((batch.sessions || []) as SessionSourceRecord[]),
     ...buildGenericDocuments((batch.knowledge || []) as RagSourceRecord[]),
   ];
 }

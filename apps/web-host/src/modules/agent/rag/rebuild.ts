@@ -1,7 +1,7 @@
 import { configureRagJieba,
   createCalendarRagSource,
   createCanvasRagSource,
-  createConversationRagSource,
+  createSessionRagSource,
   createKnowledgeRagSource,
   createMemoryRagSource,
   createNoteRagSource,
@@ -34,7 +34,7 @@ export function createAgentRagRebuildWorker(core: SqlDataRuntime, options: { kno
     calendar: createCalendarRagSource(createKyselyCalendarReadPort(core.db, core.backend)),
     note: createNoteRagSource(createSqlMindNoteReader(core.db, core.backend)),
     scheduled_task: createScheduledTaskRagSource(createKyselyScheduledTaskRagReader(core.db, core.backend)),
-    conversation: createConversationRagSource(core.db, core.backend),
+    conversation: createSessionRagSource(core.db, core.backend),
     canvas: createCanvasRagSource(createSqlMindCanvasReader(core.db, core.backend)),
     ...(options.knowledgeStore ? { knowledge: createKnowledgeRagSource(options.knowledgeStore) } : {}),
     ...(memoryStore ? { memory: createMemoryRagSource({

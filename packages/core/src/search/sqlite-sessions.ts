@@ -1,5 +1,5 @@
 import { sql, type Kysely } from 'kysely'
-import { sqliteUserConversation } from '../agent/sessions/sqlite-user-conversations.js'
+import { sqliteUserSessionFilter } from '../agent/sessions/sqlite-user-sessions.js'
 import { CoreError, dataContext } from '../contracts/index.js'
 import { integer } from '../data/codec.js'
 import { isCanonicalSqliteTime } from '../data/sqlite-time-sql.js'
@@ -15,7 +15,7 @@ function jsonRows(value: unknown): Record<string, unknown>[] {
 }
 
 /** SQLite单语句只读快照；不跨来源保证一致性，也不承诺同步查询执行中可以中断。 */
-export function createSqliteConversationSearch<DB>(db: Kysely<DB>): GlobalSearchSource {
+export function createSqliteSessionSearch<DB>(db: Kysely<DB>): GlobalSearchSource {
   return {
     type: 'conversation', label: '对话',
     async search(rawOwner, query, signal) {
@@ -29,7 +29,7 @@ export function createSqliteConversationSearch<DB>(db: Kysely<DB>): GlobalSearch
       try {
         const result = await sql<{ invalid_count: unknown; titles: unknown; messages: unknown }>`
           WITH owner_sessions AS MATERIALIZED (
-            SELECT s.id,s.title,s.updated_at FROM conversation_sessions AS s WHERE s.user_id=${owner} AND ${sqliteUserConversation(owner)}
+            SELECT s.id,s.title,s.updated_at FROM conversation_sessions AS s WHERE s.user_id=${owner} AND ${sqliteUserSessionFilter(owner)}
           ), time_values(value) AS (
             SELECT updated_at FROM owner_sessions UNION ALL
             SELECT m.created_at FROM conversation_messages m JOIN owner_sessions s ON s.id=m.session_id

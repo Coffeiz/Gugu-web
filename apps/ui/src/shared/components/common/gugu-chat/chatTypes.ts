@@ -74,7 +74,7 @@ export interface ChatMessage {
   roundId?: string
   /** 生成失败/中断的持久化展示状态；独立于模型可见正文。 */
   runOutcome?: {
-    status: 'failed' | 'interrupted'
+    status: 'failed' | 'interrupted' | 'unknown'
     runId?: string
     errorCode?: string
     message?: string

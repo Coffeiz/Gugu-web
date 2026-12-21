@@ -2,7 +2,7 @@
 import { createApp, h, nextTick, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
 import GuguChatWindow from '@/components/common/gugu-chat/window/GuguChatWindow.vue'
-import type { ConversationPin } from '@gugu/core/agent-sessions'
+import type { SessionPin } from '@gugu/core/agent-sessions'
 
 vi.mock('vue-i18n', async (original) => ({
   ...await original<typeof import('vue-i18n')>(),
@@ -18,7 +18,7 @@ it('关闭置顶弹层后恢复上次停留的位置', async () => {
   document.body.appendChild(host)
   const position = ref(0)
   const date = '2026-01-01T00:00:00Z'
-  const item: ConversationPin = {
+  const item: SessionPin = {
     pin_id: 'pin-1', message_id: 1, event_id: '', pinned_at: date,
     message: { role: 'user', created_at: date, content: '置顶消息' },
   }

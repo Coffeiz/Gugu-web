@@ -4,6 +4,19 @@
 
 同一条消息从网页或桌面发出时，宿主负责核验身份和保存数据，Core 负责组织模型与工具调用。沿这条边界可以定位两端行为差异。
 
+## 会话与执行的命名
+
+一个 `Session` 保存消息（`Message`）、置顶记录和待发送队列，可以先后发起多个 `Run`。同一 Run 可以经过多轮模型交互（`Turn`）、工具调用和用户确认（`Interaction`）。断线后重新订阅事件流（`Stream`）不会创建新会话。模型上下文（`Context`）可以压缩，持久化历史（`History`）仍按会话读取。
+
+| 定位目标 | 共享实现 |
+| --- | --- |
+| 当前会话、列表与切换 | [useChatSession](../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSession.ts) 编排状态，[useChatSessions](../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSessions.ts) 管理列表与切换 |
+| 发送、停止、恢复与事件消费 | [run](../../apps/ui/src/shared/components/common/gugu-chat/run/useChatStream.ts) 消费 Run 事件，消息展示与用户操作归入 [messages](../../apps/ui/src/shared/components/common/gugu-chat/messages/) |
+| 会话目录与跨会话投递 | [SessionDirectoryPort](../../packages/core/src/agent/tools/sessions/directory.ts) 对应 session_list、session_read、session_send |
+| 历史消息与搜索 | [SessionHistoryReadPort 与 SessionSearchPort](../../packages/core/src/agent/tools/sessions/index.ts) 对应 read_conversation、search_conversations；[检索适配器](../../packages/core/src/agent/rag/adapters/sessions.ts) 生成索引文档 |
+
+IM 的 [ImConversationScope](../../packages/gateway/src/ir/inbound.ts) 表示平台私聊或群聊，宿主通过绑定定位内部 Session。数据库的 `conversation_*`、消息序号映射 `conversationSeq`、检索来源 `conversation`、导出格式和工具组标识均沿用既有契约。
+
 ## 一条请求经过哪些边界
 
 ```mermaid
@@ -49,7 +62,7 @@ flowchart TD
 
 ## 跨会话投递的事务边界
 
-[共享工具](../../packages/core/src/agent/tools/conversations/sessions.ts)校验输入，[会话读取器](../../packages/core/src/agent/sessions/session-tools.ts)限定归属。Web 在[同一事务](../../apps/web-host/src/modules/agent/tools/session-delivery.ts)写入消息、登记运行、入队并保存回执，提交后通知。桌面先[落库](../../apps/desktop/src/main/agent/runtime/session-delivery.ts)，再由[本地调度](../../apps/desktop/src/main/agent/runtime/session-runs.ts)检查目标空闲状态并启动运行。恢复时先检查回执和目标运行。
+[共享工具](../../packages/core/src/agent/tools/sessions/directory.ts)校验输入，[会话读取器](../../packages/core/src/agent/sessions/session-tools.ts)限定归属。Web 在[同一事务](../../apps/web-host/src/modules/agent/tools/session-delivery.ts)写入消息、登记运行、入队并保存回执，提交后通知。桌面先[落库](../../apps/desktop/src/main/agent/runtime/session-delivery.ts)，再由[本地调度](../../apps/desktop/src/main/agent/runtime/session-runs.ts)检查目标空闲状态并启动运行。恢复时先检查回执和目标运行。
 
 ## 源码入口
 

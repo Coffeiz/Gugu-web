@@ -6,7 +6,7 @@ import test from 'node:test'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
-import { createCoreAgentConversationSearchPort } from '../../../src/modules/agent/tools/conversations.js'
+import { createCoreAgentSessionSearchPort } from '../../../src/modules/agent/tools/sessions.js'
 import { createWebAgentToolPorts } from '../../../src/modules/agent/run/reconstruct.js'
 
 const lease = {
@@ -39,10 +39,10 @@ test('Web Run 从同一授权 registry 发现并分派 RAG 工具', async () => 
     let authorizedIdentity: unknown
     let searchCalls = 0
     let authorized = true
-    const conversationPort = createCoreAgentConversationSearchPort(runtime)
+    const conversationPort = createCoreAgentSessionSearchPort(runtime)
     const actualRegistry = createAgentToolRegistry({
       core: runtime,
-      conversationSearch: {
+      sessionSearch: {
         recent: (...args) => conversationPort.recent(...args),
         async search(...args) { searchCalls++; return conversationPort.search(...args) },
         resolve: (...args) => conversationPort.resolve(...args),

@@ -21,8 +21,8 @@ import { i18n } from '@/i18n'
 import { decodeMindFileReference, isMindFileReference, isWorkspaceFileReference } from './fileReference'
 import { encodeFileReferenceId } from '@gugu/core/file-reference'
 
-type LocateConversationMessage = (messageId: number) => Promise<{ id: number; sessionId: number }>
-export const locateConversationMessageKey: InjectionKey<LocateConversationMessage> = Symbol('locateConversationMessage')
+type LocateSessionMessage = (messageId: number) => Promise<{ id: number; sessionId: number }>
+export const locateSessionMessageKey: InjectionKey<LocateSessionMessage> = Symbol('locateSessionMessage')
 export const openProjectReferenceKey: InjectionKey<(id: number) => Promise<boolean>> = Symbol('openProjectReference')
 
 export type MindRefState = 'available' | 'missing' | 'unknown'
@@ -37,7 +37,7 @@ export function useMindRefActions() {
   const fileOpenAccess = useFileOpenAccess()
   const uiStore = useUiStore()
   const injectionAvailable = hasInjectionContext()
-  const locate = (injectionAvailable ? inject(locateConversationMessageKey, null) : null) ?? agentApi.getMessageLocation
+  const locate = (injectionAvailable ? inject(locateSessionMessageKey, null) : null) ?? agentApi.getMessageLocation
   const openProjectReference = injectionAvailable ? inject(openProjectReferenceKey, null) : null
 
   function isNotFound(error: unknown) {
@@ -98,7 +98,7 @@ export function useMindRefActions() {
   // 对话引用存的 refId 是消息 id（锚定的是"准确的聊天位置"，不是整个会话），先反查它
   // 属于哪个会话，再走跟顶栏全局搜索命中消息完全一样的跳转机制（GuguChat.vue 的
   // pendingChatNavigation：打开面板、切会话、滚到并高亮这条消息）。
-  async function openConversationMessage(messageId: number) {
+  async function openSessionMessage(messageId: number) {
     if (!Number.isSafeInteger(messageId) || messageId < 1) return false
     const requestId = uiStore.beginChatNavigation()
     try {
@@ -189,7 +189,7 @@ export function useMindRefActions() {
       return true
     }
     if (refType === 'folder') return openFolder(refId)
-    if (refType === 'conversation') return openConversationMessage(Number(refId))
+    if (refType === 'conversation') return openSessionMessage(Number(refId))
     const state = await resolveMindRef(refType, refId)
     if (state === 'missing') {
       showAppNotice(i18n.global.t('mindUi.referenceMissing'))

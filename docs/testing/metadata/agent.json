@@ -50,7 +50,7 @@
   "packages/core/tests/agent/tools/owner-session.test.ts": {
     "domain": "agent",
     "layer": "L1",
-    "owner": "packages/core/src/agent/tools/conversations.ts",
+    "owner": "packages/core/src/agent/tools/sessions/index.ts",
     "productionEntry": "IM owner私聊生产ToolRegistry→bind_web_session→Host可信绑定端口",
     "keyBehavior": "实际注册器传递可信Run/round/call，拒绝模型指定owner和额外权限字段；bound/denied/unknown与只读恢复保持，取消不执行；Web/群/成员/未知平台即使白名单包含仍拒绝",
     "ci": "core-node"
@@ -1111,10 +1111,10 @@
     "keyBehavior": "旧 schema 命名、校验、降级与描述规则",
     "ci": "web-host"
   },
-  "apps/web-host/tests/agent/tools/conversations.sqlite.test.ts": {
+  "apps/web-host/tests/agent/tools/sessions.sqlite.test.ts": {
     "domain": "agent-tools",
     "layer": "L1",
-    "owner": "apps/web-host/src/modules/agent/tools/conversations.ts",
+    "owner": "apps/web-host/src/modules/agent/tools/sessions.ts",
     "productionEntry": "临时 SQLite Host 搜索适配器 + 真实 Jieba + 工具注册器 dispatch（Agent Run 尚未接入）",
     "keyBehavior": "临时 SQLite 会话事实表验证 Host 权限拒绝不泄露正文、模型伪传 owner 无效、群聊/工具角色过滤、baseline前历史检索、LIKE元字符字面匹配、多关键词、空结果、Python 结果投影与真实 Jieba 分词、ISO 时区偏移归一化按 fromisoformat 保持",
     "ci": "web-host"
@@ -1170,7 +1170,7 @@
   "apps/web-host/tests/agent/chat/owner.test.ts": {
     "domain": "agent-rag",
     "layer": "L1",
-    "owner": "apps/web-host/src/modules/agent/tools/conversations.ts",
+    "owner": "apps/web-host/src/modules/agent/tools/sessions.ts",
     "productionEntry": "Web lease-bound conversation search port",
     "keyBehavior": "跨 owner 的 recent/search/resolve 在访问会话数据源前拒绝；取消优先传播；同 owner 大小写归一后继续委托原查询端口",
     "ci": "web-host"
@@ -1626,7 +1626,7 @@
   "packages/core/tests/agent/sessions/session-tools.test.ts": {
     "domain": "agent",
     "layer": "L1",
-    "owner": "packages/core/src/agent/tools/conversations/sessions.ts",
+    "owner": "packages/core/src/agent/tools/sessions/directory.ts",
     "productionEntry": "IM 私聊 ToolRegistry → session_send/session_read → 跨会话投递与消息读取",
     "keyBehavior": "按 owner 与阶段过滤会话并按可展示消息分页；群聊与他人会话拒绝；不限制转发深度、不禁止回发投递来源；只读恢复与去重语义保持",
     "ci": "core-node"

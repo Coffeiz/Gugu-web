@@ -103,7 +103,7 @@ import GuguChatToolActivity from './tools/GuguChatToolActivity.vue'
 import { useChatSources } from '../sessions/useChatSources'
 import type { ChatSource } from '../sessions/chatSources'
 import { agentApi } from '@/services/api'
-import { chatToolDetailsKey } from '../conversation/chatPresentationAccess'
+import { chatToolDetailsKey } from '../messages/chatPresentationAccess'
 import { imageGenerationCallKey, needsSubagentDetails, projectChatRows } from './tools/toolActivity'
 import GuguChatMessageRow from './GuguChatMessageRow.vue'
 import Icon from '@/components/common/icons/Icon.vue'
@@ -114,7 +114,7 @@ import { renderMd } from './markdown'
 import FileBrowserContextMenu from '@/components/common/file-browser/FileBrowserContextMenu.vue'
 import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
 import { errorMessage, showAppError, showAppNotice } from '@/composables/core/useAppToast'
-import { libraryLinkPattern, useChatFileTargets } from '../conversation/useChatFileTargets'
+import { libraryLinkPattern, useChatFileTargets } from '../messages/useChatFileTargets'
 
 const props = defineProps<{
   canPin?: boolean

@@ -8,7 +8,7 @@ import { pLimit } from '@/utils/concurrency'
 import { agentApi } from '@/services/api'
 import { projectSubagentRound, projectSubagentStatuses, subagentStatusKeys } from './toolActivity'
 import GuguChatToolRow from './GuguChatToolRow.vue'
-import { chatSubagentSnapshotKey } from '../../conversation/chatPresentationAccess'
+import { chatSubagentSnapshotKey } from '../../messages/chatPresentationAccess'
 
 const props = defineProps<{ messages: readonly ChatMessage[]; sessionId?: number | null }>()
 const snapshotAccess = inject(chatSubagentSnapshotKey, null)

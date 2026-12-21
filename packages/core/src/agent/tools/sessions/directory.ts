@@ -51,7 +51,7 @@ export interface SessionSendTarget {
 }
 
 /** 历史读取、列表与定位由可信 Host 提供；owner 只取运行身份，模型参数不能指定归属。 */
-export interface ConversationSessionsPort {
+export interface SessionDirectoryPort {
   list(identity: RunIdentity, input: { status?: AgentSessionPhase | 'all'; source?: string; limit: number }, signal: AbortSignal): Promise<SessionDirectoryEntry[]>
   read(identity: RunIdentity, input: SessionReadInput, signal: AbortSignal): Promise<SessionReadResult | null>
   /** 发送前核验目标归属与可投递性；不存在返回 null。 */
@@ -98,7 +98,7 @@ function sessionIdOf(identity: RunIdentity): number | null {
   return /^[1-9]\d*$/u.test(identity.sessionId) && Number.isSafeInteger(id) ? id : null
 }
 
-export function createSessionListTool(port: ConversationSessionsPort): ToolDefinition {
+export function createSessionListTool(port: SessionDirectoryPort): ToolDefinition {
   return {
     definition: { name: 'session_list', schema: { type: 'function', function: {
       name: 'session_list',
@@ -121,7 +121,7 @@ export function createSessionListTool(port: ConversationSessionsPort): ToolDefin
   }
 }
 
-export function createSessionReadTool(port: ConversationSessionsPort): ToolDefinition {
+export function createSessionReadTool(port: SessionDirectoryPort): ToolDefinition {
   return {
     definition: { name: 'session_read', schema: { type: 'function', function: {
       name: 'session_read',
@@ -183,7 +183,7 @@ export function describeSessionSendTarget(input: unknown, target: SessionSendTar
 }
 
 /** 跨会话发送不设确认门：目标归属与可投递性在执行前核验，重复调用由回执去重。 */
-export function createSessionSendTool(port: ConversationSessionsPort, delivery: SessionSendGatePort): ToolDefinition {
+export function createSessionSendTool(port: SessionDirectoryPort, delivery: SessionSendGatePort): ToolDefinition {
   return {
     definition: sessionSendDefinition,
     effect: 'write', destructive: true, requiresInteraction: false, confirmationReplay: false,

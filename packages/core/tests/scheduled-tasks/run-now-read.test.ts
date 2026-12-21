@@ -9,7 +9,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import type { SqlDataRuntime } from '../../src/data/runtime.js'
 import { createKyselyScheduledTaskExecutionReader, createKyselyScheduledTaskRunNowReader } from '../../src/tasks/run-now-read.js'
 import { createSqlImPushWriter } from '../../src/agent/sessions/im-push.js'
-import { createSqlConversationHistoryTrimmer } from '../../src/agent/sessions/retention.js'
+import { createSqlSessionHistoryTrimmer } from '../../src/agent/sessions/retention.js'
 
 let directory: string
 let runtime: SqlDataRuntime
@@ -65,7 +65,7 @@ it('裁剪按摘要水位和锚点顺序保留最新消息，并跳过异主、�
   const write = createSqlImPushWriter(runtime.db, 'sqlite')
   const id = await write({ ownerId: owner, boundSessionId: null, title: '合成提醒', text: '正文',
     peer: { platform: 'wechat', botId: '7', chatType: 'c2c', recipient: 'synthetic-peer' } })
-  const trim = createSqlConversationHistoryTrimmer(runtime.db, 'sqlite')
+  const trim = createSqlSessionHistoryTrimmer(runtime.db, 'sqlite')
   const count = async () => (await sql<{ count: number }>`SELECT count(*) AS count
     FROM conversation_messages WHERE session_id=${id}`.execute(runtime.db)).rows[0]!.count
   const timestamp = '2026-01-01 00:00:00.000000'

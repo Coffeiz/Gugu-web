@@ -20,7 +20,7 @@ import { createSqlAgentPendingQueue } from '../agent/sessions/pending-queue.js'
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 
 /** 摘要请求和命令回执共用会话锁，摘要提交与聊天回执原子写入。 */
-export async function compactDesktopConversation(db: Kysely<Database>, ownerId: string, id: number, config: ProviderConfig,
+export async function compactDesktopSession(db: Kysely<Database>, ownerId: string, id: number, config: ProviderConfig,
   command: { text: string; clientId: string; queueClaim?: { key: number; token: string }; im?: { platform: string; connectionId: string; groupSenderId?: string } },
   operation: string, cancellation: AbortSignal, transportFactory: ProviderTransportFactory) {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')

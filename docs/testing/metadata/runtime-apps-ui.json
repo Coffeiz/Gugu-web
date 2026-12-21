@@ -159,7 +159,7 @@
     "keyBehavior": "链接按钮点击走应用内项目和画布导航，外站链接保留浏览器默认行为；群聊图片使用直接预览，点击图片不触发下载；useChatActions 工具完成后的资源刷新",
     "ci": "frontend"
   },
-  "apps/ui/tests/chat/composables/useChatConversation.test.ts": {
+  "apps/ui/tests/chat/composables/useChatSession.test.ts": {
     "domain": "chat",
     "layer": "L0",
     "owner": "apps/ui",

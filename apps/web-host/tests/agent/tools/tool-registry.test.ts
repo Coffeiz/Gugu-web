@@ -354,7 +354,7 @@ test('历史搜索仅在完整可信搜索端口注入且授权时开放', async
   let allowed=true
   const options={core:{} as SqlDataRuntime,authorize:async()=>allowed}
   assert.equal((await createAgentToolRegistry(options).capabilities(identity)).some(item=>item.name==='search_conversations'),false)
-  const registry=createAgentToolRegistry({...options,conversationSearch:{recent:async()=>[],search:async()=>[],resolve:async()=>null}})
+  const registry=createAgentToolRegistry({...options,sessionSearch:{recent:async()=>[],search:async()=>[],resolve:async()=>null}})
   const call={id:'history',name:'search_conversations',input:{query:'合成查询'}}
   assert.match(JSON.stringify(await registry.tools.dispatch(call,scope())),/没找到/)
   allowed=false

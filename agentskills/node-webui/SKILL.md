@@ -7,6 +7,10 @@ description: Node.js/Fastify Web Host 与共享后端开发约定，涵盖 Core�
 
 适用范围：`apps/web-host/src/` 中的 Fastify Host、领域路由、应用服务、持久化和适配器。前端改动阅读 `frontend` skill，测试设计阅读 `testing` skill；本文件不重复通用安全、Git、环境配置和测试规则。
 
+## Agent 会话命名
+
+Agent 持久化会话使用 `Session`，一次执行使用 `Run`，历史读取使用 `SessionHistory`，会话目录使用 `SessionDirectory`。平台私聊和群聊使用 `ImConversationScope`。内部重命名不得改变存储、检索来源和公开工具契约。参见[会话架构](../../docs/agent/02-ARCHITECTURE.md)。
+
 ## 开发监听
 
 日常开发使用 `corepack pnpm --filter ./apps/web-host dev`。开发监听首次启动和依赖声明变更时按锁文件安装，按依赖顺序增量编译共享包，随后检查 Web Host 类型及模块导入。检查通过后才正常停止旧 Host 并启动新进程。检查失败时保留已运行的 Host，等待下一次源码变更。不要另启 Node 或 TypeScript 的独立监听绕开上述顺序。

@@ -124,12 +124,12 @@ export function createWebAgentRagResources(options: {
       ...(toolPorts.canvasBatch ? ['canvas_batch' as const] : []),
     ]
     const rag = createAuthorizedWebAgentProductionRagRunPorts({ ...ragOptions, ...toolPorts, observation: options.observation,
-      conversationMessageTime: ragOptions.conversationMessageTime ?? (async (identity, timestamp, signal) =>
+      sessionMessageTime: ragOptions.sessionMessageTime ?? (async (identity, timestamp, signal) =>
         formatAgentHistoryMessageTime(timestamp, await source.data.loadTimezone(identity, signal))),
-      enabledPins: Boolean(ragOptions.conversationPins), enabledUnpin: Boolean(toolPorts.unpinMessage),
+      enabledPins: Boolean(ragOptions.sessionPins), enabledUnpin: Boolean(toolPorts.unpinMessage),
       enabledSessions: Boolean(toolPorts.sessions),
       enabledSessionSend: Boolean(toolPorts.sessions && toolPorts.sessionSend),
-      enabledConversationRead: Boolean(toolPorts.conversations), enabledTime: Boolean(toolPorts.time),
+      enabledSessionHistoryRead: Boolean(toolPorts.sessionHistory), enabledTime: Boolean(toolPorts.time),
       enabledCalendarRead: Boolean(toolPorts.calendar), enabledUpcoming: Boolean(toolPorts.events && toolPorts.time),
       enabledCalendarCanvasTools,
       enabledWorkspaces: Boolean(toolPorts.workspaces),

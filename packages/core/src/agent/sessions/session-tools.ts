@@ -2,8 +2,8 @@ import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
 import type { RunIdentity } from '../models.js'
 import type {
-  AgentSessionPhase, ConversationSessionsPort, SessionDirectoryEntry, SessionMessageEntry, SessionReadInput, SessionReadResult, SessionSendTarget,
-} from '../tools/conversations/sessions.js'
+  AgentSessionPhase, SessionDirectoryPort, SessionDirectoryEntry, SessionMessageEntry, SessionReadInput, SessionReadResult, SessionSendTarget,
+} from '../tools/sessions/directory.js'
 
 interface SessionRow { id: number; title: string | null; source: string | null; summary: string | null; updated_at: string | null }
 interface MessageRow { id: number; conversation_seq: number | string; role: string; content: string | null; content_json: unknown; created_at: string | null; sent_at: string | null }
@@ -55,9 +55,9 @@ export const desktopSessionDeliveryTarget = sql`(s.source IS NULL OR s.source='w
   AND coalesce(s.chat_type,'c2c')='c2c'`
 
 /** 会话工具使用的 owner 限定读取器；列表与消息均排除 subagent 与摘要。 */
-export function createSqlAgentConversationSessionsReader(db: Kysely<any>, backend: 'postgres' | 'sqlite',
+export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: 'postgres' | 'sqlite',
   executionPhases?: (ids: number[], ownerId: string) => Promise<Map<number, AgentSessionPhase>>,
-): ConversationSessionsPort {
+): SessionDirectoryPort {
   const stamp = (column: string) => backend === 'postgres'
     ? sql`to_char(${sql.raw(column)} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') || 'Z'`
     : sql`${sql.raw(column)}`

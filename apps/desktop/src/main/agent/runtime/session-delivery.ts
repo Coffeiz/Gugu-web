@@ -4,12 +4,12 @@ import { sql } from 'kysely'
 import { CoreError, dataContext } from '#core-source/contracts/index.js'
 import { databaseTime, nowUtc } from '#core-source/data/codec.js'
 import type { SqlDataRuntime } from '#core-source/data/runtime.js'
-import { describeSessionSendTarget, type ConversationSessionsPort, type SessionSendGatePort } from '#core-source/agent/tools/conversations/sessions.js'
+import { describeSessionSendTarget, type SessionDirectoryPort, type SessionSendGatePort } from '#core-source/agent/tools/sessions/directory.js'
 
 export function createDesktopSessionDelivery(db: SqlDataRuntime['db'],
   wake: () => void,
-): { receipt: NonNullable<ConversationSessionsPort['receipt']>; sessionSend: SessionSendGatePort } {
-  const find: NonNullable<ConversationSessionsPort['receipt']> = async (sender, target, callId) => {
+): { receipt: NonNullable<SessionDirectoryPort['receipt']>; sessionSend: SessionSendGatePort } {
+  const find: NonNullable<SessionDirectoryPort['receipt']> = async (sender, target, callId) => {
     const owner = dataContext(sender.ownerId).ownerId.replaceAll('-', '')
     const { rows: [row] } = await sql<{ message_id: number; target_run_id: string }>`SELECT r.message_id,r.target_run_id
       FROM conversation_session_send_receipts r JOIN conversation_sessions s ON s.id=r.session_id

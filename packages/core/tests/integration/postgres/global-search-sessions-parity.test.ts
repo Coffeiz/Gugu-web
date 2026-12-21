@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 import { createPostgresGlobalSearchSources } from '../../../src/search/postgres.js'
-import { createSqliteConversationSearch } from '../../../src/search/sqlite-conversations.js'
+import { createSqliteSessionSearch } from '../../../src/search/sqlite-sessions.js'
 import { createKyselySqliteGlobalSearchSources } from '../../../src/search/sqlite.js'
 import { createGlobalSearchOperations } from '@gugu/search'
 import { parseGlobalSearchQuery } from '@gugu/search'
@@ -94,7 +94,7 @@ describe.skipIf(!url)('独立conversation来源的真实PostgreSQL/正式临时S
       await message(12, 12, 'user', '窗口探针', 100000)
       for (let n = 0; n < 8; n++) await message(100 + n, 11, ['user', 'assistant', 'tool', 'system'][n % 4]!, '窗口探针', 200000 + n)
       const postgres = createPostgresGlobalSearchSources(pool).find(source => source.type === 'conversation')!
-      const local = createSqliteConversationSearch(sqlite.db)
+      const local = createSqliteSessionSearch(sqlite.db)
       for (const input of [
         { q: 'target', per_type: '20' }, { q: 'target', per_type: '2' }, { q: '目标', per_type: '20' },
         { queries: ['目标', 'alpha'], mode: 'AND', per_type: '20' }, { queries: ['目标', 'beta'], mode: 'OR', per_type: '20' },
@@ -123,7 +123,7 @@ describe.skipIf(!url)('独立conversation来源的真实PostgreSQL/正式临时S
       await session(8, '正文目标', 8); await message(1, 8, 'tool', 'a_b a%b a\\b', 9)
       await session(9, '结束a%', 9)
       const postgres = createPostgresGlobalSearchSources(pool).find(source => source.type === 'conversation')!
-      const local = createSqliteConversationSearch(sqlite.db)
+      const local = createSqliteSessionSearch(sqlite.db)
       const actual: Array<{ term: string; postgres: unknown[]; sqlite: unknown[] }> = []
       for (const term of ['a\\_b', 'a\\%b', 'a\\', 'a\\\\b', 'a_b', 'a%b', 'änne', 'ascii']) {
         const query = parseGlobalSearchQuery({ q: term, types: 'conversation', per_type: '20' })
@@ -145,7 +145,7 @@ describe.skipIf(!url)('独立conversation来源的真实PostgreSQL/正式临时S
     await withDatabases(async ({ owner, pool, sqlite, session }) => {
       await session(1, '命中', 1)
       const query = parseGlobalSearchQuery({ q: '命中', types: 'conversation' })
-      expect(await createSqliteConversationSearch(sqlite.db).search(owner, query)).toEqual(
+      expect(await createSqliteSessionSearch(sqlite.db).search(owner, query)).toEqual(
         await createPostgresGlobalSearchSources(pool).find(source => source.type === 'conversation')!.search(owner, query))
       const postgresOperations = createGlobalSearchOperations(createPostgresGlobalSearchSources(pool))
       expect(postgresOperations.availableTypes).toHaveLength(8)

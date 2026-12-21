@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
-import { createSqlAgentConversationTextReader } from '@gugu/core/agent-sessions'
+import { createSqlAgentSessionTextReader } from '@gugu/core/agent-sessions'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
-import { createCoreAgentConversationSearchPort } from '../../../src/modules/agent/tools/conversations.js'
+import { createCoreAgentSessionSearchPort } from '../../../src/modules/agent/tools/sessions.js'
 import { createWebAgentRagToolPorts } from '../../../src/modules/agent/rag/tools.js'
 import { createWebAgentProductionToolRegistry } from '../../../src/modules/agent/rag/production.js'
-import { createConversationRagSource } from '../../../../../packages/core/src/agent/rag/conversation-index-source.js'
-import { createConversationSearchTool } from '../../../../../packages/core/src/agent/tools/conversations/index.js'
+import { createSessionRagSource } from '../../../../../packages/core/src/agent/rag/session-index-source.js'
+import { createSessionSearchTool } from '../../../../../packages/core/src/agent/tools/sessions/index.js'
 import { createCanonicalSourceLoader, stableJson } from '@gugu/core/agent'
 import { createSqlRagRebuildWorker, enqueueAgentRagRebuild } from '@gugu/core/agent/rag'
 import { createOwnerAgentRagVectorResolver } from '../../../src/modules/agent/rag/vectors.js'
@@ -54,11 +54,11 @@ test('search_conversations 经 Host 适配器和真实工具分派查询 owner �
       { session_id: 1, conversation_seq: 6, role: 'assistant', content: '', created_at: '2026-01-02T08:00:00Z' },
     ]).execute()
     // 工具调用使用与生产 Host 相同的 1.7.7 Jieba 词典和 HMM=false 配置。
-    const conversationSearch = createCoreAgentConversationSearchPort(runtime)
+    const sessionSearch = createCoreAgentSessionSearchPort(runtime)
     let authorized = true
-    const readText = createSqlAgentConversationTextReader(runtime.db, runtime.backend)
-    const registry = createAgentToolRegistry({ core: runtime, conversationSearch,
-      conversations: { read: (identity, sessionId, limit, signal) => readText(identity.ownerId, sessionId, limit, signal) },
+    const readText = createSqlAgentSessionTextReader(runtime.db, runtime.backend)
+    const registry = createAgentToolRegistry({ core: runtime, sessionSearch,
+      sessionHistory: { read: (identity, sessionId, limit, signal) => readText(identity.ownerId, sessionId, limit, signal) },
       authorize: async () => authorized })
     const identity = { ownerId: owner, sessionId: '90', runId: 'synthetic-run' }
     const scope = {
@@ -148,8 +148,8 @@ test('search_conversations 经正式 Jieba 和 TypeScript BM25 搜索完整 owne
       { session_id: 31, conversation_seq: 3, role: 'tool', content: '工具部署结果不能被索引。', created_at: '2026-01-02T04:00:00Z' },
     ]).execute()
 
-    const conversationSearch = createCoreAgentConversationSearchPort(runtime)
-    const registry = createAgentToolRegistry({ core: runtime, conversationSearch, authorize: async () => true })
+    const sessionSearch = createCoreAgentSessionSearchPort(runtime)
+    const registry = createAgentToolRegistry({ core: runtime, sessionSearch, authorize: async () => true })
     const scope = {
       identity: { ownerId: owner, sessionId: '91', runId: 'synthetic-rag-run' }, roundId: '1',
       signal: new AbortController().signal, resolution: null,
@@ -160,7 +160,7 @@ test('search_conversations 经正式 Jieba 和 TypeScript BM25 搜索完整 owne
     assert.deepEqual(result.kind === 'completed' ? (result.value as { matches: Array<{ session_id: number; match: { snippet: string } }> }).matches.map(row => ({ session_id: row.session_id, snippet: row.match.snippet })) : [], [
       { session_id: 31, snippet: '部署回顾\n发布排期\n请安排合成部署与发布回归。' },
     ])
-    const deniedRegistry = createAgentToolRegistry({ core: runtime, conversationSearch, authorize: async () => false })
+    const deniedRegistry = createAgentToolRegistry({ core: runtime, sessionSearch, authorize: async () => false })
     const denied = await deniedRegistry.tools.dispatch({ id: 'denied-rag-search', name: 'search_conversations', input: { query: '部署' } }, scope)
     assert.equal(denied.kind === 'completed' && denied.successful, false)
     assert.doesNotMatch(JSON.stringify(denied), /部署回顾|发布排期/u)
@@ -197,7 +197,7 @@ test('search_conversations 每个会话先取最新命中，避免同会话消�
     ]).execute()
     await enqueueAgentRagRebuild(runtime.db, runtime.backend, owner, 'conversation')
     const rebuild = createSqlRagRebuildWorker(runtime.db, runtime.backend, {
-      conversation: createConversationRagSource(runtime.db, runtime.backend),
+      conversation: createSessionRagSource(runtime.db, runtime.backend),
     })
     assert.equal(await rebuild(), 'ready')
     const jobs = runtime.db as unknown as { selectFrom(table: string): { select(columns: readonly string[]): {
@@ -208,7 +208,7 @@ test('search_conversations 每个会话先取最新命中，避免同会话消�
     const job = await jobs.selectFrom('rag_index_jobs').select(['status', 'generation', 'completed_generation'])
       .where('user_id', '=', owner.replaceAll('-', '')).where('source_type', '=', 'conversation').executeTakeFirstOrThrow()
     assert.deepEqual(job, { status: 'ready', generation: 1, completed_generation: 1 })
-    const registry = createAgentToolRegistry({ core: runtime, conversationSearch: createCoreAgentConversationSearchPort(runtime), authorize: async () => true })
+    const registry = createAgentToolRegistry({ core: runtime, sessionSearch: createCoreAgentSessionSearchPort(runtime), authorize: async () => true })
     const scope = { identity: { ownerId: owner, sessionId: '93', runId: 'synthetic-limit-run' }, roundId: '1',
       signal: new AbortController().signal, resolution: null, execute: async () => { throw new Error('只读工具不得调用执行后端') } }
     const result = await registry.tools.dispatch({ id: 'limit-search', name: 'search_conversations', input: { query: '候选窗口词' } }, scope)
@@ -381,7 +381,7 @@ test('AgentRuntime 经 Core Runner 将 search_conversations 结果送入 Provide
 
 test('search_conversations 时间格式遵循 Python fromisoformat 的偏移归一化边界', async () => {
   let candidateTimestamp = ''
-  const tool = createConversationSearchTool({
+  const tool = createSessionSearchTool({
     async recent() { return [] },
     async search(_identity, _queries, _mode, _limit, _signal) {
       return [{ session_id: 7, message_id: 9, role: 'user', text: '合成命中', session_updated_at: candidateTimestamp }]

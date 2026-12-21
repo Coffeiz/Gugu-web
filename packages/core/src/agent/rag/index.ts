@@ -1,6 +1,6 @@
 export { getAgentRagJieba } from './node-jieba.js'
-export { createSqlRagConversationSearch, createSqlRagConversationSource } from './conversation-source.js'
-export { createConversationRagSource } from './conversation-index-source.js'
+export { createSqlRagSessionSearch, createSqlRagSessionSource } from './session-source.js'
+export { createSessionRagSource } from './session-index-source.js'
 export { createProjectRagSource } from './project-source.js'
 export { createCalendarRagSource } from './calendar-source.js'
 export { createNoteRagSource } from './note-source.js'

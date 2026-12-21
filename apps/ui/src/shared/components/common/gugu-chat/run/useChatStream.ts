@@ -11,7 +11,7 @@ import { showAppError } from '@/composables/core/useAppToast'
 import type { ChatMessage, ChatFile, ChatSession, ChatReference, ChatStatusItem } from '../chatTypes'
 import { renderMd } from '../messages/markdown'
 import { chatHttpStream, type ChatHttpStreamAccess } from './chatHttpStream'
-import { FILE_TOOLS, PROJECT_TOOLS, CALENDAR_TOOLS, MCP_TOOLS, MIND_WRITE_TOOLS, SKILL_TOOLS } from './useChatActions'
+import { FILE_TOOLS, PROJECT_TOOLS, CALENDAR_TOOLS, MCP_TOOLS, MIND_WRITE_TOOLS, SKILL_TOOLS } from '../messages/useChatActions'
 import { notifyResourceChanged } from '@/services/resourceRefreshEvents'
 import { isMindFileReference, isWorkspaceFileReference } from '@/composables/mind/fileReference'
 import type GuguChatComposer from '../composer/GuguChatComposer.vue'
@@ -67,7 +67,7 @@ function attachPersistedIdentity(
  * 当前会话已发轮次（埋点用）。send（POST /chat）和续看 resumeStream
  * （GET .../stream）共用同一套 consumeStream 消费逻辑。
  *
- * 不拥有 messages/sessionId/sessions 本身（由调用方——useChatConversation /
+ * 不拥有 messages/sessionId/sessions 本身（由调用方——useChatSession /
  * useChatSessions 传入读写）、也不拥有会话列表刷新的触发时机之外的逻辑。
  *
  * getViewGeneration 是只读依赖：只在切会话时递增，这里只用来判断"写回

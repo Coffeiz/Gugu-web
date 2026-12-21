@@ -19,7 +19,7 @@ import { createAgentToolRegistry } from '../../../src/modules/agent/tools/regist
 import { createWebAgentReconstructor, createWebImMemoryLoader, type WebAgentReconstructionResources } from '../../../src/modules/agent/run/reconstruct.js'
 import { createPostgresAgentDispatch, enqueueAgentRunLocked } from '../../../src/modules/agent/run/dispatch.js'
 import { lockAgentRunSession } from '../../../src/modules/agent/run/start.js'
-import { createConversationRagSource } from '../../../../../packages/core/src/agent/rag/conversation-index-source.js'
+import { createSessionRagSource } from '../../../../../packages/core/src/agent/rag/session-index-source.js'
 import { createSqlRagRebuildWorker } from '../../../../../packages/core/src/agent/rag/rebuild-worker.js'
 import { applyRagIndexMigration } from '@gugu/database/postgres/migrations/0011_rag_index'
 import { createLocalAgentRememberPort } from '../../../src/modules/agent/tools/memory/write.js'
@@ -67,7 +67,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     await pool.query(`INSERT INTO conversation_messages(id,session_id,role,content,conversation_seq,created_at) VALUES
       (5,41,'user','持久合成问题。历史回归记录：已确认旧索引归属并验证取消行为。',1,'2026-01-01T00:00:00.654321Z'),
       (6,42,'user','持久合成问题。历史回归记录：异主内容不可见。',1,'2026-01-01T00:00:00Z')`)
-    const rebuild = createSqlRagRebuildWorker(db, 'postgres', { conversation: createConversationRagSource(db, 'postgres') })
+    const rebuild = createSqlRagRebuildWorker(db, 'postgres', { conversation: createSessionRagSource(db, 'postgres') })
     await enqueueMissingAgentRagBaselines(db, 'postgres', ['conversation'])
     assert.equal(await rebuild(), 'ready')
     assert.equal(await rebuild(), 'ready')

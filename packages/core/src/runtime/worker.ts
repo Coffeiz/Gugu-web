@@ -23,13 +23,13 @@ import { settleClosedSqliteInteraction } from '../agent/run/sqlite-recovery.js'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { createDesktopRunModelTransport } from './desktop-model-transport.js'
-import { compactDesktopConversation } from './desktop-manual-compaction.js'
+import { compactDesktopSession } from './desktop-manual-compaction.js'
 import { createDesktopLoopScope } from './desktop-loopscope.js'
 import type { DesktopAgentRuntimeModule } from './desktop-agent-port.js'
 import type { RagQueryEmbeddingSettings } from '../agent/rag/query-embedding.js'
 import type { ProviderConfig } from '../agent/providers/contracts.js'
 import { createSqliteAgentAdmission } from '../agent/run/sqlite-admission.js'
-import { applyConversationPinCommand, createConversationPins } from '../agent/sessions/pins.js'
+import { applySessionPinCommand, createSessionPins } from '../agent/sessions/pins.js'
 import { createSqlAgentPendingQueue, QueueConflict, type PendingQueueChange } from '../agent/sessions/pending-queue.js'
 import { createDesktopAgentEventReader } from './desktop-agent-events.js'
 import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../agent/sessions/tool-event-details.js'
@@ -260,7 +260,7 @@ try {
     clientId: string
     controller: AbortController
     done: Promise<void>
-    result?: Awaited<ReturnType<typeof compactDesktopConversation>> | CoreError
+    result?: Awaited<ReturnType<typeof compactDesktopSession>> | CoreError
   }>()
   function readCompactionEvents(id: number, runId: string | undefined, after: number, stateOnly: boolean) {
     const entry = runId ? compactions.get(runId) : [...compactions.values()].find(item => item.sessionId === id && !item.result)
@@ -505,7 +505,7 @@ try {
               const model = job.params.model as ProviderConfig
               const transport = createDesktopRunModelTransport(model, job.params.modelId as string | undefined, resolveProxy,
                 (modelId, url, signal) => hostRequest('agent.cloud.authorize', { modelId, url }, signal))
-              const done = compactDesktopConversation(runtime.db, ownerId, id, model, {
+              const done = compactDesktopSession(runtime.db, ownerId, id, model, {
                 text: job.params.text as string, clientId: job.params.clientId as string,
                 queueClaim: job.params.queueClaim as { key: number; token: string } | undefined,
                 im: job.params.imPlatform === undefined ? undefined
@@ -647,7 +647,7 @@ try {
               break
             }
             case 'agent.sessions.pins':
-              result = await applyConversationPinCommand(createConversationPins(runtime.db, 'sqlite'), ownerId,
+              result = await applySessionPinCommand(createSessionPins(runtime.db, 'sqlite'), ownerId,
                 safeInteger(job.params.id), job.params.command)
               break
             case 'agent.sessions.messages':

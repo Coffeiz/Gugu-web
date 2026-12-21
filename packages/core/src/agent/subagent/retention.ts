@@ -4,7 +4,7 @@ import type { Database } from '../../data/schema.js'
 
 const retainedSubagentsPerSession = 20
 
-export async function cleanupSubagentConversations(db: Kysely<Database>, dialect: 'sqlite' | 'postgres') {
+export async function cleanupSubagentSessions(db: Kysely<Database>, dialect: 'sqlite' | 'postgres') {
   return db.transaction().execute(async tx => {
     const { rows } = await sql<{ child_session_id: number; current_run_id: string }>`
       WITH ranked AS (
@@ -65,5 +65,5 @@ export async function cleanupSubagentConversations(db: Kysely<Database>, dialect
 
 export function createPostgresSubagentRetention(pool: Pool) {
   const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
-  return () => cleanupSubagentConversations(db, 'postgres')
+  return () => cleanupSubagentSessions(db, 'postgres')
 }

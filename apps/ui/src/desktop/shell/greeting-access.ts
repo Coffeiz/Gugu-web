@@ -1,6 +1,6 @@
 import { getLocale } from '@/i18n'
 import { pickGreetingFallback } from '@/utils/greetingText'
-import type { ChatGreetingAccess } from '@/components/common/gugu-chat/conversation/useChatConversation'
+import type { ChatGreetingAccess } from '@/components/common/gugu-chat/sessions/useChatSession'
 import { requestDesktopAgentSessions } from './agent-session-transport'
 
 const cacheMs = 10 * 60_000

@@ -16,7 +16,7 @@ import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChat
 import GuguChatGeneratedImage from '@/components/common/gugu-chat/messages/GuguChatGeneratedImage.vue'
 import { queueGeneratedImageMotion } from '@/components/common/gugu-chat/messages/generatedImageMotion'
 import { mapSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
-import { chatAttachmentImageKey, chatSubagentSnapshotKey, chatToolDetailsKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import { chatAttachmentImageKey, chatSubagentSnapshotKey, chatToolDetailsKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 import { formatToolDuration, imageGenerationCallKey, projectChatRows, toolGroupElapsedMs, toolActivityLabel, toolHasNoMatches } from '@/components/common/gugu-chat/messages/tools/toolActivity'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 

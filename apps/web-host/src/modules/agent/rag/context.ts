@@ -22,7 +22,7 @@ export function createWebAgentRagContextBuilder(options: {
     resolve(ownerId: string, signal?: AbortSignal): Promise<import('@gugu/core/agent/rag').RagQueryEmbeddingSettings | null>
     createTransport(settings: import('@gugu/core/agent/rag').RagQueryEmbeddingSettings): ProviderTransport
   }
-  conversationMessageTime?(identity: HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
+  sessionMessageTime?(identity: HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
 }) {
   const { pool, selection, enabled: hostEnabled, embedding, ...contextOptions } = options
   const lease = contextOptions.lease
@@ -63,7 +63,7 @@ export function createWebAgentRagContextBuilder(options: {
     enabled: () => enabled(lease),
     authorize: (_identity: RunIdentity, scope, signal) => authorize(lease, scope, signal),
     ...(vectors ? { vectors } : {}),
-    ...(options.conversationMessageTime ? { conversationMessageTime: options.conversationMessageTime } : {}),
+    ...(options.sessionMessageTime ? { sessionMessageTime: options.sessionMessageTime } : {}),
   })
   return (input: HistoryIdentity & {
     query: string

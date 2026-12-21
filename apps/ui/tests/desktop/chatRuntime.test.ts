@@ -15,7 +15,7 @@ import { projectAccessKey } from '@/api/projects'
 import { subscribeDesktopAgentRunChanges } from '@desktop/shell/agent-session-transport'
 import { downloadDesktopAgentAttachment } from '@desktop/shell/agent-attachment-transport'
 import { requestDesktopAgentModel } from '@desktop/account/agent-model-transport'
-import { chatCitationSiteKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import { chatCitationSiteKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 import { useChatScheduleCards } from '@/components/common/gugu-chat/messages/cards/chatScheduleCards'
 import { i18n } from '@/i18n'
 

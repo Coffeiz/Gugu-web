@@ -9,7 +9,7 @@
 | 日历 | [calendar](./calendar/README.md) |
 | 画布 | [canvas](./canvas/README.md) |
 | 联系人 | [clients](./clients/README.md) |
-| 历史对话 | [conversations](./conversations/README.md) |
+| 历史对话 | [sessions](./sessions/README.md) |
 | 邮件 | [email](./email/README.md) |
 | 文件与附件 | [files](./files/README.md) |
 | 站内搜索 | [global-search](./global-search/README.md) |

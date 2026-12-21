@@ -5,7 +5,7 @@ import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
 import { agentApi } from '@/services/api'
 import { webChatSessionAccess } from '@web/chat/sessionAccess'
 import { useLiveStore } from '@/stores/live'
-import { useChatConversation } from '@/components/common/gugu-chat/conversation/useChatConversation'
+import { useChatSession } from '@/components/common/gugu-chat/sessions/useChatSession'
 
 it('桌面忽略 Web 会话通知，并在旧流结束后根据平台通知补读 IM 消息', async () => {
   let notify: ((id?: number) => void) | undefined
@@ -34,11 +34,11 @@ it('桌面忽略 Web 会话通知，并在旧流结束后根据平台通知补�
   })
   const noOp = () => {}
   const noOpAsync = async () => {}
-  let chat!: ReturnType<typeof useChatConversation>
+  let chat!: ReturnType<typeof useChatSession>
   const pinia = createPinia()
   const app = createApp({
     setup() {
-      chat = useChatConversation({
+      chat = useChatSession({
         composerRef: ref(null), messageListRef: ref(null), pendingAtt: ref([]),
         refreshAfterTools: noOpAsync, playIncomingMessageSfx: noOp,
         onSyncSmallH: noOp,
@@ -105,10 +105,10 @@ it('Web 接入会话接口后仍补读历史并续接实时运行', async () => 
   const noOp = () => {}
   const noOpAsync = async () => {}
   const pinia = createPinia()
-  let chat!: ReturnType<typeof useChatConversation>
+  let chat!: ReturnType<typeof useChatSession>
   const app = createApp({
     setup() {
-      chat = useChatConversation({
+      chat = useChatSession({
         composerRef: ref(null), messageListRef: ref(null), pendingAtt: ref([]),
         refreshAfterTools: noOpAsync, playIncomingMessageSfx: noOp,
         onSyncSmallH: noOp,
@@ -150,11 +150,11 @@ it('上翻立即取消待执行的贴底，回到底部后恢复跟随', async (
   const scrollToBottom = vi.fn()
   const cancelScroll = vi.fn()
   const list = { el, scrollToBottom, cancelScroll, getVirtualRangeStart: () => 12 }
-  const chatList: Parameters<typeof useChatConversation>[0]['messageListRef'] = ref(null)
-  let chat!: ReturnType<typeof useChatConversation>
+  const chatList: Parameters<typeof useChatSession>[0]['messageListRef'] = ref(null)
+  let chat!: ReturnType<typeof useChatSession>
   const app = createApp({
     setup() {
-      chat = useChatConversation({
+      chat = useChatSession({
         composerRef: ref(null), messageListRef: chatList, pendingAtt: ref([]),
         refreshAfterTools: async () => {}, playIncomingMessageSfx: () => {},
         onSyncSmallH: () => {},
@@ -190,10 +190,10 @@ it('上翻立即取消待执行的贴底，回到底部后恢复跟随', async (
 
 it('切换会话时隔离附件草稿，迟到的上传归回原会话', () => {
   const pendingAtt = ref<import('@/components/common/gugu-chat/chatTypes').ChatFile[]>([])
-  let chat!: ReturnType<typeof useChatConversation>
+  let chat!: ReturnType<typeof useChatSession>
   const app = createApp({
     setup() {
-      chat = useChatConversation({
+      chat = useChatSession({
         composerRef: ref(null), messageListRef: ref(null), pendingAtt,
         refreshAfterTools: async () => {}, playIncomingMessageSfx: () => {}, onSyncSmallH: () => {},
       })

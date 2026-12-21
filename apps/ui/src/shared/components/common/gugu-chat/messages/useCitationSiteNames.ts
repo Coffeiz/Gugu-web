@@ -1,7 +1,7 @@
 import { computed, inject, shallowRef, watch } from 'vue'
 import { post } from '@/api/client'
 import { pLimit } from '@/utils/concurrency'
-import { chatCitationSiteKey } from '../conversation/chatPresentationAccess'
+import { chatCitationSiteKey } from '../messages/chatPresentationAccess'
 import type { ChatSource } from '../sessions/chatSources'
 
 const fetchName = pLimit(3)

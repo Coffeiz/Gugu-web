@@ -4,14 +4,14 @@ import { sql, type Kysely } from 'kysely'
 import { CoreError } from '../../contracts/error.js'
 import type { Database } from '../../data/schema.js'
 
-export const conversationPinCommand = z.discriminatedUnion('operation', [
+export const sessionPinCommand = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('list') }),
   z.strictObject({ operation: z.literal('pin'), messageId: z.number().int().positive(), eventId: z.string().min(1).max(256).optional() }),
   z.strictObject({ operation: z.literal('unpin'), pinId: z.string().uuid() }),
 ])
-export type ConversationPinCommand = z.infer<typeof conversationPinCommand>
+export type SessionPinCommand = z.infer<typeof sessionPinCommand>
 
-export interface ConversationPin {
+export interface SessionPin {
   pin_id: string
   message_id: number
   event_id: string
@@ -19,7 +19,7 @@ export interface ConversationPin {
   message: { role: 'assistant' | 'user'; created_at: string; content: string; source?: 'agent' }
 }
 
-export function createConversationPins(db: Kysely<Database>, dialect: 'sqlite' | 'postgres') {
+export function createSessionPins(db: Kysely<Database>, dialect: 'sqlite' | 'postgres') {
   const ownerKey = (owner: string) => dialect === 'sqlite' ? owner.replaceAll('-', '').toLowerCase() : owner
   type Row = {
     pin_id: string; message_id: number; event_id: string; pinned_at: string
@@ -27,7 +27,7 @@ export function createConversationPins(db: Kysely<Database>, dialect: 'sqlite' |
     origin: string | null
   }
   const messageColumns = sql`m.created_at, m.content, m.role, m.origin, (m.content_json IS NULL) AS is_display_body, m.display_timeline`
-  function text(row: Omit<Row, 'pin_id' | 'pinned_at' | 'message_id'>): ConversationPin['message'] | null {
+  function text(row: Omit<Row, 'pin_id' | 'pinned_at' | 'message_id'>): SessionPin['message'] | null {
     const created_at = row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at
     if (!row.event_id) {
       const visible = row.role === 'user'
@@ -50,14 +50,14 @@ export function createConversationPins(db: Kysely<Database>, dialect: 'sqlite' |
       : null
   }
   return {
-    async list(owner: string, session: number, query = '', limit: number | null = 5): Promise<{ items: ConversationPin[]; has_more: boolean }> {
+    async list(owner: string, session: number, query = '', limit: number | null = 5): Promise<{ items: SessionPin[]; has_more: boolean }> {
       const match = query.trim().toLowerCase()
       const { rows } = await sql<Row>`SELECT p.id AS pin_id, m.id AS message_id, p.event_id, p.pinned_at, ${messageColumns}
         FROM conversation_pins p JOIN conversation_sessions s ON s.id=p.session_id
         JOIN conversation_messages m ON m.id=p.message_id AND m.session_id=s.id
         WHERE s.user_id=${ownerKey(owner)} AND s.id=${session}
         ORDER BY p.pinned_at DESC,p.id DESC`.execute(db)
-      const items: ConversationPin[] = []
+      const items: SessionPin[] = []
       for (const row of rows) {
         const message = text(row)
         if (!message || (match && !message.content.toLowerCase().includes(match))) continue
@@ -84,10 +84,10 @@ export function createConversationPins(db: Kysely<Database>, dialect: 'sqlite' |
     },
   }
 }
-export type ConversationPins = ReturnType<typeof createConversationPins>
+export type SessionPins = ReturnType<typeof createSessionPins>
 
-export async function applyConversationPinCommand(store: ConversationPins, owner: string, session: number, input: unknown) {
-  const command = conversationPinCommand.safeParse(input)
+export async function applySessionPinCommand(store: SessionPins, owner: string, session: number, input: unknown) {
+  const command = sessionPinCommand.safeParse(input)
   if (!command.success || !Number.isSafeInteger(session) || session < 1)
     throw new CoreError('invalid_request', '置顶请求无效')
   if (command.data.operation === 'pin') await store.pin(owner, session, command.data.messageId, command.data.eventId)

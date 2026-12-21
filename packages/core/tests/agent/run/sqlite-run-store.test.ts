@@ -16,7 +16,7 @@ import { createAgentRunCodec } from '../../../src/agent/run/codec.js'
 import { createDesktopAgentEventReader } from '../../../src/runtime/desktop-agent-events.js'
 import { createDesktopMemoryFiles } from '../../../src/agent/memory/desktop-files.js'
 import { createSqliteRememberMemory } from '../../../src/agent/memory/sqlite.js'
-import { compactDesktopConversation } from '../../../src/runtime/desktop-manual-compaction.js'
+import { compactDesktopSession } from '../../../src/runtime/desktop-manual-compaction.js'
 import { applyRememberEdit } from '../../../src/agent/memory/remember.js'
 import { settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun } from '../../../src/agent/run/sqlite-recovery.js'
 import { loadSqliteAgentRunSecret } from '../../../src/agent/run/sqlite-secret.js'
@@ -30,7 +30,7 @@ import { selectSessionHistory, restoreHistoryForRequest } from '../../../src/age
 import { formatAgentHistoryMessageTime } from '../../../src/agent/context/history/time.js'
 import { contentText } from '../../../src/agent/context/compaction.js'
 import { MessageArea, stableJson } from '../../../src/agent/context/history/canonical-history.js'
-import { createConversationRagSource } from '../../../src/agent/rag/conversation-index-source.js'
+import { createSessionRagSource } from '../../../src/agent/rag/session-index-source.js'
 import { createSqlRagRebuildWorker } from '../../../src/agent/rag/rebuild-worker.js'
 import { writeSqliteAgentHistory } from '../../../src/agent/run/sqlite-history.js'
 import { contextAccessScopeHash, createCanonicalSourceLoader } from '../../../src/agent/context/prepare.js'
@@ -649,7 +649,7 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
         { role: 'assistant', text: '合成回复', runId },
       ])
       const rebuildConversation = createSqlRagRebuildWorker(runtime.db, 'sqlite', {
-        conversation: createConversationRagSource(runtime.db, 'sqlite'),
+        conversation: createSessionRagSource(runtime.db, 'sqlite'),
       })
       expect(await rebuildConversation()).toBe('ready')
       const indexed = await sql<{ content: string }>`SELECT content FROM knowledge_index_entries
@@ -1116,7 +1116,7 @@ it.each([
       expect(restored.at(-1)?.roundId).toBe('round-12')
       if (anchorCompacted || status !== 'completed') return
       const empty = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成空会话'))
-      const noPlan = await compactDesktopConversation(db, ownerId, empty.id, {
+      const noPlan = await compactDesktopSession(db, ownerId, empty.id, {
         provider: 'local', api_format: 'openai', base_url: 'http://127.0.0.1:1/v1', model: 'synthetic',
       }, { text: '/compact', clientId: randomUUID() }, randomUUID(), new AbortController().signal, {
         snapshot() { throw new Error('空历史不应建立模型连接') },

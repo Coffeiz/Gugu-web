@@ -5,7 +5,7 @@ import { useScheduleAccess } from '@/services/scheduleAccess'
 import { accountBoundaryEpoch } from '@/utils/accountBoundary'
 import { sanitizeChatHtml } from '@/utils/markdown'
 import { objectCardFact, objectCardLoading } from './chatObjectCards'
-import { chatCalendarEventsKey, type ChatCalendarEvent } from '../../conversation/chatPresentationAccess'
+import { chatCalendarEventsKey, type ChatCalendarEvent } from '../../messages/chatPresentationAccess'
 
 function eventCards(root: HTMLElement) {
   return [...root.querySelectorAll<HTMLAnchorElement>('a.chat-object-card[data-object-type="event"]')].flatMap(card => {

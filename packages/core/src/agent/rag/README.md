@@ -282,7 +282,7 @@ $$
 | calendar | `calendar-source.ts` + `adapters/calendar.ts` | Core 日历读取端口，owner 限定 | 三行头部「活动 / 日期 / 时间」+ 描述，空描述整行省略 |
 | note | `note-source.ts` + `adapters/note.ts` | Mind 便签读取服务 | 标题 + `content_plain`（缺失时回落 `content_md`），空标题回落「便签」 |
 | scheduled_task | `scheduled-task-source.ts` + `adapters/scheduled-tasks.ts` | 定时任务共享读取服务 | 固定四行：任务 / 计划 / 状态 / payload（空 payload 保留换行） |
-| conversation | `conversation-index-source.ts`（重建）、`conversation-source.ts`（检索） | 持久重建按 owner 读摘要与消息，保留 baseline、角色、群 scope 与相邻上下文 | 排序用 `ranking_text`（正文），展示用 `context_text`（前文 + 当前 + 后文） |
+| conversation | `session-index-source.ts`（重建）、`session-source.ts`（检索） | 持久重建按 owner 读摘要与消息，保留 baseline、角色、群 scope 与相邻上下文 | 排序用 `ranking_text`（正文），展示用 `context_text`（前文 + 当前 + 后文） |
 | canvas | `canvas-source.ts` + `adapters/canvas.ts` | Mind `listForRag`，按稳定 ID 分页 | 存活画布 / 项 / 节点约束 |
 | knowledge | `knowledge-source.ts` | Host 注入的 owner 授权 FS 读取 Markdown 主数据；DB 只存索引投影 | 复用 `AgentKnowledgeReadStore`，保留 summary / keywords / scope / metadata |
 | memory | `memory-loader.ts`、`memory-source.ts`、`memory-scope-state.ts` | Host 以 owner 限定枚举 `memory_reflection_cursors`；Core 从 owner-bound FS 读索引 / legacy / group / member 文件 | 完整 owner/scope 状态与 tombstone 由 SQL reader 复核 |

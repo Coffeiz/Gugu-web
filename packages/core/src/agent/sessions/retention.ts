@@ -7,7 +7,7 @@ const batchSize = 500
 const pendingRunPrefix = 'im-pending:'
 
 /** 分批裁剪摘要覆盖范围内的历史，每批提交后才尝试回收不再被引用的附件。 */
-export function createSqlConversationHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'postgres' | 'sqlite',
+export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'postgres' | 'sqlite',
   removeUnreferenced?: (ownerId: string, storageKey: string) => Promise<boolean>) {
   return async (rawOwnerId: string, sessionId: number): Promise<void> => {
     const owner = dataContext(rawOwnerId).ownerId

@@ -1089,12 +1089,12 @@ describe('Harness Run生命周期与持久化边界', () => {
 })
 
 it('历史对话工具的实际结果进入 Agent 后续轮次',async()=>{
- const {createConversationReadTool}=await import('../../../src/agent/tools/conversations/index.js')
+ const {createSessionHistoryReadTool}=await import('../../../src/agent/tools/sessions/index.js')
  const {createToolRegistry}=await import('../../../src/agent/tools/registry.js')
  const call={id:'read-history',name:'read_conversation',input:{session_id:7}}
  const f=fixture([[{type:'complete',text:'',calls:[call]}],[{type:'complete',text:'完成',calls:[]}]])
  const read=vi.fn(async()=>({session_id:7,title:'合成历史',source:'web',messages:[{role:'你',content:'合成正文'}]}))
- f.ports.tools=createToolRegistry({tools:[createConversationReadTool({read})],authorize:async()=>true}).tools
+ f.ports.tools=createToolRegistry({tools:[createSessionHistoryReadTool({read})],authorize:async()=>true}).tools
  f.ports.context.afterTool=async(context,_call,result)=>[...context,result.kind==='completed'?JSON.stringify(result.value):'unknown']
  const {state}=await collect(f.harness.start(identity))
  expect(state.status).toBe('completed')

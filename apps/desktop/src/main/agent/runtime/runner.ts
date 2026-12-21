@@ -9,8 +9,8 @@ import { cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isC
 import { desktopMediaTools } from '../media-tools.js'
 import { stageDesktopToolAudio } from '../media-transcription.js'
 import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media/video'
-import { createUnpinMessageTool } from '#core-source/agent/tools/conversations/pins.js'
-import { createConversationPins } from '#core-source/agent/sessions/pins.js'
+import { createUnpinMessageTool } from '#core-source/agent/tools/sessions/pins.js'
+import { createSessionPins } from '#core-source/agent/sessions/pins.js'
 import { imAskUserPolicy } from '#core-source/agent/interactions/prompt-description.js'
 import { createCurrentTurnImageReferences, resolveCurrentTurnImages, resolveCurrentTurnTextAttachments, type CurrentTurnAttachment } from '#core-source/agent/attachments/current-turn.js'
 import { readDesktopChatAttachmentDrafts } from '#core-source/agent/attachments/desktop-store.js'
@@ -33,7 +33,7 @@ import { imAllowsBuiltinSkill } from '#core-source/agent/scenes/im/index.js'
 import { desktopScheduleImConnection, desktopScheduleImPlatforms } from '#core-source/tasks/desktop-im.js'
 import { cleanupDesktopDownloadStaging, createDesktopWebDownload } from '#core-source/runtime/desktop-web-download.js'
 import { createAgentWebEgress } from '#core-source/agent/tools/web/streamed-http-get.js'
-import { createSqlAgentConversationSessionsReader } from '#core-source/agent/sessions/session-tools.js'
+import { createSqlAgentSessionDirectoryReader } from '#core-source/agent/sessions/session-tools.js'
 import { createSqliteAgentExecutionPhaseReader, manageDesktopSessionShellMode } from '#core-source/agent/sessions/desktop.js'
 import { droppedFileReferenceId, readDesktopTurnReferences, workspaceFileReferenceId } from '#core-source/agent/sessions/desktop-references.js'
 import { openDroppedFile, readDroppedFileExcerpt } from '#core-source/runtime/desktop-file-excerpt.js'
@@ -100,8 +100,8 @@ import { createLocalAgentKnowledgeWritePort, createLocalAgentKnowledgeDeletePort
 import { createLocalAgentKnowledgeReadStore } from '#core-source/agent/knowledge/local-store.js'
 import { createOwnerAgentKnowledgeReadPort } from '#core-source/agent/knowledge/read-port.js'
 import { desktopReadPorts } from '#core-source/agent/tools/web/desktop-read.js'
-import { createSqlAgentConversationTextReader } from '#core-source/agent/sessions/data.js'
-import { createCoreAgentConversationSearchPort } from '#core-source/agent/sessions/tool-search.js'
+import { createSqlAgentSessionTextReader } from '#core-source/agent/sessions/data.js'
+import { createCoreAgentSessionSearchPort } from '#core-source/agent/sessions/tool-search.js'
 import { createBuiltinSkillDefinitions, formatBuiltinSkillIndex, type BuiltinSkillDefinition } from '#core-source/agent/skills/builtin.js'
 import { createBundledSkillDocuments } from '../../../../../../packages/core/dist/agent/skills/bundled.js'
 import { createAgentSkillRuntimePorts } from '#core-source/agent/skills/runtime.js'
@@ -139,7 +139,7 @@ import { createAgentInteractionDescription } from '#core-source/agent/interactio
 import { createSubagentServiceTools } from '#core-source/agent/tools/subagent/index.js'
 import { createSqliteAgentRunStore } from '#core-source/agent/run/sqlite-store.js'
 import {
-  createCalendarRagSource, createCanvasRagSource, createConversationRagSource, createMemoryRagSource,
+  createCalendarRagSource, createCanvasRagSource, createSessionRagSource, createMemoryRagSource,
   createKnowledgeRagSource, createNoteRagSource, createProjectRagSource, createScheduledTaskRagSource,
   createSqlMemoryScopeStateReader,
 } from '#core-source/agent/rag/index.js'
@@ -230,7 +230,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   }
 
   const paidSearchTools = bindDesktopPaidSearchTools(hostRequest, resolveOwnedAttachment, digest)
-  const readConversation = createSqlAgentConversationTextReader(db, 'sqlite')
+  const readSessionHistory = createSqlAgentSessionTextReader(db, 'sqlite')
   const knowledgeStore = createLocalAgentKnowledgeReadStore(knowledgeRoot)
   const readKnowledgeOverview = createAgentKnowledgeOverview(knowledgeStore)
   const running = new Map<number, { runId: string; cancel(): Promise<unknown>; done: Promise<void> }>()
@@ -301,7 +301,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     calendar: createCalendarRagSource(createKyselyCalendarReadPort(db, 'sqlite')),
     note: createNoteRagSource(createSqlMindNoteReader(db, 'sqlite')),
     scheduled_task: createScheduledTaskRagSource(createKyselyScheduledTaskRagReader(db, 'sqlite')),
-    conversation: createConversationRagSource(db, 'sqlite'),
+    conversation: createSessionRagSource(db, 'sqlite'),
     canvas: createCanvasRagSource(createSqlMindCanvasReader(db, 'sqlite')),
     memory: async (...args: Parameters<typeof memorySource>) => {
       const documents = await memorySource(...args)
@@ -826,7 +826,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           : mediaReaders.openAttachment(identity, reference.attach_id, signal, true)
       },
     })
-    const reader = createSqlAgentConversationSessionsReader(db, 'sqlite', createSqliteAgentExecutionPhaseReader(db))
+    const reader = createSqlAgentSessionDirectoryReader(db, 'sqlite', createSqliteAgentExecutionPhaseReader(db))
     const sessions = {
       ...reader,
       async target(identity: RunIdentity, id: number, signal: AbortSignal) {
@@ -847,7 +847,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       sessionSend: delivery?.sessionSend,
       imageGeneration,
       publishClientsChanged: () => hostRequest('agent.clients.changed', {}),
-      ...(sessionId !== null ? { conversationPins: createConversationPins(db, 'sqlite'), ...(interactive ? { unpinMessage: createUnpinMessageTool(db, 'sqlite', unpinConfirmation) } : {}) } : {}),
+      ...(sessionId !== null ? { sessionPins: createSessionPins(db, 'sqlite'), ...(interactive ? { unpinMessage: createUnpinMessageTool(db, 'sqlite', unpinConfirmation) } : {}) } : {}),
       ...(listMail ? { listMail } : {}),
       ...(sendEmail ? { sendEmail } : {}),
       ...(saveAttachment ? { saveAttachment } : {}),
@@ -932,8 +932,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           return projectRecentAttachments(staged.rows, attached.rows)
         },
       },
-      conversationSearch: createCoreAgentConversationSearchPort({ db, backend: 'sqlite' }),
-      conversations: { read: (identity, id, limit, signal) => readConversation(identity.ownerId, id, limit, signal) },
+      sessionSearch: createCoreAgentSessionSearchPort({ db, backend: 'sqlite' }),
+      sessionHistory: { read: (identity, id, limit, signal) => readSessionHistory(identity.ownerId, id, limit, signal) },
       time: agentClock,
       currentTime: agentClock,
       events: createKyselyCalendarReadPort(db, 'sqlite'),

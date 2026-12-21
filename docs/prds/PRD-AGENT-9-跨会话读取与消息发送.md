@@ -3,7 +3,7 @@
 > 状态：🟡 Web Host 与桌面端的跨会话读取、投递、侧栏与消息展示已接入。桌面隔离 SQLite 与合成 Provider 已验证投递后接收方运行与来源展示字段。浏览器及正式桌面应用的交互手验仍待执行。
 > 创建：2026-12-19
 > 最近更新：2026-12-19
-> 关联模块：`packages/core/src/agent/tools/conversations/`、`packages/core/src/agent/sessions/`、`packages/core/src/agent/context/history/`、`apps/web-host/src/startup/`、`apps/desktop/src/main/agent/`、`apps/ui/src/shared/components/common/gugu-chat/`
+> 关联模块：`packages/core/src/agent/tools/sessions/`、`packages/core/src/agent/sessions/`、`packages/core/src/agent/context/history/`、`apps/web-host/src/startup/`、`apps/desktop/src/main/agent/`、`apps/ui/src/shared/components/common/gugu-chat/`
 > 背景参考：[PRD-AGENT-7 目标任务生命周期与续跑](PRD-AGENT-7-目标任务生命周期与续跑.md)、[PRD-AGENT-8 可组合上下文与子 Agent 运行时](PRD-AGENT-8-可组合上下文与子Agent运行时.md)
 
 ## 0. 实际状态
@@ -161,7 +161,7 @@
 
 ```ts
 /** 历史读取、列表与定位由可信 Host 提供；owner 只取运行身份。 */
-interface ConversationSessionsPort {
+interface SessionDirectoryPort {
   list(identity: RunIdentity, input: { status?: AgentSessionPhase | 'all'; source?: string; limit: number }, signal: AbortSignal): Promise<SessionDirectoryEntry[]>
   read(identity: RunIdentity, input: SessionReadInput, signal: AbortSignal): Promise<SessionReadResult | null>
   target?(identity: RunIdentity, sessionId: number, signal: AbortSignal): Promise<SessionSendTarget | null>
@@ -195,9 +195,9 @@ interface SessionSendGatePort {
 
 ```
 packages/core/src/agent/
-  tools/conversations/sessions.ts         【新增】三工具定义、Schema、预授权投递与回执重放
+  tools/sessions/directory.ts         【新增】三工具定义、Schema、预授权投递与回执重放
   sessions/session-tools.ts               【新增】owner 限定会话读取器与咕咕消息正文投影
-  sessions/data.ts                        【修改】createPostgresAgentConversationSessionsReader
+  sessions/data.ts                        【修改】createPostgresAgentSessionDirectoryReader
   sessions/index.ts                       【修改】导出
   sessions/list.ts                        【修改】executionPhases 端口与 executionPhase 字段
   sessions/state-labels.ts                【修改】会话工具状态标签
@@ -274,7 +274,7 @@ apps/ui/src/shared/components/common/gugu-chat/
 ### Phase 2：Web Host 接线与投递
 
 - [x] `AGENT9-005` 对齐 Postgres 会话读取器输出与工具契约。已支持状态过滤、可信阶段端口和按可展示结果探测分页。Core 类型检查及隔离 SQLite 读取器测试通过；PostgreSQL 宿主接线与验证归 AGENT9-006。
-- [x] `AGENT9-006` Web Host 装配读取器与执行阶段：`startup/agent.ts` 的 `toolPorts` 返回 `sessions`（`createPostgresAgentConversationSessionsReader(pool)`）；`startup/app.ts` 的 `createAgentSessionLister` 传入 `executionPhases: createPostgresAgentExecutionPhaseReader(pool)`；`rag/authorize.ts` 增加 `session_list`/`session_read`/`session_send` 授权集合与开关；`rag/production.ts` 与 `run/reconstruct.ts` 按 `toolPorts.sessions` / `toolPorts.sessionSend` 开启（`tools/configuration.ts` 白名单已含三工具名，无需再改）。验收：模型可调用 `session_list` / `session_read`；会话列表接口返回 `executionPhase`；隔离 PostgreSQL 集成测试通过。
+- [x] `AGENT9-006` Web Host 装配读取器与执行阶段：`startup/agent.ts` 的 `toolPorts` 返回 `sessions`（`createPostgresAgentSessionDirectoryReader(pool)`）；`startup/app.ts` 的 `createAgentSessionLister` 传入 `executionPhases: createPostgresAgentExecutionPhaseReader(pool)`；`rag/authorize.ts` 增加 `session_list`/`session_read`/`session_send` 授权集合与开关；`rag/production.ts` 与 `run/reconstruct.ts` 按 `toolPorts.sessions` / `toolPorts.sessionSend` 开启（`tools/configuration.ts` 白名单已含三工具名，无需再改）。验收：模型可调用 `session_list` / `session_read`；会话列表接口返回 `executionPhase`；隔离 PostgreSQL 集成测试通过。
 - [x] `AGENT9-007` 实现 `session_send` 提交与投递：修复 `session-delivery.ts` 的 3 处编译错误并改为工厂函数（注入 `dispatchSecret`、`dispatchTtlSeconds`）；`commit` 在一个事务内 → 目标会话 `FOR UPDATE` 锁行 → 追加 user 消息（`content_json` 元数据块 + 文本块）→ 写回执行 → `registerAgentRunStartupLocked` + `enqueueAgentRunLocked` → 提交后发布资源变更/通知 worker。验收：目标不可投递时无写入；可投递时写入一条并唤醒；重放返回原回执且不重复写入；目标会话恢复后看到封套。
 - [x] `AGENT9-008` 写明并实现 user 消息可见性规则（带 `content_json` 但无来源会话是否返回）。当前 `projectSessionMessageContent` 对含未知块的 `content_json` 返回 `forwardable=false`，需在 `session-tools.ts` 与 FR-SESSION-02 写明。验收：有单元测试。
 - [x] `AGENT9-012` 落库打 `origin='agent'` 标记。选择新增迁移 0079，为 PostgreSQL 与 SQLite 添加可空 `conversation_messages.origin`。投递写入 `agent`，UI 仍按结构化块读取来源。隔离 PostgreSQL 验证迁移和写入标记。
