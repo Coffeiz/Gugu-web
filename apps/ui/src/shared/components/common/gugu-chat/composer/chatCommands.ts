@@ -1,7 +1,16 @@
-import { agentApi } from '@/services/api'
+import { agentApi, workspacesApi } from '@/services/api'
 import { isAgentCommandHelpArgument } from '@gugu/core/agent/commands/help'
 import { PERSONAL_WORKSPACE_ID, parseAgentCommand, parseDesktopWorkspaceCommand, workspaceOptionsReply } from '@gugu/core/agent/commands/menu'
 import type { ChatWorkspaceAccess } from '../chatTypes'
+
+export const webWorkspaceAccess: ChatWorkspaceAccess = {
+  list: async () => (await workspacesApi.status()).items.filter(item => item.enabled),
+  select: (id: number, workspaceId: number | string) => {
+    if (workspaceId === PERSONAL_WORKSPACE_ID) return workspacesApi.unbind(id)
+    if (typeof workspaceId !== 'number') throw new Error('工作区标识无效')
+    return workspacesApi.bind(workspaceId, id)
+  },
+}
 
 export function resolveWorkspaceChatCommand(text: string, sessionId: number | null,
   name: string, access: ChatWorkspaceAccess, locked: boolean): ReturnType<ResolveChatCommand> {

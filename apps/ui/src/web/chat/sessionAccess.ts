@@ -1,7 +1,9 @@
+import { webWorkspaceAccess } from '@/components/common/gugu-chat/composer/chatCommands'
 import { agentApi } from '@/services/api'
 import type { ChatSessionAccess } from '@/components/common/gugu-chat/sessions/useChatSession'
 
 export const webChatSessionAccess: ChatSessionAccess = {
+  workspace: webWorkspaceAccess,
   listSessions: agentApi.listSessions,
   readHistory: (id, beforeId) => agentApi.getMessages(id, { beforeId, limit: 50 }),
   readFirstPage: id => agentApi.getMessages(id, { restoreInteractions: true }),

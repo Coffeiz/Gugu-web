@@ -154,8 +154,7 @@ import GuguChatMiniPlayer from './audio/GuguChatMiniPlayer.vue'
 import GuguChatSidebar from './sessions/GuguChatSidebar.vue'
 import GuguChatBindDialog from './im/GuguChatBindDialog.vue'
 import GuguChatWindow from './window/GuguChatWindow.vue'
-import { PERSONAL_WORKSPACE_ID } from '@gugu/core/agent/commands/menu'
-import { resolveWorkspaceChatCommand, type ResolveChatCommand } from './composer/chatCommands'
+import { webWorkspaceAccess, resolveWorkspaceChatCommand, type ResolveChatCommand } from './composer/chatCommands'
 import { CHAT_REF_ACCEPTS, CHAT_REF_FAB_SURFACE_ID, findPendingTextInteractionId, type ChatMessage, type ChatFile, type ChatReference, type QueuedMessagePayload, type ImPlatformKey } from './chatTypes'
 import { runtime } from '@/interaction/runtime'
 import { useRuntimeAction } from '@/interaction/runtime/vue'
@@ -692,14 +691,7 @@ const {
   animateGreeting,
 } = activeSession
 
-const workspaceAccess = computed(() => props.sessionAccess ? props.sessionAccess.workspace : {
-  list: async () => (await workspacesApi.status()).items.filter(item => item.enabled),
-  select: (id: number, workspaceId: number | string) => {
-    if (workspaceId === PERSONAL_WORKSPACE_ID) return workspacesApi.unbind(id)
-    if (typeof workspaceId !== 'number') throw new Error('工作区标识无效')
-    return workspacesApi.bind(workspaceId, id)
-  },
-})
+const workspaceAccess = computed(() => props.sessionAccess ? props.sessionAccess.workspace : webWorkspaceAccess)
 function updateSessionWorkspace(id: number, name: string | null) {
   const session = sessions.value.find(item => item.id === id)
   if (session) session.workspaceName = name
@@ -825,7 +817,7 @@ async function runChatCommand(): Promise<boolean> {
   const ownerSession = sessionId.value
   const generation = getViewGeneration()
   const execute = props.resolveChatCommand?.(draft.trim(), ownerSession)
-    ?? (!props.sessionAccess && workspaceAccess.value
+    ?? (workspaceAccess.value === webWorkspaceAccess
       ? resolveWorkspaceChatCommand(draft.trim(), ownerSession, currentSessionWorkspaceName.value ?? t('filesUi.personalFiles'),
         workspaceAccess.value, isGroupSession.value || streaming.value)
       : undefined)

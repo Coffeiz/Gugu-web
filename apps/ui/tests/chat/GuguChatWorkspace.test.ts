@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { webChatSessionAccess } from '@web/chat/sessionAccess'
+import { workspacesApi } from '@/services/api'
+import { PERSONAL_WORKSPACE_ID } from '@gugu/core/agent/commands/menu'
 import { expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
@@ -39,5 +42,23 @@ it('会话顶栏通过同一个选择器切换已登记目录和个人文件', a
   } finally {
     app.unmount()
     host.remove()
+  }
+})
+
+it('Web Host 顶栏仅列出启用项，切回个人文件时解除当前会话绑定', async () => {
+  const access = webChatSessionAccess.workspace!
+  vi.spyOn(workspacesApi, 'status').mockResolvedValue({
+    items: [{ id: 7, name: '可用', enabled: true }, { id: 8, name: '停用', enabled: false }],
+  } as Awaited<ReturnType<typeof workspacesApi.status>>)
+  const bind = vi.spyOn(workspacesApi, 'bind').mockResolvedValue(undefined)
+  const unbind = vi.spyOn(workspacesApi, 'unbind').mockResolvedValue(undefined)
+  try {
+    expect((await access.list(42)).map(row => row.id)).toEqual([7])
+    await access.select(42, 7)
+    expect(bind).toHaveBeenCalledWith(7, 42)
+    await access.select(42, PERSONAL_WORKSPACE_ID)
+    expect(unbind).toHaveBeenCalledWith(42)
+  } finally {
+    vi.restoreAllMocks()
   }
 })

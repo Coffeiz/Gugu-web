@@ -238,8 +238,10 @@ function onFocusOut(event: FocusEvent) {
 }
 .subagent-popover, .subagent-preview {
   padding: var(--space-sm); border: 1px solid var(--popup-surface-border);
-  border-radius: var(--radius-sm); background: var(--surface-card-solid);
-  box-shadow: var(--popup-surface-shadow);
+  border-radius: var(--popup-surface-radius); background: var(--popup-surface-bg);
+  box-shadow: var(--popup-surface-shadow), inset 0 1px 0 var(--popup-surface-highlight);
+  backdrop-filter: var(--popup-surface-blur);
+  -webkit-backdrop-filter: var(--popup-surface-blur);
   color: var(--content-primary); font-size: var(--font-size-xs);
 }
 .subagent-heading { font-weight: 600; }
