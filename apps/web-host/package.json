@@ -1,6 +1,6 @@
 {
   "name": "@gugu/web-host",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.2",
   "private": true,
   "files": ["dist", "deploy/production-entry.mjs"],
   "type": "module",

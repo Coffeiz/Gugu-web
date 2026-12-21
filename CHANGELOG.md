@@ -8,6 +8,42 @@ The first entry is a snapshot of the 2.0 beta at `dea4ba37c`. The date marks the
 
 ## [Unreleased]
 
+## [2.0.0-beta.2] - 2026-12-21
+
+### What's New
+
+#### New Features
+
+- Choose default chat, speech recognition and image models from your own settings or Web Host presets, including on a connected desktop.
+
+#### Improvements
+
+- [Web Host] Registration emails now highlight the verification code and use the updated Gugu logo.
+- Onboarding now shows smoother project, calendar and chat demos with layouts tailored to each platform.
+- [Web Host] Admin model credentials are encrypted at rest. Self-hosted users no longer have six-hour or weekly model quotas.
+
+#### Fixes
+
+- [Desktop] Appearance preferences are saved locally when cloud sync is unavailable on your plan.
+- Retry the latest failed chat message without losing your draft.
+
+### 更新内容
+
+#### 新功能
+
+- 网页端和连接 Web Host 的桌面端都能从个人配置和管理员预设中选择默认对话、语音识别和生图模型。
+
+#### 改进
+
+- [Web Host] 注册邮件突出显示验证码，并使用新版咕咕标识。
+- 新手引导更新项目、日历和聊天演示，画面适配桌面端与网页版。
+- [Web Host] 管理员配置的模型凭据加密保存。自部署用户不再受六小时和每周模型额度限制。
+
+#### 修复
+
+- [Desktop] 账号没有云同步权益时，配色等通用设置仍可保存在本机。
+- 重试最近一条发送失败的消息时，输入框里的草稿会保留。
+
 ## [2.0.0-beta.1] - 2026-12-20
 
 ### What's New
