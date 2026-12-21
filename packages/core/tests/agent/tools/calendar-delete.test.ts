@@ -35,7 +35,7 @@ beforeEach(async () => {
 })
 afterEach(async () => { await core?.close(); if (folder) await rm(folder, { recursive: true, force: true }) })
 
-function registry(claim = true, capture?: (targets: unknown) => void, mutate?: (tx: Parameters<CalendarDeleteConfirmationPort['claim']>[0]) => Promise<void>, undoContextId?: string) {
+function registry(claim = true, capture?: (targets: unknown) => void, mutate?: (tx: Parameters<CalendarDeleteConfirmationPort['claim']>[0]) => Promise<void>, undoContextId?: string, automatic?: CalendarDeleteConfirmationPort['automatic']) {
   let preparedDigest: string | null = null, preparedTargets: unknown = null
   const gate = {
     async prepare(toolCall: ToolCall, _scope: unknown, inputDigest: string, targets: unknown) {
@@ -48,9 +48,10 @@ function registry(claim = true, capture?: (targets: unknown) => void, mutate?: (
         : { ok: false as const, code: 'confirmation_rejected' as const }
     },
   } as unknown as CalendarDeleteConfirmationPort['gate']
-  const confirmation: CalendarDeleteConfirmationPort = { gate, async claim(tx) { claims++; await mutate?.(tx); return claim } }
+  const confirmation: CalendarDeleteConfirmationPort = { gate, automatic, async claim(tx) { claims++; await mutate?.(tx); return claim } }
   const tool = createCalendarDeleteTool(createCalendarDeletePort(core, async event => { published.push(event) }, confirmation, undoContextId))
-  return createToolRegistry({ tools: [tool], authorize: async () => allowed })
+  return createToolRegistry({ groups: [{ id: 'calendar', name: '日历', tools: [tool] }],
+    confirmationGatedDestructiveTools: [tool], authorize: async () => allowed })
 }
 
 it('标题候选先冻结目标；确认后同一事务软删事件、停用提醒并记录可撤销快照', async () => {
@@ -173,4 +174,23 @@ it('桌面日历能够找到聊天工具删除后的撤销记录', async () => {
   const records = await core.db.selectFrom('undo_operations').select('undo_context_id')
     .where('undo_context_id', '=', DESKTOP_CALENDAR_UNDO_CONTEXT).execute()
   expect(records).toHaveLength(1)
+})
+
+it('自动模式软删日历仍要通过事务授权并保存撤销记录', async () => {
+  let granted = false
+  const tools = registry(false, undefined, undefined, undefined, { enabled: async () => true, authorize: async () => granted })
+  expect(await tools.tools.dispatch(call({ event_id: 1 }, 'denied'), scope())).not.toMatchObject({ successful: true })
+  expect(published).toHaveLength(0)
+  granted = true
+  expect(await tools.tools.dispatch(call({ event_id: 1 }), scope())).toMatchObject({ successful: true, mutated: true })
+  expect(claims).toBe(0)
+  expect((await sql`SELECT id FROM undo_operations`.execute(core.db)).rows).toHaveLength(1)
+  expect(published).toHaveLength(2)
+})
+
+it('关闭日历分组后不能通过自动模式删除事件', async () => {
+  const tools = registry(true, undefined, undefined, undefined, { enabled: async () => true, authorize: async () => true })
+  tools.configure({ groups: { calendar: false } })
+  expect(await tools.tools.dispatch(call({ event_id: 1 }), scope())).not.toMatchObject({ successful: true })
+  expect(published).toHaveLength(0)
 })

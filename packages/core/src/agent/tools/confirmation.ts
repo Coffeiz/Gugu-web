@@ -15,9 +15,14 @@ export type TrashAction = 'delete_item' | 'restore_file' | 'restore_folder' | 'p
 
 /** 仅可恢复的文件操作能自动批准。权限授权与永久删除不享受此豁免。 */
 export async function trashApprovalMode(action: TrashAction, scope: Pick<ToolScope, 'resolution'>, automatic: () => Promise<boolean>) {
+  return reversibleApprovalMode(action, scope, automatic)
+}
+
+export async function reversibleApprovalMode(action: TrashAction | 'delete_event' | 'delete_skill',
+  scope: Pick<ToolScope, 'resolution'>, automatic?: () => Promise<boolean>) {
   const replay = scope.resolution != null
-  const reversible = action === 'delete_item' || action === 'restore_file' || action === 'restore_folder'
-  const auto = !replay && reversible && await automatic()
+  const reversible = ['delete_item', 'restore_file', 'restore_folder', 'delete_event', 'delete_skill'].includes(action)
+  const auto = !replay && reversible && await automatic?.()
   return actionApprovalMode(auto ? 'never' : 'ask', true, replay)
 }
 

@@ -15,7 +15,7 @@ import type { SqlDataRuntime } from '../../../data/runtime.js'
 import { createBorrowedKyselyCalendarMutationStores } from '../../../calendar/mutation-store.js'
 import { deleteCalendarEvents, EventDeleteError } from '../../../calendar/application/event-delete.js'
 import type { CalendarEventDeletePublication } from '../../../calendar/application/event-delete.js'
-import { createConfirmationGate, type ConfirmationClaimReference, type ConfirmationTargetSnapshot } from '../confirmation.js'
+import { reversibleApprovalMode, createConfirmationGate, type ConfirmationClaimReference, type ConfirmationTargetSnapshot } from '../confirmation.js'
 import type { RunIdentity, ToolCall, ToolResult } from '../../models.js'
 import { agentCalendarEventResponse } from '../../../calendar/application/event-read.js'
 import type { CalendarAgentReadPort, createAgentCalendarReader } from '../../../calendar/application/event-read.js'
@@ -369,6 +369,10 @@ export function createCalendarEventUpdateTool(port: CalendarEventUpdateToolPort)
 }
 
 export interface CalendarDeleteConfirmationPort {
+  automatic?: {
+    enabled(): Promise<boolean>
+    authorize(tx: Transaction<Database>, identity: RunIdentity, signal: AbortSignal): Promise<boolean>
+  }
   gate: ReturnType<typeof createConfirmationGate>
   /** 必须在事件写入和操作收据所在的同一事务中核验目标并单次 claim。 */
   claim(tx: Transaction<Database>, reference: ConfirmationClaimReference, signal: AbortSignal): Promise<boolean>
@@ -497,13 +501,14 @@ export function createCalendarDeletePort(
     if (targets.error) return { kind: 'completed', successful: false, mutated: false, value: { error: targets.error, ...(targets.candidates ? { candidates: targets.candidates } : {}) } }
     if (!confirmation) return { kind: 'completed', successful: false, mutated: false, value: { error: '日历事件删除需要可信确认能力' } }
     const params = { args: input.args }, inputDigest = digest(params)
-    if (input.scope.resolution === null) {
+    const mode = await reversibleApprovalMode('delete_event', input.scope, confirmation.automatic?.enabled)
+    if (mode === 'request') {
       const prepared = await confirmation.gate.prepare(input.call, input.scope, inputDigest, targets.snapshot)
       return prepared.ok ? { kind: 'waiting', interaction: prepared.value }
         : { kind: 'completed', successful: false, mutated: false, value: { error: '日历事件删除确认无效或已过期' } }
     }
-    const verified = await confirmation.gate.verify(input.call, input.scope, inputDigest, targets.snapshot)
-    if (!verified.ok) return { kind: 'completed', successful: false, mutated: false, value: { error: '日历事件删除确认无效或已过期' } }
+    const verified = mode === 'execute' ? null : await confirmation.gate.verify(input.call, input.scope, inputDigest, targets.snapshot)
+    if (verified && !verified.ok) return { kind: 'completed', successful: false, mutated: false, value: { error: '日历事件删除确认无效或已过期' } }
     const key = operationCoordinate(input)
     const publications: CalendarEventDeletePublication[] = []
     let callbackError: unknown
@@ -511,7 +516,9 @@ export function createCalendarDeletePort(
       const receipt = await core.operationWithTransaction(key.context, key.operationId, 'agent.calendar.delete', params, async tx => {
         try {
           input.signal.throwIfAborted()
-          if (!await confirmation.claim(tx, verified.value, input.signal)) throw new Error('日历事件删除确认已使用或目标已变化')
+          const approved = verified ? await confirmation.claim(tx, verified.value, input.signal)
+            : await confirmation.automatic?.authorize(tx, input.identity, input.signal)
+          if (!approved) throw new Error('日历事件删除确认已使用或目标已变化')
           const current = await resolveCalendarDeleteTarget({ db: tx, backend: core.backend }, input.identity.ownerId, { event_ids: targets.ids }, input.signal)
           if (current.error || current.snapshot.targetsDigest !== targets.snapshot.targetsDigest || current.snapshot.versionsDigest !== targets.snapshot.versionsDigest)
             throw new Error('日历事件删除确认已使用或目标已变化')
@@ -559,9 +566,9 @@ export async function describeCalendarDeleteTargets(
 export function createCalendarDeleteTool(port: CalendarDeletePort): ToolDefinition {
   const request = (args: z.infer<typeof calendarDeleteSchema>, identity: RunIdentity, roundId: string, toolCallId: string): CalendarDeleteRequest => ({ identity, roundId, toolCallId, args })
   return {
-    definition: { name: 'delete_event', schema: { type: 'function', function: { name: 'delete_event', description: '软删除一个或多个日历事件及其提醒；执行前需确认，可在当前对话撤销。单项支持 event_id 或事件标题 event，批量传 event_ids。',
+    definition: { name: 'delete_event', schema: { type: 'function', function: { name: 'delete_event', description: '软删除一个或多个日历事件及其提醒；普通模式需确认，可在当前对话撤销。单项支持 event_id 或事件标题 event，批量传 event_ids。',
       parameters: { type: 'object', properties: { event_id: { type: 'integer' }, event_ids: { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'integer' } }, event: { type: 'string' }, on_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } } } } } },
-    effect: 'write', requiresInteraction: true, confirmationReplay: true, validate: input => calendarDeleteSchema.safeParse(input),
+    effect: 'write', destructive: true, requiresInteraction: true, confirmationReplay: true, validate: input => calendarDeleteSchema.safeParse(input),
     execute(input, scope, call) { return port.apply({ ...request(input as z.infer<typeof calendarDeleteSchema>, scope.identity, scope.roundId, call.id), signal: scope.signal, call, scope }) },
     reconcile(input, identity, call) { return port.reconcile(request(input as z.infer<typeof calendarDeleteSchema>, identity, identity.roundId, call.id)) },
   }

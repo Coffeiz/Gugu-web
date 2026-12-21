@@ -631,7 +631,8 @@ it('文件技能删除在确认通过前不触发删除端口', async () => {
     const remove = vi.fn(async () => ({ kind: 'completed' as const, successful: true, mutated: true, value: {} }))
     const reconcile = vi.fn(async () => ({ kind: 'unknown' as const }))
     const confirmation = { gate: { prepare, verify }, claim: vi.fn() } as unknown as Parameters<typeof createFileSkillDeleteTool>[1]
-    const tool = createFileSkillDeleteTool(root, confirmation, { remove, reconcile })
+    let automatic = false
+    const tool = createFileSkillDeleteTool(root, confirmation, { remove, reconcile, automatic: async () => automatic })
     expect(tool.destructive).toBe(true)
     const scope = { identity: { ownerId, sessionId: '1', runId: 'run' }, roundId: 'round', signal: new AbortController().signal, resolution: null } as Parameters<typeof tool.execute>[1]
     const input = { id: 'example' }, call = { id: 'call', name: 'delete_skill', input }
@@ -639,6 +640,7 @@ it('文件技能删除在确认通过前不触发删除端口', async () => {
     expect(tool.validate({ id: '../outside' }).success).toBe(false)
     expect((await tool.execute(input, scope, call)).kind).toBe('waiting')
     expect(remove).not.toHaveBeenCalled()
+    automatic = true
     const confirmed = { ...scope, resolution: { status: 'confirmed' } } as unknown as typeof scope
     expect(await tool.execute(input, confirmed, call)).toMatchObject({ kind: 'completed', successful: false })
     expect(remove).not.toHaveBeenCalled()
@@ -647,6 +649,8 @@ it('文件技能删除在确认通过前不触发删除端口', async () => {
     expect(await tool.execute(input, confirmed, call)).toMatchObject({ kind: 'completed', successful: true })
     expect(remove).toHaveBeenCalledOnce()
     expect(remove).toHaveBeenCalledWith(expect.objectContaining({ target: expect.objectContaining({ slug: 'example' }), claim }))
+    expect(await tool.execute(input, scope, call)).toMatchObject({ successful: true })
+    expect(remove).toHaveBeenLastCalledWith(expect.objectContaining({ claim: null }))
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 

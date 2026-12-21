@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createConfirmationGate } from '../../../src/agent/tools/confirmation.js'
+import { createConfirmationGate, reversibleApprovalMode } from '../../../src/agent/tools/confirmation.js'
 import type { ConfirmationBinding, ConfirmationIntent, ConfirmationTargetSnapshot } from '../../../src/agent/tools/confirmation.js'
 import type { ToolScope } from '../../../src/agent/tools/contracts.js'
 
@@ -131,4 +131,16 @@ it('准备等待期间外部修改call不改变返回的确认调用快照', asy
   const prepared = await f.gate.prepare(f.call, f.scope, f.binding.normalizedInputDigest, f.targets)
   expect(prepared.ok && prepared.value.toolCall.id).toBe('call')
   expect(prepared.ok && prepared.value.toolCall.input).toMatchObject({ client_id: 1 })
+})
+
+it('自动批准仅覆盖明确可恢复的操作，永久删除和已有回执不能跳过确认门', async () => {
+  const automatic = vi.fn(async () => true)
+  expect(await reversibleApprovalMode('permanent_delete', { resolution: null }, automatic)).toBe('request')
+  const resolution = { status: 'confirmed' as const, interactionId: 'interaction', receiptId: 'receipt', value: null }
+  expect(await reversibleApprovalMode('delete_event', { resolution }, automatic)).toBe('verify')
+  expect(automatic).not.toHaveBeenCalled()
+  for (const action of ['delete_item', 'restore_file', 'restore_folder', 'delete_event', 'delete_skill'] as const) {
+    expect(await reversibleApprovalMode(action, { resolution: null }, automatic)).toBe('execute')
+    expect(await reversibleApprovalMode(action, { resolution: null })).toBe('request')
+  }
 })

@@ -171,6 +171,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
       return result
     } }
   }
+  const calendarDelete = options.calendarDelete?.confirmation ? createCalendarDeleteTool(options.calendarDelete) : undefined
   const clientDelete = options.clientDelete?.confirmation
     ? publishContactMutation(createClientDeleteTool(options.clientDelete)) : undefined
   const groups: import('./contracts.js').ToolGroupDefinition[] = [
@@ -219,7 +220,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
         ...(options.calendar ? [createListEventsTool(options.calendar)] : []),
         ...(options.calendarCreate ? [createCalendarEventCreateTool(options.calendarCreate)] : []),
         ...(options.calendarUpdate ? [createCalendarEventUpdateTool(options.calendarUpdate)] : []),
-        ...(options.calendarDelete?.confirmation ? [createCalendarDeleteTool(options.calendarDelete)] : []),
+        ...(calendarDelete ? [calendarDelete] : []),
       ] }] : []),
       ...(options.httpGet || options.webDownload ? [{ id: 'web', name: '联网读取', tools: [
         ...(options.httpGet ? [createHttpGetTool(options.httpGet)] : []),
@@ -267,6 +268,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
   const registry: ReturnType<typeof createToolRegistry> = createToolRegistry({
     confirmationGatedDestructiveTool: options.shell,
     confirmationGatedDestructiveTools: [
+      ...(calendarDelete ? [calendarDelete] : []),
       ...(options.unpinMessage ? [options.unpinMessage] : []),
       ...(options.diskTrashTools?.filter(tool => tool.destructive) ?? []),
       ...(options.knowledgeDelete?.destructive ? [options.knowledgeDelete] : []),

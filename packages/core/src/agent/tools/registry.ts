@@ -106,7 +106,8 @@ export function createToolRegistry(options: ToolRegistryOptions): {
   for (const confirmationGated of [...(legacyConfirmation ? [legacyConfirmation] : []), ...options.confirmationGatedDestructiveTools ?? []]) {
     if (!confirmationGated.destructive || !confirmationGated.requiresInteraction || !confirmationGated.confirmationReplay
       || confirmationGated.effect !== 'write') throw new Error('持久确认工具定义无效')
-    register(confirmationGated)
+    // 分组内的同一工具实例保留分组开关。仅同名的其他实例仍按重复注册拒绝。
+    if (!options.groups?.some(group => group.tools.includes(confirmationGated))) register(confirmationGated)
     confirmedEntries.add(entries.get(confirmationGated.definition.name)!)
   }
   const blocked = (tool: ToolDefinition) => tool.destructive && !preauthorizedEntries.has(tool) && !confirmedEntries.has(tool)

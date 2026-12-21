@@ -742,6 +742,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       canvas_disconnect: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_disconnect'),
       canvas_delete: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_delete'),
     }
+    const automaticDeletion = async () => !scheduled && (await readDesktopShellPreferences()).automaticMode
     const calendarConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_event')
     const clientDeleteConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_client')
     const skillDeleteConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_skill',
@@ -874,7 +875,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       ...(core.receipts && interactive ? {
         clientDelete: { ...createClientDeletePort(core, clientDeleteConfirmation), destructive: true },
         skillDelete: createFileSkillDeleteTool(knowledgeRoot, skillDeleteConfirmation,
-          createDurableFileSkillDeletePort({ core, dataRoot: knowledgeRoot, confirmation: skillDeleteConfirmation, authorize: authorizeWrite,
+          createDurableFileSkillDeletePort({ core, dataRoot: knowledgeRoot, confirmation: skillDeleteConfirmation, authorize: authorizeWrite, automatic: automaticDeletion,
             storage: createDesktopAgentSkillDeleteStorage({ core, dataRoot: knowledgeRoot, hostRequest }) })),
       } : {}),
       ...(undoLastAction ? { undoLastAction } : {}),
@@ -940,7 +941,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           identity => `agent:${identity.sessionId}:${identity.runId}`.slice(0, 128)),
         calendarUpdate: createCalendarEventUpdatePort(core, async () => {}, calendarEvents, calendarTargets, undefined,
           identity => `agent:${identity.sessionId}:${identity.runId}`.slice(0, 128)),
-        ...(interactive ? { calendarDelete: createCalendarDeletePort(core, async () => {}, calendarConfirmation,
+        ...(interactive ? { calendarDelete: createCalendarDeletePort(core, async () => {}, { ...calendarConfirmation, automatic: { enabled: automaticDeletion, authorize: authorizeWrite } },
           identity => `agent:${identity.sessionId}:${identity.runId}`.slice(0, 128)) } : {}),
       } : {}),
       scheduledTasks: { list: (identity, signal) => scheduledTasks.agent(identity.ownerId, signal) },

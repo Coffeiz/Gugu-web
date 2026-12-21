@@ -657,6 +657,7 @@ export async function createAgentServices(options: AgentDependencies) {
           skillDelete: createFileSkillDeleteTool(config.storageLocalPath, skillDeleteConfirmation,
             createDurableFileSkillDeletePort({ core, dataRoot: config.storageLocalPath, confirmation: skillDeleteConfirmation,
               authorize: skillAuthorization.authorizeRunWrite,
+              automatic: () => sessionAutomaticMode(lease.identity),
               storage: createWebAgentSkillDeleteStorage({ dataRoot: config.storageLocalPath, async publish(ownerId) {
                 await publisher.publishResourceChanged({ ownerId, resource: 'skills', operation: 'refresh' })
               } }),
@@ -797,6 +798,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const canConfirm = web || (privateIm && imOwner.platform !== 'wechat')
       const confirmation = (action: string) => canConfirm ? makeConfirmation(lease, action, imAuthorize) : undefined
       const { accessVersion, authorizeRunWrite } = ownerAuthorization(lease, imAuthorize)
+      const calendarConfirmation = confirmation('delete_event')
       const unpinConfirmation = confirmation('unpin_message')
       const delivery = createPostgresSessionDelivery({
         pool, db: core.db, dispatchSecret: config.secretKey, dispatchTtlSeconds: 604800,
@@ -830,7 +832,9 @@ export async function createAgentServices(options: AgentDependencies) {
         sessions: delivery ? { ...sessions, receipt: delivery.receipt } : sessions,
         sessionSend: delivery?.sessionSend,
         ...(canConfirm ? { ...confirmedOwnerTools(lease, imAuthorize), mcpManagement: ownerMcpManagement(lease, imAuthorize) } : {}),
-        ...await commonTools(lease, timezone, confirmation('delete_event'), imAuthorize, {
+        ...await commonTools(lease, timezone, calendarConfirmation && {
+          ...calendarConfirmation, automatic: { enabled: () => sessionAutomaticMode(lease.identity), authorize: authorizeRunWrite },
+        }, imAuthorize, {
           create_scheduled_task: confirmation('create_scheduled_task'),
           update_scheduled_task: confirmation('update_scheduled_task'),
         }, () => accessVersion(lease.identity)),

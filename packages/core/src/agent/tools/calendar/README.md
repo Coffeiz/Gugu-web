@@ -91,7 +91,7 @@
 
 ### `delete_event`
 
-软删除一个或多个日历事件及其提醒；执行前需确认，可在当前对话撤销。单项支持 event_id 或事件标题 event，批量传 event_ids。
+软删除一个或多个日历事件及其提醒；普通模式逐次确认，自动模式在事务授权通过后直接执行，可在当前运行中撤销。单项支持 event_id 或事件标题 event，批量传 event_ids。
 
 实现与返回契约见 [createCalendarDeleteTool](./index.ts#L556)。执行类型为 `write`。
 
@@ -101,3 +101,5 @@
 | `event_ids` | 否 | `type='array'`，`maxItems=50`，`items={ type: 'integer' }` |
 | `event` | 否 | `type='string'` |
 | `on_date` | 否 | `type='string'` |
+
+桌面和 Web Host 的日历创建、修改、删除使用同一运行的撤销上下文 `agent:<sessionId>:<runId>`（最多 128 字符）。`undo_last_action` 按此上下文查找，不能只写入会话 ID。

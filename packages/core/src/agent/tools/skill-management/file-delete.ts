@@ -5,7 +5,7 @@ import { stableJson } from '../../context/history/canonical-history.js'
 import type { RunIdentity, ToolCall, ToolResult } from '../../models.js'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
 import type { ClientDeleteConfirmationPort } from '../clients/index.js'
-import type { ConfirmationClaimReference } from '../confirmation.js'
+import { reversibleApprovalMode, type ConfirmationClaimReference } from '../confirmation.js'
 import { readFileSkillDeleteTarget } from './file-delete-target.js'
 
 const inputSchema = z.strictObject({ id: z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u) })
@@ -13,7 +13,8 @@ type Target = Awaited<ReturnType<typeof readFileSkillDeleteTarget>>
 
 /** 删除端口必须在同一事务认领确认与持久收据，并在持有文件锁时再次核验目录摘要。 */
 export interface FileSkillDeletePort {
-  remove(input: { target: Target; claim: ConfirmationClaimReference; scope: ToolScope; call: ToolCall }): Promise<ToolResult>
+  automatic?: () => Promise<boolean>
+  remove(input: { target: Target; claim: ConfirmationClaimReference | null; scope: ToolScope; call: ToolCall }): Promise<ToolResult>
   reconcile(input: { id: string; identity: RunIdentity & { roundId: string }; call: ToolCall }): Promise<ToolResult>
 }
 
@@ -22,7 +23,7 @@ export function createFileSkillDeleteTool(dataRoot: string, confirmation: Client
   const failure = (error: string): ToolResult => ({ kind: 'completed', successful: false, mutated: false, value: { error } })
   return {
     definition: { name: 'delete_skill', schema: { type: 'function', function: {
-      name: 'delete_skill', description: '删除当前用户的文件技能及附属文件，确认后可撤销。',
+      name: 'delete_skill', description: '删除当前用户的文件技能及附属文件，普通模式需确认，删除后可撤销。',
       parameters: { type: 'object', properties: { id: { type: 'string', pattern: '^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$' } }, required: ['id'], additionalProperties: false },
     } } },
     effect: 'write', destructive: true, requiresInteraction: true, confirmationReplay: true,
@@ -45,7 +46,9 @@ export function createFileSkillDeleteTool(dataRoot: string, confirmation: Client
       }
       scope.signal.throwIfAborted()
       const digest = createHash('sha256').update(stableJson({ id })).digest('hex')
-      if (!scope.resolution) {
+      const mode = await reversibleApprovalMode('delete_skill', scope, port.automatic)
+      if (mode === 'execute') return port.remove({ target, claim: null, scope, call })
+      if (mode === 'request') {
         const prepared = await confirmation.gate.prepare(call, scope, digest, target)
         return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : failure('技能删除确认无效或已过期')
       }

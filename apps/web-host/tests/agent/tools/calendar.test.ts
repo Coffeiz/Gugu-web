@@ -358,6 +358,10 @@ test('实际 Core Agent Runtime 续轮日历与画布写入并恢复五项危险
       '画布便签确认前不能产生删除副作用')
     const canvasItemBeforeConfirmation = await runtimeDb.db.selectFrom('mind_canvas_items').select('deleted_at').where('id', '=', 1).executeTakeFirstOrThrow()
     assert.equal(canvasItemBeforeConfirmation.deleted_at, null)
+    const calendarHistory = await runtimeDb.db.selectFrom('undo_operations').select('undo_context_id')
+      .where('resource', '=', 'calendar').execute()
+    assert.ok(calendarHistory.length > 0)
+    assert.ok(calendarHistory.every(row => row.undo_context_id === `agent:${identity.sessionId}:${identity.runId}`))
     const undoCountBeforeCanvas = await runtimeDb.db.selectFrom('undo_operations').select('id').execute().then(rows => rows.length)
     const canvasReceipt = canvasConfirmation.approve('synthetic-canvas-receipt')
     const canvasResumeEvents: RunEvent[] = []

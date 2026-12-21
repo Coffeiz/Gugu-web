@@ -27,6 +27,7 @@ export interface FileSkillDeleteStorage {
 /** 与确认认领共享事务；无收据时在持锁状态恢复文件，避免重复删除。 */
 export function createDurableFileSkillDeletePort(options: {
   core: SqlDataRuntime; dataRoot: string; storage: FileSkillDeleteStorage; confirmation: ClientDeleteConfirmationPort
+  automatic?: () => Promise<boolean>
   authorize(tx: Transaction<Database>, identity: RunIdentity, signal: AbortSignal): Promise<boolean>
 }): FileSkillDeletePort {
   if (!options.core.receipts) throw new Error('删除技能需要持久操作收据')
@@ -59,8 +60,10 @@ export function createDurableFileSkillDeletePort(options: {
     } finally { await options.storage.release?.(key.ownerId, key.operationId).catch(() => {}) }
   }
   return {
+    automatic: options.automatic,
     reconcile,
     async remove({ target, claim, scope, call }) {
+      if (!claim && (scope.resolution != null || !await options.automatic?.())) return failed(denied.message)
       const key = coordinate(target.slug, { ...scope.identity, roundId: scope.roundId }, call)
       let mutation: Awaited<ReturnType<FileSkillDeleteStorage['remove']>> | undefined
       try {
@@ -71,7 +74,9 @@ export function createDurableFileSkillDeletePort(options: {
           const current = await readFileSkillDeleteTarget(options.dataRoot, key.ownerId, key.id)
           if (current.targetsDigest !== target.targetsDigest || current.versionsDigest !== target.versionsDigest)
             throw new CoreError('conflict', '技能删除确认目标已变化')
-          if (!await options.confirmation.claim(tx, claim, scope.signal)) throw denied
+          if (claim) {
+            if (!await options.confirmation.claim(tx, claim, scope.signal)) throw denied
+          }
           mutation = await options.storage.remove(tx, { ...key, packageDigest: target.packageDigest }, scope.signal)
           try {
             if (!await options.authorize(tx, key.identity, scope.signal)) throw denied

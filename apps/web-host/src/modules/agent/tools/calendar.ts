@@ -67,14 +67,16 @@ export function createWebAgentCalendarWritePorts(options: {
   deleteConfirmation?: CalendarDeleteConfirmationPort
 }) {
   const targets = createWebCalendarReminderTargets(options)
+  const { sessionId, runId } = options.lease.identity
+  const undoContext = `agent:${sessionId}:${runId}`.slice(0, 128)
   const events = createKyselyCalendarAgentReadPort(options.core.db, options.core.backend)
   return {
     calendar: createAgentCalendarReader(events),
     events: createKyselyCalendarReadPort(options.core.db, options.core.backend),
-    calendarCreate: createCalendarEventCreatePort(options.core, options.publishCreate, targets),
-    calendarUpdate: createCalendarEventUpdatePort(options.core, options.publishUpdate, events, targets),
+    calendarCreate: createCalendarEventCreatePort(options.core, options.publishCreate, targets, undefined, undoContext),
+    calendarUpdate: createCalendarEventUpdatePort(options.core, options.publishUpdate, events, targets, undefined, undoContext),
     ...(options.publishDelete && options.deleteConfirmation ? {
-      calendarDelete: createCalendarDeletePort(options.core, options.publishDelete, options.deleteConfirmation),
+      calendarDelete: createCalendarDeletePort(options.core, options.publishDelete, options.deleteConfirmation, undoContext),
     } : {}),
   }
 }
