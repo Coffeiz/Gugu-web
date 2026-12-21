@@ -17,6 +17,7 @@ const { t } = useI18n()
 const panelId = useId()
 const anchor = ref<HTMLElement | null>(null)
 const chatWindow = computed(() => anchor.value?.closest('.chat-window'))
+const panels = ref<HTMLElement | null>(null)
 const listWidth = ref(240)
 const detailWidth = ref(270)
 const stackDetails = ref(false)
@@ -129,12 +130,24 @@ function positionPanels() {
   const button = anchor.value.getBoundingClientRect()
   const windowBounds = chatWindow.value.getBoundingClientRect()
   const center = (button.left + button.right) / 2
+  if (panels.value && typeof panels.value.showPopover === 'function') {
+    panels.value.style.left = center + 'px'
+    panels.value.style.top = button.bottom + 'px'
+  }
   listWidth.value = Math.min(240, Math.max(1, 2 * Math.min(center - windowBounds.left - 8, windowBounds.right - center - 8)))
   const leftSpace = center - listWidth.value / 2 - windowBounds.left - 16
   stackDetails.value = leftSpace < 180
   detailWidth.value = Math.min(290, leftSpace)
 }
 
+// 提升到浏览器顶层，避开聊天窗的合成边界，同时保留原 DOM 的悬停和焦点关系。
+watch(panels, (element, _, onCleanup) => {
+  if (!element || !element.showPopover) return
+  positionPanels()
+  element.showPopover()
+  window.addEventListener('resize', positionPanels)
+  onCleanup(() => window.removeEventListener('resize', positionPanels))
+}, { flush: 'post' })
 watch(open, visible => { if (visible) positionPanels() })
 watch(chatWindow, (element, _previous, onCleanup) => {
   if (!element) return
@@ -174,7 +187,7 @@ function onFocusOut(event: FocusEvent) {
       <Icon name="communication.team" :size="14" />
       <span>{{ activeCount || agents.length }}</span>
     </button>
-    <div v-if="open" :id="panelId" class="subagent-popovers"
+    <div v-if="open" ref="panels" popover="manual" :id="panelId" class="subagent-popovers"
       :class="{ 'stack-details': stackDetails }" :style="{ width: listWidth + 'px', '--subagent-detail-width': detailWidth + 'px' }">
       <div class="subagent-popover">
         <div class="subagent-heading">{{ t('chatUi.subagent') }}</div>
@@ -227,6 +240,10 @@ function onFocusOut(event: FocusEvent) {
 .subagent-popovers {
   position: absolute; z-index: 5; inset: 100% auto auto 50%;
   transform: translateX(-50%); display: grid; gap: var(--space-xs);
+}
+.subagent-popovers:popover-open {
+  position: fixed; inset: auto; margin: 0; padding: 0; border: 0;
+  overflow: visible; background: transparent;
 }
 .subagent-preview-host { position: relative; min-inline-size: 0; }
 .subagent-popovers:not(.stack-details) .subagent-preview-host {

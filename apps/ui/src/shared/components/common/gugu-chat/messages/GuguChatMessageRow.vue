@@ -408,7 +408,7 @@ function onBodyClick(event: MouseEvent) {
 }
 
 .message-body-reveal, .message-body-reveal-inner { display: contents; }
-.message-body-reveal.is-subagent { display: grid; grid-template-rows: 1fr; max-width: 100%; min-width: 0; }
+.message-body-reveal.is-subagent { display: grid; grid-template-rows: 1fr; width: 100%; min-width: 0; }
 .is-subagent > .message-body-reveal-inner { display: block; min-height: 0; min-width: 0; }
 .subagent-expand-enter-active, .subagent-expand-leave-active {
   transition: grid-template-rows var(--motion-hover-card) var(--motion-ease-emphasis),
