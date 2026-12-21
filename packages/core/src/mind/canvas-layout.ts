@@ -15,8 +15,11 @@ function validate(position:CanvasPosition) {
   for(const key of ['offset_x','offset_y'] as const)if(key in position&&!finite(position[key]))fail(`position.${key} 必须是有效数字`)
 }
 function viewportPosition(anchor:string,data:Record<string,unknown>,scale:number,cameraX:number,cameraY:number):[number,number] {
-  const viewport=data.viewport&&typeof data.viewport==='object'&&!Array.isArray(data.viewport)?data.viewport as Record<string,unknown>:{}
-  if(!finite(viewport.width)||!finite(viewport.height))fail('画布尚未保存视口尺寸，暂时不能按当前视野定位')
+  // 首次打开前采用统一的逻辑视口，不覆盖用户保存的相机或视口。
+  const saved = data.viewport
+  if (saved != null && (typeof saved !== 'object' || Array.isArray(saved))) fail('画布视口尺寸无效')
+  const viewport = saved == null || !Object.keys(saved).length ? { width: 1280, height: 720 } : saved as Record<string, unknown>
+  if(!finite(viewport.width)||!finite(viewport.height)||viewport.width<=0||viewport.height<=0)fail('画布视口尺寸无效')
   const w=viewport.width/scale,h=viewport.height/scale,x=-cameraX/scale,y=-cameraY/scale
   const shifts:Record<string,[number,number]>={viewport_center:[w/2-110,h/2-60],viewport_top_left:[24,24],viewport_top_right:[w-240,24],viewport_bottom_left:[24,h-144],viewport_bottom_right:[w-240,h-144]}
   const shift=shifts[anchor]!

@@ -10,7 +10,14 @@ it('视口锚点按缩放和相机换算世界坐标，显式坐标优先但非�
  expect(resolveCanvasPosition({x:1,y:2,anchor:'viewport_center',offset_x:50}, {}, null,null)).toEqual([1,2])
  expect(()=>resolveCanvasPosition({x:1} as CanvasPosition,data,null,null)).toThrow('同时提供')
  expect(()=>resolveCanvasPosition({x:1,y:2,offset_x:NaN},data,null,null)).toThrow('offset_x')
- expect(()=>resolveCanvasPosition({anchor:'viewport_center'},{},null,null)).toThrow('视口尺寸')
+ expect(()=>resolveCanvasPosition({anchor:'viewport_center'},{viewport:{width:10}},null,null)).toThrow('视口尺寸')
+})
+it('首次打开前单项与批量定位共用逻辑视口，不改写画布数据',()=>{
+ const data={}
+ expect(resolveCanvasPosition({anchor:'viewport_top_left'},data,null,null)).toEqual([24,24])
+ expect(resolveCanvasPosition({anchor:'viewport_center'},data,null,null)).toEqual([530,300])
+ expect(resolveCanvasPosition({anchor:'viewport_top_right'},data,null,null)).toEqual([1040,24])
+ expect(data).toEqual({})
 })
 it('auto及near保留旧间距、零宽回退和偏移规则，不能把屏幕位置当世界位置',()=>{
  expect(resolveCanvasPosition(undefined,{x:100,y:50,scale:2},null,null)).toEqual([-10,15])
