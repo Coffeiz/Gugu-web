@@ -138,7 +138,8 @@ import { selectionDraftEvent, type SelectionDraft } from '../selection/selection
 import { mailRecipientFromClick } from '@/api/mailLinks'
 import type { ChatHttpStreamAccess } from './conversation/chatHttpStream'
 import type { ChatInteractionAccess } from './interactions/chatInteractionAccess'
-import { ref, shallowReactive, shallowRef, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { chatRetryKey, latestRetryCandidate } from './conversation/chatPresentationAccess'
+import { provide, ref, shallowReactive, shallowRef, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { audioTrackKey, useAudioStore } from '@/stores/audio'
@@ -855,6 +856,25 @@ async function runChatCommand(): Promise<boolean> {
   }
   return true
 }
+
+const retryPending = ref(false)
+const retryCandidate = computed(() => latestRetryCandidate(messages.value))
+function canRetry(message: ChatMessage) {
+  return !retryPending.value && !streaming.value && !sessionSettling.value && !queueDraftLoading.value
+    && !pendingCustomPromptId.value && !isGroupSession.value
+    && !sessions.value.some(session => session.id === sessionId.value && session.isRunning)
+    && !visiblePendingQueue.value.length && retryCandidate.value?.id === message.id
+}
+
+provide(chatRetryKey, {
+  available: canRetry,
+  async retry(message) {
+    if (!canRetry(message)) return
+    retryPending.value = true
+    try { await send({ retry: message }) }
+    finally { retryPending.value = false }
+  },
+})
 
 async function onChatSend() {
   if (sessionSettling.value || queueDraftLoading.value) return

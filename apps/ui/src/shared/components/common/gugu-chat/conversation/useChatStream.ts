@@ -848,7 +848,7 @@ export function useChatStream(options: {
   let checkingSendCredits = false
 
   async function send(
-    forcedText?: string,
+    forcedText?: string | { retry: ChatMessage },
     forcedAttachments?: ChatFile[],
     forcedReferences?: ChatReference[],
     queuedItemKey?: number,
@@ -881,12 +881,13 @@ export function useChatStream(options: {
     }
     const mayContinue = () => (isQueuedDispatch || invocationIsCurrent()) && queuedItemIsCurrent()
 
-    // forcedText 来自"排队接力"（队首消息）：此时用户气泡已在入队时显示过，不重复推
-    const fromInput = forcedText === undefined
+    // 重试创建新消息，但不读取或清空正在编辑的草稿。
+    const retry = typeof forcedText === 'object' ? forcedText.retry : undefined
+    const fromInput = forcedText === undefined || !!retry
     let optimisticUserMessage: ChatMessage | null = null
-    const text = (fromInput ? options.inputText.value : (forcedText ?? '')).trim()
-    const atts = fromInput ? options.pendingAtt.value.slice() : (forcedAttachments ?? [])   // 本次随消息发的附件
-    const refs = fromInput ? options.inputReferences.value.slice() : (forcedReferences ?? [])
+    const text = (typeof forcedText === 'string' ? forcedText : retry?.text ?? options.inputText.value).trim()
+    const atts = retry ? (retry.files ?? []) : fromInput ? options.pendingAtt.value.slice() : (forcedAttachments ?? [])
+    const refs = retry ? (retry.references ?? []) : fromInput ? options.inputReferences.value.slice() : (forcedReferences ?? [])
     if (!text && !atts.length && !(options.runAccess && refs.length)) return
     clientMessageSequence += 1
     const runAccess = options.runAccess
@@ -914,6 +915,7 @@ export function useChatStream(options: {
     }
     // IM 或其他客户端发起的 Run 可能已在会话列表标记运行中，但本页尚未订阅回复流。
     const shouldQueue = shouldQueueInput(fromInput)
+    if (retry && shouldQueue) return
     // 本机已有零余额结果时，在清除草稿或启动 Run 前完成检查。
     // 本机控制命令继续走原入口，正常模型请求由服务端做最终校验。
     const localCommand = /^\/new\s*$/i.test(text) || (!atts.length && !refs.length && /^\/workspace(?:\s|$)/i.test(text))
@@ -924,9 +926,10 @@ export function useChatStream(options: {
       try { blocked = await runAccess.checkSendCredits(targetSessionId, draftModelId === 'platform' ? undefined : draftModelId) }
       catch { /* 旧桌面桥接及未知状态交给网关校验。 */ }
       finally { checkingSendCredits = false }
-      if (!mayContinue() || options.inputText.value.trim() !== text
+      if (!mayContinue() || (retry && shouldQueueInput(true))) return
+      if (!retry && (options.inputText.value.trim() !== text
         || options.pendingAtt.value.length !== atts.length || options.pendingAtt.value.some((value, index) => value !== atts[index])
-        || options.inputReferences.value.length !== refs.length || options.inputReferences.value.some((value, index) => value !== refs[index])) return
+        || options.inputReferences.value.length !== refs.length || options.inputReferences.value.some((value, index) => value !== refs[index]))) return
       if (blocked) {
         showAppError(i18n.global.t('auth.insufficientCredits'))
         return
@@ -947,9 +950,11 @@ export function useChatStream(options: {
           files: atts.length ? atts.map(a => ({ name: a.name, ext: a.ext, size_bytes: a.size, attach_id: a.attach_id, kind: a.kind, duration: a.duration, upload: true, _thumbUrl: a._thumbUrl, img_width: a.img_width, img_height: a.img_height })) : undefined }
         messages.value.push(optimisticUserMessage)
       }
-      options.inputText.value = ''
-      options.inputReferences.value = []
-      options.pendingAtt.value = []
+      if (!retry) {
+        options.inputText.value = ''
+        options.inputReferences.value = []
+        options.pendingAtt.value = []
+      }
       options.trackMessageSent?.(_sessionTurn)
     }
     if (shouldQueue) {

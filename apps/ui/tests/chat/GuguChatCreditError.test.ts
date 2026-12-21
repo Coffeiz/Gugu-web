@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { createApp } from 'vue'
+import { createApp, reactive, nextTick } from 'vue'
 import { expect, it, vi } from 'vitest'
 import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
-import { chatBillingUrlKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import { chatBillingUrlKey, chatRetryKey, latestRetryCandidate } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
 
 vi.mock('vue-i18n', async importOriginal => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
@@ -43,5 +44,32 @@ it('MiniMax 余额不足显示厂商提示且不展示云账单链接', () => {
   try {
     expect(host.textContent).toContain('chatUi.minimaxBalanceInsufficient')
     expect(host.querySelector('a')).toBeNull()
+  } finally { app.unmount() }
+})
+
+it('新消息发送后隐藏旧重试入口，回复完成后也不恢复', async () => {
+  const messages = reactive<ChatMessage[]>([
+    { id: 1, role: 'user', text: '第一条', time: '', runOutcome: { status: 'failed' } },
+  ])
+  const host = document.createElement('div')
+  const app = createApp(GuguChatMessageRow, {
+    msg: messages[0], sessionId: 1, isGroupSession: false, interactionAnswerMode: 'inline',
+    copiedId: null, voicePlayingId: null, voiceBars: [],
+  })
+  app.config.globalProperties.$t = (key: string) => key
+  const retry = vi.fn()
+  app.provide(chatRetryKey, { available: msg => latestRetryCandidate(messages)?.id === msg.id, retry })
+  app.mount(host)
+  try {
+    const button = () => host.querySelector<HTMLButtonElement>('[role="status"] button')
+    button()?.click()
+    expect(retry).toHaveBeenCalledWith(messages[0])
+    messages.push({ id: 2, role: 'user', text: '新消息', time: '' })
+    await nextTick()
+    expect(button()).toBeNull()
+    messages.push({ id: 3, role: 'ai', text: '回复完成', time: '' })
+    await nextTick()
+    expect(button()).toBeNull()
+    expect(host.textContent).toContain('chatUi.runFailed')
   } finally { app.unmount() }
 })

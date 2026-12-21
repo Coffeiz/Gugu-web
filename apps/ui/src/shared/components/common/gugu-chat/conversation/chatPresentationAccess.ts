@@ -1,3 +1,4 @@
+import type { ChatMessage } from '../chatTypes'
 import type { InjectionKey } from 'vue'
 import type { ChatCommandOption } from '../composer/chatCommands'
 
@@ -40,3 +41,18 @@ export type ChatCalendarEvent = {
   id: number; title: string; date: string; time?: string | null; endTime?: string | null
 }
 export const chatCalendarEventsKey: InjectionKey<() => Promise<ChatCalendarEvent[]>> = Symbol('chatCalendarEvents')
+
+export const chatRetryKey: InjectionKey<{
+  available(message: ChatMessage): boolean
+  retry(message: ChatMessage): Promise<void>
+}> = Symbol('chatRetry')
+
+// 先定位最后一次发送，再检查结果，避免新消息成功后回退到旧失败记录。
+export function latestRetryCandidate(messages: readonly ChatMessage[]) {
+  const message = messages.findLast(item => item.role === 'user')
+  if (!message || message.runOutcome?.status !== 'failed' || message.platformUserId) return
+  if (/unknown|insufficient/.test(message.runOutcome.errorCode ?? '')) return
+  if (message.quotedText || message.text.startsWith('/')) return
+  if (message.files?.length && (message.dbId == null || message.files.some(file => !file.attach_id || file.unavailable || file.quoted))) return
+  if (message.text.trim() || message.files?.length || message.references?.length) return message
+}

@@ -130,6 +130,7 @@
     </Transition>
   </template>
   <div v-if="msg.runOutcome && (msg.role === 'user' || msg.runOutcome.errorCode === 'insufficient_credits')" class="msg-run-outcome" :class="{ 'is-credit-error': msg.runOutcome.errorCode === 'insufficient_credits' }" role="status">
+    <Icon v-if="msg.runOutcome.status === 'failed'" name="status.warning" :size="15" tone="danger" />
     <template v-if="msg.runOutcome.errorCode === 'insufficient_credits'">
       <span class="msg-run-outcome-label">{{ t('auth.insufficientCredits') }}</span>
       <ActionButton v-if="billingUrl" fit :href="billingUrl" target="_blank" rel="noopener noreferrer">
@@ -140,7 +141,10 @@
       <span class="msg-run-outcome-label">
         {{ t(msg.runOutcome.status === 'interrupted' ? 'chatUi.runInterrupted' : 'chatUi.runFailed') }}
       </span>
-      <span v-if="runOutcomeDetail">{{ runOutcomeDetail }}</span>
+      <button v-if="retryAction?.available(msg)" type="button" class="msg-run-retry" @click.stop="retryAction.retry(msg)">
+        <Icon name="action.refresh" :size="13" />{{ t('chatUi.sessionListRetry') }}
+      </button>
+      <span v-if="runOutcomeDetail" class="msg-run-detail">{{ runOutcomeDetail }}</span>
     </template>
   </div>
   <!-- 卡片与正文共用应用内导航；外部链接由浏览器打开。 -->
@@ -199,7 +203,7 @@ import {
   isImageFile, isAnimatedImageFile, canPreview, attachmentName,
   fmtSize, fmtDur, displayQQFaces,
 } from './messageDisplay'
-import { chatBillingUrlKey, chatAttachmentImageKey } from '../conversation/chatPresentationAccess'
+import { chatRetryKey, chatBillingUrlKey, chatAttachmentImageKey } from '../conversation/chatPresentationAccess'
 import { makeLazyThumbDirective } from './lazyThumbDirective'
 import { fileIconColor, fileListIcon } from '@/utils/fileTypes'
 import { formatToolDuration, imageGenerationCallKey } from './tools/toolActivity'
@@ -306,6 +310,7 @@ function toggleTranscript(file: ChatFile) {
   openTranscripts.value = next
   dismissedTranscripts.value = dismissed
 }
+const retryAction = inject(chatRetryKey, null)
 const runOutcomeDetail = computed(() => {
   const outcome = props.msg.runOutcome
   if (outcome?.status !== 'failed') return ''
@@ -415,7 +420,23 @@ function onBodyClick(event: MouseEvent) {
   .subagent-expand-enter-active, .subagent-expand-leave-active { transition: none; }
 }
 
+.msg-run-detail { color: var(--text-secondary); flex-basis: 100%; text-align: end; overflow-wrap: anywhere; }
+.msg-run-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.msg-run-retry:hover { background: var(--status-danger-bg); color: var(--color-danger); }
 .msg-run-outcome {
+  align-items: center;
+  justify-content: flex-end;
   display: flex;
   flex-wrap: wrap;
   gap: 3px 7px;

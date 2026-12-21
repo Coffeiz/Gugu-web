@@ -111,6 +111,17 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
+  it('重试发送原消息一次并保留当前输入草稿', async () => {
+    const options = createOptions([])
+    options.inputText.value = '未发送的草稿'
+    const request = vi.fn(async () => sseResponse([{ type: 'done' }]))
+    vi.stubGlobal('fetch', request)
+    await useChatStream(options).send({ retry: { id: 7, role: 'user', text: '原消息', time: '', runOutcome: { status: 'failed' } } })
+    expect(options.messages.value[0]).toMatchObject({ role: 'user', text: '原消息' })
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(options.inputText.value).toBe('未发送的草稿')
+  })
+
   it('发送时在等待滚动和网络前同时显示用户气泡与准备状态', async () => {
     const options = createOptions([])
     options.inputText.value = '测试消息'
