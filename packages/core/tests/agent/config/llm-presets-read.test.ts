@@ -9,7 +9,8 @@ it('管理列表遮蔽密钥并返回 Core Provider 能力快照', () => {
       { id: 'legacy', provider: 'openai', api_key: '' },
     ],
   } })
-  expect(result.active_id).toBe('p1')
+  expect(result).not.toHaveProperty('active_id')
+  expect(result.items).toMatchObject([{ id: 'p1' }, { id: 'legacy' }])
   expect(result.items[0]?.api_key).toBe(`syn${'•'.repeat(15)}alue`)
   expect(result.items[0]?.declared_capabilities.provider).toBe('unknown')
   expect(result.items[1]?.declared_capabilities.model).toBe('')
@@ -20,7 +21,7 @@ it('旧 ai 配置可投影为默认预设且读取不会修改原配置', () => 
   const document = { ai: { provider: 'ollama', api_key: 'local-secret', base_url: 'http://127.0.0.1:11434', model: 'qwen' } }
   const before = structuredClone(document)
   const result = readAdminLlmPresets(document)
-  expect(result.active_id).toBe('default')
+  expect(result).not.toHaveProperty('active_id')
   expect(result.items[0]).toMatchObject({ id: 'default' })
   expect(result.items[0]?.api_key).toBe(`loc${'•'.repeat(5)}cret`)
   expect(document).toEqual(before)

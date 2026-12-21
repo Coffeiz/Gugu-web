@@ -30,6 +30,7 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
       CREATE TABLE workspaces(id int PRIMARY KEY,user_id uuid,enabled boolean);
       CREATE TABLE files(id int PRIMARY KEY,user_id uuid,deleted_at timestamptz,path text);
       CREATE TABLE user_provider_bindings(user_id uuid,capability text,credential_id integer);
+      CREATE TABLE user_model_presets(user_id uuid,capability text,preset_id text NOT NULL,PRIMARY KEY(user_id,capability));
       CREATE TABLE user_bots(id int PRIMARY KEY,user_id uuid,platform text,enabled boolean,owner_platform_user_id text);
       CREATE TABLE agent_sessions(id int PRIMARY KEY,user_id uuid,source text,chat_type text,chat_id text,bot_id text);
       CREATE TABLE filesystem_authorization_grants(id int PRIMARY KEY,user_id uuid,revoked_at timestamptz,updated_at timestamptz);
@@ -115,7 +116,10 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
       execution_mode: 'reminder', payload: '汇总活动准备事项',
     })
 
+    await pool.query("INSERT INTO user_model_presets VALUES ($1,'llm','selected'),($2,'llm','foreign')", [owner, other])
     const standalone = await writes.create(owner, { name: '任务', schedule_kind: 'interval', interval_minutes: 5, channels: ['qq'], qq_delivery: { mode: 'group', chat_id: 'owned' } }, null, null)
+    assert.equal((await pool.query('SELECT model_id FROM scheduled_tasks WHERE id=$1', [standalone.task.id])).rows[0].model_id, 'preset:selected')
+    await pool.query('DELETE FROM user_model_presets')
     assert.equal((standalone.task.delivery_targets as any).qq.chat_id, 'owned')
     const accumulated = (await pool.query('SELECT source_id,pending_source_ids FROM rag_index_jobs WHERE user_id=$1 AND source_type=$2', [owner, 'scheduled_task'])).rows[0]
     assert.deepEqual(accumulated, { source_id: String(standalone.task.id), pending_source_ids: [String(a.task.id), String(standalone.task.id)] })

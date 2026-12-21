@@ -268,6 +268,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
           ADD COLUMN is_active boolean NOT NULL DEFAULT TRUE, ADD COLUMN account_status text NOT NULL DEFAULT 'active',
           ADD COLUMN email text;
         CREATE TABLE user_provider_bindings(user_id uuid,capability text,credential_id int);
+        CREATE TABLE user_model_presets(user_id uuid,capability text,preset_id text NOT NULL,PRIMARY KEY(user_id,capability));
         CREATE TABLE user_preferences(user_id uuid,data_json text);
         CREATE TABLE user_smtp_configs(user_id uuid,host text,port integer,"user" text,password text,from_addr text,use_ssl boolean,enabled boolean);
         CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);

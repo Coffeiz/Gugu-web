@@ -141,6 +141,6 @@ test('群成员不加载 owner 上下文，模型配置与权限变更后不重�
   await assert.rejects(binding.bindRun(identity, { ...member, allowedToolNames: ['web_search'] }, bot, true, null, recovery), /配置或访问范围已变化/)
   await writeFile(paths.configPath, JSON.stringify({ ai: { provider: 'openai', model: 'synthetic-model-b', context_tokens: 8192 } }))
   assert.notEqual(await binding.accessVersion(identity, member, bot, true), version)
-  await assert.rejects(binding.bindRun(identity, member, bot, true, null, recovery), /配置或访问范围已变化/)
+  await assert.rejects(binding.bindRun(identity, member, bot, true, null, recovery), /原模型预设已不可用，无法恢复/)
   initial.release()
 }))

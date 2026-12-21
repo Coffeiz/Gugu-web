@@ -21,12 +21,35 @@ RUN --mount=type=bind,target=/workspace,rw \
     && node -e "import('./apps/web-host/dist/main.js')"
 
 # 沙盒运行根不包含应用代码、配置、密钥或编译工具。
+# npm 自带的 tar 7 尚未升级，独立构建并验证沙盒工具，不影响应用构建。
+FROM node-runtime AS sandbox-npm
+WORKDIR /tools
+COPY packages/sandbox/native/linux/rootfs/npm-tar.ts /tools/npm-tar.ts
+RUN npm install --ignore-scripts --no-audit --no-fund npm@12.2.3 tar@8.1.12 \
+    && cd node_modules/npm && rm -rf node_modules/tar && mv ../tar node_modules/ \
+    && node /tools/npm-tar.ts \
+    && mkdir /tmp/sample && cd /tmp/sample \
+    && echo '{"name":"sample","version":"1.0.0"}' > package.json \
+    && cli=/tools/node_modules/npm/bin/npm-cli.js \
+    && node "$cli" pack --offline \
+    && node "$cli" install --offline --ignore-scripts --no-audit --no-fund ./sample-1.0.0.tgz \
+    && test -f node_modules/sample/package.json
+
 FROM debian:bookworm-slim AS sandbox-root
 ARG DEBIAN_MIRROR=http://deb.debian.org
 RUN --mount=type=bind,source=packages/sandbox/native/linux/rootfs/packages.txt,target=/tmp/packages.txt \
     sed -i "s|http://deb.debian.org|$DEBIAN_MIRROR|g" /etc/apt/sources.list.d/debian.sources \
     && apt-get update && apt-get upgrade -y --no-install-recommends \
-    && DEBIAN_FRONTEND=noninteractive xargs apt-get install -y --no-install-recommends < /tmp/packages.txt \
+    && grep -Ev '^python3-(matplotlib|munkres|pil|pip)$' /tmp/packages.txt > /tmp/base.txt \
+    && DEBIAN_FRONTEND=noninteractive xargs apt-get install -y --no-install-recommends < /tmp/base.txt \
+    && python3 -m venv /tmp/build-env \
+    && /tmp/build-env/bin/python -m pip install --only-binary=:all: --no-cache-dir --no-compile --target=/tmp/wheels \
+        pip==26.3.1 setuptools==84.2.1 matplotlib==3.11.2 pillow==13.0.0 fonttools==4.69.1 munkres==1.1.4 \
+    && sed -i '1c#!/usr/bin/python3' /tmp/wheels/bin/* \
+    && cp -a /tmp/wheels/bin/. /usr/bin/ && rm -rf /tmp/wheels/bin \
+    && cp -a /tmp/wheels/. /usr/lib/python3/dist-packages/ \
+    && ln -s ../usr/lib/python3/dist-packages/matplotlib/mpl-data/matplotlibrc /etc/matplotlibrc \
+    && rm -rf /tmp/build-env /tmp/wheels /tmp/base.txt \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 
 FROM debian:bookworm-slim AS sandbox-build
@@ -56,7 +79,7 @@ RUN groupadd --gid 1000 node && useradd --gid node --uid 1000 --create-home --sh
 ARG PGDG_MIRROR=https://apt.postgresql.org/pub/repos/apt
 RUN --mount=type=bind,from=sandbox-build,source=/tmp/node-slim,target=/mnt/node-slim \
     --mount=type=bind,from=sandbox-root,target=/mnt/debian \
-    --mount=type=bind,from=node-runtime,source=/usr/local,target=/mnt/node \
+    --mount=type=bind,from=sandbox-npm,source=/tools/node_modules/npm,target=/mnt/npm \
     --mount=type=bind,source=packages/sandbox/native/linux/rootfs/prepare.sh,target=/mnt/prepare.sh \
     echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] $PGDG_MIRROR bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
     && mkdir -p /etc/postgresql-common && echo 'create_main_cluster = false' > /etc/postgresql-common/createcluster.conf \
@@ -64,7 +87,7 @@ RUN --mount=type=bind,from=sandbox-build,source=/tmp/node-slim,target=/mnt/node-
     && rm -rf /var/lib/apt/lists/* /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem \
     && root=/var/lib/gugu-sandbox/rootfs && mkdir -p "$root" \
     && cp -a /mnt/debian/. "$root/" \
-    && sh /mnt/prepare.sh "$root" /mnt/node-slim /mnt/node/lib/node_modules/npm \
+    && sh /mnt/prepare.sh "$root" /mnt/node-slim /mnt/npm \
     && ln "$root/usr/bin/node" /usr/local/bin/node \
     && rm -rf /usr/lib/*-linux-gnu/dri /usr/lib/*-linux-gnu/libLLVM-*.so* /usr/lib/*-linux-gnu/libz3.so.* \
         /usr/lib/*-linux-gnu/mfx /usr/lib/*-linux-gnu/libmfxhw64.so* \

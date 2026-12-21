@@ -296,6 +296,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       CREATE TABLE workspace_directories(id integer,user_id uuid,name text,directory_name text,deleted_at timestamptz);
       CREATE TABLE data_import_jobs(id uuid PRIMARY KEY,user_id uuid,status text);
       CREATE TABLE user_provider_bindings(user_id uuid,capability text,credential_id int,PRIMARY KEY(user_id,capability));
+      CREATE TABLE user_model_presets(user_id uuid,capability text,preset_id text NOT NULL,PRIMARY KEY(user_id,capability));
       CREATE TABLE user_smtp_configs(user_id uuid,enabled boolean,host text,port int,"user" text,password text,from_addr text,use_ssl boolean);
       CREATE TABLE user_bots(user_id uuid,platform text,enabled boolean);
       CREATE TABLE user_skills(owner_id uuid,skill_id text,name text,description_short text,category text,related_tools jsonb,

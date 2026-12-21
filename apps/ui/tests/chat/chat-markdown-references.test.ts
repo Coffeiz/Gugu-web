@@ -823,7 +823,7 @@ it('首次发送前选择的推理强度只转入新建的会话', async () => {
   }
 })
 
-it('同名模型忽略大小写显示供应商，选中后保留来源并按原 ID 切换', async () => {
+it('紧凑模式只显示模型名，悬停与分组保留同名模型来源并按原 ID 切换', async () => {
   let selected: string | null = 'first'
   const select = vi.fn(async (_sid: number, id: string | null) => { selected = id })
   const { app, host } = mountComposer({
@@ -837,7 +837,9 @@ it('同名模型忽略大小写显示供应商，选中后保留来源并按原 
   try {
     const trigger = () => host.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.global.t('chatComposer.model') + '"]')!
     const provider = i18n.global.t('adminAgentUi.providerOpenai')
-    await vi.waitFor(() => expect(trigger()?.textContent).toContain(i18n.global.t('adminAgentUi.providerDeepseek')))
+    const label = () => trigger().querySelector<HTMLElement>('[title]')!
+    await vi.waitFor(() => expect(trigger()?.textContent?.trim()).toBe('deepseek-flash'))
+    expect(label().title).toContain(i18n.global.t('adminAgentUi.providerDeepseek'))
     trigger().click()
     await nextTick()
     const options = [...document.querySelectorAll<HTMLButtonElement>('.chat-composer-option')]
@@ -848,7 +850,8 @@ it('同名模型忽略大小写显示供应商，选中后保留来源并按原 
     expect(options[1]?.textContent?.trim()).toBe('DeepSeek-Flash')
     expect(options[2]?.textContent?.trim()).toBe('MiniMax-M4')
     options[1]!.click()
-    await vi.waitFor(() => expect(trigger().textContent).toContain('DeepSeek-Flash · ' + provider))
+    await vi.waitFor(() => expect(trigger().textContent?.trim()).toBe('DeepSeek-Flash'))
+    expect(label().title).toBe('DeepSeek-Flash · ' + provider)
     expect(select).toHaveBeenCalledWith(72, 'second')
   } finally {
     app.unmount()

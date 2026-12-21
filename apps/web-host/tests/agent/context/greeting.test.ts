@@ -110,7 +110,10 @@ test('问候 standalone Provider 将 BYOK 凭据绑定到对应服务地址', as
       max_tokens: null, context_tokens: null, thinking: null, reasoning_effort: null, reasoning_persistence: 'off',
       image: false, video: false, audio: false, image_detail: 'auto', web_search_enabled: false }
     const queries: unknown[][] = []
-    const pool = { async query(_sql: string, values: unknown[]) { queries.push(values); return { rows: [credential] } } }
+    const pool = { async query(sql: string, values: unknown[]) {
+      queries.push(values)
+      return { rows: sql.includes('user_model_presets') ? [] : [credential] }
+    } }
     const requests: Array<{ url: string; headers: Record<string, string>; body: unknown }> = []
     let closed = false
     const complete = createStandaloneGreetingCompleter(pool as never, configPath, { CREDENTIALS_MASTER_KEY: masterKey }, () => ({
@@ -122,7 +125,8 @@ test('问候 standalone Provider 将 BYOK 凭据绑定到对应服务地址', as
     }))
     const result = await complete(owner, '合成问候提示词', 180, new AbortController().signal)
     assert.equal(result, '你好，今天想聊什么？')
-    assert.deepEqual(queries, [[owner, 'llm']])
+    assert.ok(queries.length > 0)
+    for (const params of queries) assert.deepEqual(params, [owner, 'llm'])
     assert.equal(requests.length, 1)
     const captured = requests[0]
     assert.ok(captured)
