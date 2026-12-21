@@ -41,7 +41,7 @@ export function nextArchiveName(name: string, occupied: Set<string>, directory =
   return candidate
 }
 
-export function supportedArchiveFormat(filename: string, extension: string): 'zip' | 'tar' | null {
+export function supportedArchiveFormat(filename: string, extension: string): 'zip' | 'tar' | 'gzip' | null {
   return parseArchiveName(`${filename}.${extension}`)?.format ?? null
 }
 

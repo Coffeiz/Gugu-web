@@ -4,6 +4,7 @@ import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { createGunzip } from 'node:zlib'
 import * as tar from 'tar'
 import { MAX_ARCHIVE_ENTRIES, MAX_EXTRACT_BYTES, safeArchivePath, splitArchiveFilename } from './rules.js'
 
@@ -67,6 +68,23 @@ export async function extractZip(zipPath: string, stageDirectory: string): Promi
     members.push({ archivePath: item.archivePath, kind: 'file', size: info.size, stagedPath })
   }
   return { members, skipped }
+}
+
+export async function extractGzip(input: string, stageDirectory: string, stem: string, signal: AbortSignal) {
+  // 只使用文件库中的名称，不采信压缩流头部携带的路径。去掉附件扩展名后的保存摘要。
+  const name = stem.replace(/(\.[a-z0-9]{1,20})-[a-f0-9]{16}$/iu, '$1')
+  if (!name || safeArchivePath(name) !== name || name.includes('/')) throw new CoreError('invalid_request', '压缩包文件名无效')
+  const archivePath = validateMemberName(name, false)
+  const stagedPath = path.join(stageDirectory, 'gzip-0')
+  let size = 0
+  const meter = new Transform({ transform(chunk: Buffer, _encoding, callback) {
+    size += chunk.length
+    if (size > MAX_EXTRACT_BYTES) return callback(new CoreError('conflict', '解压内容超过安全上限'))
+    callback(null, chunk)
+  } })
+  await pipeline(createReadStream(input), createGunzip(), meter, createWriteStream(stagedPath, { flags: 'wx', mode: 0o600 }), { signal })
+  const members: ExtractedMember[] = [{ archivePath, kind: 'file', size, stagedPath }]
+  return { members, skipped: 0 }
 }
 
 export async function extractTar(archivePath: string, stageDirectory: string): Promise<{ members: ExtractedMember[]; skipped: number }> {

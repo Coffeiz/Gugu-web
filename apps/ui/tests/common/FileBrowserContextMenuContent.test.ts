@@ -44,7 +44,7 @@ describe('路径文件右键归档操作', () => {
     return { host, card, compressArchive, extractArchive }
   }
 
-  it.each(['合成.tar-0123456789abcdef.gz', '合成.tar.gz', '合成.zip'])('单击 %s 等待确认后才解压', async name => {
+  it.each(['data.csv-0123456789abcdef.gz', '普通.GZ', '合成.tar-0123456789abcdef.gz', '合成.tar.gz', '合成.zip'])('单击 %s 等待确认后才解压', async name => {
     const { host, card, extractArchive } = await renderMenu(name, 'file')
     card.click()
     await nextTick()
@@ -53,7 +53,7 @@ describe('路径文件右键归档操作', () => {
     await vi.waitFor(() => expect(extractArchive).toHaveBeenCalledWith({ directoryId: 'personal', relativePath: name }, '合成归档'))
   })
 
-  it.each([['合成.zip', 'file'], ['合成.tar.gz', 'file']] as const)('压缩包 %s 提供解压并提交路径', async (name, kind) => {
+  it.each([['数据.csv.gz', 'file'], ['合成.zip', 'file'], ['合成.tar.gz', 'file']] as const)('压缩包 %s 提供解压并提交路径', async (name, kind) => {
     const { host, extractArchive } = await renderMenu(name, kind)
     const button = [...host.querySelectorAll<HTMLButtonElement>('.test-context button')].find(item => item.textContent?.includes(i18n.global.t('filesViewUi.extractTo')))
     expect(button).toBeDefined(); button!.click(); await nextTick()

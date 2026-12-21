@@ -1,12 +1,9 @@
 <template>
   <BaseModal :show="show" width="460px" background="var(--panel-bg)" :teleport-to="teleportTo" @close="emit('close')">
     <form class="archive-dialog" @submit.prevent="submit">
-      <header class="archive-dialog-header">
-        <div class="archive-dialog-heading">
-          <h2>{{ t(mode === 'compress' ? 'filesUi.archiveCompressTitle' : 'filesUi.archiveExtractTitle') }}</h2>
-          <p>{{ t(mode === 'compress' ? 'filesUi.archiveCompressHint' : 'filesUi.archiveExtractHint') }}</p>
-        </div>
-        <CloseButton @click="emit('close')" />
+      <header class="archive-dialog-header card-close-anchor">
+        <h2>{{ t(mode === 'compress' ? 'filesUi.archiveCompressTitle' : 'filesUi.archiveExtractTitle') }}</h2>
+        <CloseButton card-corner @click="emit('close')" />
       </header>
 
       <div class="archive-dialog-body">
@@ -20,6 +17,7 @@
             :maxlength="mode === 'compress' ? 300 : 200"
             autocomplete="off"
           />
+          <span v-if="mode === 'compress'">{{ t('filesUi.archiveCompressHint') }}</span>
         </div>
         <p v-if="error" class="archive-message is-error" role="alert">{{ error }}</p>
         <p v-if="success && mode === 'compress'" class="archive-message is-success" role="status">{{ success }}</p>
@@ -75,13 +73,12 @@ function submit() {
 <style scoped>
 .archive-dialog { display: flex; flex-direction: column; min-width: 0; }
 .archive-dialog-header {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
-  padding: 20px 22px 16px; border-bottom: 1px solid var(--panel-divider);
+  display: flex; align-items: center;
+  padding: 20px var(--card-close-safe-area) 16px 24px;
+  border-bottom: 1px solid var(--file-dialog-divider);
 }
-.archive-dialog-heading { min-width: 0; }
-.archive-dialog-heading h2 { margin: 0; color: var(--content-primary); font-size: 15px; font-weight: 700; }
-.archive-dialog-heading p { margin: 6px 0 0; color: var(--content-secondary); font-size: 12px; line-height: 1.5; }
-.archive-dialog-body { display: grid; gap: 16px; padding: 20px 22px; }
+.archive-dialog-header h2 { margin: 0; color: var(--content-primary); font-size: 16px; font-weight: 700; }
+.archive-dialog-body { display: grid; gap: 16px; padding: 20px 24px; }
 .archive-field { display: grid; gap: 7px; color: var(--content-secondary); font-size: 12px; }
 .archive-field input { width: 100%; min-width: 0; box-sizing: border-box; height: 36px; }
 .archive-message { margin: 0; padding: 9px 11px; border-radius: var(--radius-xs); font-size: 12px; line-height: 1.5; }

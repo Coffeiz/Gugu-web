@@ -61,6 +61,13 @@ export function parseGlobalSearchQuery(value: unknown): GlobalSearchQuery {
   return { q, queries, mode, perType, types }
 }
 
+export function folderHitReferenceId(hit: object | undefined): string | undefined {
+  const prefix = 'gugu://open-object/folder/'
+  // 引用包含根标识和完整子路径，保留原始编码，交由文件库校验。
+  return hit && 'link' in hit && typeof hit.link === 'string' && hit.link.startsWith(prefix)
+    ? hit.link.slice(prefix.length) || undefined : undefined
+}
+
 /** 文件夹匹配优先使用精确路径，其次使用完整名称；同一位置只保留一个结果。 */
 export function matchFolderSearchHits<T extends { title: string; path_file: { location: { value: string } } }>(
   query: string, hits: readonly T[],

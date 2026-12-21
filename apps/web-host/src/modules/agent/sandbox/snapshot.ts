@@ -74,7 +74,7 @@ export function createAgentShellSnapshotReader<DB>(
       const system = snapshot.systemEnabled
         ? '可按授权显式申请 scope=system，以 Web Host 服务账号执行，不能访问用户电脑。'
         : '当前未开放 system 执行。'
-      return `Shell 默认在沙盒内执行，${snapshot.egressProxyUrl ? '仅允许通过管理员代理联网' : '禁止联网'}，默认目录为${root}，每次调用都会重建 /tmp。跨调用产物请直接写入已授权目录：生成文件时用 output_dir 指定新子目录，脚本使用相对路径。后续按返回的 cwd 读取。只读命令看到的挂载状态不代表写入命令的权限。${system}`
+      return `Shell 默认在沙盒内执行，${snapshot.egressProxyUrl ? '仅允许通过管理员代理联网' : '禁止联网'}，默认目录为${root}，每次调用都会重建 /tmp。跨调用产物请直接写入已授权目录：生成文件时用 output_dir 指定新子目录，脚本使用相对路径。后续在原目录新增文本报告时，将 cwd 设为返回的目录，省略 output_dir，单独使用 printf 重定向到新文件。不要用 cp 或 rm 测试写权限。只读命令看到的挂载状态不代表写入命令的权限。${system}`
     },
     async readScheduledShellPolicy(owner: string) {
       const runtime = await settings()

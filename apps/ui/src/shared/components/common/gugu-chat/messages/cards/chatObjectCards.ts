@@ -45,6 +45,16 @@ export function renderCardIcon(icon: Component) {
   return svg
 }
 
+// Core 为防止文件名改变 Markdown 结构，将标点、空白和符号写成十进制字符引用。
+// 只还原一层，仍由 renderCard 统一转义文本及属性，不修改链接。
+function cardLabel(text: string) {
+  return text.replace(/&#(\d{1,7});/g, (raw, digits: string) => {
+    const code = Number(digits)
+    if (!code || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return raw
+    return String.fromCodePoint(code)
+  })
+}
+
 function objectCard(href: string, title = '', description?: string): ObjectCard | undefined {
   const base = { href, title, description }
   const folder = folderLinkReference(href)
@@ -127,7 +137,7 @@ export function renderObjectCardParagraph(tokens: Token[], renderInline: (tokens
     if (content.length === 1 && token?.type === 'link') {
       const link = token as Tokens.Link
       if (!link.tokens.some(item => item.type === 'image'))
-        card = objectCard(link.href, link.text.trim() === link.href ? '' : link.text.trim(), link.title?.trim())
+        card = objectCard(link.href, link.text.trim() === link.href ? '' : cardLabel(link.text.trim()), link.title?.trim())
     } else if (content.every(item => item.type === 'text')) {
       const address = content.map(item => item.raw).join('').trim()
       if (/^gugu:\/\//i.test(address)) card = objectCard(address)

@@ -1,7 +1,7 @@
 import {createCipheriv,createDecipheriv,createHash,createHmac,hkdfSync,randomBytes} from 'node:crypto'
 import type {Pool,PoolClient} from 'pg'
 import {assertRunCapabilities,isRunQuestionAnswer,stableJson,type CanonicalRunContext,type RunCheckpoint,type RunIdentity} from '@gugu/core/agent'
-import {ProviderError,supportsCrossRunProviderReasoning,type ProviderRuntime} from '@gugu/core/providers'
+import {supportsCrossRunProviderReasoning,type ProviderRuntime} from '@gugu/core/providers'
 import {withPostgresTransaction} from '../../../../adapters/database/postgres-transaction.js'
 import {commitStagedResponsesReasoning,stageLoadedResponsesReasoning,commitStagedAnthropicReasoning,stageLoadedAnthropicReasoning,validatePrivateContinuation,type ProviderReasoningBinding} from './bridge.js'
 import {invalidateReasoningState} from './state.js'
@@ -99,18 +99,19 @@ export function createProviderReasoningPersistence(options:{pool:Pick<Pool,'quer
      [identity.ownerId,identity.sessionId,identity.runId,previous.version,next.version,mac(context.continuationRef),checkpointHash(context)])
      if (updated.rowCount === 1) return
     }
-    if(previous?.context?.continuationRef===context.continuationRef&&effective(previous.context).identity.reasoningConfigDigest!==effective(context).identity.reasoningConfigDigest)throw invalid()
     let packet:Packet
-    try{packet=await options.provider.withStagedContinuation(context,async staged=>validatePacket({v:1,reference:context.continuationRef,
-      modelIdentity:context.modelIdentity,accessScopeHash:context.accessScopeHash,round:staged.round,areaDigest:staged.areaDigest,baseVersion,
-      reasoningConfigDigest:effective(context).identity.reasoningConfigDigest,value:staged.value},context))}
-    catch(error){
-     if(!(error instanceof ProviderError)||error.code!=='input_rejected')throw error
-     if(!previous?.context||previous.context.continuationRef!==context.continuationRef||previous.context.modelIdentity!==context.modelIdentity||previous.context.accessScopeHash!==context.accessScopeHash)throw invalid()
+    if(previous?.context?.continuationRef===context.continuationRef){
+     // 交互恢复可先于模型请求。Redis 仅保存续接内容，原检查点才持有本次运行冻结的发布版本。
+     if(effective(previous.context).identity.reasoningConfigDigest!==effective(context).identity.reasoningConfigDigest)throw invalid()
+     validate(previous.context)
      const row=(await client.query<Row>(`SELECT *,expires_at>clock_timestamp() AS fresh FROM gugu_agent_active_reasoning
        WHERE user_id=$1 AND session_id=$2 AND run_id=$3 FOR UPDATE`,[identity.ownerId,identity.sessionId,identity.runId])).rows[0]
      if(!row||Number(row.checkpoint_version)!==previous.version||row.context_hash!==mac(previous.context))throw invalid()
      packet=open(row,previous.context);options.provider.restoreContinuation({identity,...packet});baseVersion=packet.baseVersion
+    }else{
+     packet=await options.provider.withStagedContinuation(context,async staged=>validatePacket({v:1,reference:context.continuationRef,
+      modelIdentity:context.modelIdentity,accessScopeHash:context.accessScopeHash,round:staged.round,areaDigest:staged.areaDigest,baseVersion,
+      reasoningConfigDigest:effective(context).identity.reasoningConfigDigest,value:staged.value},context))
     }
     if(packet.round>next.round)throw invalid()
     if(terminal){

@@ -1,4 +1,4 @@
-import { matchFolderSearchHits } from '@gugu/search'
+import { folderHitReferenceId, matchFolderSearchHits } from '@gugu/search'
 import { createDiskFileSearchSources } from '../../../search/files.js'
 import type { Pool } from 'pg'
 import type { FilePresentationPort } from '@gugu/core/tools'
@@ -34,7 +34,7 @@ export function createWebAgentFilePresentPort(options: {
             : '未找到可用的文件夹，请提供准确路径',
         }
         const hit = exact[0]!
-        const id = 'link' in hit && typeof hit.link === 'string' ? hit.link.split('/').at(-1) : undefined
+        const id = folderHitReferenceId(hit)
         if (!id) return { error: '文件夹已移动或无法访问' }
         return { file: { referenceId: id, name: hit.title, ext: '', surface: 'browser', location: hit.path_file.location } }
       }

@@ -1,8 +1,12 @@
 /** 文件库可解压的归档。兼容已保存附件在 .tar 与 .gz 间插入的 16 位摘要。 */
 export function parseArchiveName(name: string) {
-  const match = /\.(zip|tgz|tar|tar(?:-([a-f0-9]{16}))?\.gz)$/iu.exec(name)
+  const match = /\.(zip|tgz|tar|tar(?:-([a-f0-9]{16}))?\.gz|gz)$/iu.exec(name)
   if (!match) return null
   const base = name.slice(0, match.index)
+  if (match[1]!.toLowerCase() === 'gz') {
+    if (!base || base === '.' || base === '..') return null
+    return { format: 'gzip' as const, stem: base, extension: match[0] }
+  }
   return {
     format: match[1]!.toLowerCase() === 'zip' ? 'zip' as const : 'tar' as const,
     stem: match[2] ? base + '-' + match[2] : base,

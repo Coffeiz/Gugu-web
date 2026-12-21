@@ -12,7 +12,7 @@ import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/core/agent/att
 import { desktopTrashTarget } from '../../../../../packages/core/src/runtime/desktop-shell-trash.js'
 import { createLocalSkillPackageMover, moveSkillPackageToNewDirectory, patchSkillDocument, skillPackageDigest, type SkillDocumentPatch } from '@gugu/core/skills'
 import type { DesktopSearchResult } from '@gugu/core/desktop'
-import { walkSearchTree, type SearchProgress, FILE_KEYWORD_SEARCH_BUDGET_MS, matchFolderSearchHits, scanFilesystem, type SearchFilesystemEntry } from '@gugu/search'
+import { walkSearchTree, type SearchProgress, FILE_KEYWORD_SEARCH_BUDGET_MS, folderHitReferenceId, matchFolderSearchHits, scanFilesystem, type SearchFilesystemEntry } from '@gugu/search'
 import { DesktopError } from '../core-host.js'
 import { fileWorkspaces } from './workspaces.js'
 import { isRemoteFilesystem } from '../platform/remote-filesystem.js'
@@ -1205,8 +1205,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     if (matches.length > 1) return { error: '找到多个同名文件夹，请提供准确路径' }
     if (partial) return { error: '全局文件夹搜索未完成，请提供准确路径' }
     const item = matches[0]
-    const referenceId = item && 'link' in item && typeof item.link === 'string' && item.link.startsWith('gugu://open-object/folder/')
-      ? item.link.slice('gugu://open-object/folder/'.length) : undefined
+    const referenceId = folderHitReferenceId(item)
     const folder = referenceId ? await resolveWorkspaceReference(referenceId) : null
     if (!referenceId || folder?.type !== 'folder' || folder.path !== item?.path_file.location.value)
       return { error: '未找到可确认的唯一文件夹，请提供准确路径' }

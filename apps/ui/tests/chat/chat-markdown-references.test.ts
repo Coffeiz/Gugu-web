@@ -359,6 +359,18 @@ it('联网来源忽略带凭据和非网页协议的地址', () => {
   expect(readChatSources({ results }).map(source => source.url)).toEqual(['https://example.test/'])
 })
 
+it('历史文件夹卡片只还原一层文件名字符引用，标题与无障碍名称保持纯文本', () => {
+  const href = 'gugu://open-object/folder/personal/sandbox-output-v2'
+  const host = document.createElement('div')
+  host.innerHTML = renderChatMd('[sandbox&#45;output&#45;v2](' + href + ')\n\n[资料&#32;&#128193;&#60;b&#62;&#34;&#38;#45;](gugu://open-object/folder/personal/docs)')
+  const cards = [...host.querySelectorAll('a.chat-object-card')]
+  expect(cards.map(card => card.querySelector('.chat-object-card-title')?.textContent))
+    .toEqual(['sandbox-output-v2', '资料 📁<b>"&#45;'])
+  expect(cards[0]?.getAttribute('href')).toBe(href)
+  expect(cards[1]?.getAttribute('aria-label')).toBe('资料 📁<b>"&#45;')
+  expect(host.querySelector('b')).toBeNull()
+})
+
 it('文件夹链接按内联胶囊和独立文件夹卡片渲染', () => {
   const href = 'gugu://open-object/folder/personal/reference'
   const host = document.createElement('div')

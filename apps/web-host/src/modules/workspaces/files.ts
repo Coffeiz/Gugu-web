@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { extractTar, extractZip } from '../files/archive/extract.js'
+import { extractGzip, extractTar, extractZip } from '../files/archive/extract.js'
 import { collectPathZipSources } from '../files/archive/path-sources.js'
 import { writeZipStreams } from '../files/archive/write.js'
 import { MAX_COMPRESS_SOURCE_BYTES, splitArchiveFilename, supportedArchiveFormat } from '../files/archive/rules.js'
@@ -333,7 +333,9 @@ export function createWorkspaceFileReads(pool: Pick<Pool, 'query'>, storageRoot:
           await pipeline(archiveBytes(), createWriteStream(input, { flags: 'wx', mode: 0o600 }), { signal })
           const extracted = await (format === 'zip'
             ? extractZip(input, temporary)
+            : format === 'gzip' ? extractGzip(input, temporary, displayName, signal)
             : extractTar(input, temporary)).catch(error => {
+            signal.throwIfAborted()
             if (error instanceof CoreError) throw error
             throw new CoreError('invalid_request', '压缩包损坏')
           })

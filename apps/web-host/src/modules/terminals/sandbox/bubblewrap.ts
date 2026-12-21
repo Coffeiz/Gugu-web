@@ -71,7 +71,7 @@ export async function executeBubblewrapShell(
       try {
         await mkdir(path, { mode: 0o700 })
       } catch (error) {
-        return denied((error as NodeJS.ErrnoException).code === 'EEXIST' ? '产物目录已存在，请使用新名称。' : '无法创建产物目录。')
+        return denied((error as NodeJS.ErrnoException).code === 'EEXIST' ? '产物目录已存在。新增文本文件请将 cwd 指向已有目录，省略 output_dir，使用 printf 重定向到新文件。' : '无法创建产物目录。')
       }
       output = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
       if ((await readdir(`/proc/self/fd/${output.fd}`)).length) throw new Error('产物目录已变化')

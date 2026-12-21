@@ -1,3 +1,4 @@
+import { createRedisProviderContinuationStore } from '../../../../src/modules/agent/run/continuation.js'
 import { checkpointContextSql } from '../../../helpers/checkpoint-schema.js'
 import { agentReasoningSql } from '@gugu/database/postgres/migrations/0012_agent_reasoning'
 import assert from 'node:assert/strict'
@@ -62,8 +63,8 @@ test('隔离PG：真实Provider私有状态与checkpoint原子保存、重启精
   const authorize=async()=>!!(await db.query('SELECT 1 FROM users WHERE id=$1 AND is_active IS TRUE',[owner])).rows.length
   let service:ReturnType<typeof createProviderReasoningPersistence>,failure=false
   const sent:ProviderHttpRequest[]=[]
-  function provider(){
-   const runtime=new ProviderRuntime({digest,nextId:randomUUID,references:refs,prepareRequest:async()=>({prefix:[],dynamicTail:[]}),
+  function provider(continuationStore?: ReturnType<typeof createRedisProviderContinuationStore>){
+   const runtime=new ProviderRuntime({continuationStore,digest,nextId:randomUUID,references:refs,prepareRequest:async()=>({prefix:[],dynamicTail:[]}),
     resolve:async(_id,modelIdentity)=>({modelIdentity,accessScopeHash:'scope',config:{provider:'openai',api_format:'responses',model:'synthetic-model',reasoning_persistence:'continuation',base_url:'https://provider.example/v1'},systemPrompt:'合成规则'}),
     ensureContinuation:async(ctx,s)=>service.ensure(ctx,s),transport:{async request(request){sent.push(request)
      const response={type:'response.completed',response:{status:'completed',output:[{type:'reasoning',id:'rs-synthetic',encrypted_content:'synthetic-private-native'},
@@ -189,6 +190,45 @@ test('隔离PG：真实Provider私有状态与checkpoint原子保存、重启精
    const row=(await db.query('SELECT version,status,encrypted_payload FROM provider_reasoning_states')).rows[0]
    assert.equal(row.status,'invalidated');assert.equal(row.version,storedVersion+1);assert.equal(row.encrypted_payload,'')
    assert.equal(await sameService.initialize(same,signal(),same.prepared.area.digest),null,'切回原Schema不能复活已失效的旧私有状态')
+  })
+  await t.test('非零版本等待交互后重建运行时，命中续接缓存仍按原版本发布，不能覆盖并发更新',async()=>{
+   const values=new Map<string,string>()
+   const cache=createRedisProviderContinuationStore({
+    async get(key){return values.get(key)??null},
+    async saveIfAbsent(key,value){if(values.has(key))return false;values.set(key,value);return true},
+   },'synthetic-cache-secret')
+   const id={...identity,runId:'resume-cache-hit'},input=await context(id)
+   const trusted={...binding(id),identity:{...binding(id).identity,provider:'anthropic',apiFormat:'anthropic'}}
+   const create=()=>createProviderReasoningPersistence({pool:db,secretKey:'synthetic-reasoning-secret',provider:provider(cache),binding:trusted,authorize})
+   const first=provider(cache)
+   const start=createProviderReasoningPersistence({pool:db,secretKey:'synthetic-reasoning-secret',provider:first,binding:trusted,authorize})
+   assert.equal(await start.initialize(input,signal(),input.prepared.area.digest),null)
+   const version=(await db.query('SELECT version FROM provider_reasoning_states WHERE user_id=$1',[owner])).rows[0].version
+   assert.ok(version>0)
+   const ref=await first.stageContinuation({identity:id,modelIdentity:'selection',accessScopeHash:'scope',round:1,areaDigest:input.prepared.area.digest,
+    value:{state_kind:'anthropic_thinking_blocks',provider:'anthropic',model_identity:'selection',owner_id:owner,session_id:'1',access_scope_hash:'scope',
+     payload:{history_thinking_by_tool_id:{},tail_blocks:[{type:'thinking',thinking:'合成状态',signature:'synthetic'}]}}})
+   const active={...input,continuationRef:ref}
+   assert.ok(await cache.read(active,ref))
+   const waiting={...checkpoint(0,active),identity:id,status:'waiting' as const}
+   const resumed={...checkpoint(1,structuredClone(active)),identity:id}
+   await db.query('UPDATE agent_run_leases SET run_id=$1 WHERE user_id=$2 AND session_id=1',[id.runId,owner])
+   let persistence=start
+   const targetStore=createPostgresAgentRunStore<CanonicalRunContext>(db,'synthetic-checkpoint-secret',{
+    persistPrivateContext:(...args)=>persistence.checkpointHook(...args),async writeHistory(){assert.fail('不应提前写入历史')}})
+   await targetStore.create(waiting,lease,[])
+   await first.close()
+   const next=create()
+   persistence=next
+   await targetStore.commit({identity:id,lease,expectedVersion:0,checkpoint:resumed,events:[],history:null,interactionReceipt:null})
+   await next.ensure(resumed.context!,signal())
+   const client=await db.connect()
+   try{
+    await client.query('BEGIN')
+    await next.commitSuccess(client,resumed.context!)
+    assert.equal((await client.query('SELECT version FROM provider_reasoning_states WHERE user_id=$1',[owner])).rows[0].version,version+1)
+    await assert.rejects(next.commitSuccess(client,resumed.context!),AgentReasoningUnavailableError)
+   }finally{await client.query('ROLLBACK');client.release()}
   })
   await t.test('协议失效只CAS冻结成功版本，旧Run不能清新成功；保留active至真实失败终态再仅清本Run',async()=>{
    async function instance(runId:string){const id={...identity,runId},providerRuntime=provider(),input=await context(id)

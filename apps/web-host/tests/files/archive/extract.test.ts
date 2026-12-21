@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
+import { gzipSync } from 'node:zlib'
 import JSZip from 'jszip'
 import test from 'node:test'
 import * as tar from 'tar'
@@ -156,6 +157,27 @@ for (const gzip of [false, true]) test(`解压器读取 ${gzip ? 'TAR.GZ' : 'TAR
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test('单文件 Gzip 还原附件扩展名，损坏时不发布部分数据', { skip: process.platform !== 'linux' }, async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'gugu-gzip-test-'))
+  const owner = '11111111-1111-4111-8111-111111111111'
+  const directory = path.join(root, owner, '个人文件')
+  const files = createWorkspaceFileReads({ query: () => assert.fail('个人路径无需查询旧文件表') }, root)
+  const signal = new AbortController().signal
+  try {
+    await mkdir(directory, { recursive: true })
+    const name = 'data.csv-0123456789abcdef.gz'
+    const csv = Buffer.from('编号,名称\n1,合成数据\n')
+    const original = gzipSync(csv)
+    await writeFile(path.join(directory, name), original)
+    await files.extractArchive(owner, 'personal', name, '报表', signal)
+    assert.deepEqual(await readFile(path.join(directory, '报表', 'data.csv')), csv)
+    assert.deepEqual(await readFile(path.join(directory, name)), original)
+    await writeFile(path.join(directory, '损坏.gz'), original.subarray(0, -4))
+    await assert.rejects(files.extractArchive(owner, 'personal', '损坏.gz', '失败目录', signal), { code: 'invalid_request' })
+    assert.ok(!(await readdir(directory)).includes('失败目录'))
+  } finally { await rm(root, { recursive: true, force: true }) }
 })
 
 test('路径解压原子发布整个目录，冲突时保留原目录与压缩包', {

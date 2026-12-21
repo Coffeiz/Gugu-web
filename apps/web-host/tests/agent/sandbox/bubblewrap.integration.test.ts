@@ -182,6 +182,11 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
           command: `python3 -c 'open("data.bin","wb").write(bytes(range(256))*32)' && tar -czf result.tar.gz data.bin`,
         } }, scope)
         assert.ok(saved.kind === 'completed' && saved.successful)
+        const append = await dispatch({ id: 'append-report', name: 'shell', input: {
+          cwd: '/personal/交付', command: 'printf ok > REPORT.md',
+        } }, scope)
+        assert.ok(append.kind === 'completed' && append.successful)
+        assert.equal(await readFile(join(scratch, identity.ownerId, '个人文件/交付/REPORT.md'), 'utf8'), 'ok')
         const verify = await dispatch({ id: 'verify-package', name: 'shell', input: {
           cwd: '/personal/交付', command: 'tar -xOzf result.tar.gz data.bin | wc -c',
         } }, scope)

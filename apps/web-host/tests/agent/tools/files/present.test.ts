@@ -30,11 +30,12 @@ test('Web 只为当前用户的真实路径签发文件链接，校验身份并�
       return { rows: statement.includes('FROM projects') ? [project] : [] }
     } } as never
     let authorized = true
+    const port = createWebAgentFilePresentPort({ pool, ownerId, lease, storageRoot: root })
     const registry = createToolRegistry({
       authorize: async () => authorized,
-      tools: [createPresentFileTool(createWebAgentFilePresentPort({ pool, ownerId, lease, storageRoot: root }))],
+      tools: [createPresentFileTool(port), createPresentFileTool(port, 'send_item')],
     })
-    const dispatch = (input: unknown, current = identity) => registry.tools.dispatch({ id: 'file', name: 'open_item', input }, {
+    const dispatch = (input: unknown, current = identity, name = 'open_item') => registry.tools.dispatch({ id: 'file', name, input }, {
       identity: current, roundId: '2', signal: new AbortController().signal, resolution: null,
       async execute() { throw new Error('文件展示不得执行宿主命令') },
     })
@@ -45,6 +46,18 @@ test('Web 只为当前用户的真实路径签发文件链接，校验身份并�
     const folder = await dispatch({ kind: 'folder', item: project.name })
     assert.ok(folder.kind === 'completed' && folder.successful)
     assert.match((folder.value as { link: string }).link, /^gugu:\/\/open-object\/folder\/project:12(?:\/|$)/u)
+
+    await mkdir(join(directory, 'delivery', 'nested'), { recursive: true })
+    const path = '/personal/delivery/nested'
+    const opened = await dispatch({ kind: 'folder', item: path })
+    assert.ok(opened.kind === 'completed' && opened.successful)
+    const expected = 'gugu://open-object/folder/personal/delivery/nested'
+    assert.equal((opened.value as { link: string }).link, expected)
+    const sent = await dispatch({ path: [path, '/personal/voice.mp3'] }, identity, 'send_item')
+    assert.ok(sent.kind === 'completed' && sent.successful)
+    assert.deepEqual(sent.artifact, { kind: 'object_cards', cards: [
+      { name: 'nested', link: expected }, { name: 'voice.mp3', link },
+    ] })
 
     const token = link.slice('gugu://open-object/file/'.length)
     const resolve = createMindFileReferenceResolver(pool, root)
