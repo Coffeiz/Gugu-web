@@ -2,49 +2,13 @@
 
 [Gugu v1.x.x](CHANGELOG-v1.md) · [Gugu v0.x.x](CHANGELOG-v0.md)
 
-The first entry is a snapshot of the 2.0 beta at `dea4ba37c`. The date marks the snapshot, not a stable release.
+The first entry covers the first 2.0 prerelease, `v2.0.0-beta.2`. It is still a prerelease; the stable 2.0 has not been released.
 
-首篇记录 2.0 测试版在 `dea4ba37c` 时的功能与架构，日期为快照日期。正式版尚未发布。
+首篇记录 2.0 的第一个测试版 `v2.0.0-beta.2`。正式版尚未发布。
 
 ## [Unreleased]
 
 ## [2.0.0-beta.2] - 2026-12-21
-
-### What's New
-
-#### New Features
-
-- Choose default chat, speech recognition and image models from your own settings or Web Host presets, including on a connected desktop.
-
-#### Improvements
-
-- [Web Host] Registration emails now highlight the verification code and use the updated Gugu logo.
-- Onboarding now shows smoother project, calendar and chat demos with layouts tailored to each platform.
-- [Web Host] Admin model credentials are encrypted at rest. Self-hosted users no longer have six-hour or weekly model quotas.
-
-#### Fixes
-
-- [Desktop] Appearance preferences are saved locally when cloud sync is unavailable on your plan.
-- Retry the latest failed chat message without losing your draft.
-
-### 更新内容
-
-#### 新功能
-
-- 网页端和连接 Web Host 的桌面端都能从个人配置和管理员预设中选择默认对话、语音识别和生图模型。
-
-#### 改进
-
-- [Web Host] 注册邮件突出显示验证码，并使用新版咕咕标识。
-- 新手引导更新项目、日历和聊天演示，画面适配桌面端与网页版。
-- [Web Host] 管理员配置的模型凭据加密保存。自部署用户不再受六小时和每周模型额度限制。
-
-#### 修复
-
-- [Desktop] 账号没有云同步权益时，配色等通用设置仍可保存在本机。
-- 重试最近一条发送失败的消息时，输入框里的草稿会保留。
-
-## [2.0.0-beta.1] - 2026-12-20
 
 ### What's New
 
@@ -58,13 +22,21 @@ The first entry is a snapshot of the 2.0 beta at `dea4ba37c`. The date marks the
 - **Read, select, and revise.** Select a passage in the Markdown preview and ask Gugu for a revision with the source reference attached. Link notes to projects, files, and events with @ mentions, or arrange related ideas and images on the canvas.
 - **Image generation.** Connect MiniMax-H3-Image or Seedream through Volcengine Ark. Ask Gugu to create images from text or edit reference images from chat attachments or files in your workspace. Preview the results in chat or find them in your personal Downloads folder.
 - **Hand work across conversations.** Gugu can find your other sessions, read selected messages, and send a request to an eligible conversation. The receiving chat identifies the Agent message and links back to its source. Repeated sends of the same text between the same sessions are deduplicated for ten minutes.
+- **Choose your own models.** Set separate models for chat, speech recognition and image generation, from your own settings or from Web Host admin presets, including on a connected desktop. Adjust reasoning effort on supported chat models.
 
 #### Improvements
 
 - **File browsing and previews.** Switch between grid and list views, move through images in a folder or chat, and scroll wide tables horizontally without shifting the rest of a document. On macOS and Windows, drag multiple selected files directly into other apps.
-- **Model settings.** Choose separate models for chat, transcription, and image generation. Adjust reasoning effort on supported chat models.
 - **Messaging and extensions.** Connect QQ, WeChat, Feishu, or Telegram. Verified owners share the main workspace tool policy across private and group chats. Extend the Agent with skills and MCP tools, or schedule recurring tasks.
 - **[Desktop] Importing from 1.7.13.** Archives exported with or without files retain messages and drafts. The importer skips unsupported attachments, legacy file library records, and skill records. Keep the original archive and files until you verify the import.
+- [Web Host] Registration emails now highlight the verification code and use the updated Gugu logo.
+- Onboarding now shows smoother project, calendar and chat demos with layouts tailored to each platform.
+- [Web Host] Admin model credentials are encrypted at rest. Self-hosted users no longer have six-hour or weekly model quotas.
+
+#### Fixes
+
+- [Desktop] Appearance preferences are saved locally when cloud sync is unavailable on your plan.
+- Retry the latest failed chat message without losing your draft.
 
 ### 更新内容
 
@@ -78,10 +50,18 @@ The first entry is a snapshot of the 2.0 beta at `dea4ba37c`. The date marks the
 - **从阅读到修改。** 在 Markdown 预览中选中一段文字，即可带着原文引用向咕咕提出修改。笔记支持用 @ 关联项目、文件和日程，也可以在画布上用便签、图片和连线梳理思路。
 - **生图模型支持。** 新增 MiniMax-H3-Image 和火山引擎方舟 Seedream 支持。可以直接描述想要的画面，也可以用会话附件或工作空间中的图片作为参考，让咕咕按要求修改。生成的图片可在对话中预览，并自动保存到个人文件的「下载」目录。
 - **跨会话协作。** 咕咕可以查找你的其他会话、读取指定消息，并向可接收消息的会话发送请求。接收方会标明咕咕消息的来源，点击即可返回原会话。同一来源向同一目标重复发送相同内容，十分钟内只投递一次。
+- **选择自己的模型。** 对话、语音转写和生图可分别配置模型，可选个人设置或 Web Host 管理员预设，连接 Web Host 的桌面端同样适用。支持的对话模型还可以调节思考强度。
 
 #### 改进
 
 - **文件浏览与预览。** 文件库支持网格与列表切换，图片可在同一目录或会话内连续翻看。宽表格可单独横向滚动，正文保持原位。macOS 和 Windows 支持多选文件后直接拖到其他应用。
-- **模型配置。** 对话、语音转写和生图可分别配置模型，部分对话模型支持调节思考强度。
 - **消息接入与扩展。** 支持 QQ、微信、飞书和 Telegram。已验证的主人在私聊、群聊和工作空间主会话中共用工具权限策略。可以通过技能和 MCP 扩展咕咕的能力，也可以用定时任务安排周期性工作。
 - **[Desktop] 从 1.7.13 导入数据。** 无论导出时是否包含文件，导入时都会保留消息和草稿，跳过不支持的附件、旧版文件库和技能记录。请保留原始归档和文件，直到确认导入结果。
+- [Web Host] 注册邮件突出显示验证码，并使用新版咕咕标识。
+- 新手引导更新项目、日历和聊天演示，画面适配桌面端与网页版。
+- [Web Host] 管理员配置的模型凭据加密保存。自部署用户不再受六小时和每周模型额度限制。
+
+#### 修复
+
+- [Desktop] 账号没有云同步权益时，配色等通用设置仍可保存在本机。
+- 重试最近一条发送失败的消息时，输入框里的草稿会保留。
