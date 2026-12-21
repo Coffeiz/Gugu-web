@@ -3,7 +3,6 @@ import { THEME_PALETTES } from '@gugu/core'
 const options = {
   locale: ['zh-CN', 'ja-JP', 'en-US', null],
   theme: ['light', 'dark', 'system'],
-  themeFamily: ['glass', 'mono'],
   palette: THEME_PALETTES,
   defaultView: ['projects', 'calendar', 'files', 'mind'],
   calendarWeekStart: ['monday', 'sunday'],
@@ -25,9 +24,10 @@ function isTimezone(value: unknown): value is string | null {
 
 export function parseSyncedPreferences(input: unknown): SyncedPreferences | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null
-  for (const [key, value] of Object.entries(input)) {
+  const { themeFamily: _legacyFamily, ...preferences } = input as Record<string, unknown>
+  for (const [key, value] of Object.entries(preferences)) {
     if (key === 'timezone' && isTimezone(value)) continue
     if (!Object.hasOwn(options, key) || !(options[key as keyof typeof options] as readonly unknown[]).includes(value)) return null
   }
-  return input as SyncedPreferences
+  return preferences as SyncedPreferences
 }

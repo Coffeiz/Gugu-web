@@ -19,7 +19,7 @@ html[data-theme][data-family] .mind-ref:hover { background: var(--action-soft-ho
 html[data-theme][data-family] .mind-ref.mind-ref-missing,
 html[data-theme][data-family] .mind-ref.mind-ref-missing:hover { color: var(--content-secondary); background: var(--surface-soft); }
 
-/* Syntax roles remain recognizable in both families without a light-only #1e2028 variable token. */
+/* Syntax roles remain recognizable in both color modes without a light-only #1e2028 variable token. */
 html[data-theme][data-family] .md-preview .np-code .hljs-keyword,
 html[data-theme][data-family] .ne-body .ProseMirror pre .hljs-keyword,
 html[data-theme][data-family] .md-preview .np-code .hljs-literal,

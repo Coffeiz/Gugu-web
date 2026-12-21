@@ -1,4 +1,4 @@
-import { createWorkspaceLister, type WorkspaceListReadPort, type WorkspaceListRow, type WorkspaceListRuntime, type Fields, CoreError, createWorkspaceDeleter, type WorkspaceDeletionTransaction } from '@gugu/core'
+import { createWorkspaceLister, type WorkspaceListReadPort, type WorkspaceListRow, type WorkspaceListRuntime, type Fields, createWorkspaceDeleter, type WorkspaceDeletionTransaction } from '@gugu/core'
 import type { Pool, PoolClient } from 'pg'
 import { withPostgresTransaction } from '../../adapters/database/postgres-transaction.js'
 import { createWorkspaceDeclarationCreator, createWorkspaceDeclarationUpdater, WorkspaceUpdateError } from '@gugu/core/workspace-declarations'

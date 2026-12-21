@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {createHash} from 'node:crypto'
 import {renderEmailPreview} from '@gugu/core/email-preview'
 
 test('预览替换整份HTML中CID字面量的替换，纯文本保留原值',()=>{

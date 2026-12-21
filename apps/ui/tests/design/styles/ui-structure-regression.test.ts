@@ -196,11 +196,8 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   it('GuguChat 主体背景使用各主题的实色 token，避免页面内容透出', () => {
     const components = load('./tokens/components.css')
     const themeFiles = [
-      load('./tokens/themes/glass-light.css'),
-      load('./tokens/themes/glass-dark.css'),
       load('./tokens/themes/mono-light.css'),
       load('./tokens/themes/mono-dark.css'),
-      load('./tokens/themes/material-composition.css'),
     ]
     expect(components).toContain('--gugu-chat-main-bg: var(--theme-chat-main-bg);')
     for (const theme of themeFiles) expect(theme).toContain('--theme-chat-main-bg:')

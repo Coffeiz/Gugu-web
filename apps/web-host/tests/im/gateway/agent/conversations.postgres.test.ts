@@ -1,7 +1,6 @@
 import { imGatewaySql } from '@gugu/database/postgres/migrations/0013_im_gateway'
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import type { Pool, PoolClient } from 'pg';
 import { createPostgresImConversationStore, ImConversationError } from '../../../../src/modules/im/gateway/agent/conversations.js';

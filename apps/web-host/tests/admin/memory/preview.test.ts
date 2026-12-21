@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
 import type { ProviderHttpRequest, ProviderTransport } from '@gugu/core/providers'
-import { createRedisScheduledTaskCommands, createRedisValueReader } from '../../../src/adapters/cache/redis-events.js'
+import { createRedisLeaseCommands, createRedisValueReader } from '../../../src/adapters/cache/redis-events.js'
 import {
   createImMemoryMaintenancePreviewStarter, createImMemoryMaintenancePreviewState, createImMemoryMaintenancePreviewWorker, IM_MEMORY_MODEL_PREVIEW_LOCK_KEY,
   ImMemoryMaintenancePreviewError,
@@ -125,7 +125,7 @@ test('枚举期间旧锁过期时，已失去租约的请求不能清除新一�
 
 const redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
 test('真实 Redis 拒绝失去租约的 Worker 发布进度或释放新租约', { skip: !redisUrl }, async () => {
-  const commands = createRedisScheduledTaskCommands(redisUrl!)
+  const commands = createRedisLeaseCommands(redisUrl!)
   const get = createRedisValueReader(redisUrl!)
   const state = createImMemoryMaintenancePreviewState({ ...commands, get })
   const lock = IM_MEMORY_MODEL_PREVIEW_LOCK_KEY

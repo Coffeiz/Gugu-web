@@ -14,10 +14,15 @@
 }
 .interaction-choice-marker {
   display: grid; place-items: center; inline-size: 18px; block-size: 18px;
-  box-sizing: border-box; border: 1px solid var(--border-default); border-radius: 50%;
+  box-sizing: border-box; border: 1.5px solid var(--content-secondary); border-radius: 50%;
   color: var(--action-primary);
 }
-.is-selected .interaction-choice-marker { border-color: var(--action-outline); background: var(--action-soft); }
+.interaction-option:is(:hover, :focus-visible, .is-selected) .interaction-choice-marker {
+  border-color: currentColor;
+}
+.is-selected:not(.is-custom-choice) .interaction-choice-marker {
+  border-width: 2px; background: var(--action-soft);
+}
 .is-custom-choice .interaction-choice-marker { border: 0; background: transparent; }
 .interaction-choice-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .interaction-choice-arrow { color: var(--content-secondary); }

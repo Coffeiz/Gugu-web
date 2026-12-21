@@ -4,12 +4,6 @@
       <span class="control-label">{{ t('preferences.palette') }}</span>
       <ThemePalettePicker :model-value="palette" @update:model-value="$emit('update:palette', $event)" />
     </div>
-    <div v-if="!fixedMono" class="control-cluster">
-      <span class="control-label">{{ t('preferences.theme') }}</span>
-      <div class="segmented">
-        <button v-for="item in families" :key="item" class="family-choice" :class="{ active: family === item }" :aria-pressed="family === item" @click="$emit('update:family', item)">{{ item === 'glass' ? 'Aero' : 'Mono' }}</button>
-      </div>
-    </div>
     <div v-if="!fixedSystemTheme" class="control-cluster">
       <span class="control-label">{{ t('onboardingUi.style.mode') }}</span>
       <div class="segmented">
@@ -20,14 +14,13 @@
 </template>
 
 <script setup lang="ts">
-import type { ThemeFamily, ThemePalette, ThemePreference } from '@/composables/core/useTheme'
+import type { ThemePalette, ThemePreference } from '@/composables/core/useTheme'
 import { useI18n } from 'vue-i18n'
 import ThemePalettePicker from '@/components/common/controls/ThemePalettePicker.vue'
 
-defineProps<{ modelValue: ThemePreference; family: ThemeFamily; palette: ThemePalette; fixedMono?: boolean; fixedSystemTheme?: boolean }>()
-defineEmits<{ 'update:modelValue': [value: ThemePreference]; 'update:family': [value: ThemeFamily]; 'update:palette': [value: ThemePalette] }>()
+defineProps<{ modelValue: ThemePreference; palette: ThemePalette; fixedSystemTheme?: boolean }>()
+defineEmits<{ 'update:modelValue': [value: ThemePreference]; 'update:palette': [value: ThemePalette] }>()
 const { t } = useI18n()
-const families: ThemeFamily[] = ['glass', 'mono']
 const themes: ThemePreference[] = ['light', 'dark', 'system']
 </script>
 

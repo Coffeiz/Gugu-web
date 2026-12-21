@@ -4,7 +4,6 @@ import { parseCookieHeader } from '../../../http/cookies.js'
 
 const accessCookie = 'gugu_user_access_token'
 const csrfCookie = 'gugu_user_csrf_token'
-const csrfHeader = 'x-csrf-token'
 const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE'])
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

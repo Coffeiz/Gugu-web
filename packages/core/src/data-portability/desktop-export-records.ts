@@ -22,7 +22,7 @@ async function* scanAttachment(handle: FileHandle, size: number, emit: boolean) 
 }
 
 export const portablePreferenceKeys = [
-  'locale', 'theme', 'theme_family', 'palette', 'last_stages', 'stage_templates',
+  'locale', 'theme', 'palette', 'last_stages', 'stage_templates',
   'custom_reply_style_enabled', 'custom_reply_style', 'pm_stages_expanded', 'calendar_week_start',
   'default_view', 'im_tool_display_mode', 'show_intermediate_replies', 'tool_injection_mode',
 ] as const

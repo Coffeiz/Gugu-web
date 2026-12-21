@@ -81,4 +81,3 @@
 .pm-style-chip:disabled { opacity: .45; cursor: not-allowed; }
 .pm-style-chip:disabled:hover { background: var(--choice-chip-bg); border-color: var(--choice-chip-border); color: var(--choice-chip-fg); }
 .pm-style-chip.active { background: var(--choice-chip-bg-active); border-color: var(--choice-chip-border-active); color: var(--choice-chip-fg-active); font-weight: 600; }
-.pm-family-chip.active { background: var(--surface-raised); border-color: var(--border-default); color: var(--content-primary); }

@@ -43,7 +43,7 @@ test('周视图选中时段的底色与月视图选中日期一致', async ({ pa
   for (const theme of ['light', 'dark']) {
     await page.evaluate((selectedTheme) => {
       document.documentElement.dataset.theme = selectedTheme
-      document.documentElement.dataset.family = 'glass'
+      document.documentElement.dataset.family = 'mono'
       document.documentElement.dataset.palette = 'neutral'
     }, theme)
 
@@ -114,7 +114,7 @@ test('暗色月视图中框选范围的周末使用选中底色', async ({ page 
   await expect(page.locator('.month-body')).toBeVisible()
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark'
-    document.documentElement.dataset.family = 'glass'
+    document.documentElement.dataset.family = 'mono'
   })
 
   let friday: ReturnType<typeof page.locator> | null = null
@@ -201,7 +201,7 @@ test('周末作为框选头尾时比范围内的周末日期更突出', async ({
   for (const theme of ['light', 'dark']) {
     await page.evaluate((selectedTheme) => {
       document.documentElement.dataset.theme = selectedTheme
-      document.documentElement.dataset.family = 'glass'
+      document.documentElement.dataset.family = 'mono'
       document.documentElement.dataset.palette = 'neutral'
     }, theme)
 
@@ -269,7 +269,7 @@ test('框选范围头尾在亮暗主题中都比中段更突出', async ({ page 
   for (const theme of ['light', 'dark']) {
     await page.evaluate((selectedTheme) => {
       document.documentElement.dataset.theme = selectedTheme
-      document.documentElement.dataset.family = 'glass'
+      document.documentElement.dataset.family = 'mono'
       document.documentElement.dataset.palette = 'neutral'
     }, theme)
 

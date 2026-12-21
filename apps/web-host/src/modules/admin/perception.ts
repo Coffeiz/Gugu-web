@@ -32,11 +32,6 @@ function mean(values: unknown[], digits = 1): number | null {
   const nums = values.filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
   return nums.length ? Number((nums.reduce((sum, value) => sum + value, 0) / nums.length).toFixed(digits)) : null
 }
-function countBy<T>(values: T[]): Array<{ value: T; count: number }> {
-  const counts = new Map<T, number>()
-  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1)
-  return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count)
-}
 function lastQueryValue(value: unknown): unknown {
   return Array.isArray(value) ? value.at(-1) : value
 }

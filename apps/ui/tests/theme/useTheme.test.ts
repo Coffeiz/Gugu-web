@@ -43,10 +43,7 @@ describe('主题令牌状态', () => {
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(useTheme().preference.value).toBe('system')
     expect(window.matchMedia).toHaveBeenCalledWith('(prefers-color-scheme: dark)')
-    if (surface === 'desktop') {
-      await useTheme().setFamily('glass')
-      expect(document.documentElement.dataset.family).toBe('mono')
-    }
+    expect(document.documentElement.dataset.family).toBe('mono')
   })
 
   it('主题状态在初始化时读取，避免入口版本门之后仍使用旧缓存', async () => {
@@ -54,38 +51,26 @@ describe('主题令牌状态', () => {
     const { initializeTheme, useTheme } = await import('@/composables/core/useTheme')
 
     localStorage.setItem('gugu-theme', 'dark')
-    localStorage.setItem('gugu-theme-family', 'mono')
+    localStorage.setItem('gugu-theme-family', 'glass')
     localStorage.setItem('gugu-palette', 'teal')
     initializeTheme()
 
     expect(useTheme().preference.value).toBe('dark')
-    expect(useTheme().family.value).toBe('mono')
+    expect(localStorage.getItem('gugu-theme-family')).toBeNull()
     expect(useTheme().palette.value).toBe('neutral')
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(document.documentElement.dataset.family).toBe('mono')
     expect(document.documentElement.dataset.palette).toBe('neutral')
   })
 
-  it('切换主题家族会持久化并更新根节点属性', async () => {
-    installMatchMedia()
-    const { initializeTheme, useTheme } = await import('@/composables/core/useTheme')
-    initializeTheme()
-
-    useTheme().setFamily('mono')
-
-    expect(localStorage.getItem('gugu-theme-family')).toBe('mono')
-    expect(document.documentElement.dataset.family).toBe('mono')
-    expect(useTheme().family.value).toBe('mono')
-  })
-
-  it('旧 v2 偏好迁移为 Mono', async () => {
+  it('初始化清理旧样式偏好', async () => {
     installMatchMedia()
     localStorage.setItem('gugu-theme-family', 'v2')
-    const { initializeTheme, useTheme } = await import('@/composables/core/useTheme')
+    const { initializeTheme } = await import('@/composables/core/useTheme')
 
     initializeTheme()
 
-    expect(useTheme().family.value).toBe('mono')
+    expect(localStorage.getItem('gugu-theme-family')).toBeNull()
     expect(document.documentElement.dataset.family).toBe('mono')
   })
 

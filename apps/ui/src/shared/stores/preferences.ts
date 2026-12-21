@@ -110,7 +110,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
     calendarDoneMode.value = data.calendarDoneMode ?? 'done'
     locale.value = isSupportedLocale(data.locale) ? data.locale : null
     if (locale.value) setLocale(locale.value, true)
-    applyServerTheme(data.theme, data.themeFamily, data.palette)
+    applyServerTheme(data.theme, data.palette)
     setUserTimezone(data.timezone)
     localStorage.setItem('gugu-default-view', defaultView.value)
     loaded.value = true
@@ -153,7 +153,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
       personalityPreferenceAvailable.value = data.personalityPreferenceAvailable ?? true
       emailChangeEnabled.value = (data as any).emailChangeEnabled ?? false
       personalityPreferenceRevision.value = data.personalityPreferenceRevision ?? 0
-      applyServerTheme((data as any).theme, (data as any).themeFamily, (data as any).palette)
+      applyServerTheme((data as any).theme, (data as any).palette)
       locale.value = isSupportedLocale(data.locale) ? data.locale : null
       if (locale.value) setLocale(locale.value, true)
       localStorage.setItem('gugu-default-view', defaultView.value)

@@ -1,4 +1,3 @@
-import { byokBindings } from '@gugu/database/postgres/migrations/0021_byok_bindings'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createCredentialCreator, readPostgresLlmCredentialSnapshot } from '../../src/modules/byok/store.js'

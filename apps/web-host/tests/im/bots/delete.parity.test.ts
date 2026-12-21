@@ -9,13 +9,13 @@ import {Pool} from 'pg'
 import {createPostgresRuntime} from '../../../../../packages/core/src/data/postgres.js'
 import {createQqBotCreator} from '../../../../../packages/core/src/im/user-bot-create.js'
 import {createUserBotDeleter} from '../../../../../packages/core/src/im/user-bot-delete.js'
-import {createRedisUserBotReachCleaner,createRedisScheduledTaskCommands,createRedisValueReader} from '../../../src/adapters/cache/redis-events.js'
+import {createRedisUserBotReachCleaner,createRedisLeaseCommands,createRedisValueReader} from '../../../src/adapters/cache/redis-events.js'
 import {encryptEncryptedString,decryptEncryptedString} from '../../../src/adapters/security/encrypted-string.js'
 test('Bot删除真实PG/Redis保护owner、清平台与匹配最近reach，提交后失效IM快照并广播',async()=>{
  const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL,redisBase=process.env.GUGU_WEBUI_TEST_REDIS_URL;assert.ok(url);assert.ok(redisBase)
  const schema=`bot_delete_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:url,max:1}),root=await mkdtemp(join(tmpdir(),'bot-delete-')),owner=randomUUID(),other=randomUUID(),secret='synthetic-bot-delete-secret';await admin.query(`CREATE SCHEMA "${schema}"`)
  const pool=new Pool({connectionString:url,options:`-c search_path=${schema}`,max:4}),runtime=await createPostgresRuntime({url,schema}),redisUrl=new URL(redisBase);redisUrl.pathname='/8'
- const commands=createRedisScheduledTaskCommands(redisUrl.toString()),read=createRedisValueReader(redisUrl.toString()),clean=createRedisUserBotReachCleaner(redisUrl.toString()),keys=[owner,other].flatMap(id=>[`imreach:${id}:qq`,`imreach:${id}`])
+ const commands=createRedisLeaseCommands(redisUrl.toString()),read=createRedisValueReader(redisUrl.toString()),clean=createRedisUserBotReachCleaner(redisUrl.toString()),keys=[owner,other].flatMap(id=>[`imreach:${id}:qq`,`imreach:${id}`])
  try{
   const path=join(root,'override.json');await writeFile(path,JSON.stringify({secret_key:secret,im:{qq:true}}))
   await initializeImDatabase(pool,owner,other)

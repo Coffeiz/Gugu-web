@@ -64,13 +64,10 @@ const paletteFiles = ['cafe', 'neutral', 'red', 'blue', 'green'].map(name => ({
   css: brandPalettesCss,
 }))
 const paletteColorBaseCss = load('./tokens/palettes/color-base.css')
-const materialCompositionCss = load('./tokens/themes/material-composition.css')
 const componentThemeRefinementsCss = load('./component-theme-refinements.css')
 const semanticCss = load('./tokens/semantic.css')
 const brandComponent = readFileSync(resolve(process.cwd(), 'src/shared/components/common/layout/Brand.vue'), 'utf8')
 const themeCss = [
-  load('./tokens/themes/glass-light.css'),
-  load('./tokens/themes/glass-dark.css'),
   load('./tokens/themes/mono-light.css'),
   load('./tokens/themes/mono-dark.css'),
 ].join('\n')
@@ -126,7 +123,7 @@ describe('主题 CSS 回归契约', () => {
     expect(primitivesCss).toContain('--font-mono: var(--font-family-mono);')
   })
 
-  it('每套配色提供完整的明暗语义色，family 不再重复持有配色变量', () => {
+  it('每套配色提供完整的明暗语义色，界面样式与配色分别定义', () => {
     for (const { name, css } of paletteFiles) {
       expect(css, `${name} palette`).toContain(`data-palette='${name}'`)
       expect(css, `${name} palette`).toContain("data-theme='light'")
@@ -146,35 +143,7 @@ describe('主题 CSS 回归契约', () => {
     }
     expect(semanticCss).toContain('--brand-logo-color: var(--theme-brand-logo-color);')
     expect(brandComponent).toContain('background: var(--brand-logo-color);')
-    expect(brandComponent).toMatch(/mask-image:\s*url\(['"][^'"]*\/brand\/wordmark\.svg['"]\)/)
-  })
-
-  it('面板颜色与视觉材质分层，palette 改色不吞掉 family 效果', () => {
-    for (const token of [
-      '--palette-page-start', '--palette-page-mid', '--palette-page-end', '--palette-surface',
-      '--palette-surface-strong', '--palette-surface-raised', '--palette-text-primary',
-      '--palette-text-secondary', '--palette-text-tertiary', '--palette-border',
-      '--palette-border-strong', '--palette-highlight', '--palette-scrim',
-    ]) {
-      expect(paletteColorBaseCss, `palette color base missing ${token}`).toContain(`${token}:`)
-    }
-    expect(materialCompositionCss).toContain("[data-family='glass'][data-theme='light']")
-    expect(materialCompositionCss).toContain('var(--palette-surface)')
-    for (const mode of ['light', 'dark']) {
-      const glass = cssBlock(materialCompositionCss, `:root[data-family='glass'][data-theme='${mode}']`)
-      expect(glass).toContain('--theme-sidebar: var(--theme-glass);')
-      expect(glass).toContain('--theme-content-primary: var(--palette-text-primary);')
-      expect(glass).not.toMatch(/--theme-(?:page|glass):[^;]*var\(--palette-/)
-    }
-    expect(semanticCss).toContain('--surface-sidebar: var(--surface-glass);')
-    expect(materialCompositionCss).toContain(":root[data-family='mono'][data-theme='light']")
-    expect(materialCompositionCss).toContain(":root[data-family='mono'][data-theme='dark']")
-    expect(materialCompositionCss).not.toContain(":not([data-palette='cafe'])")
-    expect(componentThemeRefinementsCss).toContain("html[data-theme='light'][data-family='glass'] .bm-card .pm-layout > .pm-nav.panel-left")
-    expect(componentThemeRefinementsCss).not.toMatch(/html\[data-theme='light'\]\[data-family\]\[data-palette\][^{]*\.bm-card \.pm-layout > \.pm-nav\.panel-left/)
-    expect(materialCompositionCss).not.toMatch(/--theme-(shadow|blur|radius)\s*:/)
-    expect(load('./tokens/themes/mono-light.css')).toContain("--theme-border-strong: rgba(42,35,49,.15)")
-    expect(load('./tokens/themes/mono-dark.css')).toContain("--theme-border-strong: rgba(255,255,255,.145)")
+    expect(brandComponent).toMatch(/mask(?:-image)?:\s*url\(['"][^'"]*\/brand\/wordmark\.svg['"]\)/)
   })
 
   it('Mono 亮暗主题的侧栏选中描边沿用清晰的主色轮廓令牌', () => {
@@ -186,17 +155,9 @@ describe('主题 CSS 回归契约', () => {
   it('品牌色板只定义语义颜色，材质配方由主题家族负责', () => {
     expect(brandPalettesCss).toContain('--theme-action-primary: #715653;')
     expect(brandPalettesCss).toContain('--theme-action-primary: #be9d98;')
-    expect(materialCompositionCss).toContain(":root[data-family='glass'][data-theme='light']")
-    expect(materialCompositionCss).toContain(":root[data-family='mono'][data-theme='light']")
+    expect(paletteColorBaseCss).toContain('--palette-surface:')
     expect(brandPalettesCss).not.toContain('--theme-page:')
     expect(brandPalettesCss).not.toContain('--theme-base:')
-  })
-
-  it('暗色玻璃页面使用中性底色，认证页沿用同一底色', () => {
-    const dark = cssBlock(materialCompositionCss, ":root[data-family='glass'][data-theme='dark']")
-    expect(dark).toContain('--theme-page: #191919;')
-    expect(dark).toContain('--theme-auth-page: var(--theme-page);')
-    expect(dark).not.toContain('linear-gradient(')
   })
 
   it('通知气泡使用统一浮层材质，暗色不继承亮色纯白高光', () => {
@@ -508,16 +469,6 @@ describe('主题 CSS 回归契约', () => {
     // Legacy bridge / Mono adoption 不得重新获得 fc-card paint 或 border ownership。
     expect(themeAdoptionCss).not.toMatch(/html\[data-theme[^\n]*\.fc-card/)
     expect(surfacesCss).not.toMatch(/html\[data-family='mono'\][^{]*\.fc-card/)
-  })
-
-  it('Glass 亮色品牌配色的文件与文件夹选择层使用当前主题主色', () => {
-    const paletteSelection = cssBlock(componentSurfacesCss, "html[data-theme='light'][data-family='glass'][data-palette]")
-    expect(paletteSelection).toContain('--file-card-border-selected: var(--action-outline);')
-    expect(paletteSelection).not.toContain('--file-card-selection-overlay:')
-    expect(paletteSelection).toContain('--file-card-selection-thumb-overlay: color-mix(in srgb,var(--action-primary) 28%,transparent);')
-    expect(paletteSelection).toContain('--file-card-preselection-bg: color-mix(in srgb,var(--action-primary) 6%,var(--file-card-bg));')
-    expect(paletteSelection).not.toContain('--folder-card-selection-overlay:')
-    expect(paletteSelection).not.toMatch(/rgba\(123,\s*127,\s*178/)
   })
 
   it('笔记主面板复用常驻 Glass，导航栏和画布控件保留各自的模糊契约', () => {

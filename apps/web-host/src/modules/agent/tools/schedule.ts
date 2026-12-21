@@ -18,7 +18,7 @@ export function createWebAgentScheduledTaskWrites(core: SqlDataRuntime, options:
   imEnabled(platform: 'qq' | 'feishu'): boolean
   publish(owner: string, operation: 'create' | 'update', taskId: number): Promise<void>
 }) {
-  if (!core.receipts || (!options.workers.once && !options.workers.repeating)) return undefined
+  if (!core.receipts) return undefined
   const writes = {
     ...options.writes,
     async resolve(client, owner, input, schedule, previous) {

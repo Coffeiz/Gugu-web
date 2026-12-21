@@ -2132,7 +2132,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     try {
       const handlers = workspaceHandlers(host, async () => null)
       expect(await handlers['gugu:preferences:appearance:get']!()).toEqual({
-        theme: 'system', themeFamily: 'glass', palette: 'neutral', useSystemProxy: false, keepGatewayOnline: true,
+        theme: 'system', palette: 'neutral', useSystemProxy: false, keepGatewayOnline: true,
         shareUsageStatistics: false,
         timezone: null, locale: null, defaultView: 'projects', calendarWeekStart: 'monday', calendarDoneMode: 'done', projectSort: 'default',
         imToolDisplayMode: 'all', showIntermediateReplies: false, toolInjectionMode: 'description', customReplyStyle: null, customReplyStyleEnabled: false,
@@ -2160,8 +2160,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await expect(handlers['gugu:preferences:appearance:update']!({ projectSort: 'invalid' })).rejects.toMatchObject({ code: 'invalid_request' })
       await expect(handlers['gugu:preferences:appearance:update']!({ defaultView: ['calendar'] })).rejects.toMatchObject({ code: 'invalid_request' })
       await expect(handlers['gugu:preferences:appearance:update']!(workbench)).resolves.toMatchObject(workbench)
-      expect(await handlers['gugu:preferences:appearance:update']!({ theme: 'dark', themeFamily: 'mono', palette: 'cafe' })).toEqual({
-        theme: 'dark', themeFamily: 'mono', palette: 'cafe', shareUsageStatistics: false, useSystemProxy: true, automaticModeEnabled: true, keepGatewayOnline: false,
+      expect(await handlers['gugu:preferences:appearance:update']!({ theme: 'dark', palette: 'cafe' })).toEqual({
+        theme: 'dark', palette: 'cafe', shareUsageStatistics: false, useSystemProxy: true, automaticModeEnabled: true, keepGatewayOnline: false,
         timezone: 'Pacific/Kiritimati', ...workbench,
         imToolDisplayMode: 'all', showIntermediateReplies: false, toolInjectionMode: 'description', customReplyStyle: '保留的旧文本偏好', customReplyStyleEnabled: false,
       })
@@ -2170,12 +2170,12 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const persistedView = new DatabaseSync(database)
     try {
       const row = persistedView.prepare('SELECT data_json FROM user_preferences').get() as { data_json: string }
-      expect(JSON.parse(row.data_json)).toMatchObject({ theme: 'dark', theme_family: 'mono', palette: 'cafe', custom_reply_style: '保留的旧文本偏好', automatic_mode_enabled: true })
+      expect(JSON.parse(row.data_json)).toMatchObject({ theme: 'dark', palette: 'cafe', custom_reply_style: '保留的旧文本偏好', automatic_mode_enabled: true })
     } finally { persistedView.close() }
     host = await launchCoreHost(process.execPath, entry, database)
     try {
       expect(await workspaceHandlers(host, async () => null)['gugu:preferences:appearance:get']!()).toEqual({
-        theme: 'dark', themeFamily: 'mono', palette: 'cafe', shareUsageStatistics: false, useSystemProxy: true, automaticModeEnabled: true, keepGatewayOnline: false,
+        theme: 'dark', palette: 'cafe', shareUsageStatistics: false, useSystemProxy: true, automaticModeEnabled: true, keepGatewayOnline: false,
         timezone: 'Pacific/Kiritimati', ...workbench,
         imToolDisplayMode: 'all', showIntermediateReplies: false, toolInjectionMode: 'description', customReplyStyle: '保留的旧文本偏好', customReplyStyleEnabled: false,
       })

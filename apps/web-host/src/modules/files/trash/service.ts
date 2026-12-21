@@ -1,7 +1,7 @@
 import { CoreError } from '@gugu/core'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import type { PoolClient, Pool, QueryResultRow } from 'pg'
-import { link, lstat, mkdir, realpath, rm, stat, unlink } from 'node:fs/promises'
+import { link, lstat, mkdir, realpath, stat, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { isPathWithin } from '../../../shared/path-safety.js'

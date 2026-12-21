@@ -1,6 +1,5 @@
 import { drainHttpConnections } from '../../src/http/drain.js'
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
 import { get as httpGet, type ClientRequest } from 'node:http'
 import Fastify, { type FastifyInstance } from 'fastify'
 import test from 'node:test'

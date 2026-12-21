@@ -300,6 +300,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       CREATE TABLE user_bots(user_id uuid,platform text,enabled boolean);
       CREATE TABLE user_skills(owner_id uuid,skill_id text,name text,description_short text,category text,related_tools jsonb,
         managed_by text,enabled boolean,source text,body text,content_digest text);
+      CREATE TABLE scheduled_task_leases(task_id integer PRIMARY KEY, owner_token text NOT NULL, expires_at timestamptz NOT NULL);
       CREATE TABLE scheduled_tasks(id int PRIMARY KEY,user_id uuid,enabled boolean,name text,payload text,channels text,
         delivery_targets jsonb,authorized_tools jsonb,email_attachment_file_paths jsonb,workspace_id int,model_id text,
         filesystem_authorization_grant_id int,schedule_kind text,end_at timestamptz,start_at timestamptz,

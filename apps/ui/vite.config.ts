@@ -60,6 +60,10 @@ const devSourceUrls: Plugin = {
   apply: 'serve',
   enforce: 'pre',
   async resolveId(id, importer, options) {
+    const legalDocument = /^\.\.\/\.\.\/\.\.\/\.\.\/docs\/legal\/(zh|en|ja)\/(privacy|terms)\.md\?raw$/.exec(id)
+    if (legalDocument && importer === normalizePath(resolve(__dirname, 'src/shared/legal.ts'))) {
+      return `\0gugu-legal:${legalDocument[1]}/${legalDocument[2]}.md`
+    }
     if (Object.hasOwn(devSourceEntries, id)) return resolve(__dirname, devSourceEntries[id])
     if (!id.startsWith('.') || !importer) return
     const sourceRoot = normalizePath(realpathSync(devCoreSource))
@@ -69,6 +73,13 @@ const devSourceUrls: Plugin = {
     if (resolved?.id.startsWith(`${sourceRoot}/`)) {
       return { ...resolved, id: devCoreSource + resolved.id.slice(sourceRoot.length) }
     }
+  },
+  load(id) {
+    const document = /^\0gugu-legal:((?:zh|en|ja)\/(?:privacy|terms)\.md)$/.exec(id)
+    if (!document) return
+    const file = resolve(__dirname, '../../docs/legal', document[1])
+    this.addWatchFile(file)
+    return `export default ${JSON.stringify(readFileSync(file, 'utf8'))}`
   },
   configureServer(server) {
     // 保留无中文的模块 URL，同时监听 workspace 源文件。node_modules 下的链接不会触发热更新。
@@ -156,7 +167,7 @@ export default {
     exclude: ['@gugu/core/agent/sessions/tool-labels'],
     include: [
       // 通过预构建 URL 加载共享契约，避免开发工作区中文路径生成失效的 /@fs/ URL。
-      '@gugu/core/contracts', '@gugu/core/desktop', '@gugu/core/agent/chat-sse', '@gugu/auth/contracts', '@gugu/email/contracts',
+      '@gugu/core/contracts', '@gugu/core/file-reference', '@gugu/core/models/seedream', '@gugu/core/desktop', '@gugu/core/agent/chat-sse', '@gugu/auth/contracts', '@gugu/email/contracts',
       '@gugu/core/preferences/text-upload', '@gugu/core/im/user-bots',
       '@gugu/core/agent/commands/help', '@gugu/core/agent/commands/menu', '@gugu/core/agent/tool-result-format',
       '@gugu/core/agent/config/voice-availability', '@gugu/core/agent/sessions/state-labels', '@gugu/core/agent/sessions/ui-labels',

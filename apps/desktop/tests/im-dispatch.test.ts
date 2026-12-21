@@ -28,7 +28,7 @@ it.each([true, false])('本机投递先登记并防止发送状态恢复时重�
   const send = vi.fn(async () => 'accepted' as const)
   const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
     async decryptStringAsync() { return { result: JSON.stringify({ event }), shouldReEncrypt: false } },
-  }, { resolveRunModelSelection: vi.fn() }, async () => ({ theme: 'system', themeFamily: 'mono', palette: 'neutral', showIntermediateReplies: false, imToolDisplayMode: 'off' }))
+  }, { resolveRunModelSelection: vi.fn() }, async () => ({ theme: 'system', palette: 'neutral', showIntermediateReplies: false, imToolDisplayMode: 'off' }))
   await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal,
     authorize: async () => !controller.signal.aborted, send })
   expect(actions).toEqual(['begin', firstAttempt ? 'accepted' : 'unknown'])
@@ -329,7 +329,7 @@ it.each(['telegram', 'qq'] as const)('%s 运行期间区分中间轮和慢工具
   const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
     async decryptStringAsync() { return { result: JSON.stringify({ event }), shouldReEncrypt: false } },
   }, { resolveRunModelSelection: vi.fn() }, async () => ({
-    theme: 'system', themeFamily: 'mono', palette: 'neutral', showIntermediateReplies: true, imToolDisplayMode: 'slow_only',
+    theme: 'system', palette: 'neutral', showIntermediateReplies: true, imToolDisplayMode: 'slow_only',
   }))
   await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal,
     authorize: async () => !controller.signal.aborted, async send(reply) {
@@ -369,7 +369,7 @@ it('QQ 过期的中间回复不吞掉同文最终回复，回执繁忙时只补�
   const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
     async decryptStringAsync() { return { result: JSON.stringify({ event }), shouldReEncrypt: false } },
   }, { resolveRunModelSelection: vi.fn() }, async () => ({
-    theme: 'system', themeFamily: 'mono', palette: 'neutral', showIntermediateReplies: true,
+    theme: 'system', palette: 'neutral', showIntermediateReplies: true,
   }))
   const send = vi.fn(async (reply: { processNotice?: unknown }) => reply.processNotice ? 'rejected' as const : 'accepted' as const)
   await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal,
@@ -632,7 +632,7 @@ it.each(['slow_only', 'off'] as const)('QQ 整理按展示偏好发送主动回�
   const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
     async decryptStringAsync() { return { result: JSON.stringify({ event }), shouldReEncrypt: false } },
   }, { resolveRunModelSelection: vi.fn() }, async () => ({
-    theme: 'system', themeFamily: 'mono', palette: 'neutral', showIntermediateReplies: false, imToolDisplayMode, locale: 'ja-JP',
+    theme: 'system', palette: 'neutral', showIntermediateReplies: false, imToolDisplayMode, locale: 'ja-JP',
   }))
   await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal,
     authorize: async () => !controller.signal.aborted, send, sendActiveNotice: notices })
@@ -827,7 +827,7 @@ it.each([true, false])('Telegram 流式时不另发工具通知，非流式通�
   const dispatch = createDesktopImDispatch({ request }, {
     async decryptStringAsync() { return { result: JSON.stringify({ event }), shouldReEncrypt: false } },
   }, { resolveRunModelSelection: vi.fn() }, async () => ({
-    theme: 'system', themeFamily: 'mono', palette: 'neutral', imToolDisplayMode: 'all',
+    theme: 'system', palette: 'neutral', imToolDisplayMode: 'all',
   }))
   const project = vi.fn(async () => 'accepted' as const)
   const send = vi.fn(async (_reply: { text: string; originalMessageId?: string }) => 'accepted' as const)

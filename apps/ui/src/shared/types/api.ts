@@ -79,7 +79,6 @@ export type FileUpdate = {
 export type PreferencesResponse = {
   locale?: ('zh-CN' | 'ja-JP' | 'en-US') | null
   theme: 'light' | 'dark' | 'system'
-  themeFamily: 'glass' | 'mono'
   palette: 'cafe' | 'neutral' | 'red' | 'blue' | 'green'
   lastStages: string[]
   stageTemplates: Record<string, unknown>[]
@@ -110,7 +109,6 @@ export type PreferencesResponse = {
 export type PreferencesUpdate = {
   locale?: ('zh-CN' | 'ja-JP' | 'en-US') | null
   theme?: ('light' | 'dark' | 'system') | null
-  themeFamily?: ('glass' | 'mono') | null
   palette?: ('cafe' | 'neutral' | 'red' | 'blue' | 'green') | null
   lastStages?: string[] | null
   stageTemplates?: Record<string, unknown>[] | null

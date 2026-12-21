@@ -459,7 +459,7 @@ onMounted(() => perform(async () => {
       <FloatPreviewWindow v-for="win in previewStore.windows" :key="win.id" :win="win" />
     </Teleport>
     <DesktopGuguChat />
-    <OnboardingModal v-if="shouldShowOnboarding" :show="true" fixed-mono fixed-system-theme
+    <OnboardingModal v-if="shouldShowOnboarding" :show="true" fixed-system-theme
       :write-appearance="patch => desktopData.updateAppearance(patch).catch(error => showAppError(errorMessage(error)))"
       @close="closeOnboarding">
       <template #model><DesktopAgentModel onboarding /></template>

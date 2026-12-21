@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import type { ScheduledTaskRedisCommands } from '../../scheduled-tasks/run/lease.js'
+import type { RedisLeaseCommands } from '../../../adapters/cache/redis-events.js'
 
 const renew = `if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE',KEYS[1],ARGV[2]) end return 0`
 const release = `if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0`
 const cancel = `if redis.call('EXISTS',KEYS[1]) == 0 then return 0 end redis.call('SET',KEYS[2],'1','EX',ARGV[1]) return 1`
 
 /** 活动租约使用随机 token，取消标记仅在租约存在时原子写入。 */
-export function createTerminalActiveLease(redis: ScheduledTaskRedisCommands, leaseMs = 30000) {
+export function createTerminalActiveLease(redis: RedisLeaseCommands, leaseMs = 30000) {
   if (!Number.isSafeInteger(leaseMs) || leaseMs < 1000) throw new RangeError('终端租约期限无效')
   const keys = (owner: string, terminal: string, request: string) => {
     if (![owner, terminal, request].every(value => value.length > 0 && value.length <= 128 && !/[\r\n]/.test(value))) throw new TypeError('终端租约身份无效')

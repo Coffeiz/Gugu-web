@@ -53,9 +53,8 @@ import { filterConfiguredWebAgentTools } from '../modules/agent/tools/registry.j
 import { createAgentSkillRuntimePorts, createBuiltinSkillDefinitions, createFileSkillDefinitions, formatBuiltinSkillIndex, isUserSkillBundleEnabled, withFileSkillMetadata } from '@gugu/core/skills'
 import { createBuiltinSkillMetadataReader } from '@gugu/core/skills'
 import { createSafeEgressSettingsReader } from '../modules/admin/network.js'
-import { resolve } from 'node:path'
 import { Pool, type PoolClient } from 'pg'
-import { type Database, type SqlDataRuntime } from '@gugu/core/data'
+import { type SqlDataRuntime } from '@gugu/core/data'
 import { createAgentWorkspaceQueries, createKyselyAgentWorkspaceReader } from '@gugu/core/workspaces'
 import { createGlobalSearchOperations } from '@gugu/search'
 import { type WebUiConfig } from '../config.js'
@@ -147,7 +146,7 @@ import { createAgentStateLabelOverrides } from '../modules/agent/sessions/labels
 import { extractOfficeText } from '@gugu/core/files/office-text'
 import { createWebAgentDiskDownloadTool } from '../modules/agent/tools/files/download.js'
 import { createPublicAgentEgress } from '../adapters/network/safe-egress-proxy.js'
-import { createRedisAgentCancellationCommands, createRedisScheduledTaskCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
+import { createRedisAgentCancellationCommands, createRedisLeaseCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
 import { createWebAgentLog, writeTimestampedAgentDiagnostic } from '../modules/agent/run/diagnostics.js'
 import { createSecurityEventFingerprint } from '../modules/admin/audit.js'
 import type { createMindServices } from './mind.js'
@@ -405,7 +404,7 @@ export async function createAgentServices(options: AgentDependencies) {
     const readPrompts = createWebAgentPromptReader(promptRoot)
     if (Object.values(readPrompts()).some(value => !value.trim())) throw new Error('Web Agent 提示词不可用')
     const builtinSkillDefinitions = await capabilitySkills
-    const skillMetadata = await skillMetadataReady!
+    await skillMetadataReady
     const isFileSkillEnabled = (owner: string, slug: string, source?: 'user' | 'clawhub') => isUserSkillBundleEnabled(config.storageLocalPath, owner, slug, source)
     const fileSkillDefinitions = (ownerId: string) => createFileSkillDefinitions({
       dataRoot: config.storageLocalPath, ownerId, mapPath: (_path, slug, source = 'user') => `/skills/${source}/${slug}`,
@@ -924,7 +923,7 @@ export async function createAgentServices(options: AgentDependencies) {
           attributes: { reason: 'summary_failed', revision: input.revision, contextInput: input.contextInput } })
       },
     }
-    const reflectionCommands = createRedisScheduledTaskCommands(agentRedisUrl)
+    const reflectionCommands = createRedisLeaseCommands(agentRedisUrl)
     const reflectionModelScope = createReflectionModelScope(config.secretKey)
     const legacyReflectionClaim = createRedisAgentReflectionInbox({ commands: reflectionCommands })
     const legacyReflectionEnqueue = createRedisAgentReflectionQueue({ commands: reflectionCommands, modelScope: reflectionModelScope })

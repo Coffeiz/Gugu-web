@@ -2,9 +2,9 @@ import {createHmac,randomBytes,randomInt} from 'node:crypto'
 import type {FastifyInstance,FastifyRequest,preHandlerHookHandler} from 'fastify'
 import type {Pool} from 'pg'
 import {createUserBotBindingCodeIssuer,BindingCodeUnavailable} from '@gugu/core/im/binding-code'
-import {createRedisScheduledTaskCommands} from '../../../adapters/cache/redis-events.js'
+import {createRedisLeaseCommands} from '../../../adapters/cache/redis-events.js'
 export function createPostgresRedisBindingCodeIssuer(pool:Pick<Pool,'query'>,redisUrl:string,secretKey:string) {
- const redis=createRedisScheduledTaskCommands(redisUrl)
+ const redis=createRedisLeaseCommands(redisUrl)
  return createUserBotBindingCodeIssuer({query:(sql,params)=>pool.query(sql,params),
   save:async(key,value,ttl)=>{if(await redis.set(key,value,'EX',String(ttl))!=='OK')throw new Error('绑定挑战保存失败')},
   generateCode:()=>String(randomInt(1000000)).padStart(6,'0'),generateChallenge:()=>randomBytes(12).toString('base64url'),sign:message=>createHmac('sha256',secretKey).update(message).digest('hex')})

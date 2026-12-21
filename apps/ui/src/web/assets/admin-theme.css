@@ -1,5 +1,5 @@
 /* Admin 延续咕咕 2.0 的暗玻璃层次，以中性灰映射页面和表单表面。 */
-:root[data-family='glass'][data-theme='dark'][data-palette='neutral'] {
+:root[data-family='mono'][data-theme='dark'][data-palette='neutral'] {
   --palette-surface: #242424;
   --palette-surface-strong: #2c2c2c;
   --palette-surface-raised: #353535;

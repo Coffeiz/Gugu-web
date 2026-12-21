@@ -2,22 +2,21 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { Pool } from 'pg'
-import { createScheduledTaskRedisLease } from '../../../src/modules/scheduled-tasks/run/lease.js'
+import { createPostgresScheduledTaskLease } from '../../../src/modules/scheduled-tasks/run/lease.js'
 import { createPostgresRuntime, tablesSql } from '@gugu/core/data'
 import { dispatchRepeatingFire } from '@gugu/scheduler'
 import { createKyselyRepeatingTaskRepository, createKyselyScheduledFireReceipts } from '@gugu/core/tasks/schedule-storage'
-import { createRedisScheduledTaskCommands } from '../../../src/adapters/cache/redis-events.js'
 
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL
-const redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
-test('真实 PG 和 Redis 下停用后的任务不执行、同一触发只领取一次', { skip: !url || !redisUrl }, async () => {
+test('真实 PG 下停用后的任务不执行、同一触发只领取一次', { skip: !url }, async () => {
   const admin = new Pool({ connectionString: url })
   const schema = `gugu_repeat_${randomUUID().replaceAll('-', '')}`
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   const runtime = await createPostgresRuntime({ url: url!, schema })
-  const lease = createScheduledTaskRedisLease(createRedisScheduledTaskCommands(redisUrl!))
+  const lease = createPostgresScheduledTaskLease(pool)
   try {
+    await pool.query('CREATE TABLE scheduled_task_leases(task_id integer PRIMARY KEY, owner_token text NOT NULL, expires_at timestamptz NOT NULL)')
     await pool.query(tablesSql('postgres').scheduledTasks)
     await pool.query(tablesSql('postgres').scheduledFires)
     const fireAt = Date.now()

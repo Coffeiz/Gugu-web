@@ -41,10 +41,10 @@ test('租约丢失时执行结果标记未知，不声明成功', async () => {
   assert.equal(executions, 0)
 })
 
-test('开始执行前 Redis 续租异常时保留未知收据且不执行副作用', async () => {
+test('开始执行前续租异常时保留未知收据且不执行副作用', async () => {
   let state = '', executions = 0
   const result = await dispatchRepeatingFire({ fire: { taskId: '2', fireAt: 1 }, owner: 'a', leaseMs: 1000,
-    lease: { async acquire() { return true }, async renew() { throw new Error('Redis 不可用') }, async release() {}, async isHeld() { return false } },
+    lease: { async acquire() { return true }, async renew() { throw new Error('租约存储不可用') }, async release() {}, async isHeld() { return false } },
     receipts: { async claim() { return true }, async finish(_fire, _owner, value) { state = value } },
     async isCurrent() { return true }, async execute() { executions++ } })
   assert.equal(result, 'unknown')

@@ -5,12 +5,12 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createServer} from 'node:net'
 import {startServer} from '../../../../src/main.js'
-import {createRedisScheduledTaskCommands,createRedisHashReader} from '../../../../src/adapters/cache/redis-events.js'
+import {createRedisLeaseCommands,createRedisHashReader} from '../../../../src/adapters/cache/redis-events.js'
 async function freePort(){const server=createServer();await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));const a=server.address();assert.ok(a&&typeof a!=='string');await new Promise<void>(r=>server.close(()=>r()));return a.port}
 test('生产运维汇总读取真实Redis，跨日统计，故障503脱敏',async()=>{
  const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL,redisBase=process.env.GUGU_WEBUI_TEST_REDIS_URL;assert.ok(databaseUrl);assert.ok(redisBase)
  // 运维按固定日期键汇总，避免读取 Web Host 集成测试在 9 号库产生的实时统计。
- const redisUrl=new URL(redisBase);redisUrl.pathname='/6';const command=createRedisScheduledTaskCommands(redisUrl.toString()),today=new Date(),day=today.toISOString().slice(0,10).replaceAll('-',''),previous=new Date(today.getTime()-86400000).toISOString().slice(0,10).replaceAll('-','')
+ const redisUrl=new URL(redisBase);redisUrl.pathname='/6';const command=createRedisLeaseCommands(redisUrl.toString()),today=new Date(),day=today.toISOString().slice(0,10).replaceAll('-',''),previous=new Date(today.getTime()-86400000).toISOString().slice(0,10).replaceAll('-','')
  const keys=['tool','lat','sec','email','filesystem-auth'].flatMap(kind=>[day,previous].map(date=>`ops:${kind}:${date}`))
  for(const key of keys)assert.equal(Number(await command.eval("return redis.call('EXISTS',KEYS[1])",1,key)),0,'仅允许空的隔离测试日键')
  const seed=async(key:string,fields:Record<string,string>)=>command.eval("for i=1,#ARGV,2 do redis.call('HSET',KEYS[1],ARGV[i],ARGV[i+1]) end;return 1",1,key,...Object.entries(fields).flat())

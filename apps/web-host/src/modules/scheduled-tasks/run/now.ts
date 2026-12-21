@@ -7,18 +7,17 @@ import { createScheduledTaskExecution, createScheduledTaskGroupMemoryReader, cre
 import { createKyselyScheduledTaskExecutionReader, createKyselyScheduledTaskGroupScopeReader,
   createKyselyScheduledTaskRunNowReader, type ScheduledTaskExecutionPlan } from '@gugu/core/tasks/execution-read'
 import { createKyselyOnceTaskRepository } from '@gugu/core/tasks/schedule-storage'
-import { createScheduledTaskTimer, ScheduledTaskRunner, type AssertScheduledTaskLease } from '@gugu/scheduler'
+import { createScheduledTaskTimer, ScheduledTaskRunner, type AssertScheduledTaskLease, type ScheduledTaskLease } from '@gugu/scheduler'
 import type { TaskFilesystemRevokeEffects } from '@gugu/core/workspaces/task-filesystem-revoke'
-import { createScheduledTaskRedisLease, type ScheduledTaskRedisCommands } from './lease.js'
 import { createRepeatingTaskWorker } from '../schedule/repeat.js'
 import { createLocalAgentMemoryRagStore } from '../../agent/rag/memory.js'
 import { getAgentRagJieba } from '../../agent/rag/jieba.js'
 
-/** 组合 Core owner/生命周期用例与实际 SQL、Redis lease、Agent/投递适配。 */
+/** 组合 Core owner/生命周期用例与实际 SQL、执行租约、Agent/投递适配。 */
 export function createScheduledTaskRunNowRuntime<DB, Artifact>(options: {
   readonly db: Kysely<DB>
   readonly backend: 'postgres' | 'sqlite'
-  readonly redis: ScheduledTaskRedisCommands
+  readonly lease: ScheduledTaskLease
   readonly execution: ScheduledTaskExecutionPorts<Artifact>
   readonly recurringStopEffects?: TaskFilesystemRevokeEffects
   readonly bindRecurringDelivery?: (task: ScheduledTaskExecutionPlan) => Promise<RecurringStopExecution<Artifact>['deliver']>
@@ -47,7 +46,7 @@ export function createScheduledTaskRunNowRuntime<DB, Artifact>(options: {
       return await authorizeGroupMemory(task) ? memory : ''
     } } : {}),
   })
-  const lease = createScheduledTaskRedisLease(options.redis)
+  const { lease } = options
   const runner = new ScheduledTaskRunner({
     repository, lease,
     createOwner: randomUUID,

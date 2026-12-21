@@ -1,14 +1,11 @@
 import {activeVoiceTestSettings} from '@gugu/core/agent/config/voice-test'
 import type {LightMyRequestResponse} from 'fastify'
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Pool } from 'pg'
 import test from 'node:test'
-import { createUserToken } from '../../../../src/modules/auth/session/token.js'
 import { startServer } from '../../../../src/main.js'
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL

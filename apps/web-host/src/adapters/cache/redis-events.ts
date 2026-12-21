@@ -1,24 +1,28 @@
 import { clearRedisAgentReflectionSession } from '../../modules/agent/memory/reflection/queue.js'
 import { randomUUID } from 'node:crypto'
-import { connect as connectTcp, type Socket } from 'node:net'
-import { connect as connectTls, type TLSSocket } from 'node:tls'
+import { connect as connectTcp } from 'node:net'
+import { connect as connectTls } from 'node:tls'
 import type { RedisRateLimitCommands } from '../../modules/auth/rate-limit.js'
 import type { RegistrationCodeRedisCommands } from '../../modules/auth/registration/codes.js'
 import type { PasswordResetRedisCommands } from '../../modules/auth/password-reset.js'
 import type { FilesystemAuthorizationRedisCommands } from '../../modules/agent/sandbox/confirmations.js'
-import type { ScheduledTaskRedisCommands } from '../../modules/scheduled-tasks/run/lease.js'
 
-type RedisConnection = Socket | TLSSocket
+export interface RedisLeaseCommands {
+  set(key: string, value: string, ...options: string[]): Promise<unknown>
+  eval(script: string, keyCount: number, ...args: string[]): Promise<unknown>
+  exists(key: string): Promise<unknown>
+}
+
 type RedisReply = string | null
 type RedisCommand = (...parts: string[]) => Promise<RedisReply>
 
-/** 定时任务租约使用统一的 Redis 锁。 */
-export function createRedisScheduledTaskCommands(redisUrl: string) {
+/** 提供缓存和租约所需的 Redis 原子操作。 */
+export function createRedisLeaseCommands(redisUrl: string) {
   return {
     set: (key, value, ...options) => withRedis(redisUrl, command => command('SET', key, value, ...options)),
     eval: (script, keyCount, ...args) => withRedis(redisUrl, command => command('EVAL', script, String(keyCount), ...args)),
     exists: key => withRedis(redisUrl, command => command('EXISTS', key)),
-  } satisfies ScheduledTaskRedisCommands
+  } satisfies RedisLeaseCommands
 }
 
 /** Gateway入站只使用GET和返回标量的EVAL；不冒充支持Streams数组回复的通用客户端。 */
@@ -243,7 +247,7 @@ export function createRedisLegacyChatAttachmentCleaner(redisUrl: string) {
 
 /** 删除会话后清理 Node owner 反思缓冲。 */
 export function createRedisAgentSessionReflectionCleaner(redisUrl: string) {
-  const commands = createRedisScheduledTaskCommands(redisUrl)
+  const commands = createRedisLeaseCommands(redisUrl)
   return (ownerId: string, sessionId: number) =>
     clearRedisAgentReflectionSession(commands, ownerId, String(sessionId))
 }

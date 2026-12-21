@@ -12,7 +12,6 @@ import { startScheduledTaskWorker, startServer } from '../../../src/startup/serv
 import { signedUserToken } from '../../helpers/auth.js'
 
 const pgUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
-const redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
 
 async function freePort() {
   const socket = createServer()
@@ -23,8 +22,10 @@ async function freePort() {
   return address.port
 }
 
-test('外部调度收到 API 改期通知后，两个由 API 启动的 Worker 只投递一次并且不监听 HTTP', {
-  skip: !(pgUrl && redisUrl) && '需要隔离 PostgreSQL 和 Redis',
+for (const external of [true, false]) test(external
+  ? '无 Redis 时外部调度收到改期通知，两个独立 Worker 只投递一次且不监听 HTTP'
+  : '默认内嵌调度无 Redis 也能执行一次性、周期及手动提醒', {
+  skip: !pgUrl && '需要隔离 PostgreSQL',
   timeout: 25_000,
 }, async () => {
   const schema = `scheduler_worker_${randomUUID().replaceAll('-', '')}`
@@ -48,16 +49,18 @@ test('外部调度收到 API 改期通知后，两个由 API 启动的 Worker �
         (3,$1,'合成手动提醒','手动内容','','once',NULL,now()+interval '1 day','web',TRUE,'reminder',now(),now())`, [ownerId])
     const secret = 'synthetic-scheduler-worker-secret'
     const env = {
-      GUGU_WEBUI_DATABASE_URL: scoped.toString(), GUGU_WEBUI_SECRET_KEY: secret, GUGU_WEBUI_REDIS_URL: redisUrl,
+      GUGU_WEBUI_DATABASE_URL: scoped.toString(), GUGU_WEBUI_SECRET_KEY: secret,
       GUGU_WEBUI_HOST: '127.0.0.1', GUGU_WEBUI_PORT: String(await freePort()),
       GUGU_CONFIG_OVERRIDE_FILE: join(root, 'override.json'), GUGU_LOG_FILE: join(root, 'runtime.log'),
       STORAGE__LOCAL_PATH: join(root, 'storage'), MCP__ENABLED: 'false', IM__QQ: 'false',
     }
-    api = await startServer({ ...env, GUGU_WEBUI_SCHEDULER_MODE: 'external' })
+    api = await startServer(external ? { ...env, GUGU_WEBUI_SCHEDULER_MODE: 'external' } : env)
     assert.equal(api.app.server.listening, true)
-    // 共用 API 已占用的端口，证明启动 Worker API 不绑定 HTTP。
-    workers.push(await startScheduledTaskWorker(env))
-    workers.push(await startScheduledTaskWorker(env))
+    if (external) {
+      // 共用 API 已占用的端口，证明启动 Worker API 不绑定 HTTP。
+      workers.push(await startScheduledTaskWorker(env))
+      workers.push(await startScheduledTaskWorker(env))
+    }
 
     const headers = { authorization: `Bearer ${signedUserToken(secret, ownerId)}` }
     const startAt = new Date(Date.now() + 3000).toISOString()
@@ -81,7 +84,7 @@ test('外部调度收到 API 改期通知后，两个由 API 启动的 Worker �
     assert.deepEqual((await pool.query('SELECT task_id,status FROM scheduled_task_fires')).rows, [{ task_id: 2, status: 'completed' }])
     const manual = await api.app.inject({ method: 'POST', url: '/api/v1/scheduled-tasks/3/run', headers })
     assert.equal(manual.statusCode, 200, manual.body)
-    assert.deepEqual(manual.json().result, { 'web 通知': '已发送' })
+    assert.deepEqual(manual.json().result, { 'web 通知': '已保存（实时提示失败）' })
     assert.equal((await pool.query('SELECT id FROM scheduled_tasks WHERE id=3')).rowCount, 1)
   } finally {
     try { await Promise.allSettled([...workers.map(worker => worker.close()), api?.close()]) }

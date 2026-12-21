@@ -5,7 +5,7 @@
         <div class="hero-title-row"><span class="eyebrow">GUGU · DESIGN</span><h1>Design Tokens</h1></div>
         <p>Glass / Mono × Light / Dark · 产品样板只消费真实 Semantic / Component tokens。</p>
       </div>
-      <ThemeSwitcher :model-value="preference" :family="family" :palette="palette" @update:model-value="setTheme" @update:family="setFamily" @update:palette="setPalette" />
+      <ThemeSwitcher :model-value="preference" :palette="palette" @update:model-value="setTheme" @update:palette="setPalette" />
     </header>
 
     <main class="design-content">
@@ -14,7 +14,7 @@
           v-for="choice in themeChoices"
           :key="choice.family + choice.mode"
           class="theme-cell"
-          :class="[choice.family + '-' + choice.mode, { active: family === choice.family && resolved === choice.mode }]"
+          :class="[choice.family + '-' + choice.mode, { active: resolved === choice.mode }]"
           @click="applyTheme(choice)"
         >
           <div class="theme-mini">
@@ -65,7 +65,7 @@
             <h2>真实项目页样板</h2>
             <p>Preview frame / Column 回到 token.html；项目卡使用真实 ProjectCard 的横向项目色、sheen、hover / active 动画。</p>
           </div>
-          <span class="state-badge">{{ family.toUpperCase() }} · {{ resolved.toUpperCase() }}</span>
+          <span class="state-badge">{{ resolved.toUpperCase() }}</span>
         </div>
 
         <div class="product-frame">
@@ -278,7 +278,7 @@
       </section>
 
       <section class="design-section">
-        <div class="section-heading"><div><span class="section-kicker">06 · COMPONENT CONTRACTS</span><h2>产品对象与组件表面</h2><p>业务组件只引用 Component contract；弹窗、输入、选择胶囊与 Mind 纸面直接消费真实 tokens，切换 Aero / Mono 与 Light / Dark 时无需页面分支。</p></div></div>
+        <div class="section-heading"><div><span class="section-kicker">06 · COMPONENT CONTRACTS</span><h2>产品对象与组件表面</h2><p>业务组件只引用 Component contract；弹窗、输入、选择胶囊与 Mind 纸面直接消费真实 tokens，切换浅色与深色 时无需页面分支。</p></div></div>
         <div class="component-strip">
           <div v-for="item in contracts" :key="item.name" class="contract-card">
             <span class="contract-icon" :class="{ gugu: item.name === 'Gugu', danger: item.name === 'Danger Action' }"><component :is="item.icon" :size="18" /></span>
@@ -423,7 +423,7 @@ import ImageGenerationPreview from './ImageGenerationPreview.vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 
-const { preference, resolved, family, palette, setTheme, setFamily, setPalette } = useTheme()
+const { preference, resolved, palette, setTheme, setPalette } = useTheme()
 const chatOpen = ref(false)
 async function openConfirmPreview() {
   await confirmDialog({
@@ -434,12 +434,10 @@ async function openConfirmPreview() {
   })
 }
 const themeChoices = [
-  { family:'glass', mode:'light', label:'Glass Light', note:'原始咕咕玻璃' },
-  { family:'glass', mode:'dark', label:'Glass Dark', note:'低亮度透明层' },
   { family:'mono', mode:'light', label:'Mono Light', note:'Pearl / Ink / Iris' },
   { family:'mono', mode:'dark', label:'Mono Dark', note:'低拟态实体表面' },
 ] as const
-function applyTheme(choice: typeof themeChoices[number]) { setFamily(choice.family); setTheme(choice.mode) }
+function applyTheme(choice: typeof themeChoices[number]) { setTheme(choice.mode) }
 const paletteChoices: Array<{ value: ThemePalette; label: string; note: string; swatches: Array<{ label: string; color: string }> }> = [
   { value: 'neutral', label: 'Ink', note: '黑白冷灰', swatches: [
     { label: 'Primary', color: '#171717' }, { label: 'Surface', color: '#f0f1f3' }, { label: 'Success', color: '#71877c' }, { label: 'Danger', color: '#a16d70' },
@@ -593,8 +591,6 @@ const notes = NOTE_COLOR_OPTIONS.map(option => ({
 .theme-cell{min-width:0;padding:var(--space-sm);display:flex;align-items:center;gap:var(--space-sm);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);color:var(--content-secondary);background:var(--surface-base);box-shadow:var(--elevation-card);font-family:var(--font-sans);text-align:left;cursor:pointer;transition:transform .18s var(--ease-standard),box-shadow .18s var(--ease-standard),outline-color .18s ease}
 .theme-cell:hover{transform:translateY(-1px);box-shadow:var(--elevation-card-hover)}.theme-cell.active{outline:2px solid var(--border-focus);outline-offset:-2px}.theme-cell>span:last-child{min-width:0;display:flex;flex-direction:column}.theme-cell strong{font-size:var(--font-size-sm);color:var(--content-primary)}.theme-cell small{margin-top:var(--space-xs);font-size:var(--font-size-xs);color:var(--content-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .theme-mini{width:72px;height:42px;flex-shrink:0;display:grid;grid-template-columns:20px 1fr;overflow:hidden;border:1px solid rgba(100,100,120,.12);border-radius:var(--radius-xs);background:var(--preview-bg)}.mini-side{padding:5px 3px;display:flex;flex-direction:column;gap:3px;background:var(--preview-side)}.mini-side i{height:3px;border-radius:var(--radius-pill);background:var(--preview-line)}.mini-canvas{padding:6px;display:flex;flex-direction:column;gap:4px}.mini-canvas i{height:7px;border:1px solid var(--preview-border);border-radius:4px;background:var(--preview-card)}
-.glass-light{--preview-bg:linear-gradient(145deg,#e8e9ee,#a7afc2);--preview-side:rgba(255,255,255,.48);--preview-card:rgba(255,255,255,.72);--preview-line:var(--action-primary);--preview-border:rgba(255,255,255,.75)}
-.glass-dark{--preview-bg:linear-gradient(145deg,#0e101a,#17192b);--preview-side:rgba(28,30,47,.88);--preview-card:rgba(255,255,255,.07);--preview-line:var(--action-primary);--preview-border:rgba(255,255,255,.10)}
 .mono-light{--preview-bg:linear-gradient(180deg,#f5f3f6,#eeecf0);--preview-side:#f8f6f9;--preview-card:#fbfafc;--preview-line:#7067a5;--preview-border:rgba(42,35,49,.09)}
 .mono-dark{--preview-bg:linear-gradient(180deg,#1c1921,#17151b);--preview-side:#201d25;--preview-card:#24212a;--preview-line:#a49acb;--preview-border:rgba(255,255,255,.08)}
 .design-section{position:relative;margin-bottom:var(--design-section-gap);padding:var(--space-xl);background:var(--design-section-bg);border:1px solid var(--design-section-border);border-radius:var(--design-section-radius);box-shadow:var(--design-section-shadow),inset 0 1px 0 var(--design-section-highlight)}

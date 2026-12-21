@@ -1,20 +1,28 @@
 import type { ScheduledTaskLease } from '@gugu/scheduler'
+import type { Pool } from 'pg'
 
-export interface ScheduledTaskRedisCommands {
-  set(key: string, value: string, ...options: string[]): Promise<unknown>
-  eval(script: string, keyCount: number, ...args: string[]): Promise<unknown>
-  exists(key: string): Promise<unknown>
-}
-const renewScript = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[1], ARGV[2]) end return 0`
-const releaseScript = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0`
-
-/** 定时任务租约使用一致的锁键和持有者令牌。 */
-export function createScheduledTaskRedisLease(redis: ScheduledTaskRedisCommands): ScheduledTaskLease {
-  const key = (id: string) => `scheduled:lock:${id}`
+/** 所有执行者使用数据库时钟。过期后只能重新领取，旧令牌不能复活或释放新租约。 */
+export function createPostgresScheduledTaskLease(pool: Pool): ScheduledTaskLease {
+  const deadline = "clock_timestamp() + $3::double precision * interval '1 millisecond'"
   return {
-    async acquire(id, owner, ms) { return await redis.set(key(id), owner, 'PX', String(ms), 'NX') === 'OK' },
-    async renew(id, owner, ms) { return Number(await redis.eval(renewScript, 1, key(id), owner, String(ms))) === 1 },
-    async release(id, owner) { await redis.eval(releaseScript, 1, key(id), owner) },
-    async isHeld(id) { return Number(await redis.exists(key(id))) > 0 },
+    async acquire(id, owner, ms) {
+      const result = await pool.query(`INSERT INTO scheduled_task_leases (task_id, owner_token, expires_at)
+        VALUES ($1, $2, ${deadline})
+        ON CONFLICT (task_id) DO UPDATE SET owner_token = EXCLUDED.owner_token, expires_at = ${deadline}
+        WHERE scheduled_task_leases.expires_at <= clock_timestamp()`, [id, owner, ms])
+      return result.rowCount === 1
+    },
+    async renew(id, owner, ms) {
+      const result = await pool.query(`UPDATE scheduled_task_leases SET expires_at = ${deadline}
+        WHERE task_id = $1 AND owner_token = $2 AND expires_at > clock_timestamp()`, [id, owner, ms])
+      return result.rowCount === 1
+    },
+    async release(id, owner) {
+      await pool.query('DELETE FROM scheduled_task_leases WHERE task_id = $1 AND owner_token = $2', [id, owner])
+    },
+    async isHeld(id) {
+      const result = await pool.query('SELECT 1 FROM scheduled_task_leases WHERE task_id = $1 AND expires_at > clock_timestamp()', [id])
+      return result.rowCount === 1
+    },
   }
 }

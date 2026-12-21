@@ -29,7 +29,6 @@ import { createPostgresAgentRunStore } from '../../../../src/modules/agent/run/s
 import { createPostgresAgentRunLeasePort } from '../../../../src/modules/agent/run/lease.js'
 import { createPostgresInteractionActivator } from '../../../../src/modules/agent/interactions/activate.js'
 import { createImRunSender } from '../../../../src/modules/im/gateway/delivery/reply.js'
-import { createPostgresFileReadOperations } from '../../../../src/modules/files/browse.js'
 import { imConversationDigest,imConversationFingerprint } from '../../../../src/modules/im/gateway/agent/identity.js'
 import { context as senderContext,platform as senderPlatform,temporary,deliveryOutcome } from '../run-sender.fixtures.js'
 

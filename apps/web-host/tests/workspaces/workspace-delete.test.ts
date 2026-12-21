@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { Pool, PoolClient } from 'pg'
+import type { Pool } from 'pg'
 import { CoreError } from '@gugu/core'
 import { createPostgresWorkspaceDeleter } from '../../src/modules/workspaces/store.js'
 

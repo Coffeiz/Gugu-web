@@ -12,7 +12,6 @@ interface PreferenceField {
 const supportedFields: readonly PreferenceField[] = [
   { camel: 'locale', snake: 'locale', kind: 'enum', values: ['zh-CN', 'ja-JP', 'en-US'] },
   { camel: 'theme', snake: 'theme', kind: 'enum', values: ['light', 'dark', 'system'] },
-  { camel: 'themeFamily', snake: 'theme_family', kind: 'enum', values: ['glass', 'mono'] },
   { camel: 'palette', snake: 'palette', kind: 'enum', values: THEME_PALETTES },
   { camel: 'lastStages', snake: 'last_stages', kind: 'string-list' },
   { camel: 'stageTemplates', snake: 'stage_templates', kind: 'object-list' },
@@ -89,7 +88,6 @@ function normalizePreferences(
 ): Record<string, unknown> {
   const locale = readField(data, 'locale')
   const theme = readField(data, 'theme')
-  const themeFamily = readField(data, 'themeFamily', 'theme_family')
   const weekStart = readField(data, 'calendarWeekStart', 'calendar_week_start')
   const defaultView = readField(data, 'defaultView', 'default_view')
   const calendarDoneMode = readField(data, 'calendarDoneMode', 'calendar_done_mode')
@@ -100,7 +98,6 @@ function normalizePreferences(
   return {
     locale: oneOf(locale, ['zh-CN', 'ja-JP', 'en-US']) ? locale : null,
     theme: oneOf(theme, ['light', 'dark', 'system']) ? theme : 'system',
-    themeFamily: oneOf(themeFamily, ['glass', 'mono']) ? themeFamily : 'glass',
     palette: normalizeThemePalette(readField(data, 'palette')),
     lastStages: Array.isArray(stages) && stages.every((item) => typeof item === 'string') ? stages : [],
     stageTemplates: Array.isArray(templates) && templates.every(isRecord) ? templates : [],

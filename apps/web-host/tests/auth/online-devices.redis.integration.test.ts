@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import Fastify from 'fastify'
-import { createRedisScheduledTaskCommands } from '../../src/adapters/cache/redis-events.js'
+import { createRedisLeaseCommands } from '../../src/adapters/cache/redis-events.js'
 import { createWebOnlineDevices } from '../../src/modules/auth/session/online-devices.js'
 import { registerSessionRoutes } from '../../src/modules/auth/session/routes.js'
 import { createUserToken } from '../../src/modules/auth/session/token.js'
@@ -19,7 +19,7 @@ test('在线设备按账号隔离，合并同一桌面，校验当前设备和�
   const browser = createUserToken(userId, 1, secret)
   const desktop = (time = Date.now()) => createUserToken(userId, 1, secret, time, 60, deviceId)
   const outsider = createUserToken(otherUserId, 1, secret)
-  const redis = createRedisScheduledTaskCommands(redisUrl!)
+  const redis = createRedisLeaseCommands(redisUrl!)
   const app = Fastify()
   t.after(() => app.close())
   registerSessionRoutes(app, {

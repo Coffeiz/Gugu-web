@@ -21,7 +21,7 @@ import { createAgentWorkspaceQueries, createKyselyAgentWorkspaceReader } from '@
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import { createMcpAgentToolPorts } from '../../../src/modules/agent/tools/mcp/ports.js'
 import { createWebAgentRagToolPorts } from '../../../src/modules/agent/rag/tools.js'
-import { createWebAgentProductionRagContextBuilder, createWebAgentProductionRagToolPorts, createWebAgentProductionRagRunPorts, createAuthorizedWebAgentProductionRagRunPorts } from '../../../src/modules/agent/rag/production.js'
+import { createWebAgentProductionRagContextBuilder, createWebAgentProductionRagToolPorts, createAuthorizedWebAgentProductionRagRunPorts } from '../../../src/modules/agent/rag/production.js'
 import { createWebAgentProductionToolRegistry } from '../../../src/modules/agent/rag/production.js'
 import { createWebAgentRagRunAuthorization } from '../../../src/modules/agent/rag/authorize.js'
 import { createWebAgentAskUserAuthorization } from '../../../src/modules/agent/tools/ask.js'

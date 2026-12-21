@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import type { CanonicalCompletionInput } from '@gugu/core/agent'
 import { clearRedisAgentReflectionSession, createRedisAgentReflectionInbox, createRedisAgentReflectionQueue, createWebAgentReflectionFinalizer } from '../../../src/modules/agent/memory/reflection/queue.js'
 
-import { createRedisScheduledTaskCommands } from '../../../src/adapters/cache/redis-events.js'
+import { createRedisLeaseCommands } from '../../../src/adapters/cache/redis-events.js'
 import { createOwnerReflectionWork } from '../../../src/modules/agent/memory/reflection/work.js'
 
 const identity = { ownerId: '00000000-0000-4000-8000-000000000240', sessionId: '42', runId: 'synthetic-run' }
@@ -30,7 +30,7 @@ test('trivial turns only enter the reflection queue when they used tools', async
 test('Node 反思队列经实际 Redis 去重、领取、重试和回执，保留新追加内容', {
   skip: !redis && '需要隔离 Redis', timeout: 10_000,
 }, async () => {
-  const commands = createRedisScheduledTaskCommands(redis!)
+  const commands = createRedisLeaseCommands(redis!)
   const owner = randomUUID(), session = '42', otherSession = '43'
   let clock = 1_800_000_000_000
   const enqueue = createRedisAgentReflectionQueue({ modelScope, commands, now: () => clock })
@@ -84,7 +84,7 @@ test('Node 反思队列经实际 Redis 去重、领取、重试和回执，保�
 })
 
 test('部署前轮数触发写入的提前到期分数按旧批次实际活动时间校正', { skip: !redis }, async () => {
-  const commands = createRedisScheduledTaskCommands(redis!)
+  const commands = createRedisLeaseCommands(redis!)
   const ownerId = randomUUID()
   const sessionId = '42'
   let clock = 1_800_000_000_000
@@ -111,7 +111,7 @@ test('部署前轮数触发写入的提前到期分数按旧批次实际活动�
 })
 
 test('反思进程失租后，新消费者重新领取同一批次', { skip: !redis, timeout: 10_000 }, async () => {
-  const commands = createRedisScheduledTaskCommands(redis!)
+  const commands = createRedisLeaseCommands(redis!)
   const owner = randomUUID()
   const enqueue = createRedisAgentReflectionQueue({ modelScope, commands })
   const firstClaim = createRedisAgentReflectionInbox({ commands, leaseMs: 80, now: () => Date.now() + 180_000 })
@@ -139,7 +139,7 @@ test('反思进程失租后，新消费者重新领取同一批次', { skip: !re
 })
 
 test('拆分超预算批次只缩短待领队首，保留其他回合和回执边界', { skip: !redis, timeout: 10_000 }, async () => {
-  const commands = createRedisScheduledTaskCommands(redis!)
+  const commands = createRedisLeaseCommands(redis!)
   const ownerId = randomUUID(), sessionId = '42'
   const enqueue = createRedisAgentReflectionQueue({ commands, modelScope })
   const claim = createRedisAgentReflectionInbox({ commands, now: () => Date.now() + 180_000 })
@@ -168,7 +168,7 @@ test('拆分超预算批次只缩短待领队首，保留其他回合和回执�
 })
 
 test('反思停止时释放 Redis 租约并立即重新领取原批次', { skip: !redis, timeout: 10_000 }, async () => {
-  const commands = createRedisScheduledTaskCommands(redis!)
+  const commands = createRedisLeaseCommands(redis!)
   const ownerId = randomUUID(), sessionId = '42'
   const enqueue = createRedisAgentReflectionQueue({ commands, modelScope })
   const claim = createRedisAgentReflectionInbox({ commands, now: () => Date.now() + 180_000 })
@@ -203,7 +203,7 @@ test('反思停止时释放 Redis 租约并立即重新领取原批次', { skip:
 })
 
 test('Owner 反思拆批后保持证据顺序，版本冲突时保留原证据供重试', { skip: !redis }, async () => {
-  const commands = createRedisScheduledTaskCommands(redis!)
+  const commands = createRedisLeaseCommands(redis!)
   const ownerId = randomUUID(), sessionId = '43'
   const enqueue = createRedisAgentReflectionQueue({ commands, modelScope })
   let clock = Date.now() + 181_000

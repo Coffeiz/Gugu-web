@@ -4,7 +4,7 @@ This document defines the visual implementation rules for the Gugu frontend. Whe
 
 ## Goals
 
-- Keep the same information hierarchy across Aero / Mono, Light / Dark, and Mist / Cafe / Rose / Sky / Sage.
+- Keep the same information hierarchy across Light / Dark, and Mist / Cafe / Rose / Sky / Sage.
 - Make color, spacing, radius, elevation, typography, and motion named, reusable, inspectable, and testable.
 - Give shared components stable DOM, state, and style boundaries. Pages should compose components instead of rewriting internals.
 - Keep /design a running token and component catalog, not a disconnected static mockup.
@@ -51,7 +51,7 @@ Lower layers must not depend on higher layers. Business components must not depe
 | Layer | Files | Responsibility | Examples |
 |---|---|---|---|
 | Foundation | tokens/primitives.css, tokens/motion.css | Theme-neutral size, type, radius, elevation, z-index, and duration scales | --space-md, --font-size-sm, --radius-md |
-| Theme | tokens/themes/*.css | Aero/Mono material and light/dark surface composition | glass-light.css, mono-dark.css |
+| Theme | tokens/themes/*.css | Light/dark surface composition | mono-light.css, mono-dark.css |
 | Palette | tokens/palettes/*.css | Palette color bases and accents | --project-sky |
 | Semantic | tokens/semantic.css, tokens/semantic/index.css | Product roles and information hierarchy | --surface-page, --content-primary |
 | Component | tokens/components.css, tokens/components/*.css | Reusable component contracts and state groups | --control-*, --input-* |
@@ -83,7 +83,7 @@ Hover changes the component surface itself. Do not place an overlay over text or
 
 1. Check whether an existing token already expresses the meaning.
 2. Choose the lowest correct layer: foundation for scales, theme for material, palette for color bases, semantic for product roles, and component for component states.
-3. Check Aero/Mono, Light/Dark, and every supported palette.
+3. Check Light/Dark, and every supported palette.
 4. Define the complete state group and consume it from the owning component. Remove old aliases and duplicate rules.
 5. Register the name, variable, category, type, and usage in apps/ui/src/shared/views/Design/data/tokenCatalog.ts. The catalog stores metadata only, not copied CSS values.
 6. Add a real sample or index entry to /design and verify it uses the actual token.
@@ -95,7 +95,7 @@ Hover changes the component surface itself. Do not place an overlay over text or
 
 It currently provides:
 
-- Theme switching for Aero/Mono, Light/Dark/System, and five palettes.
+- Theme switching for Light/Dark/System, and five palettes.
 - Foundation samples for colors, type, font families, spacing, radius, scrollbar, and motion.
 - Semantic samples for Surface, Content, Border, Action, and Status.
 - Component contracts for sidebar, topbar, project cards, GuguChat, destructive actions, ConfirmDialog, inputs, secondary actions, choice chips, notes, and elevation.
@@ -154,7 +154,7 @@ Page-specific event forms, Admin controls, and one-page business cards stay unde
 
 ## Verification Checklist
 
-- Check light/dark, Aero/Mono, and at least two palettes for surface, text, border, and hover contrast.
+- Check light/dark, and at least two palettes for surface, text, border, and hover contrast.
 - Check Tab, Enter/Space, Escape, and focus-visible behavior.
 - Check Chinese, English, Japanese, long titles, empty/error states, and narrow layouts.
 - Check that hover background, border, shadow, text, and icon transitions are synchronized, with no duplicate CSS or flashes.

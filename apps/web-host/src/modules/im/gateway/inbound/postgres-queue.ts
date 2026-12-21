@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { createPostgresInboundStore } from './postgres-inbound-store.js'
 import type { Pool } from 'pg'
-import type { GatewayInbox, ImInboundConsumption } from '@gugu/gateway'
+import type { GatewayInbox } from '@gugu/gateway'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'
 import type { StreamQueue, RenewableMessageLeaseStore } from '../../../../workers/consumer.js'
 import { createImInboundEnvelope } from './envelope.js'

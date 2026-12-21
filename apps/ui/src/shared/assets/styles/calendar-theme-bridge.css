@@ -1,5 +1,5 @@
 /* Calendar surfaces rendered through Teleport or inline accent styles need a bridge outside the
- * page subtree. Keep all values token-driven so the same rules work for Aero / Mono and both modes. */
+ * page subtree. Keep all values token-driven so the same rules work for both color modes. */
 html[data-theme][data-family] .overflow-popup,
 html[data-theme][data-family] .cal-ctx-menu {
   color: var(--content-primary);

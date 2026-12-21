@@ -22,7 +22,7 @@ import { initializeTheme } from '@/composables/core/useTheme'
 import Icon from '@/components/common/icons/Icon.vue'
 import { i18n } from '@/i18n'
 
-initializeTheme('dark', 'glass', 'neutral')
+initializeTheme('dark', 'neutral')
 startConsoleBanner('Web Host')
 
 const app = createApp(AdminApp)

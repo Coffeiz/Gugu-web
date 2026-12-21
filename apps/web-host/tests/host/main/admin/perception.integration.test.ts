@@ -5,7 +5,7 @@ import {mkdir,mkdtemp,rm,writeFile,chmod} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import { initializeTestDatabase } from '../../../helpers/postgres.js'
-import {createRedisScheduledTaskCommands} from '../../../../src/adapters/cache/redis-events.js'
+import {createRedisLeaseCommands} from '../../../../src/adapters/cache/redis-events.js'
 import {createServer} from 'node:net'
 import type {LightMyRequestResponse} from 'fastify'
 import {Pool} from 'pg'
@@ -21,7 +21,7 @@ test('生产四条感知API消费Redis 反思事件与Local文档，管理员隔
  redisScoped.pathname='/13'
  let host:Awaited<ReturnType<typeof startServer>>|undefined,published=false
  const env={GUGU_CONFIG_OVERRIDE_FILE:join(root,'config.json'),TEST_STORAGE:join(root,'storage')}
- const command=createRedisScheduledTaskCommands(redisScoped.toString())
+ const command=createRedisLeaseCommands(redisScoped.toString())
  async function launch(redis:string){
   const socket=createServer();await new Promise<void>(resolve=>socket.listen(0,'127.0.0.1',resolve));const address=socket.address();assert.ok(address&&typeof address!=='string');await new Promise<void>(resolve=>socket.close(()=>resolve()))
   return startServer({GUGU_WEBUI_DATABASE_URL:scoped.toString(),GUGU_WEBUI_SECRET_KEY:secret,GUGU_CONFIG_OVERRIDE_FILE:env.GUGU_CONFIG_OVERRIDE_FILE,GUGU_WEBUI_HOST:'127.0.0.1',GUGU_WEBUI_PORT:String(address.port),GUGU_WEBUI_REDIS_URL:redis,STORAGE__LOCAL_PATH:env.TEST_STORAGE,ADMIN_USERNAME:'synthetic-admin',ADMIN_PASSWORD:'synthetic-password'})

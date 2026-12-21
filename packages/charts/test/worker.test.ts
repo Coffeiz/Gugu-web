@@ -298,7 +298,7 @@ test('用户自有端与 SaaS 跨子图连接时 A2A 图能生成完整 PNG', ()
 test('IM 横向流程图的多词连线标签应在两端节点之间居中，四行文字不越界', () => {
   const source = 'flowchart LR\n A[左] <-->|MCP stdio<br/>list_peers / ping_peer<br/>spawn_peer / inspect_peer| B[右]'
   const result = spawnSync(process.execPath, [workerPath], {
-    input: JSON.stringify({ charts: [{ type: 'mermaid', source }], theme: { themeFamily: 'mono', palette: 'cafe' } }),
+    input: JSON.stringify({ charts: [{ type: 'mermaid', source }], theme: { palette: 'cafe' } }),
     timeout: 20_000,
   })
   assert.equal(result.status, 0)

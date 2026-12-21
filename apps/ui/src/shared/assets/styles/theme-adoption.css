@@ -1,6 +1,6 @@
 /* Product-wide theme adoption for legacy scoped styles.
  * Values come from semantic/component tokens only; selectors here bridge older components until
- * their local literals are removed. This keeps Aero / Mono and Light / Dark behaviour consistent
+ * their local literals are removed. This keeps light and dark behaviour consistent
  * without changing business logic or interaction ownership.
  */
 

@@ -154,7 +154,6 @@ import { useDesktopProfile } from './desktopProfile'
 import { computed, onMounted, onUnmounted, ref, watch, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Checkbox from '@/components/common/controls/Checkbox.vue'
-import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { dataPortabilityApi, type DataExportJob, type DataImportJob } from '@/services/api'
 

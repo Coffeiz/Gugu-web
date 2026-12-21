@@ -75,9 +75,20 @@ await worker.close()
 
 `environment` 使用 Web Host 的现有运行配置契约。Worker 不绑定 HTTP 端口。其他 SaaS 运行时也可以直接导入 `@gugu/scheduler`，注入其自身的任务仓储、租约和执行端口。
 
-同一个部署中的 API 进程使用 `GUGU_WEBUI_SCHEDULER_MODE=external`，关闭 API 进程内的到期调度。未设置该值时维持原来的内嵌模式和开关默认值。独立进程默认启用一次性和周期任务，可用 `GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED` 和 `GUGU_WEBUI_REPEATING_TASK_WORKER_ENABLED` 关闭单类任务。采用独立模式时，两类进程的任务开关应保持一致。
+同一个部署中的 API 进程使用 `GUGU_WEBUI_SCHEDULER_MODE=external`，关闭 API 进程内的到期调度。未设置该值时由 API 内嵌调度。两种模式默认都启用一次性和周期任务，可用 `GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED` 和 `GUGU_WEBUI_REPEATING_TASK_WORKER_ENABLED` 关闭单类任务。采用独立模式时，两类进程的任务开关应保持一致。
 
-Worker 与 API 使用同一部署的 PostgreSQL、Redis、现有迁移和执行所需配置。SaaS 通过用户鉴权的 `/api/v1/scheduled-tasks` 查询及创建任务，通过 `PATCH /api/v1/scheduled-tasks/:id` 改期，通过 `POST /api/v1/scheduled-tasks/:id/run` 手动运行。API 提交变更后通过 Redis 发送无正文唤醒信号，Worker 周期性重读数据库，也会在重连后重新协调。唤醒信号不持久化，断线期间仍适用现有误点窗口，已错过窗口的触发按原规则处理。存储保留原任务 ID、租约键和触发收据。切换时关闭该数据集的旧调度循环，再启动独立 Worker。
+### 调度与执行边界
+
+- API 和 Worker 连接同一个 PostgreSQL 数据库及 schema。任务写入提交后，内嵌模式直接重新排程，外部模式通过 `pg_notify` 发送 schema 名。每个独立 Worker 额外使用一个支持会话级 `LISTEN` 的专用连接，重连后重新读取任务。通知不持久化，定期协调仍按原误点窗口处理。
+- 手动运行、一次性和周期执行共用 `scheduled_task_leases`。按任务 ID 原子领取，使用数据库时钟判断过期。续租必须持有当前有效令牌，释放只匹配自己的令牌。失租后阻止后续投递，已发出的外部请求无法撤回。周期触发收据继续防止同一触发重复执行。
+- 管理员关闭某类调度后，Agent 仍能发现创建和更新工具，尝试启用对应任务会收到明确拒绝，可保存停用任务。独立进程同时关闭两类任务会拒绝启动。
+- 调度、手动提醒和站内通知落库不依赖 Redis。Web Agent 运行、模型任务、实时通知和 IM 仍需对应的运行环境。未配置实时发布时，站内通知可保存但无法实时推送。桌面继续使用 SQLite 租约。
+
+### 升级到 0082
+
+1. 备份数据库，停止旧版调度和手动执行入口，等待在途任务结束。Redis 锁和 PostgreSQL 租约互不可见，不能混跑新旧执行者。
+2. 应用 `0082_scheduled_task_leases`，新增租约表，保留任务 ID、计划和触发收据，无需迁移临时锁。
+3. 启动新版 API。外部模式同时启动独立 Worker，并确保两边的调度开关一致。用一次性站内提醒验证实际投递。
 
 ## 开发验证
 
@@ -87,6 +98,6 @@ corepack pnpm --filter @gugu/core build
 corepack pnpm --filter ./apps/web-host exec node --import tsx --test "tests/scheduled-tasks/schedule/*.test.ts" "tests/scheduled-tasks/run/*.test.ts"
 ```
 
-Web Host 的调度用例验证通过真实调用入口消费包 API。PostgreSQL/Redis 集成用例需要独立测试服务。
+Web Host 的调度用例验证通过真实调用入口消费包 API。调度集成用例需要隔离的 PostgreSQL。
 
-使用专用 PostgreSQL 和 Redis 测试服务时，将连接通过 `GUGU_WEBUI_TEST_DATABASE_URL` 和 `GUGU_WEBUI_TEST_REDIS_URL` 注入，然后运行 `corepack pnpm --filter ./apps/web-host exec node --import tsx --test tests/host/main/scheduler-worker.integration.test.ts`。用例通过启动 API 创建两个 Worker 实例，验证 API 改期唤醒、重复竞争去重和退出清理。
+将测试数据库连接通过 `GUGU_WEBUI_TEST_DATABASE_URL` 注入，然后运行 `corepack pnpm --filter ./apps/web-host exec node --import tsx --test tests/host/main/scheduler-worker.integration.test.ts`。用例分别使用默认内嵌模式和两个独立 Worker，验证 API 改期唤醒、重复竞争去重和退出清理。

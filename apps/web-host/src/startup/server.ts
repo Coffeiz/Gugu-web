@@ -51,7 +51,6 @@ export async function startScheduledTaskWorker(env: NodeJS.ProcessEnv = process.
 async function startHost(env: NodeJS.ProcessEnv, schedulerOnly: boolean) {
   const configOverridePath = resolveConfigOverridePath(env)
   const config = loadConfig(env, configOverridePath)
-  if (schedulerOnly && !config.redisUrl) throw new Error('独立调度进程需要 Redis')
   const promptRoot = webAgentPromptRoot(config.storageLocalPath)
   await migrateWebAgentPrompts(promptRoot)
   const report = createWebRuntimeLog(config.logFile)

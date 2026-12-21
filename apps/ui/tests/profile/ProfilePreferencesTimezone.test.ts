@@ -12,7 +12,7 @@ const desktop = vi.hoisted(() => ({ appearance: vi.fn(), updateAppearance: vi.fn
 
 it('桌面复用现有时区选择器，保存后以本机偏好格式化时间', async () => {
   const appearance = {
-    theme: 'light', themeFamily: 'glass', palette: 'neutral', timezone: 'Asia/Tokyo',
+    theme: 'light', palette: 'neutral', timezone: 'Asia/Tokyo',
   }
   desktop.appearance.mockResolvedValue(appearance)
   desktop.updateAppearance.mockResolvedValue({ ...appearance, timezone: 'Europe/London' })

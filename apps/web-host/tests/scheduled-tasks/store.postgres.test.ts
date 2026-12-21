@@ -1,3 +1,4 @@
+import { createPostgresScheduledTaskLease } from '../../src/modules/scheduled-tasks/run/lease.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { randomUUID } from 'node:crypto'
@@ -14,18 +15,17 @@ import { createPostgresTaskExternal } from '../../src/modules/scheduled-tasks/st
 import { createWebAgentScheduledTaskWrites } from '../../src/modules/agent/tools/schedule.js'
 import { createWebAgentConfirmationAuthorization } from '../../src/modules/agent/tools/confirm.js'
 import { createWebAgentRagRunAuthorization } from '../../src/modules/agent/rag/authorize.js'
-import { createRedisNotificationPublisher, createRedisScheduledTaskCommands } from '../../src/adapters/cache/redis-events.js'
 import { createScheduledTaskRunNowRuntime } from '../../src/modules/scheduled-tasks/run/now.js'
 import { createPostgresScheduledTaskResultDelivery } from '../../src/modules/scheduled-tasks/delivery/results.js'
 
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL
-const redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
 test('定时任务写入验证 owner、事务与实际到期消费', { skip: !url }, async t => {
   const admin = new Pool({ connectionString: url }), schema = `gugu_task_${randomUUID().replaceAll('-', '')}`
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   const owner = '11111111-1111-4111-8111-111111111111', other = '22222222-2222-4222-8222-222222222222'
   try {
+    await pool.query('CREATE TABLE scheduled_task_leases(task_id integer PRIMARY KEY, owner_token text NOT NULL, expires_at timestamptz NOT NULL)')
     await pool.query(`CREATE TABLE calendar_events(id int PRIMARY KEY,user_id uuid,deleted_at timestamptz,date text,time text,title text);
       CREATE TABLE workspaces(id int PRIMARY KEY,user_id uuid,enabled boolean);
       CREATE TABLE files(id int PRIMARY KEY,user_id uuid,deleted_at timestamptz,path text);
@@ -280,9 +280,13 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
         },
         workers: { once: true, repeating: false }, async emailAvailable() { return false }, imEnabled: (platform: string) => platform === 'qq',
         async publish(_owner: string, _operation: string, id: number) { published.push(id) } }
-      assert.equal(createWebAgentScheduledTaskWrites(core, { ...hostOptions, workers: { once: false, repeating: false } }), undefined)
+      const offTools = createWebAgentScheduledTaskWrites(core, { ...hostOptions, workers: { once: false, repeating: false } })!
       const webTools = createWebAgentScheduledTaskWrites(core, hostOptions)!
       const authorization = createWebAgentRagRunAuthorization(pool, lease, { enabledScheduledTaskWrites: true })
+      const off = createToolRegistry({ authorize: authorization.authorize, tools: offTools })
+      const blocked = await off.tools.dispatch({ ...call, id: 'off', input: createArgs }, scope)
+      assert.ok(blocked.kind === 'completed' && !blocked.successful)
+      assert.equal((blocked.value as { error: string }).error, '该类型的定时任务消费者未启用')
       const web = createToolRegistry({ authorize: authorization.authorize, tools: webTools })
       const invoke = (id: string, input: Record<string, unknown>) =>
         web.tools.dispatch({ ...call, id, input: { ...createArgs, ...input } }, scope)
@@ -424,14 +428,14 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
       assert.ok(revokedOwner.kind === 'completed' && !revokedOwner.successful)
       assert.equal((await pool.query("SELECT 1 FROM scheduled_tasks WHERE name='不能提交'")).rowCount, 0)
 
-      await t.test('Agent 创建并更新的任务由一次性与周期 Worker 投递到当前 owner', { skip: !redisUrl }, async () => {
+      await t.test('Agent 创建并更新的任务由一次性与周期 Worker 投递到当前 owner', async () => {
         await pool.query(tablesSql('postgres').scheduledFires)
         await pool.query(`CREATE TABLE site_notifications(id serial PRIMARY KEY,title text,content text,color text,target text,bubble boolean,persist boolean,
           bubble_expire_at timestamptz,created_by text,created_at timestamptz)`)
         await pool.query('UPDATE users SET is_active=true WHERE id=$1', [owner])
         const attempts: Array<{ ownerId: string; payload: string }> = []
         const runtime = createScheduledTaskRunNowRuntime({
-          db: core.db, backend: 'postgres', redis: createRedisScheduledTaskCommands(redisUrl!),
+          db: core.db, backend: 'postgres', lease: createPostgresScheduledTaskLease(pool),
           async notifyTasksChanged() {},
           execution: {
             async attempt({ task, assertLease }) {
@@ -440,7 +444,7 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
               attempts.push({ ownerId: task.ownerId, payload: task.payload })
               return { status: 'success', effects: 'none', text: task.payload, files: [] }
             },
-            deliver: createPostgresScheduledTaskResultDelivery(pool, createRedisNotificationPublisher(redisUrl!), {
+            deliver: createPostgresScheduledTaskResultDelivery(pool, async () => false, {
               async email() { throw new Error('本任务仅启用站内通知') },
             }),
           },
@@ -495,7 +499,7 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
         const payload = '  固定提醒\n第二行 ✅  '
         const sends: string[] = []
         const reminders = createScheduledTaskRunNowRuntime({
-          db: core.db, backend: 'postgres', redis: createRedisScheduledTaskCommands(redisUrl!),
+          db: core.db, backend: 'postgres', lease: createPostgresScheduledTaskLease(pool),
           async notifyTasksChanged() {},
           execution: {
             deliver: createPostgresScheduledTaskResultDelivery(pool, async () => true, {

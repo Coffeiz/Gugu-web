@@ -15,12 +15,6 @@
     <div class="pm-section">
       <div class="pm-section-label">{{ t('preferences.appearance') }}</div>
       <div v-if="!desktop" class="pm-field-row">
-        <div class="pm-field-desc"><span class="pm-field-name">{{ t('preferences.theme') }}</span><span class="pm-field-hint">{{ t('preferences.themeHint') }}</span></div>
-        <div class="pm-style-group">
-          <button v-for="item in families" :key="item.value" class="pm-style-chip pm-family-chip" :class="{ active: family === item.value }" @click="setFamily(item.value)">{{ item.label }}</button>
-        </div>
-      </div>
-      <div v-if="!desktop" class="pm-field-row">
         <div class="pm-field-desc"><span class="pm-field-name">{{ t('preferences.appearanceMode') }}</span><span class="pm-field-hint">{{ t('preferences.appearanceModeHint') }}</span></div>
         <div class="pm-style-group">
           <button v-for="item in modes" :key="item.value" class="pm-style-chip" :class="{ active: preference === item.value }" @click="setTheme(item.value)">{{ item.label }}</button>
@@ -105,7 +99,7 @@ import { usePreferencesStore } from '@/stores/preferences'
 import { preferencesApi } from '@/services/api'
 import { useLocalPreferencesAccess } from '@/services/localPreferencesAccess'
 import { showAppError } from '@/composables/core/useAppToast'
-import { useTheme, type ThemeFamily, type ThemePreference } from '@/composables/core/useTheme'
+import { useTheme, type ThemePreference } from '@/composables/core/useTheme'
 import ThemePalettePicker from '@/components/common/controls/ThemePalettePicker.vue'
 import { useI18n } from 'vue-i18n'
 import { localeOptions } from '@/i18n'
@@ -120,7 +114,7 @@ const { t, locale: currentLocale } = useI18n()
 const prefsStore = usePreferencesStore()
 const authStore = useAuthStore()
 const desktop = useLocalPreferencesAccess()
-const { preference, family, palette, setTheme, setFamily, setPalette } = useTheme(desktop ? async patch => {
+const { preference, palette, setTheme, setPalette } = useTheme(desktop ? async patch => {
   try { await desktop.updateAppearance(patch) }
   catch { showAppError(t('desktopSettings.saveAppearanceFailed')) }
 } : undefined)
@@ -161,10 +155,6 @@ async function saveSystemProxy(value: boolean) {
   catch { showAppError(t('desktopSettings.saveProxyFailed')) }
   finally { proxySaving.value = false }
 }
-const families: Array<{ value: ThemeFamily; label: string }> = [
-  { value: 'glass', label: 'Aero' },
-  { value: 'mono', label: 'Mono' },
-]
 const modes = computed<Array<{ value: ThemePreference; label: string }>>(() => [
   { value: 'light', label: t('layout.light') },
   { value: 'dark', label: t('layout.dark') },

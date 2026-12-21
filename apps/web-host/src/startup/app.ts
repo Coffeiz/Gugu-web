@@ -1,3 +1,4 @@
+import { createPostgresScheduledTaskLease } from '../modules/scheduled-tasks/run/lease.js'
 import { enterpriseSessionIsRevoked } from '../modules/sync/projects.js'
 import { installEnterpriseProjectSync } from '@gugu/sync/postgres'
 import { createWebHostMemoryCompaction } from '../modules/sync/memory-compaction.js'
@@ -201,8 +202,7 @@ import { createAdminAuditLogReader, createAdminSecurityEventReader, createAdminU
 import { createAdminUserListReader, createAdminUserRiskReader } from '../modules/admin/user-management.js'
 import { createNotificationAdminHistory } from '@gugu/core/notifications/admin-history'
 import { createPostgresAdminSettingsTransaction } from '../modules/admin/users.js'
-import { resolve } from 'node:path'
-import { Pool, type PoolClient } from 'pg'
+import { Pool } from 'pg'
 import { type SqlDataRuntime } from '@gugu/core/data'
 import { createDiskFileSearchSources } from '../modules/search/files.js'
 import { createPostgresGlobalSearchSources } from '@gugu/core/search/postgres'
@@ -253,7 +253,7 @@ import { createScheduledTaskFeishuDelivery } from '../modules/scheduled-tasks/de
 import { createScheduledTaskWechatDelivery } from '../modules/scheduled-tasks/delivery/wechat.js'
 import { createScheduledTaskQqDelivery } from '../modules/scheduled-tasks/delivery/qq.js'
 import { createScheduledTaskTelegramDelivery } from '../modules/scheduled-tasks/delivery/telegram.js'
-import { createPostgresScheduledTaskTestEmailDelivery, smtpSettings } from '../modules/scheduled-tasks/delivery/email.js'
+import { createPostgresScheduledTaskTestEmailDelivery } from '../modules/scheduled-tasks/delivery/email.js'
 import { createSmtpTestDelivery } from '../adapters/email/smtp-test-delivery.js'
 import { createKyselyNotificationOperations, withNotificationRetention } from '@gugu/core/notifications'
 import { createKyselySmtpStore, createUserSmtpSettings } from '@gugu/core/smtp'
@@ -332,7 +332,7 @@ import {
   createPostgresFileRestoreOperations,
 } from '../modules/files/trash/service.js'
 import { createPostgresFileUpdateOperations, createPostgresFileCopyOperations } from '../modules/files/store.js'
-import { createRedisRateLimitCommands, createRedisRegistrationCodeCommands, createRedisPasswordResetCommands, createRedisAgentCancellationCommands, createRedisAgentRunRecoveryState, createRedisAgentSessionReflectionCleaner, createRedisScheduledTaskCommands, createRedisFilesystemAuthorizationCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
+import { createRedisRateLimitCommands, createRedisRegistrationCodeCommands, createRedisPasswordResetCommands, createRedisAgentCancellationCommands, createRedisAgentRunRecoveryState, createRedisAgentSessionReflectionCleaner, createRedisLeaseCommands, createRedisFilesystemAuthorizationCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
 import { createRedisRateLimiter } from '../modules/auth/rate-limit.js'
 import { createWebOnlineDevices } from '../modules/auth/session/online-devices.js'
 import { createPostgresAdminStorageSnapshotQuery, diskUsageForStorage } from '../modules/admin/storage.js'
@@ -453,7 +453,7 @@ export async function createWebUiApp(
   const imMemoryMaintenancePreview = createImMemoryMaintenancePreviewStarter({
     state: config.redisUrl ? createImMemoryMaintenancePreviewState({
       get: createRedisValueReader(config.redisUrl),
-      ...createRedisScheduledTaskCommands(config.redisUrl),
+      ...createRedisLeaseCommands(config.redisUrl),
     }) : null,
     listCursors: imMemoryMaintenanceSource.listCursors,
     run: imMemoryMaintenancePreviewWorker,
@@ -736,7 +736,7 @@ export async function createWebUiApp(
   })
   const embeddingGate = createByokGateReader(resolveConfigOverridePath(env), env)
   const embeddingRebuildState = createRedisUserEmbeddingRebuildState(
-    config.redisUrl ? createRedisScheduledTaskCommands(config.redisUrl) : null,
+    config.redisUrl ? createRedisLeaseCommands(config.redisUrl) : null,
   )
   const createEmbeddingTransport = createAgentRagEmbeddingTransportFactory(() => env)
   const embeddingTransport = createEmbeddingTransport()
@@ -768,7 +768,7 @@ export async function createWebUiApp(
   const accountMemoryCleanup = config.redisUrl && core.receipts && process.platform === 'linux'
     ? createAccountMemoryCleanupRuntime({
       values: createRedisAdminMaintenanceCommands(config.redisUrl),
-      redis: createRedisScheduledTaskCommands(config.redisUrl),
+      redis: createRedisLeaseCommands(config.redisUrl),
       storage: createAccountMemoryCleanupStorage({ core, root: config.storageLocalPath }),
       available: canRebuildAgentMemoryIndex,
       model: () => imMaintenanceProviderConfig(env, resolveConfigOverridePath(env)),
@@ -804,7 +804,7 @@ export async function createWebUiApp(
     },
   })
   const adminEmbeddingRebuildRuntime = createAdminEmbeddingRebuildRuntime({
-    state: createRedisAdminEmbeddingRebuildState(config.redisUrl ? createRedisScheduledTaskCommands(config.redisUrl) : null),
+    state: createRedisAdminEmbeddingRebuildState(config.redisUrl ? createRedisLeaseCommands(config.redisUrl) : null),
     async listOwners() {
       const result = await pool.query<{ id: string }>('SELECT id::text AS id FROM users ORDER BY id')
       return result.rows.map(row => row.id)
@@ -879,14 +879,14 @@ export async function createWebUiApp(
         ptyEnabled: readPtyEnabled,
         diagnose: error => runtimeLog('sandbox.command_failed', { error }),
         cancellation: createTerminalCancellationMarkers(createRedisAgentCancellationCommands(config.redisUrl)),
-        lease: createTerminalActiveLease(createRedisScheduledTaskCommands(config.redisUrl)),
+        lease: createTerminalActiveLease(createRedisLeaseCommands(config.redisUrl)),
       })
     : {
         async start() { throw Object.assign(new Error('终端执行服务暂不可用'), { statusCode: 503 }) },
         async cancel() { throw Object.assign(new Error('终端执行服务暂不可用'), { statusCode: 503 }) },
       }
   const adminIndexRebuildRuntime = createAdminIndexRebuildRuntime({
-    state: createRedisAdminIndexRebuildState(config.redisUrl ? createRedisScheduledTaskCommands(config.redisUrl) : null),
+    state: createRedisAdminIndexRebuildState(config.redisUrl ? createRedisLeaseCommands(config.redisUrl) : null),
     async listOwners() {
       const result = await pool.query<{ id: string }>('SELECT id::text AS id FROM users ORDER BY id')
       return result.rows.map(row => row.id)
@@ -956,7 +956,7 @@ export async function createWebUiApp(
     webPushKey: webPush?.publicKey,
     recordImPush: config.redisUrl ? createScheduledImPushHistory(core, {
       get: createRedisValueReader(config.redisUrl),
-      eval: createRedisScheduledTaskCommands(config.redisUrl).eval,
+      eval: createRedisLeaseCommands(config.redisUrl).eval,
     }, createPostgresChatAttachmentDraftDeletePorts(pool, config.storageLocalPath).removeUnreferenced) : undefined,
     feishu: createScheduledTaskFeishuDelivery(pool, {
       transport: feishuConnectOptions.transport,
@@ -1023,9 +1023,9 @@ export async function createWebUiApp(
   const scheduledResultDelivery = createPostgresScheduledTaskResultDelivery(pool, publishScheduledNotification, {
     ...scheduledDeliveryOptions, notificationPool: pool,
   })
-  const scheduledRunNow = config.redisUrl ? createScheduledTaskRunNowRuntime({
+  const scheduledRunNow = createScheduledTaskRunNowRuntime({
     db: core.db, backend: 'postgres', storageRoot: config.storageLocalPath,
-    redis: createRedisScheduledTaskCommands(config.redisUrl),
+    lease: createPostgresScheduledTaskLease(pool),
     filesystemAuthorizationEnabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
     execution: { attempt: scheduledAttempt ?? undefined,
       deliver: scheduledResultDelivery,
@@ -1045,18 +1045,15 @@ export async function createWebUiApp(
     async notifyTasksChanged(ownerId) {
       await publisher.publishResourceChanged({ ownerId, resource: 'scheduled_tasks', operation: 'refresh' })
     },
-  }) : undefined
+  })
   const schedulerMode = env.GUGU_WEBUI_SCHEDULER_MODE
   const externalScheduler = schedulerMode === 'external'
   const schedulerOnly = schedulerMode === 'worker'
-  const onceWorkerEnabled = booleanSetting(env.GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED, undefined, schedulerOnly || externalScheduler)
-  if (onceWorkerEnabled && !scheduledRunNow) throw new Error('一次性任务 Worker 需要 Redis')
-  const scheduledOnceWorker = onceWorkerEnabled && !externalScheduler ? scheduledRunNow?.createOnceWorker() : undefined
-  const repeatingWorkerEnabled = booleanSetting(env.GUGU_WEBUI_REPEATING_TASK_WORKER_ENABLED, undefined, schedulerOnly || externalScheduler)
-  if (repeatingWorkerEnabled && !scheduledRunNow) throw new Error('周期任务 Worker 需要 Redis')
-  const scheduledRepeatingWorker = repeatingWorkerEnabled && !externalScheduler ? scheduledRunNow?.createRepeatingWorker() : undefined
+  const onceWorkerEnabled = booleanSetting(env.GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED, undefined, true)
+  const scheduledOnceWorker = onceWorkerEnabled && !externalScheduler ? scheduledRunNow.createOnceWorker() : undefined
+  const repeatingWorkerEnabled = booleanSetting(env.GUGU_WEBUI_REPEATING_TASK_WORKER_ENABLED, undefined, true)
+  const scheduledRepeatingWorker = repeatingWorkerEnabled && !externalScheduler ? scheduledRunNow.createRepeatingWorker() : undefined
   if (schedulerOnly && !scheduledOnceWorker && !scheduledRepeatingWorker) throw new Error('独立调度进程至少需要启用一种任务')
-  if (externalScheduler && !config.redisUrl) throw new Error('外部调度进程需要 Redis')
   let stopScheduledRefresh: (() => Promise<void>) | undefined
   const projectExpiryWorkerEnabled = !schedulerOnly && booleanSetting(env.GUGU_WEBUI_PROJECT_EXPIRY_WORKER_ENABLED, undefined, false)
   const projectPurgeAvailable = Boolean(projectJournalPool && await hasProjectExpiryJournalSchema(pool))
@@ -1069,7 +1066,7 @@ export async function createWebUiApp(
     await Promise.all([scheduledOnceWorker?.refresh(), scheduledRepeatingWorker?.refresh()])
   }
   async function refreshScheduledWorkers() {
-    if (externalScheduler && config.redisUrl) await notifyScheduledTaskWorker(config.redisUrl)
+    if (externalScheduler) await notifyScheduledTaskWorker(pool)
     else await refreshLocalScheduledWorkers()
   }
   const scheduledTaskWriteOptions: TaskWriteOptions = {
@@ -1156,7 +1153,7 @@ export async function createWebUiApp(
     onReadinessError: () => console.error('gugu-webui PostgreSQL readiness check failed'),
     userAuth: {
       ...createUserAuth(pool, config.secretKey, config.accessTokenExpiresMinutes, redisEvents, rateLimit),
-      ...(config.redisUrl ? { onlineDevices: createWebOnlineDevices(createRedisScheduledTaskCommands(config.redisUrl), config.secretKey) } : {}),
+      ...(config.redisUrl ? { onlineDevices: createWebOnlineDevices(createRedisLeaseCommands(config.redisUrl), config.secretKey) } : {}),
       ...(projectSchema?.supported ? { isSessionRevoked: enterpriseSessionIsRevoked(pool) } : {}),
     },
     live: {
@@ -1335,7 +1332,7 @@ export async function createWebUiApp(
       filesystemAuthorizationEnabled: config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
     })).web,
     scheduledTaskDeliveryTargets: createScheduledTaskDeliveryTargets(pool),
-    ...(scheduledRunNow ? { scheduledTaskRunNow: scheduledRunNow } : {}),
+    scheduledTaskRunNow: scheduledRunNow,
     scheduledTaskTestNotify: createScheduledTaskTestNotifier(createPostgresScheduledTaskTestDelivery(
       pool, publishScheduledNotification, { ...scheduledDeliveryOptions, notificationPool: pool },
     )),
@@ -1499,7 +1496,7 @@ export async function createWebUiApp(
         overridePath: config.configOverridePath ?? resolveConfigOverridePath(env),
         env,
         ...(config.redisUrl ? { redis: createRedisGreetingCache(
-          createRedisScheduledTaskCommands(config.redisUrl), createRedisValueReader(config.redisUrl),
+          createRedisLeaseCommands(config.redisUrl), createRedisValueReader(config.redisUrl),
         ) } : {}),
       }),
     },
@@ -2027,7 +2024,7 @@ export async function createWebUiApp(
         finally { await Promise.all([scheduledOnceWorker?.stop(), scheduledRepeatingWorker?.stop()]) }
       })
     } finally {
-      if (scheduledRunNow) await shutdownStep(runtimeLog, 'scheduled_runs', () => scheduledRunNow.drain())
+      await shutdownStep(runtimeLog, 'scheduled_runs', () => scheduledRunNow.drain())
       await shutdownStep(runtimeLog, 'mcp', () => mcpRuntime.close())
       await shutdownStep(runtimeLog, 'embedding_rebuild', () => embeddingRebuildRuntime.close())
       await shutdownStep(runtimeLog, 'embedding_transport', () => embeddingTransport.close?.())
@@ -2043,8 +2040,8 @@ export async function createWebUiApp(
   return { app, runAgent, loopScopeTrace, agentRunLog, imOwnerTools, registerImSubagentParentBinder, imMcpDirectory: mcpSkillTools, imFilesystemAuthorization: agentFilesystemAuthorization,
     imHarnessSandbox: bubblewrapRootfs ? { rootfs: bubblewrapRootfs, read: readAgentShellSnapshot, mounts: shellMounts } : undefined,
     async startScheduledWorkers() {
-      if (!schedulerOnly || !config.redisUrl) throw new Error('未启用独立调度进程')
-      stopScheduledRefresh = await startScheduledTaskRefresh(config.redisUrl, refreshLocalScheduledWorkers)
+      if (!schedulerOnly) throw new Error('未启用独立调度进程')
+      stopScheduledRefresh = await startScheduledTaskRefresh(config.databaseUrl, refreshLocalScheduledWorkers)
       await scheduledRepeatingWorker?.start()
       scheduledOnceWorker?.start()
     },

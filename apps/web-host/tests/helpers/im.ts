@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { Pool } from 'pg'
 import { createGatewayBotConfig, type GatewayPlatform } from '../../src/modules/im/gateway/bot-config.js'
-import { createRedisScheduledTaskCommands } from '../../src/adapters/cache/redis-events.js'
+import { createRedisLeaseCommands } from '../../src/adapters/cache/redis-events.js'
 import { initializeTestDatabase } from './postgres.js'
 
 export async function initializeImDatabase(pool: Pool, owner: string, other: string) {
@@ -23,6 +23,6 @@ export async function readGatewayCredentials(pool: Pool, secretKey: string, owne
 }
 
 export async function checkExpiry(redisUrl: string, key: string, seconds: number) {
-  const ttl = Number(await createRedisScheduledTaskCommands(redisUrl).eval("return redis.call('TTL',KEYS[1])", 1, key))
+  const ttl = Number(await createRedisLeaseCommands(redisUrl).eval("return redis.call('TTL',KEYS[1])", 1, key))
   assert.ok(ttl > seconds - 20 && ttl <= seconds)
 }

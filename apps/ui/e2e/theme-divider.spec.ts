@@ -41,7 +41,7 @@ test('所有浅色配色和材质下的分隔线与虚线边界都有可见对�
     }
 
     try {
-      return palettes.flatMap(palette => ['glass', 'mono'].map(family => {
+      return palettes.flatMap(palette => ['mono'].map(family => {
         root.dataset.theme = 'light'
         root.dataset.family = family
         root.dataset.palette = palette
@@ -89,7 +89,7 @@ test('日历侧栏的组间分隔线跟随主题内容色，不受卡片描边�
     lines[0].parentElement!.append(reference)
 
     try {
-      return ['light', 'dark'].flatMap(theme => ['glass', 'mono'].flatMap(family => palettes.map(palette => {
+      return ['light', 'dark'].flatMap(theme => ['mono'].flatMap(family => palettes.map(palette => {
         Object.assign(root.dataset, { theme, family, palette })
         return {
           name: `${theme}/${family}/${palette}`,

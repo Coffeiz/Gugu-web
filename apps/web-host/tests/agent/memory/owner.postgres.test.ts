@@ -7,7 +7,7 @@ import test from 'node:test'
 import { sql } from 'kysely'
 import { Pool } from 'pg'
 import { createPostgresRuntime, tablesSql } from '@gugu/core/data'
-import { createRedisScheduledTaskCommands } from '../../../src/adapters/cache/redis-events.js'
+import { createRedisLeaseCommands } from '../../../src/adapters/cache/redis-events.js'
 import { clearRedisAgentReflectionSession, createRedisAgentReflectionInbox, createRedisAgentReflectionQueue } from '../../../src/modules/agent/memory/reflection/queue.js'
 import { createLocalOwnerReflectionWriter } from '../../../src/modules/agent/memory/reflection/write.js'
 import { createOwnerReflectionWork } from '../../../src/modules/agent/memory/reflection/work.js'
@@ -27,7 +27,7 @@ test('Node 反思从已提交私聊读取证据，经原模型与持久发布写
   const admin = new Pool({ connectionString: url })
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   const core = await createPostgresRuntime({ url: url!, schema })
-  const commands = createRedisScheduledTaskCommands(redis!)
+  const commands = createRedisLeaseCommands(redis!)
   const ownerId = randomUUID(), other = randomUUID(), sessionId = '71'
   const first = { ownerId, sessionId, runId: 'first-run' }
   const second = { ...first, runId: 'second-run' }
@@ -204,7 +204,7 @@ test('反思批次发布和恢复复用 PostgreSQL 收据，Redis 回执保留�
   const admin = new Pool({ connectionString: url })
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   const core = await createPostgresRuntime({ url: url!, schema })
-  const commands = createRedisScheduledTaskCommands(redis!)
+  const commands = createRedisLeaseCommands(redis!)
   const ownerId = randomUUID(), other = randomUUID(), sessionId = '41'
   const signal = new AbortController().signal
   const base = join(root, ownerId, '.agent', 'memories')

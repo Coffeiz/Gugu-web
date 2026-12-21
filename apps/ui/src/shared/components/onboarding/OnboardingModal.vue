@@ -114,12 +114,9 @@
               <div v-show="step === 'style'" class="theme-options content-options">
                 <ThemeSwitcher
                   :model-value="preference"
-                  :family="family"
-                  :fixed-mono="fixedMono"
                   :fixed-system-theme="fixedSystemTheme"
                   :palette="palette"
                   @update:model-value="setTheme"
-                  @update:family="setFamily"
                   @update:palette="setPalette"
                 />
               </div>
@@ -139,7 +136,7 @@
                 </div>
                 <div class="complete-option-row">
                   <span class="complete-option-mark"><RiCheckFill /></span>
-                  <div><b>{{ t('onboardingUi.steps.style') }}</b><small>{{ t(`preferences.paletteNames.${palette}`) }} · {{ family === 'glass' ? 'Aero' : 'Mono' }} · {{ t(preference === 'system' ? 'layout.followSystemOption' : `layout.${preference}`) }}</small></div>
+                  <div><b>{{ t('onboardingUi.steps.style') }}</b><small>{{ t(`preferences.paletteNames.${palette}`) }} · {{ t(preference === 'system' ? 'layout.followSystemOption' : `layout.${preference}`) }}</small></div>
                 </div>
                 <div class="complete-option-row">
                   <span class="complete-option-mark"><RiCheckFill /></span>
@@ -214,11 +211,11 @@ import {
   setOnboardingGuideState,
 } from '@/composables/onboarding/useOnboardingGuide'
 
-const props = defineProps<{ show: boolean; fixedMono?: boolean; fixedSystemTheme?: boolean; writeAppearance?: ThemePreferenceWriter }>()
+const props = defineProps<{ show: boolean; fixedSystemTheme?: boolean; writeAppearance?: ThemePreferenceWriter }>()
 const emit = defineEmits<{ (event: 'close'): void }>()
 const { t } = useI18n()
 const preferences = usePreferencesStore()
-const { preference, family, palette, setTheme, setFamily, setPalette } = useTheme(props.writeAppearance)
+const { preference, palette, setTheme, setPalette } = useTheme(props.writeAppearance)
 
 const steps = ['locale', 'features', 'style', 'model', 'im', 'complete'] as const
 type Step = typeof steps[number]

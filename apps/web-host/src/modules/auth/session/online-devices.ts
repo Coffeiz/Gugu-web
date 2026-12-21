@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { onlineDevicePlatformSchema, onlineDevicesSchema } from '@gugu/auth/contracts'
 import type { FastifyRequest } from 'fastify'
 import { CoreError } from '@gugu/core'
-import type { ScheduledTaskRedisCommands } from '../../scheduled-tasks/run/lease.js'
+import type { RedisLeaseCommands } from '../../../adapters/cache/redis-events.js'
 import { extractUserToken, verifyUserToken } from './token.js'
 
 const windowSeconds = 300
@@ -49,7 +49,7 @@ end
 return cjson.encode({total=#rows, items=items})
 `
 
-export function createWebOnlineDevices(redis: Pick<ScheduledTaskRedisCommands, 'eval'>, secret: string) {
+export function createWebOnlineDevices(redis: Pick<RedisLeaseCommands, 'eval'>, secret: string) {
   return async (request: FastifyRequest, page?: number) => {
     const token = extractUserToken({
       method: request.method, authorization: request.headers.authorization, cookie: request.headers.cookie,

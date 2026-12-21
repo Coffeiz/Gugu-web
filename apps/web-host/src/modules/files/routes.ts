@@ -1,5 +1,4 @@
 import { type FastifyInstance } from 'fastify'
-import { requestContext } from '@gugu/core'
 import type { UserAuthOptions } from '../auth/contracts.js'
 import { registerFileReadRoutes } from './browse.js'
 import { registerXlsxPreviewRoutes, registerFileThumbnailRoute, registerFileContentRoutes } from './content.js'

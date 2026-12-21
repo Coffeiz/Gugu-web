@@ -99,7 +99,7 @@ export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId
           const data = record.fields.data
           if (!data || typeof data !== 'object' || Array.isArray(data))
             throw new CoreError('invalid_request', '归档中的偏好设置格式无效')
-          const keys = new Set(['locale', 'theme', 'theme_family', 'palette', 'last_stages', 'stage_templates',
+          const keys = new Set(['locale', 'theme', 'palette', 'last_stages', 'stage_templates',
             'custom_reply_style_enabled', 'custom_reply_style', 'pm_stages_expanded', 'calendar_week_start',
             'default_view', 'im_tool_display_mode', 'show_intermediate_replies', 'tool_injection_mode'])
           const body = JSON.stringify(Object.fromEntries(Object.entries(data).filter(([key]) => keys.has(key))))

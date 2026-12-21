@@ -44,12 +44,12 @@ const routes: RouteRecordRaw[] = [
     name: 'Privacy',
     component: () => import('@web/views/Privacy.vue'),
   },
-  {
+  ...(import.meta.env.DEV ? [{
     path: '/design',
     name: 'DesignTokens',
     component: () => import('@/views/Design/index.vue'),
     meta: { requiresAuth: true, title: 'Design Tokens' },
-  },
+  }] : []),
 
   // ── 主 App（需要用户登录）──
   {

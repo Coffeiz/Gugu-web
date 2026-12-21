@@ -4,7 +4,7 @@ import { redactToolError } from '@gugu/core/agent'
 import { dataContext } from '@gugu/core/contracts'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import type { UserMemoryVectorRebuildResult } from '@gugu/core/byok/vector-rebuild'
-import type { ScheduledTaskRedisCommands } from '../../scheduled-tasks/run/lease.js'
+import type { RedisLeaseCommands } from '../../../adapters/cache/redis-events.js'
 
 export interface EmbeddingRebuildStatusOptions{
  requireUser:preHandlerHookHandler
@@ -35,7 +35,7 @@ export interface UserEmbeddingRebuildState {
 }
 
 /** 共用 owner 状态键，用独立 NX 租约避免同一账号并发启动。 */
-export function createRedisUserEmbeddingRebuildState(redis: ScheduledTaskRedisCommands | null): UserEmbeddingRebuildState {
+export function createRedisUserEmbeddingRebuildState(redis: RedisLeaseCommands | null): UserEmbeddingRebuildState {
   return {
     available: () => redis !== null,
     async read(ownerId) {

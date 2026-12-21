@@ -52,7 +52,7 @@ export function createLocalFileUndoStorage(storageRoot: string): FileUndoStorage
     },
     async replace(key, bytes) {
       const target = await safePath(storageRoot, key)
-      const previous = await readFile(target).catch(error => {
+      await readFile(target).catch(error => {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('文件正文不存在，无法撤销')
         throw error
       })

@@ -7,7 +7,7 @@ import { createServer as createNetServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Pool } from 'pg'
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import { createUserToken } from '../../../../src/modules/auth/session/token.js'
 import { startServer } from '../../../../src/main.js'
 

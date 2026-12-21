@@ -1,6 +1,6 @@
 import { registerTerminalCommandRoutes } from './shell/command.js'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
-import { requestContext, CoreError } from '@gugu/core'
+import { CoreError } from '@gugu/core'
 import type { UserAuthOptions } from '../auth/contracts.js'
 import type { WebUiOptions } from '../../http/options.js'
 import { registerProtectedDomain } from '../../http/user.js'

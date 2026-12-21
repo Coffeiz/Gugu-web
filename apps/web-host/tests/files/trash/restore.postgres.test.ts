@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { Pool, type Pool as PoolType, type PoolClient } from 'pg'
+import { Pool, type Pool as PoolType } from 'pg'
 import test from 'node:test'
 import { createPostgresFileRestoreOperations } from '../../../src/modules/files/trash/service.js'
 

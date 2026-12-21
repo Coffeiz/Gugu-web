@@ -23,15 +23,14 @@ async function freePort(): Promise<number> {
   return address.port
 }
 
-import {resolve} from 'node:path'
-import {createRedisValueReader,createRedisScheduledTaskCommands} from '../../../../src/adapters/cache/redis-events.js'
+import {createRedisValueReader,createRedisLeaseCommands} from '../../../../src/adapters/cache/redis-events.js'
 test('生产Node签发QQ/Telegram绑定码可由实际网关完成绑定',async()=>{
  const configured=process.env.GUGU_WEBUI_TEST_REDIS_URL;assert.ok(configured);assert.ok(databaseUrl)
  const redis=new URL(configured);redis.pathname='/12';const redisUrl=redis.toString(),schema=`binding_main_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:databaseUrl})
  await admin.query(`CREATE SCHEMA "${schema}"`)
  const scoped=new URL(databaseUrl);scoped.searchParams.set('options',`-c search_path=${schema}`)
  const pool=new Pool({connectionString:scoped.toString()}),root=await mkdtemp(join(tmpdir(),'binding-main-')),overridePath=join(root,'override.json'),owner=randomUUID(),other=randomUUID(),secret='synthetic-binding-secret',hosts:Awaited<ReturnType<typeof startServer>>[]=[]
- const commands=createRedisScheduledTaskCommands(redisUrl),get=createRedisValueReader(redisUrl)
+ const commands=createRedisLeaseCommands(redisUrl),get=createRedisValueReader(redisUrl)
  const redisCommands=createRedisStreamCommands(redisUrl)
  let ids:number[]=[]
  try{

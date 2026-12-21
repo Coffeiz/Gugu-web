@@ -10,7 +10,6 @@ export type ChartRequest = {
   charts: Array<{ type: ChartType; source: string }>
   theme?: {
     theme?: 'light' | 'dark' | 'system'
-    themeFamily?: 'glass' | 'mono'
     palette?: 'cafe' | 'neutral' | 'red' | 'blue' | 'green'
   }
 }

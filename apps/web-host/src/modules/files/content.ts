@@ -50,7 +50,6 @@ function fileStorageKey(request: FastifyRequest): string {
   return value
 }
 
-const FILE_LIBRARY = 'file_library'
 
 const TEXT_EXTS = new Set([
   'md', 'markdown', 'txt', 'text', 'json', 'csv', 'tsv', 'yaml', 'yml', 'xml', 'html', 'htm', 'css',
@@ -175,7 +174,7 @@ export function createPostgresFileContentOperations(
           throw Object.assign(new Error('仅文本类文件可改内容'), { statusCode: 400 })
         if (Number(before.version) !== version) throw new CoreError('conflict', '文件已被其他端修改，请刷新后重试')
         destination = await storagePath(options.storageRoot, before.path)
-        const beforeData = await readFile(destination).catch((error: NodeJS.ErrnoException) => {
+        await readFile(destination).catch((error: NodeJS.ErrnoException) => {
           if (error.code === 'ENOENT') throw new CoreError('not_found', '文件不存在于存储')
           throw error
         })

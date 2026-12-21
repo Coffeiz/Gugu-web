@@ -4,7 +4,7 @@ import { CoreError } from '@gugu/core'
 import { safeKey, trashKey, withConflictName, projectOriginalStorageKey, type OriginalProjectFileKey, type ProjectTrashPathMetadataReader } from '@gugu/core/project-file-paths'
 import { chmod, chown, lstat, mkdir, realpath, stat, link, unlink } from 'node:fs/promises'
 import path from 'node:path'
-import { type ProjectTrashFile, type ProjectTrashStorage, ProjectTrashStoragePathError } from '@gugu/core/project-trash'
+import { type ProjectTrashStorage, ProjectTrashStoragePathError } from '@gugu/core/project-trash'
 import { isPathWithin } from '../../../shared/path-safety.js'
 import type { Pool } from 'pg'
 

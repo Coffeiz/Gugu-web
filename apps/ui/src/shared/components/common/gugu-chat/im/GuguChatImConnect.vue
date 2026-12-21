@@ -160,15 +160,19 @@ defineExpose({ imGroupEl: computed(() => rootRef.value) })
   display:flex;
   align-items:center;
   justify-content:center;
-  border:1px solid var(--border-default);
+  border:1px solid var(--content-divider);
   border-radius:var(--radius-xs);
-  color:var(--action-primary);
-  background:var(--surface-raised);
+  color:var(--content-primary);
+  background:color-mix(in srgb, var(--content-primary) 7%, transparent);
   font:var(--font-weight-semibold) var(--font-size-sm) var(--font-sans);
   cursor:pointer;
   transition:background .15s ease,border-color .15s ease,transform .15s ease;
 }
-.im-connect-btn:hover:not(:disabled) { background:var(--surface-card-solid); border-color:var(--border-hover); }
+.im-connect-btn:hover:not(:disabled) {
+  background:color-mix(in srgb, var(--content-primary) 15%, transparent);
+  border-color:var(--content-secondary);
+}
+.im-connect-btn:focus-visible { outline:2px solid var(--action-primary); outline-offset:-2px; }
 .im-connect-btn:active:not(:disabled) { transform:translateY(1px); }
 .im-connect-btn:disabled { opacity:.6; cursor:default; }
 .im-qr-box { display:flex; flex-direction:column; align-items:center; gap:var(--space-sm); padding:var(--space-md) var(--space-sm); }

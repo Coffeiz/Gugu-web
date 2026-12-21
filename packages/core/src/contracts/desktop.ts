@@ -759,7 +759,6 @@ export interface DesktopAppearancePreferences {
   shareUsageStatistics?: boolean
   automaticModeEnabled?: boolean
   theme: 'light' | 'dark' | 'system'
-  themeFamily: 'glass' | 'mono'
   palette: 'cafe' | 'neutral' | 'red' | 'blue' | 'green'
 }
 export interface DesktopOnboardingState {

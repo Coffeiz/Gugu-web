@@ -1,5 +1,5 @@
 import type { DesktopProject, DesktopClient, DesktopCalendarEvent, DesktopCanvas, DesktopCanvasItem, DesktopNote, DesktopReply } from '@gugu/core/desktop'
-import type { DesktopAgentPreferenceKind, DesktopAgentPreferencePatch, DesktopAppearancePreferences, DesktopOnboardingState } from '@gugu/core/desktop'
+import type { DesktopAgentPreferenceKind, DesktopAgentPreferencePatch, DesktopAppearancePreferences } from '@gugu/core/desktop'
 import type { DesktopProjectCollection, DesktopProjectDetails, DesktopScheduleCommand, DesktopScheduledTask } from '@gugu/core/desktop'
 import { createAgentChatSseDecoder } from '@gugu/core/agent/chat-sse'
 import { agentSessionPreviewPath, desktopPreviewRoutes, projectBoardMethods, type DesktopBridge } from '@gugu/desktop-contracts'
@@ -83,7 +83,7 @@ function createPreviewBridge(): DesktopBridge | undefined {
   if (!import.meta.env.DEV || new URLSearchParams(location.search).get('desktopPreview') !== '1') return undefined
   if (previewBridge) return previewBridge
   const defaults = {
-    appearance: { theme: 'system', themeFamily: 'mono', palette: 'neutral' },
+    appearance: { theme: 'system', palette: 'neutral' },
     sandboxStatus: { supported: false, methods: [], checkAvailable: false, reason: '浏览器预览模式' },
   }
   previewBridge = new Proxy({} as DesktopBridge, {

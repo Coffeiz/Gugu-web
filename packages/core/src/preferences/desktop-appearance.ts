@@ -9,7 +9,7 @@ import {
 } from './general.js'
 import type { PreferenceDocumentStore } from './service.js'
 
-const DESKTOP_APPEARANCE_FIELDS = new Set(['theme', 'themeFamily', 'palette', 'useSystemProxy', 'keepGatewayOnline', 'shareUsageStatistics', 'fileOpenPreference', 'automaticModeEnabled', 'imToolDisplayMode', 'showIntermediateReplies', 'toolInjectionMode', 'customReplyStyle', 'customReplyStyleEnabled', 'timezone', 'locale', 'defaultView', 'calendarWeekStart', 'calendarDoneMode', 'projectSort'])
+const DESKTOP_APPEARANCE_FIELDS = new Set(['theme', 'palette', 'useSystemProxy', 'keepGatewayOnline', 'shareUsageStatistics', 'fileOpenPreference', 'automaticModeEnabled', 'imToolDisplayMode', 'showIntermediateReplies', 'toolInjectionMode', 'customReplyStyle', 'customReplyStyleEnabled', 'timezone', 'locale', 'defaultView', 'calendarWeekStart', 'calendarDoneMode', 'projectSort'])
 
 /** 桌面读取本机偏好，避免触发旧文本文件迁移。 */
 export function createDesktopAppearanceService(store: PreferenceDocumentStore) {
@@ -28,7 +28,6 @@ export function createDesktopAppearanceService(store: PreferenceDocumentStore) {
       calendarDoneMode: normalized.calendarDoneMode ?? 'done',
       projectSort: data.projectSort === 'name' || data.projectSort === 'deadline' ? data.projectSort : 'default' as const,
       theme: normalized.theme,
-      themeFamily: normalized.themeFamily,
       palette: normalized.palette,
       toolInjectionMode: normalized.toolInjectionMode === 'full' ? 'full' as const : 'description' as const,
       customReplyStyle: typeof normalized.customReplyStyle === 'string' ? normalized.customReplyStyle : null,

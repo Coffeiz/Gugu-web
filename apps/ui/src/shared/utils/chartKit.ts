@@ -7,8 +7,8 @@ import { useTheme } from '@/composables/core/useTheme'
 /** 主题/调色板信号：options 工厂读取它建立响应式依赖，主题或调色板切换时
  *  依赖它的 computed/渲染会重新求值，canvas 颜色随之刷新（cssVar 本身是一次性求值）。 */
 export const chartThemeKey = computed(() => {
-  const { resolved, palette, family } = useTheme()
-  return `${resolved.value}/${palette.value}/${family.value}`
+  const { resolved, palette } = useTheme()
+  return `${resolved.value}/${palette.value}`
 })
 
 /** token 数缩略显示：≥1M 显示 x.xM，≥1K 显示 x.xK，其余原样。 */

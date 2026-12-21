@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import test from 'node:test'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
-import type { Pool, PoolClient } from 'pg'
+import type { Pool } from 'pg'
 import { encode } from 'silk-wasm'
 import { createPostgresAgentAttachmentUploadOperations, copyOldWebChatAttachmentFiles } from '../../../src/modules/agent/attachments/persistence.js'
 

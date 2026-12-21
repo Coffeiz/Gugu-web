@@ -2,9 +2,7 @@
 @import './tokens/index.css';
 @import './theme-refinements.css';
 @import './scrollbars.css';
-@import './design-overrides.css';
 @import './components/index.css';
-@import './design-theme-fixes.css';
 @import './bridges/index.css';
 @import './adoption/index.css';
 

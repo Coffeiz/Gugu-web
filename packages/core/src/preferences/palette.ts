@@ -29,7 +29,6 @@ export function normalizeImChartAppearance(value: unknown) {
   const mode: 'light' | 'dark' | 'system' = theme === 'dark' || theme === 'system' ? theme : 'light'
   return {
     theme: mode,
-    themeFamily: (data.themeFamily ?? data.theme_family) === 'mono' ? 'mono' as const : 'glass' as const,
     palette: normalizeThemePalette(data.palette),
   }
 }

@@ -86,7 +86,6 @@ function fileStorageKey(request: FastifyRequest): string {
 
 type UpdateRow = QueryResultRow & Record<string, any>
 
-type Folder = { id: number; parentId: number | null; name: string; projectId: number | null; workspaceId: number | null }
 
 const TEXT_EXTS = new Set('md markdown txt text json csv tsv yaml yml xml html htm css js mjs cjs ts mts cts jsx tsx py java c cpp h hpp go rs rb php sh bash sql ini toml conf log vue svg env m3u m3u8'.split(' '))
 
@@ -332,7 +331,7 @@ async function readCopyReceipt(client:Pick<PoolClient,'query'>,owner:string,rece
 export function createPostgresFileCopyOperations(pool:Pool,options:{storageRoot:string;fileSyncEnabled:boolean;removeCommittedBackup?:(backupPath:string)=>Promise<void>;restoreBackup?:typeof rename;recordFileChange?:typeof recordCanonicalFileChange;publishChanged(e:{ownerId:string;entityId:string;payload:Record<string,unknown>;origin:string|null;operation:'create'}):Promise<void>}):FileCopyOperations{
  return {async copy(rawOwner,storageKey,input:FileCopyInput,metadata:WriteRequestMetadata,operation){
   const user=/^[0-9a-f-]{36}$/i.test(rawOwner)?rawOwner.toLowerCase():'';if(!user)throw new CoreError('invalid_request','用户标识无效')
-  const c=await pool.connect();let mutation:ReturnType<typeof createLocalPathMirrorMutation>|null=null,applied=false,committed=false,commitAttempted=false,preserveStage=false,temp:string|null=null,finalPath:string|null=null,rollback:string|null=null
+  const c=await pool.connect();let applied=false,committed=false,commitAttempted=false,preserveStage=false,temp:string|null=null,finalPath:string|null=null,rollback:string|null=null
   try{
    await c.query('BEGIN');operation?.signal?.throwIfAborted();await operation?.authorize(c)
    if(operation){await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`${user}:${operation.receipt.operationId}`]);const previous=await readCopyReceipt(c,user,operation.receipt);if(previous){await c.query('COMMIT');committed=true;return {file:previous,replayed:true}}}

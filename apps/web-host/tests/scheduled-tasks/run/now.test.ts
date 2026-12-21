@@ -11,32 +11,27 @@ import type { RunIdentity } from '@gugu/core/agent'
 import { readAgentPromptSet } from '@gugu/core/agent/context/prompts'
 import { createScheduledTaskContextLoader } from '@gugu/core/agent/scenes/task'
 import { databaseTime, initializeSqlite, openSqliteRuntime, SqlDataRuntime, type Database } from '@gugu/core/data'
-import { createRedisScheduledTaskCommands } from '../../../src/adapters/cache/redis-events.js'
+import { createPostgresScheduledTaskLease } from '../../../src/modules/scheduled-tasks/run/lease.js'
+import { initializeTestDatabase } from '../../helpers/postgres.js'
 import { createWebScheduledTaskToolResources } from '../../../src/modules/scheduled-tasks/run/tools.js'
 import { createWebScheduledTaskContextSources } from '../../../src/modules/scheduled-tasks/run/context.js'
 import { createScheduledTaskRunNowRuntime } from '../../../src/modules/scheduled-tasks/run/now.js'
 
-function fakeRedis() {
-  const values = new Map<string, { token: string; expires: number }>()
+function fakeLease() {
+  const values = new Map<string, string>()
   return {
-    async set(key: string, token: string, ...args: string[]) {
-      if (args.includes('NX') && values.has(key)) return null
-      const ttl = Number(args[args.indexOf('PX') + 1])
-      values.set(key, { token, expires: Date.now() + ttl })
-      return 'OK'
+    async acquire(key: string, token: string, _ms: number) {
+      if (values.has(key)) return false
+      values.set(key, token)
+      return true
     },
-    async eval(_script: string, _keys: number, key: string, token: string, ttl?: string) {
-      const current = values.get(key)
-      if (!current || current.token !== token) return 0
-      if (ttl) { current.expires = Date.now() + Number(ttl); return 1 }
-      values.delete(key)
-      return 1
-    },
-    async exists(key: string) { return Number(values.has(key)) },
+    async renew(key: string, token: string) { return values.get(key) === token },
+    async release(key: string, token: string) { if (values.get(key) === token) values.delete(key) },
+    async isHeld(key: string) { return values.has(key) },
   }
 }
 
-test('Core SQLite and Redis lease runtime preserves trial, formal retry, failure and completion behavior', async () => {
+test('Core SQLite and lease runtime preserves trial, formal retry, failure and completion behavior', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-task-run-runtime-'))
   let opened: Awaited<ReturnType<typeof openSqliteRuntime>> | undefined
   try {
@@ -58,19 +53,19 @@ test('Core SQLite and Redis lease runtime preserves trial, formal retry, failure
       qq: { chat_type: 'group', chat_id: 'qq-group', channel_id: '1' },
       feishu: { chat_type: 'group', chat_id: 'feishu-group', channel_id: '2' },
     }) }).where('id', '=', 811).execute()
-    const redis = fakeRedis()
+    const lease = fakeLease()
     let disableOnAcquire = false
     const otherOwner = '00000000000040008000000000000099'
     let replaceOwnerOnAcquire = false
     const runNow = createScheduledTaskRunNowRuntime({
       db, backend: 'sqlite', waitSeconds: 1,
-      redis: {
-        ...redis,
-        async set(...args) {
-          const acquired = await redis.set(...args)
-          if (acquired === 'OK' && disableOnAcquire)
+      lease: {
+        ...lease,
+        async acquire(...args) {
+          const acquired = await lease.acquire(...args)
+          if (acquired && disableOnAcquire)
             await db.updateTable('scheduled_tasks').set({ enabled: 0 }).where('id', '=', 810).execute()
-          if (acquired === 'OK' && replaceOwnerOnAcquire)
+          if (acquired && replaceOwnerOnAcquire)
             await db.updateTable('scheduled_tasks').set({ user_id: otherOwner }).where('id', '=', 811).execute()
           return acquired
         },
@@ -197,7 +192,7 @@ ${body}`
       skillCatalog: { dataRoot: storageRoot, builtins: [], fingerprint: id => `synthetic:${id}` },
     })
     const run = createScheduledTaskRunNowRuntime({
-      db, backend: 'postgres', redis: fakeRedis(), waitSeconds: 10,
+      db, backend: 'postgres', lease: fakeLease(), waitSeconds: 10,
       filesystemAuthorizationEnabled: () => filesystemEnabled,
       storageRoot,
       execution: {
@@ -432,15 +427,18 @@ ${body}`
   }
 })
 
-const redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
 
-test('实际 Redis 租约在模型返回前被接管时，旧任务不投递且不能释放新锁', { skip: !redisUrl && '需要隔离 Redis' }, async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'gugu-scheduled-redis-'))
-  const redis = createRedisScheduledTaskCommands(redisUrl!)
+test('实际 PostgreSQL 租约在模型返回前被接管时，旧任务不投递且不能释放新锁', { skip: !pgUrl && '需要隔离 PostgreSQL' }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-scheduled-pg-'))
+  const schema = 'lease_' + randomUUID().replaceAll('-', '')
+  const pool = new Pool({ connectionString: pgUrl, options: `-c search_path=${schema}` })
+  const lease = createPostgresScheduledTaskLease(pool)
   let opened: Awaited<ReturnType<typeof openSqliteRuntime>> | undefined
   const id = 1 + Number.parseInt(randomUUID().slice(0, 7), 16)
-  const key = `scheduled:lock:${id}`, replacement = randomUUID()
+  const replacement = randomUUID()
   try {
+    await pool.query(`CREATE SCHEMA "${schema}"`)
+    await initializeTestDatabase(pool)
     const path = join(directory, 'core.db')
     await initializeSqlite(path)
     opened = await openSqliteRuntime(path)
@@ -453,11 +451,11 @@ test('实际 Redis 租约在模型返回前被接管时，旧任务不投递且�
     }).execute()
     let attempts = 0
     const run = createScheduledTaskRunNowRuntime({
-      db, backend: 'sqlite', redis, async notifyTasksChanged() {},
+      db, backend: 'sqlite', lease, async notifyTasksChanged() {},
       execution: {
         async attempt() {
           attempts++
-          assert.equal(await redis.set(key, replacement, 'PX', '5000', 'XX'), 'OK')
+          assert.equal((await pool.query('UPDATE scheduled_task_leases SET owner_token=$1 WHERE task_id=$2', [replacement, id])).rowCount, 1)
           return { text: '过期运行的结果', status: 'success', effects: 'none', files: [] }
         },
         async deliver() { assert.fail('失去租约的任务不能投递') },
@@ -465,10 +463,11 @@ test('实际 Redis 租约在模型返回前被接管时，旧任务不投递且�
     })
     assert.deepEqual((await run(ownerId, String(id))).result, { 错误: '任务执行租约已失效，请稍后重试' })
     assert.equal(attempts, 1)
-    assert.equal(await redis.eval("return redis.call('GET',KEYS[1])", 1, key), replacement)
+    assert.equal((await pool.query('SELECT owner_token FROM scheduled_task_leases WHERE task_id=$1', [id])).rows[0].owner_token, replacement)
   } finally {
     try {
-      await redis.eval("if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0", 1, key, replacement)
+      await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)
+      await pool.end()
     } finally {
       await opened?.runtime.close()
       await rm(directory, { recursive: true, force: true })
@@ -500,7 +499,7 @@ test('定时任务通过任务租约发现并调用共享工具，拒绝异次�
       timezone: async () => 'Asia/Shanghai',
     })
     const run = createScheduledTaskRunNowRuntime({
-      db, backend: 'sqlite', redis: fakeRedis(), async notifyTasksChanged() {},
+      db, backend: 'sqlite', lease: fakeLease(), async notifyTasksChanged() {},
       execution: {
         async attempt({ task, assertLease }) {
           assert.ok(assertLease)
@@ -557,10 +556,10 @@ test('HTTP 等待超时后，Host 关闭仍等待定时投递和租约释放', a
       schedule_kind: 'cron', execution_mode: 'instruction', channels: 'web', enabled: 1, delivery_targets: '{}',
       authorized_tools: '[]', email_attachment_file_paths: '[]', created_at: time, updated_at: time,
     }).execute()
-    const redis = fakeRedis()
+    const lease = fakeLease()
     let delivered = false, drained = false
     const run = createScheduledTaskRunNowRuntime({
-      db, backend: 'sqlite', redis, waitSeconds: 0.02, async notifyTasksChanged() {},
+      db, backend: 'sqlite', lease, waitSeconds: 0.02, async notifyTasksChanged() {},
       execution: {
         async attempt() { await gate; return { text: '合成报告', status: 'success', effects: 'none', files: [] } },
         async deliver() { delivered = true; return { 网页通知: '已发送' } },
@@ -575,7 +574,7 @@ test('HTTP 等待超时后，Host 关闭仍等待定时投递和租约释放', a
     complete()
     await closing
     assert.equal(delivered, true)
-    assert.equal(await redis.exists('scheduled:lock:743'), 0)
+    assert.equal(await lease.isHeld('743'), false)
   } finally {
     complete()
     await opened?.runtime.close()

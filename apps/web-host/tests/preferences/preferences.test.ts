@@ -71,7 +71,7 @@ test('GET requires authentication and returns defaults with unsupported personal
     const body = response.json()
     assert.equal(body.locale, null)
     assert.equal(body.theme, 'system')
-    assert.equal(body.themeFamily, 'glass')
+    assert.equal(Object.hasOwn(body, 'themeFamily'), false)
     assert.equal(body.palette, 'neutral')
     assert.deepEqual(body.lastStages, [])
     assert.deepEqual(body.stageTemplates, [])
@@ -148,7 +148,7 @@ test('GET normalizes persisted snake_case preferences and current palette to cam
     const response = await app.inject({ method: 'GET', url: '/api/v1/preferences', headers: { authorization: 'Bearer valid' } })
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json(), {
-      locale: 'ja-JP', theme: 'dark', themeFamily: 'mono', palette: 'blue',
+      locale: 'ja-JP', theme: 'dark', palette: 'blue',
       lastStages: ['进行中'], stageTemplates: [{ name: '默认阶段' }],
       customReplyStyle: null, customReplyStyleEnabled: false,
       pmStagesExpanded: false, calendarWeekStart: 'sunday', defaultView: 'files',

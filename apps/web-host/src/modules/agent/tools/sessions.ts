@@ -1,4 +1,3 @@
-import type { Pool } from 'pg'
 import type { SessionSearchPort } from '@gugu/core/tools'
 import type { RunIdentity } from '@gugu/core/agent'
 export { createAgentSessionSearchPort, createCoreAgentSessionSearchPort } from '@gugu/core/agent-sessions'

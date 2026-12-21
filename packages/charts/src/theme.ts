@@ -49,15 +49,9 @@ const PALETTE_COLORS = Object.freeze({
   },
 })
 
-const FAMILY_COLORS = Object.freeze({
-  glass: {
-    light: { canvas: '#eef0f6', imageBackground: '#fcfcfd', secondaryText: '#747985' },
-    dark: { canvas: '#181b2c', imageBackground: '#1e2133', secondaryText: 'rgba(255, 255, 255, 0.62)' },
-  },
-  mono: {
-    light: { canvas: '#f7f5f8', imageBackground: '#fafafa', secondaryText: '#6f6975' },
-    dark: { canvas: '#201d25', imageBackground: '#24212a', secondaryText: '#aaa3af' },
-  },
+const SURFACE_COLORS = Object.freeze({
+  light: { canvas: '#f7f5f8', imageBackground: '#fafafa', secondaryText: '#6f6975' },
+  dark: { canvas: '#201d25', imageBackground: '#24212a', secondaryText: '#aaa3af' },
 })
 
 function parseColor(color: string) {
@@ -89,20 +83,6 @@ function mixColors(foreground: string, background: string, amount: number) {
   return alpha >= 0.999 ? `rgb(${channels.join(', ')})` : `rgba(${channels.join(', ')}, ${Number(alpha.toFixed(3))})`
 }
 
-function resolveCanvasColor(palette: typeof PALETTE_COLORS[keyof typeof PALETTE_COLORS], family: keyof typeof FAMILY_COLORS, mode: 'dark' | 'light') {
-  const familyColors = FAMILY_COLORS[family]
-  if (family !== 'glass' || palette === PALETTE_COLORS.neutral) return familyColors[mode].canvas
-
-  // glass 的非默认配色改用 material-composition.css：面板底色由 palette-surface
-  // 派生。保持和 Web 的 --surface-canvas-card 一致，避免 Mermaid 色阶继续混入旧蓝灰底。
-  const paletteSurface = mode === 'dark'
-    ? mixColors(palette[mode].primary, '#1e2133', 0.05)
-    : mixColors(palette[mode].primary, '#ffffff', 0.05)
-  return mode === 'dark'
-    ? mixColors(paletteSurface, '#121424', 0.86)
-    : mixColors(paletteSurface, '#ffffff', 0.9)
-}
-
 /** IM 使用账号已保存的显示主题，按与 Web CSS token 相同的混色比例生成图表颜色。 */
 export function resolveMermaidThemeColors(preferences: NonNullable<import('./render.js').ChartRequest['theme']> = {}) {
   const legacyPalettes: Record<string, keyof typeof PALETTE_COLORS> = { mist: 'blue', rose: 'red', sky: 'blue', sage: 'green', lavender: 'blue', amber: 'neutral', aero: 'blue', mono: 'neutral', coral: 'red', teal: 'green' }
@@ -110,12 +90,10 @@ export function resolveMermaidThemeColors(preferences: NonNullable<import('./ren
     ? preferences.palette
     : legacyPalettes[preferences.palette ?? ''] || 'neutral'
   const palette = PALETTE_COLORS[paletteName]
-  const familyName = preferences.themeFamily && Object.hasOwn(FAMILY_COLORS, preferences.themeFamily) ? preferences.themeFamily : 'glass'
-  const family = FAMILY_COLORS[familyName]
   const mode = preferences.theme === 'dark' ? 'dark' : 'light'
   const paletteColors = palette[mode]
-  const familyColors = family[mode]
-  const canvasColor = resolveCanvasColor(palette, familyName, mode)
+  const surfaceColors = SURFACE_COLORS[mode]
+  const canvasColor = surfaceColors.canvas
   // 对齐 semantic.css 的 --mermaid-* 令牌，节点只在中性底色上混入一次主题色。
   const dark = mode === 'dark'
   const primaryColor = mixColors(paletteColors.primary, dark ? '#343434' : '#ffffff', 0.15)
@@ -124,17 +102,17 @@ export function resolveMermaidThemeColors(preferences: NonNullable<import('./ren
   // 这样 Mermaid 自动生成的状态色阶不会比页面上的状态标记更鲜艳。
   const successColor = paletteName === 'cafe'
     ? paletteColors.success
-    : mixColors(paletteColors.success, familyColors.secondaryText, 0.82)
+    : mixColors(paletteColors.success, surfaceColors.secondaryText, 0.82)
   const warningColor = paletteName === 'cafe'
     ? paletteColors.warning
-    : mixColors(paletteColors.warning, familyColors.secondaryText, 0.82)
+    : mixColors(paletteColors.warning, surfaceColors.secondaryText, 0.82)
   const tertiaryBackground = mixColors(warningColor, canvasColor, 0.45)
   const lineColor = dark ? '#bdbdbd' : '#626262'
 
   return {
     // Web 的 SVG 透明并显示在 surface-card-solid 上；IM PNG 使用同等的
     // 近白/深色卡片底，避免把整张图铺成页面画布色。
-    background: familyColors.imageBackground,
+    background: surfaceColors.imageBackground,
     primaryColor,
     primaryTextColor: dark ? '#f2f2f2' : '#292929',
     primaryBorderColor: border,

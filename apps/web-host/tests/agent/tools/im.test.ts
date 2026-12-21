@@ -5,7 +5,7 @@ import { sql } from 'kysely'
 import { Pool } from 'pg'
 import { createPostgresRuntime } from '@gugu/core/data'
 import { createToolRegistry } from '@gugu/core/tools'
-import { createRedisScheduledTaskCommands, createRedisValueReader } from '../../../src/adapters/cache/redis-events.js'
+import { createRedisLeaseCommands, createRedisValueReader } from '../../../src/adapters/cache/redis-events.js'
 import type { ProviderHttpRequest } from '@gugu/core/providers'
 import { createWebAgentFeishuReaction, createWebAgentImOwnerSessions } from '../../../src/modules/agent/tools/im.js'
 import { createScheduledImPushHistory } from '../../../src/modules/scheduled-tasks/delivery/history.js'
@@ -26,7 +26,7 @@ test('实时 IM Host 绑定端口只写可信私聊的 Bot 键，路由读取复
   const key = `im:owner-session:${ownerId}:qq:synthetic-owner:17`
   const otherBotKey = `im:owner-session:${ownerId}:qq:synthetic-owner:other-bot`
   const genericKey = `im:owner-session:${ownerId}:qq:synthetic-owner`
-  const redis = createRedisScheduledTaskCommands(redisUrl!)
+  const redis = createRedisLeaseCommands(redisUrl!)
   const get = createRedisValueReader(redisUrl!)
   try {
     await sql`CREATE TABLE agent_sessions(id integer PRIMARY KEY, user_id uuid NOT NULL, source text,

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
 import { registerEmbeddingRebuildRoute, createUserEmbeddingRebuildRuntime, createRedisUserEmbeddingRebuildState } from '../../src/modules/agent/memory/rebuild.js'
-import type { ScheduledTaskRedisCommands } from '../../src/modules/scheduled-tasks/run/lease.js'
+import type { RedisLeaseCommands } from '../../src/adapters/cache/redis-events.js'
 
 const owner = '00000000-0000-4000-8000-000000000101'
 const foreignOwner = '00000000-0000-4000-8000-000000000103'
@@ -86,7 +86,7 @@ test('BYOK 重建按 owner 互斥、同 owner 重复启动返回运行状态，H
 
 test('Redis 状态与锁使用旧 Worker owner 键并设置 token 比较释放', async () => {
   const commands: Array<{ command: string; args: unknown[] }> = []
-  const redis: ScheduledTaskRedisCommands = {
+  const redis: RedisLeaseCommands = {
     async set(...args: [string, string, ...string[]]) { commands.push({ command: 'set', args }); return 'OK' },
     async eval(...args: [string, number, ...string[]]) { commands.push({ command: 'eval', args }); return 1 },
     async exists(...args: [string]) { commands.push({ command: 'exists', args }); return 1 },

@@ -18,7 +18,7 @@ import { createAgentMindReader, createSqlMindCanvasReader } from '@gugu/core/min
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { buildAgentStaticPrompt, createCompactionSummarizer, projectPersistentToolResult, redactToolError, stableJson,
   type AgentObservationPort, type PreparedToolDefinition, type CanonicalRunContext, type CanonicalRunPreparationPorts, type RunIdentity, type Json } from '@gugu/core/agent'
-import { ProviderError, ProviderStreamSanitizer, adapterFor, capabilitySnapshot, stripThinking, type ProviderWire, type ProviderTransport } from '@gugu/core/providers'
+import { ProviderError, ProviderStreamSanitizer, adapterFor, stripThinking, type ProviderWire, type ProviderTransport } from '@gugu/core/providers'
 import { createNodeProviderTransportFactory } from '@gugu/core/providers/node'
 import { imDisplayPolicy, imActorInputFromPayload, type ImActor } from '@gugu/core/im/access'
 import type { ImAgentDispatchInput } from '../../../agent/run/dispatch.js'

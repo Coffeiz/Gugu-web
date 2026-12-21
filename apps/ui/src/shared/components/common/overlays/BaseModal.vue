@@ -121,11 +121,10 @@ onBeforeUnmount(() => unregEsc?.())
   width: 100%;
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--border-strong);
   border-radius: var(--card-radius);
   box-shadow: var(--modal-card-shadow),
-              inset 0 1px 0 var(--border-highlight),
-              inset 1px 0 0 var(--aero-glass-highlight-side);
+              inset 0 1px 0 var(--border-highlight);
   display: flex; flex-direction: column;
   overflow: hidden;
 }

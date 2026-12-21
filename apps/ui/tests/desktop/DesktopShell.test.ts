@@ -45,7 +45,7 @@ beforeEach(() => {
 
 async function mountShell(section: 'home' | 'contacts' | 'projects' | 'calendar' | 'notes' | 'canvases' | 'terminals', bridge: Record<string, unknown> | null, list?: ProjectAccess['list']) {
   vi.stubGlobal('guguDesktop', bridge && {
-    appearance: async () => ok({ theme: 'light', themeFamily: 'glass', palette: 'neutral', defaultView: section }),
+    appearance: async () => ok({ theme: 'light', palette: 'neutral', defaultView: section }),
     onboarding: async () => ok(null),
     calendar: async () => ok([]),
     mail: async () => ok([]),
@@ -53,7 +53,7 @@ async function mountShell(section: 'home' | 'contacts' | 'projects' | 'calendar'
     sandboxStatus: async () => ok({ supported: false, methods: [], checkAvailable: false }),
     ...bridge,
     appearance: async (...args: unknown[]) => {
-      const result = bridge?.appearance ? await (bridge.appearance as (...args: unknown[]) => Promise<{ ok: boolean; result: Record<string, unknown> }>)(...args) : ok({ theme: 'light', themeFamily: 'glass', palette: 'neutral', defaultView: section })
+      const result = bridge?.appearance ? await (bridge.appearance as (...args: unknown[]) => Promise<{ ok: boolean; result: Record<string, unknown> }>)(...args) : ok({ theme: 'light', palette: 'neutral', defaultView: section })
       return { ...result, result: { locale: 'zh-CN', timezone: 'UTC', ...result.result } }
     },
   })
@@ -315,7 +315,7 @@ it('桌面外观跟随系统配色模式，配色经本机桥保存后可在重�
   const previousScheme = theme.style.colorScheme
   const paletteKey = 'gugu-palette'
   const previousPalette = localStorage.getItem(paletteKey)
-  let saved = { theme: 'light', themeFamily: 'glass', palette: 'neutral', defaultView: 'home' }
+  let saved = { theme: 'light', palette: 'neutral', defaultView: 'home' }
   const guide = { enabled: true, current_step: 'style', completed_steps: ['locale'], dismissed: false, completed_at: null }
   const updateAppearance = vi.fn(async (patch: Partial<typeof saved>) => {
     saved = { ...saved, ...patch }

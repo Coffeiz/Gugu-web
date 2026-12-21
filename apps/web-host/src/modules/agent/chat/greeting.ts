@@ -13,7 +13,7 @@ import { resolveByokLlmAsync } from '../llm/byok.js'
 import { resolvePlatformModelSettings } from '../llm/platform.js'
 import { createConfiguredByokEnvelope } from '../../byok/crypto.js'
 import { readConfigOverride } from '../../../adapters/config/config-override-file.js'
-import type { ScheduledTaskRedisCommands } from '../../scheduled-tasks/run/lease.js'
+import type { RedisLeaseCommands } from '../../../adapters/cache/redis-events.js'
 
 const ownerPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
 const releaseLock = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0"
@@ -145,7 +145,7 @@ export function createPostgresGreetingContextReader(pool: Pick<Pool, 'query'>, s
 }
 
 /** Redis 租约使用固定键和 TTL，Host 异步轮询等待。 */
-export function createRedisGreetingCache(redis: ScheduledTaskRedisCommands, get: (key: string) => Promise<string | null>, wait: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms))): GreetingCache {
+export function createRedisGreetingCache(redis: RedisLeaseCommands, get: (key: string) => Promise<string | null>, wait: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms))): GreetingCache {
   return {
     get,
     async set(key, value, ttlSeconds) { await redis.set(key, value, 'EX', String(ttlSeconds)) },
