@@ -1,3 +1,4 @@
+import { modelNetwork } from '@gugu/model-gateway'
 import { preferredPreset } from '../../byok/preference.js'
 import { readActiveLlmCredential } from '../../byok/store.js'
 import { createHash, randomUUID } from 'node:crypto'
@@ -217,7 +218,7 @@ export function createStandaloneGreetingCompleter(pool: Pick<Pool, 'query'>, ove
         const base = { ...selected.config, provider, api_format: format, base_url: '' } as ProviderConfig
         return capabilitySnapshot(base).default_base_url
       }) as unknown as ProviderConfig
-      const transport = createTransport?.(config) ?? createNodeProviderTransport({ allowLocal: local, connectTimeoutMs: 5_000, writeTimeoutMs: 10_000, environment: () => env })
+      const transport = createTransport?.(config) ?? createNodeProviderTransport({ ...modelNetwork(env, 5_000), allowLocal: local, writeTimeoutMs: 10_000 })
       try {
         return await completeStandaloneText({ config, prompt, maxTokens, signal,
           identity: { ownerId, sessionId: 'greeting', runId: 'greeting' } }, {

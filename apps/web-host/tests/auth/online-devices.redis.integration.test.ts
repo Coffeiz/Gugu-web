@@ -49,6 +49,13 @@ test('在线设备按账号隔离，合并同一桌面，校验当前设备和�
   assert.equal(browserResult.statusCode, 200)
   const devices = browserResult.json()
   assert.equal(devices.total, 2)
+  const presenceCookie = browserResult.cookies.find(item => item.name === 'gugu_presence')
+  assert.ok(presenceCookie?.httpOnly)
+  const renewed = createUserToken(userId, 1, secret, Date.now() - 10000)
+  const nextCookie = 'gugu_user_access_token=' + renewed
+  const sameBrowser = await list({ cookie: nextCookie + '; gugu_presence=' + presenceCookie.value })
+  assert.equal(sameBrowser.json().total, 2)
+  assert.equal(sameBrowser.json().items[0].current, true)
   assert.deepEqual(devices.items.map(({ client, device_id, platform, current }: {
     client: string; device_id: string | null; platform: string | null; current: boolean
   }) => [client, device_id, platform, current]), [
@@ -66,4 +73,6 @@ test('在线设备按账号隔离，合并同一桌面，校验当前设备和�
     return 1
   `, 1, 'auth:presence:' + userId + ':1', deviceId)
   assert.equal((await list(browserCookie)).json().total, 1)
+  // 相同 IP 的另一个浏览器没有共享 Cookie，保留独立记录。
+  assert.equal((await list({ cookie: nextCookie })).json().total, 2)
 })

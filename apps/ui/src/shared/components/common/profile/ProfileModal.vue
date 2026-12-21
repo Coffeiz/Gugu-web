@@ -47,7 +47,6 @@
           <slot v-if="desktop && activeNav === 'byok' && $slots['desktop-model']" name="desktop-model" />
           <slot v-else-if="desktop && activeNav === 'workspaces' && $slots['desktop-workspaces']" name="desktop-workspaces" />
           <template v-else-if="desktop && activeNav === 'privacy'">
-            <LegalLinks desktop />
             <slot name="desktop-privacy" />
           </template>
           <slot v-else-if="desktop && activeNav === 'logs'" name="desktop-logs" />
@@ -74,7 +73,6 @@
           </template>
           <template v-else-if="activeNav !== 'data'">
             <div :inert="desktop && activeNav !== 'prefs' && activeNav !== 'notifications' && activeNav !== 'im' && activeNav !== 'gugu' && activeNav !== 'tools' && activeNav !== 'data'">
-              <LegalLinks v-if="activeNav === 'info' && !desktop" />
               <KeepAlive>
                 <ProfileInfoPane v-if="activeNav === 'info' && !desktop" :external-message="infoMsg" :external-message-type="infoMsgType" />
                 <ProfileGuguPane v-else-if="activeNav === 'gugu'" />
@@ -95,9 +93,8 @@
               <slot v-if="desktop" name="remote" />
               <div class="pm-sep" aria-hidden="true" />
               <slot name="device-info"><ProfileDevicePane v-if="!desktop" /></slot>
-            </template>
-            <template v-if="desktop && activeNav === 'info'">
-              <slot name="desktop-update" />
+              <slot v-if="desktop" name="desktop-update" />
+              <LegalLinks :desktop="!!desktop" />
             </template>
           </template>
           <KeepAlive>

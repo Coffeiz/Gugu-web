@@ -5,13 +5,13 @@ import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 
 const props = defineProps({
-  sync: { type: Object as PropType<ProjectSyncStatus>, required: true },
+  sync: { type: Object as PropType<ProjectSyncStatus>, required: false },
   busy: Boolean,
   projectsOnly: Boolean,
 })
 const emit = defineEmits<{ toggle: [enabled: boolean]; refresh: [] }>()
-const enabled = computed(() => !props.sync.membershipRequired && props.sync.automatic === true)
-const unavailable = computed(() => Boolean(props.sync.unavailable || props.sync.workspace?.unavailable))
+const enabled = computed(() => !props.sync?.membershipRequired && props.sync?.automatic === true)
+const unavailable = computed(() => Boolean(props.sync?.unavailable || props.sync?.workspace?.unavailable))
 
 watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
   if (!shouldRefresh) return
@@ -31,11 +31,11 @@ watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
 
 <template>
   <section class="project-sync">
-    <div v-if="sync.blocked" class="pm-field-desc">
+    <div v-if="sync?.blocked" class="pm-field-desc">
       <h3 class="pm-section-label">{{ $t('pageUi.projectSyncHeading') }}</h3>
       <p class="pm-field-hint" role="status">{{ $t('pageUi.projectSyncBlocked') }}</p>
     </div>
-    <template v-else>
+    <template v-else-if="sync">
       <div class="pm-field-row">
         <div class="pm-field-desc">
           <h3 class="pm-section-label">{{ $t('pageUi.projectSyncHeading') }}</h3>
@@ -46,6 +46,9 @@ watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
         <ToggleSwitch :model-value="enabled" :disabled="busy || sync.membershipRequired || unavailable" :aria-label="$t('pageUi.projectSyncHeading')"
           @update:model-value="emit('toggle', $event)" />
       </div>
+    </template>
+    <slot />
+    <template v-if="sync && !sync.blocked">
       <ActionButton v-if="enabled" fit variant="secondary" :disabled="busy" @click="emit('refresh')">{{ $t('pageUi.projectSyncNow') }}</ActionButton>
       <div v-if="sync.rejected?.length" role="status">
         <p>{{ $t('pageUi.projectSyncRejected') }}</p>

@@ -105,7 +105,6 @@ const checkboxVue = load('../../components/common/controls/Checkbox.vue')
 const fileSelectionCheckbox = load('./fileSelectionCheckbox.css')
 const markdownViewVue = load('../../components/common/content/MarkdownView.vue')
 const usagePanelVue = load('../../../web/views/Admin/Agent/observability/components/UsagePanel.vue')
-const promptPanelVue = load('../../../web/views/Admin/Agent/prompting/components/PromptPanel.vue')
 const stateLabelsPanelVue = load('../../../web/views/Admin/Agent/prompting/components/StateLabelsPanel.vue')
 const adminConfigVue = load('../../../web/views/Admin/Config/index.vue')
 
@@ -264,7 +263,7 @@ describe('主题 CSS 回归契约', () => {
     expect(guguChatVue).toContain('background: var(--gugu-chat-voice-bg)')
     expect(guguChatVue).not.toMatch(/background:\s*(?:linear-gradient|rgba?\(|#[0-9a-f]{3,8})/i)
 
-    for (const source of [usagePanelVue, promptPanelVue, stateLabelsPanelVue]) {
+    for (const source of [usagePanelVue, stateLabelsPanelVue]) {
       expect((source.match(/<style scoped>/g) ?? [])).toHaveLength(1)
     }
     expect(componentCss).not.toMatch(/--gugu-chat-(?:assistant-bg|user-highlight|user-shadow):/)

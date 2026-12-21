@@ -38,6 +38,10 @@ export function createDesktopWebByokModels(sessions: { read(): Promise<RemoteSes
   }
 
   return {
+    async currentScope() {
+      const session = await sessions.read()
+      return session?.provider === 'self-hosted' ? accountScope(session) : undefined
+    },
     async auxiliary(kind: 'image_generation' | 'speech_to_text', id?: string, scope?: string) {
       const session = await sessions.read()
       if (!session || session.provider !== 'self-hosted') {
@@ -70,13 +74,14 @@ export function createDesktopWebByokModels(sessions: { read(): Promise<RemoteSes
       const models = combineAccountModels(host, (catalog?.items ?? []).filter(item => item.capability === 'llm'))
       const scoped = (id: string) => prefix + id.replace('preset:', 'preset_')
       return {
+        scope: accountScope(session),
         defaultId: models.defaultId ? scoped(models.defaultId) : null,
         items: models.items.map(item => ({ ...item, id: scoped(item.id) })),
       }
     },
-    async selectCurrent(id: string) {
+    async selectCurrent(id: string, scope: string) {
       const session = await sessions.read()
-      if (!session || session.provider !== 'self-hosted') return false
+      if (!session || session.provider !== 'self-hosted' || accountScope(session) !== scope) throw modelUnavailable()
       const prefix = accountPrefix(session)
       if (id.startsWith(prefix + 'preset_')) {
         await send(session, '/api/v1/byok/models/llm', {

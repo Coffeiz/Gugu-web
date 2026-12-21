@@ -1,3 +1,4 @@
+import { providerNetwork, modelTransport } from '@gugu/model-gateway'
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
 import { z } from 'zod'
@@ -12,7 +13,6 @@ import { createLlmCapabilityProbe,LlmCapabilityProbeError } from '@gugu/core/age
 
 import type { ProviderConfig,ProviderTransport } from '@gugu/core/providers'
 
-import { createNodeProviderProbeTransport } from '@gugu/core/providers/node'
 
 import type { LlmStrategyMutator } from '@gugu/core/agent/config/llm-strategy'
 
@@ -94,7 +94,7 @@ export function createAdminLlmCapabilityProbe(options: {
     createTransport(config) {
       if (options.createTransport) return options.createTransport(config)
       const provider = (config.provider ?? '').trim().toLowerCase()
-      return createNodeProviderProbeTransport(options.environment ?? process.env, provider === 'local' || provider === 'ollama')
+      return modelTransport(providerNetwork(options.environment ?? process.env, provider))
     },
   })
 }
@@ -182,7 +182,7 @@ export function createAdminLlmPresetTest(options: Omit<AdminLlmPresetTestOptions
     createTransport(config) {
       if (options.createTransport) return options.createTransport(config)
       const provider = config.provider?.trim().toLowerCase()
-      return createNodeProviderProbeTransport(options.environment, provider === 'local' || provider === 'ollama')
+      return modelTransport(providerNetwork(options.environment, provider))
     },
   })
 }
@@ -220,7 +220,7 @@ export interface AdminMediaProbePreviewInput {
 
 /** 复用正式受控 Provider transport；草稿只探测，不读写后台配置。 */
 export function createAdminMediaProbePreview(environment: NodeJS.ProcessEnv) {
-  const probe = createByokMediaCapabilityProbeRunner(environment)
+  const probe = createByokMediaCapabilityProbeRunner(environment, config => providerNetwork(environment, config.provider))
   return async (input: AdminMediaProbePreviewInput) => ({ dim: input.dim, ...await probe({
     provider: input.provider, apiFormat: input.api_format, baseUrl: input.base_url,
     model: input.model, apiKey: input.api_key,

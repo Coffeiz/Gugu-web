@@ -184,12 +184,12 @@ onMounted(loadHistory)
 </script>
 
 <style scoped>
-.notif-page { min-height: 100%; padding-bottom: 56px; font-family: var(--font-sans, sans-serif); }
+.notif-page { min-height: 100%; padding-bottom: var(--admin-page-bottom); font-family: var(--font-sans, sans-serif); }
 
 
 .content-grid {
   display: grid; grid-template-columns: 380px minmax(0, 1fr);
-  gap: calc(var(--space-lg) + var(--space-xs)); padding: var(--space-xl) calc(var(--space-xl) + var(--space-md)); align-items: start;
+  gap: var(--admin-page-panel-gap); padding-inline: var(--admin-page-inset); align-items: start;
 }
 
 .compose-card, .history-card {

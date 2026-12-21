@@ -5,7 +5,7 @@ import { createMcpServerConfigLister } from '#core-source/mcp/server-list.js'
 import { createDesktopNativeMemoryHistory } from './memory-history.js'
 import { createNativeMemoryHistory, installNativeMemoryHistory } from '@gugu/sync/memory/native-history'
 import { cloudAttachmentReferences, createCloudAttachmentCodec, uploadCloudVideo, usesCloudMediaUrl } from '../cloud/attachments.js'
-import { cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isCloudModelId, isDesktopHttpCloudGateway } from '#core-source/runtime/desktop-model-transport.js'
+import { cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isCloudModelId, isDesktopHttpModelGateway } from '#core-source/runtime/desktop-model-transport.js'
 import { desktopMediaTools } from '../media-tools.js'
 import { stageDesktopToolAudio } from '../media-transcription.js'
 import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media/video'
@@ -385,7 +385,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         && (endpoint.hostname === '127.0.0.1' || endpoint.hostname === '[::1]')
       if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash
         || (endpoint.protocol !== 'https:' && !(localModel && endpoint.protocol === 'http:')
-          && !isDesktopHttpCloudGateway(modelId, endpoint)))
+          && !isDesktopHttpModelGateway(modelId, endpoint)))
         throw new CoreError('invalid_request', '模型地址无效')
     }
     let workspaceBinding: Record<string, Json> | null = null

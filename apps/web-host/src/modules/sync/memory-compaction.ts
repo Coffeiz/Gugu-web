@@ -1,3 +1,4 @@
+import { modelNetwork } from '@gugu/model-gateway'
 import { completeStandaloneText, normalizedApiKey, providerSelection, type ProviderConfig } from '@gugu/core/providers'
 import { createNodeProviderTransport } from '@gugu/core/providers/node'
 import { createHash, randomUUID } from 'node:crypto'
@@ -26,8 +27,7 @@ export function createWebHostMemoryCompaction(pool: Pool, db: Kysely<Database>, 
       if (!config.model?.trim() || (!local && !normalizedApiKey(config.api_key))) return null
       providerSelection(config)
       return async (payload, signal) => {
-        const transport = createNodeProviderTransport({ allowLocal: local, environment: () => environment,
-          connectTimeoutMs: 10_000, writeTimeoutMs: 30_000 })
+        const transport = createNodeProviderTransport({ ...modelNetwork(environment), allowLocal: local, writeTimeoutMs: 30_000 })
         try {
           const text = await completeStandaloneText({
             ...memoryCompactionPrompt(payload), config, thinking: 'disabled', signal,

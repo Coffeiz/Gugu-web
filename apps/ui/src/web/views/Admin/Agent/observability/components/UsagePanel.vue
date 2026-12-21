@@ -159,7 +159,7 @@ const summaries = computed(() => {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-md);
-  padding: var(--space-lg) var(--admin-page-inset) var(--admin-page-top);
+  padding: var(--admin-page-header-gap) var(--admin-page-inset) var(--admin-page-bottom);
   color: var(--content-primary);
 }
 .usage-summary {

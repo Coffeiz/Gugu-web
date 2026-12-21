@@ -9,7 +9,7 @@
           <TaskModeSwitch v-model="executionMode" class="sched-mode" />
           <div v-if="executionMode === 'instruction' && scheduleAccess?.listModels" class="field">
             <span>{{ t('scheduleUi.runModel') }}</span>
-            <ModelSelectPopup v-model="modelId" class="schedule-model-select" :options="modelOptions"
+            <ModelSelectPopup :device="props.desktop" v-model="modelId" class="schedule-model-select" :options="modelOptions"
               :aria-label="t('scheduleUi.runModel')" :placeholder="t('scheduleUi.chooseRunModel')" />
           </div>
           <div v-if="!props.desktop" class="divider"></div>

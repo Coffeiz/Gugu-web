@@ -14,7 +14,7 @@
       </span>
     </div>
 
-    <div class="cards-wrap admin-page-panels">
+    <div class="admin-page-panels admin-page-panel-stack">
 
       <OutboundNetworkSettings />
       <ImPlatformSettings v-model="draft.im" />
@@ -377,7 +377,6 @@ async function testSmtp() {
 }
 
 /* ── 卡片区 ── */
-.cards-wrap { flex: 1; display: flex; flex-direction: column; gap: var(--space-md); padding: 18px calc(var(--space-xl) + var(--space-md)) calc(var(--space-xl) + var(--space-sm)); }
 
 .config-card {
   background: rgba(255,255,255,0.05);

@@ -1,4 +1,4 @@
-type Setting = 'sound' | 'system' | 'inboxSound' | 'inboxSystem'
+type Setting = 'sound' | 'system'
 const key = (kind: Setting) => 'gugu:chat-reply:' + kind
 type PermissionState = NotificationPermission | 'unsupported'
 type NativeHost = {
@@ -41,11 +41,17 @@ export async function requestNotificationPermission(): Promise<PermissionState> 
 
 // 声音和通知权限按设备保存。每次投递重新读取，让主窗和分离窗立即共享设置。
 export function replyEnabled(kind: Setting) {
-  try { return localStorage.getItem(key(kind)) !== 'off' }
+  try {
+    // 首次合并时尊重任一渠道的静音选择，用户重新设置后只读统一偏好。
+    const saved = localStorage.getItem(key(kind) + ':device')
+    if (saved !== null) return saved === 'on'
+    const inbox = kind === 'sound' ? 'inboxSound' : 'inboxSystem'
+    return localStorage.getItem(key(kind)) !== 'off' && localStorage.getItem('gugu:chat-reply:' + inbox) !== 'off'
+  }
   catch { return true }
 }
 export function setReplyEnabled(kind: Setting, enabled: boolean) {
-  localStorage.setItem(key(kind), enabled ? 'on' : 'off')
+  localStorage.setItem(key(kind) + ':device', enabled ? 'on' : 'off')
 }
 
 function replyText(locale: string) {
@@ -62,7 +68,7 @@ type Reply = { id: number; locale: string; open: () => void }
 export function createBackgroundNotices(channel: 'inbox' | 'reply') {
   const active = new Map<number, Notification>()
   function show(id: number, title: string, open: () => void) {
-    if ((!document.hidden && document.hasFocus()) || !replyEnabled(channel === 'inbox' ? 'inboxSystem' : 'system')) return
+    if ((!document.hidden && document.hasFocus()) || !replyEnabled('system')) return
     const host = nativeHost()
     if (channel === 'inbox' && host?.notifyInbox) {
       void refreshNotificationPermission().then(state => {

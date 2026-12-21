@@ -54,5 +54,13 @@
     "productionEntry": "packages/gateway/src/ir/reply.ts",
     "keyBehavior": "群聊回复使用绑定群，私聊回复使用绑定用户；拒绝跨账号投递和缺少群目标的回复",
     "ci": "manual"
+  },
+  "packages/model-gateway/tests/network.test.ts": {
+    "domain": "gateway",
+    "layer": "L1",
+    "owner": "packages/model-gateway",
+    "productionEntry": "packages/model-gateway/src/index.ts",
+    "keyBehavior": "开发代理与直连地址校验、流式取消、重定向拒绝和协议参数约束",
+    "ci": "manual"
   }
 }

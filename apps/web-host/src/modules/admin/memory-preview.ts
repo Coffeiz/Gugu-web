@@ -1,3 +1,4 @@
+import { modelNetwork } from '@gugu/model-gateway'
 import { createHash,randomUUID } from 'node:crypto'
 
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
@@ -40,8 +41,8 @@ export function createStandaloneImMemoryModelCaller(options: {
     const config = request.config
     const provider = config.provider?.trim().toLowerCase()
     const transport = options.createTransport?.(config) ?? createNodeProviderTransport({
-      allowLocal: provider === 'local' || provider === 'ollama', connectTimeoutMs: 10_000,
-      writeTimeoutMs: 30_000, environment: () => options.environment,
+      ...modelNetwork(options.environment), allowLocal: provider === 'local' || provider === 'ollama',
+      writeTimeoutMs: 30_000,
     })
     const dependencies: ProviderDriverDependencies = {
       transport,

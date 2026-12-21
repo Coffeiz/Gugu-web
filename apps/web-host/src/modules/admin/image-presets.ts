@@ -1,3 +1,4 @@
+import { modelNetwork, modelTransport } from '@gugu/model-gateway'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { createByokCredentialTestProbe } from '@gugu/core/byok/credential-probe'
 import { MissingConfigOverrideError } from '../../adapters/config/config-override-file.js'
@@ -6,7 +7,7 @@ import type { AdminConfigOptions } from './config.js'
 
 export function registerAdminImagePresetRoutes(app: FastifyInstance, options: AdminConfigOptions) {
   const store = createImagePresetStore(options.path, options.env)
-  const testCredential = createByokCredentialTestProbe(options.env)
+  const testCredential = createByokCredentialTestProbe(options.env, { createTransport: local => modelTransport(modelNetwork(options.env), local) })
   const guard = { preHandler: options.requireAdmin }
   const route = '/api/v1/admin/agent/image-presets'
   async function send<T>(reply: FastifyReply, work: () => Promise<T> | T) {

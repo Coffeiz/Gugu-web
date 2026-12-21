@@ -304,7 +304,7 @@ onMounted(load)
 </script>
 
 <style scoped>
-.perc-page { min-height: 100%; padding-bottom: 56px; }
+.perc-page { min-height: 100%; padding-bottom: var(--admin-page-bottom); }
 
 /* ── header（对齐其它后台面板）── */
 
@@ -312,7 +312,7 @@ onMounted(load)
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
 /* ── 阈值条 ── */
-.ctrl-bar { margin: calc(var(--space-lg) + var(--space-xs)) calc(var(--space-xl) + var(--space-md)) 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-lg); padding: var(--space-md) 14px; background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; }
+.ctrl-bar { margin: var(--admin-page-header-gap) var(--admin-page-inset) 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-lg); padding: var(--space-md) 14px; background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; }
 .ctrl-grp { display: flex; align-items: center; gap: 6px; }
 .ctrl-grp label { font-size: 11.5px; color: var(--content-secondary); }
 .ctrl-grp input { width: 54px; height: 28px; min-height: 28px; line-height: 28px; padding: 0 7px; text-align: center; }
@@ -323,7 +323,7 @@ onMounted(load)
 
 
 /* ── section ── */
-.data-section { margin: var(--space-xl) calc(var(--space-xl) + var(--space-md)) 0; padding: var(--space-lg) 18px 18px; background: var(--surface-glass); border: 1px solid var(--border-subtle); border-radius: 12px; }
+.data-section { margin: var(--space-xl) var(--admin-page-inset) 0; padding: var(--space-lg) 18px 18px; background: var(--surface-glass); border: 1px solid var(--border-subtle); border-radius: 12px; }
 .data-section:first-of-type { margin-top: 28px; }
 .section-head { min-height: 24px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); margin-bottom: var(--space-md); }
 .section-head > div { min-width: 0; }
@@ -333,7 +333,7 @@ onMounted(load)
 .compact-chart { max-width: none; }
 
 /* ── flags ── */
-.flag-strip { margin: 18px calc(var(--space-xl) + var(--space-md)) 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+.flag-strip { margin: var(--admin-page-header-gap) var(--admin-page-inset) 0; display: flex; flex-direction: column; gap: var(--space-sm); }
 .flag-item { display: flex; align-items: center; gap: 9px; background: var(--status-danger-bg); border: 1px solid color-mix(in srgb,var(--status-danger) 28%,transparent); color: var(--status-danger); border-radius: 10px; padding: 10px 14px; font-size: 12.5px; }
 .flag-dot { flex-shrink: 0; width: 17px; height: 17px; border-radius: 50%; background: var(--status-danger); color: var(--content-on-accent); font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; }
 

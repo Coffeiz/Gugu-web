@@ -1,6 +1,7 @@
-import { createHash } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 import { onlineDevicePlatformSchema, onlineDevicesSchema } from '@gugu/auth/contracts'
-import type { FastifyRequest } from 'fastify'
+import { parseCookieHeader } from '../../../http/cookies.js'
+import type { FastifyReply, FastifyRequest } from 'fastify'
 import { CoreError } from '@gugu/core'
 import type { RedisLeaseCommands } from '../../../adapters/cache/redis-events.js'
 import { extractUserToken, verifyUserToken } from './token.js'
@@ -50,13 +51,22 @@ return cjson.encode({total=#rows, items=items})
 `
 
 export function createWebOnlineDevices(redis: Pick<RedisLeaseCommands, 'eval'>, secret: string) {
-  return async (request: FastifyRequest, page?: number) => {
+  return async (request: FastifyRequest, reply: FastifyReply, page?: number) => {
     const token = extractUserToken({
       method: request.method, authorization: request.headers.authorization, cookie: request.headers.cookie,
       csrfHeader: typeof request.headers['x-csrf-token'] === 'string' ? request.headers['x-csrf-token'] : undefined,
     })
     const identity = verifyUserToken(token, secret)
-    const key = identity.deviceId ?? createHash('sha256').update(token).digest('hex')
+    // 仅用于在线列表。短期标识跨登录复用，不参与鉴权，也不按共享 IP 合并设备。
+    let key = identity.deviceId
+    if (!key) {
+      const cookie = parseCookieHeader(request.headers.cookie).get('gugu_presence')
+      const browser = cookie && /^[a-f0-9]{64}$/u.test(cookie)
+        ? cookie : createHmac('sha256', secret).update('presence:' + token).digest('hex')
+      const secure = request.protocol === 'https' || String(request.headers['x-forwarded-proto']).split(',')[0]?.trim().toLowerCase() === 'https'
+      reply.header('set-cookie', `gugu_presence=${browser}; Max-Age=${windowSeconds}; Path=/api/v1/auth; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`)
+      key = 'web:' + browser
+    }
     const now = new Date()
     const rawPlatform = onlineDevicePlatformSchema.safeParse(request.headers['x-gugu-desktop-platform'])
     const row = {

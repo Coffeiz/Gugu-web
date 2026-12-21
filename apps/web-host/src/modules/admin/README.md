@@ -9,7 +9,7 @@ HTTP 路由负责管理员认证、请求解析与响应映射；管理业务和
 文件按管理功能命名。`users.ts`、`audit.ts`、`logs.ts`、`analytics.ts` 和 `usage.ts` 分别负责用户、审计、日志和统计入口；`auth.ts` 和 `errors.ts` 负责管理员认证及 HTTP 错误映射。
 
 - 模型与语音：`llm.ts`、`llm-settings.ts`、`llm-strategy.ts`、`llm-probe.ts` 和 `voice.ts`。
-- 配置与出网：`config.ts`、`prompts.ts`、`prompt-files.ts`、`network.ts`、`network-reader.ts`、`network-update.ts`。
+- 配置与出网：`config.ts`、`network.ts`、`network-reader.ts`、`network-update.ts`。
 - 邮件与检索：`email.ts`、`smtp.ts`、`search.ts`；存储与执行环境由 `storage.ts`、`runtime.ts`、`sandbox.ts` 和 `ops-monitor.ts` 负责。
 - 记忆与索引：`memory.ts`、`memory-preview.ts`、`memory-apply.ts`、`memory-cleanup.ts`、`memory-store.ts`、`index-rebuild.ts`、`embedding.ts`、`embedding-probe.ts`；预览、应用和重建批次与各自功能入口放在一起，Host 提供本地文件、Provider、数据访问和生命周期。感知管理位于 `perception.ts`。
 

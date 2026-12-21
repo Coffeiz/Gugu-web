@@ -1,9 +1,8 @@
 import { modelChoice } from './model-catalog.js'
-import { PassThrough, Readable } from 'node:stream'
-import { once } from 'node:events'
+import { Readable } from 'node:stream'
 import type { FastifyInstance, preHandlerHookHandler, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { desktopByokEndpoints, desktopByokInferenceRoot, desktopByokModelPath, desktopByokRefHeader, desktopAccountModelRefPattern, desktopPlatformRefPattern } from '@gugu/core/byok/desktop-inference'
+import { desktopByokEndpoints, desktopByokInferenceRoot, desktopByokModelPath, desktopByokRefHeader, desktopAccountModelRefPattern } from '@gugu/core/byok/desktop-inference'
 import type { JsonObject } from '@gugu/core/providers'
 import type { DesktopByokInference } from './desktop-inference.js'
 
@@ -31,22 +30,21 @@ export function registerDesktopByokInference(app: FastifyInstance, access: {
       if (!ref.success || !body.success) return reply.code(422).send({ detail: '推理参数无效' })
 
       const abort = new AbortController()
-      const platform = desktopPlatformRefPattern.test(ref.data)
       const deadline = AbortSignal.timeout(180_000)
-      const signal = platform ? deadline : AbortSignal.any([abort.signal, deadline])
+      const signal = AbortSignal.any([abort.signal, deadline])
       let remote: Awaited<ReturnType<DesktopByokInference['request']>> | undefined
       let closed = false
       const onClose = () => {
         abort.abort()
-        if (remote && !platform) void close().catch(() => {})
+        if (remote) void close().catch(() => {})
       }
       reply.raw.once('close', onClose)
       async function close() {
         if (closed) return
         closed = true
         reply.raw.off('close', onClose)
-        await remote?.response.cancel()
-        await remote?.close()
+        try { await remote?.response.cancel() }
+        finally { await remote?.close() }
       }
       try {
         remote = await inference.request(access.ownerIdFromRequest(request), ref.data, path, body.data as JsonObject, signal)
@@ -61,32 +59,6 @@ export function registerDesktopByokInference(app: FastifyInstance, access: {
         if (!type || !responseTypes.has(type)) {
           await close()
           return reply.code(502).send({ error: { message: '模型服务返回了不支持的响应格式' } })
-        }
-        if (remote.metered) {
-          const stream = new PassThrough()
-          // 客户端断开后停止向它写入，继续读取上游终态并结算。
-          void (async () => {
-            try {
-              const downstream = AbortSignal.any([abort.signal, deadline])
-              for await (const chunk of response.body) {
-                if (!abort.signal.aborted && !stream.destroyed && !stream.write(chunk)) {
-                  await once(stream, 'drain', { signal: downstream }).catch(error => {
-                    if (!abort.signal.aborted && !stream.destroyed) throw error
-                  })
-                }
-              }
-              await close()
-              stream.end()
-            } catch (error) {
-              await close().catch(() => {})
-              if (!stream.destroyed) stream.destroy(error instanceof Error ? error : new Error('服务器模型响应失败'))
-            }
-          })()
-          if (abort.signal.aborted) {
-            stream.destroy()
-            return
-          }
-          return reply.header('Cache-Control', 'no-store').type(type).send(stream)
         }
         return reply.header('Cache-Control', 'no-store').type(type).send(Readable.from((async function* () {
           try { yield* response.body }

@@ -57,7 +57,8 @@ const { status, release, failed, loading, loadStatus, start } = useAdminUpdates(
 </script>
 
 <style scoped>
-.updates-page { display: flex; flex-direction: column; gap: var(--space-lg); padding: var(--admin-page-top) var(--admin-page-inset); color: var(--content-primary); }
+.updates-page > .page-header { margin-bottom: calc(var(--admin-page-header-gap) - var(--admin-page-panel-gap)); }
+.updates-page { display: flex; flex-direction: column; gap: var(--admin-page-panel-gap); padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: var(--content-primary); }
 .icon-refresh { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-glass); color: var(--content-secondary); cursor: pointer; }
 .icon-refresh:disabled { opacity: .5; cursor: default; }
 .scope-note, .error-note { padding: 11px 14px; border: 1px solid var(--panel-glass-border); border-radius: var(--radius-sm); background: var(--panel-glass-bg); color: var(--content-secondary); font-size: 12px; line-height: 1.55; }

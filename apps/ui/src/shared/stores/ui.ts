@@ -131,7 +131,7 @@ export const useUiStore = defineStore('ui', () => {
   // 缺省都为 true（兼容旧 payload）。
   const inboxNotices = createBackgroundNotices('inbox')
   function rememberInboxNotice(id: number | null) {
-    if (id == null || !replyEnabled('inboxSystem')) return
+    if (id == null || !replyEnabled('system')) return
     inboxNotices(id, '站内通知', () => {
       window.focus()
       window.dispatchEvent(new Event('gugu:open-notifications'))
@@ -155,7 +155,7 @@ export const useUiStore = defineStore('ui', () => {
     }
     if (bubble) {
       liveNotification.value = { seq: ++_liveSeq, id: n.id ?? null, title: n.title, content: n.content }
-      if (replyEnabled('inboxSound')) playGuguSfx('notification')
+      if (replyEnabled('sound')) playGuguSfx('notification')
       rememberInboxNotice(n.id ?? null)
       _markBubbleSeen(n.id)   // 实时弹过的，下次上线别再补弹
     }
@@ -173,7 +173,7 @@ export const useUiStore = defineStore('ui', () => {
       const last = Number(localStorage.getItem(key) || 0)
       if (bubble.id > last) {
         liveNotification.value = { seq: ++_liveSeq, id: bubble.id, title: bubble.title, content: bubble.content }
-        if (replyEnabled('inboxSound')) playGuguSfx('notification')
+        if (replyEnabled('sound')) playGuguSfx('notification')
         rememberInboxNotice(bubble.id)
         _markBubbleSeen(bubble.id, key)
       }

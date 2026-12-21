@@ -152,7 +152,7 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 .quota-page { min-height: 100%; }
 
 
-.section-wrap { padding: calc(var(--space-lg) + var(--space-xs)) calc(var(--space-xl) + var(--space-md)) 0; }
+.section-wrap { padding: var(--admin-page-header-gap) var(--admin-page-inset) 0; }
 .section-head {
   display: flex; align-items: center; gap: 10px; margin-bottom: var(--space-md);
 }
@@ -283,5 +283,5 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 }
 
 /* 最后一行下边距 */
-.section-wrap:last-child { padding-bottom: calc(var(--space-xl) + var(--space-sm)); }
+.section-wrap:last-child { padding-bottom: var(--admin-page-bottom); }
 </style>

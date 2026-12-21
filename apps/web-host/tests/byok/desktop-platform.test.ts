@@ -9,54 +9,34 @@ import type { ProviderHttpRequest } from '@gugu/core/providers'
 import { createDesktopByokInference } from '../../src/modules/byok/desktop-inference.js'
 import { registerDesktopByokInference } from '../../src/modules/byok/desktop-inference-routes.js'
 import { createDesktopPlatformModel } from '../../src/modules/byok/desktop-platform-model.js'
-import { createDesktopPlatformQuota } from '../../src/modules/byok/desktop-platform-quota.js'
+import { recordDesktopPlatformUsage } from '../../src/modules/byok/desktop-platform-usage.js'
 
-test('平台推理使用 Web 限额和账本，上游报告结算后拒绝下一请求', async () => {
+test('平台推理按预设限制单次输出，累计用量不阻止连续或并发请求，断开后取消上游', async () => {
   const ref = 'host_' + 'a'.repeat(12) + '_' + 'b'.repeat(36)
   const owner = '00000000-0000-4000-8000-000000000001'
   const requests: ProviderHttpRequest[] = []
   const ledger: unknown[][] = []
-  let limitWeekly = 12
   let finishUpstream: (() => void) | undefined
   let holdStream: Promise<void> | undefined
-  let releaseCount = 0
+  let cancelled = false
+  let upstreamStatus = 200
   const pool = {
     async connect() {
       return {
         async query(sql: string, values: unknown[] = []) {
-          if (sql.includes('pg_try_advisory_lock')) return { rows: [{ locked: true }] }
-          if (sql.includes('SELECT quota_window_started_at')) return { rows: [{
-            quota_window_started_at: new Date(), token_limit_6h: 100, token_limit_weekly: limitWeekly,
-            has_active_byok: true, timezone: 'UTC',
-          }] }
-          if (sql.includes('AS used_6h')) {
-            assert.equal(values.length, 3)
-            const used = ledger.reduce((sum, row) => sum + Number(row[2]) + Number(row[3]), 0)
-            return { rows: [{ used_6h: used, used_weekly: used }] }
-          }
-          if (sql.includes('SELECT token_limit_6h')) {
-            assert.deepEqual(values, [owner])
-            return { rows: [{ token_limit_6h: 100 }] }
-          }
-          if (sql.includes('RETURNING quota_window_started_at')) return { rows: [{ started: new Date() }] }
-          if (sql.includes('AS total')) return { rows: [{ total: 0 }] }
           if (sql.includes('SELECT 1 FROM users')) return { rows: [{}] }
           if (sql.includes('INSERT INTO agent_usage')) ledger.push(values)
           return { rows: [] }
         },
-        release() { releaseCount++ },
+        release() {},
       }
     },
   }
-  const admit = createDesktopPlatformQuota(pool as never, {
-    defaultLimit6h: 100, defaultLimitWeekly: 12, serverTimezone: 'UTC',
-  })
   const inference = createDesktopByokInference(pool as never, {
     secret: 'synthetic-signing-key', enabled: () => true,
     async decrypt() { throw new Error('平台模型不应读取 BYOK 密钥') },
     createTransport() { throw new Error('应走平台传输') },
     platform: {
-      admit,
       async select() {
         return {
           ref, config: { provider: 'openai', api_format: 'openai', api_key: 'synthetic-platform-key',
@@ -69,12 +49,15 @@ test('平台推理使用 Web 限额和账本，上游报告结算后拒绝下一
         return {
           async request(request) {
             requests.push(request)
+            const pending = holdStream
+            holdStream = undefined
             return {
-              status: 200, headers: { 'content-type': 'text/event-stream' }, cancel() {},
+              status: upstreamStatus, headers: { 'content-type': 'text/event-stream' }, cancel() { if (pending) { cancelled = true; finishUpstream?.() } },
               body: (async function* () {
-                if (holdStream) {
+                if (pending) {
                   yield Buffer.from('data: {"choices":[{"delta":{"content":"开始"}}]}\n\n')
-                  await holdStream
+                  await pending
+                  if (cancelled) return
                 }
                 yield Buffer.from('data: {"choices":[],"usage":{"prompt_tokens":8,')
                 yield Buffer.from('"completion_tokens":4}}\n\ndata: [DONE]\n\n')
@@ -105,14 +88,18 @@ test('平台推理使用 Web 限额和账本，上游报告结算后拒绝下一
     assert.match(response.body, /\[DONE\]/)
     assert.equal(requests[0]!.headers.Authorization, 'Bearer synthetic-platform-key')
     assert.deepEqual(requests[0]!.body, {
-      messages: [{ role: 'user', content: '你好' }], max_tokens: 12, stream: true, stream_options: { include_usage: true }, model: '平台模型',
+      messages: [{ role: 'user', content: '你好' }], max_tokens: 512, stream: true, stream_options: { include_usage: true }, model: '平台模型',
     })
     assert.deepEqual(ledger[0]?.slice(0, 7), [owner, null, 8, 4, 0, 0, null])
     assert.equal(ledger[0]?.[12], 'desktop')
+    assert.equal((await send({ messages: [], max_tokens: 128 })).statusCode, 200)
+    const secondBody = requests[1]!.body
+    assert.ok(secondBody && 'max_tokens' in secondBody)
+    assert.equal(secondBody.max_tokens, 128)
+    upstreamStatus = 429
     assert.equal((await send({ messages: [] })).statusCode, 429)
-    assert.equal(requests.length, 1)
-    limitWeekly = 100
-    assert.equal((await send({ messages: [] })).statusCode, 200)
+    assert.equal(requests.length, 3)
+    upstreamStatus = 200
 
     holdStream = new Promise<void>(resolve => { finishUpstream = resolve })
     const origin = await app.listen({ port: 0, host: '127.0.0.1' })
@@ -122,15 +109,10 @@ test('平台推理使用 Web 限额和账本，上游报告结算后拒绝下一
     })
     const reader = streaming.body!.getReader()
     assert.match(Buffer.from((await reader.read()).value!).toString(), /开始/)
-    assert.equal((await send({ stream: true, messages: [] })).statusCode, 429)
+    assert.equal((await send({ stream: true, messages: [] })).statusCode, 200)
     await reader.cancel()
-    const releasesBefore = releaseCount
-    finishUpstream?.()
-    for (let i = 0; i < 50 && releaseCount === releasesBefore; i++)
-      await new Promise(resolve => setTimeout(resolve, 10))
-    assert.equal(ledger.length, 3)
-    assert.equal(ledger[2]?.[3], 4)
-    assert.ok(releaseCount > releasesBefore)
+    for (let i = 0; i < 100 && !cancelled; i++) await new Promise(resolve => setTimeout(resolve, 10))
+    assert.ok(cancelled)
   } finally {
     finishUpstream?.()
     await app.close()
@@ -158,7 +140,7 @@ test('平台模型版本绑定账号和真实配置，密钥轮换后旧绑定�
 })
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
-test('独立 PostgreSQL 中跨连接锁定同一账号，平台用量计入 Web 六小时窗口', { skip: !databaseUrl && '需要隔离 PostgreSQL' }, async () => {
+test('独立 PostgreSQL 无需额度字段即可保存平台用量和估算来源', { skip: !databaseUrl && '需要隔离 PostgreSQL' }, async () => {
   const { randomUUID } = await import('node:crypto')
   const { Pool } = await import('pg')
   const schema = 'desktop_platform_' + randomUUID().replaceAll('-', '')
@@ -167,28 +149,19 @@ test('独立 PostgreSQL 中跨连接锁定同一账号，平台用量计入 Web 
   const owner = randomUUID()
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`)
-    await pool.query(`CREATE TABLE users (id uuid PRIMARY KEY, quota_window_started_at timestamptz,
-      token_limit_6h int, token_limit_weekly int, timezone text);
-      CREATE TABLE user_provider_credentials (user_id uuid, capability text, enabled boolean);
+    await pool.query(`CREATE TABLE users (id uuid PRIMARY KEY);
       CREATE TABLE agent_usage (user_id uuid, session_id int, tokens_in int, tokens_out int,
         cache_read int, cache_write int, cache_round_stats jsonb, model text, provider text, is_byok boolean,
         tools_used jsonb, scenario text, input_source text, created_at timestamptz)`)
-    await pool.query("INSERT INTO users VALUES ($1, now(), 10, 100, 'UTC')", [owner])
-    await pool.query("INSERT INTO user_provider_credentials VALUES ($1, 'llm', true)", [owner])
-    await pool.query('INSERT INTO agent_usage(user_id, tokens_in, tokens_out, is_byok, created_at) VALUES ($1,3,1,false,now()),($1,90,10,true,now())', [owner])
-    const settings = { defaultLimit6h: 10, defaultLimitWeekly: 100, serverTimezone: 'UTC' }
-    const config = { isByok: false, model: '合成平台模型', provider: 'openai' }
-    const admit = createDesktopPlatformQuota(pool, settings)
-    const secondProcess = createDesktopPlatformQuota(pool, settings)
-    const lease = await admit(owner, config)
-    try {
-      assert.equal(lease.remaining, 6)
-      await assert.rejects(secondProcess(owner, config), { statusCode: 429 })
-      await lease.record({ input: 4, output: 2, cacheRead: 1, cacheWrite: 0, contextInput: 5 })
-    } finally { await lease.close() }
-    await assert.rejects(secondProcess(owner, config), { statusCode: 429 })
-    assert.deepEqual((await pool.query("SELECT tokens_in,tokens_out,cache_read,is_byok FROM agent_usage WHERE input_source='desktop'")).rows,
-      [{ tokens_in: 4, tokens_out: 2, cache_read: 1, is_byok: false }])
+    await pool.query('INSERT INTO users VALUES ($1)', [owner])
+    const config = { model: '合成平台模型', provider: 'openai' }
+    const usage = { input: 4, output: 2, cacheRead: 1, cacheWrite: 0, contextInput: 5 }
+    await recordDesktopPlatformUsage(pool, owner, config, usage)
+    await recordDesktopPlatformUsage(pool, owner, config, usage, true)
+    const result = await pool.query('SELECT input_source, tokens_in, tokens_out, is_byok FROM agent_usage WHERE user_id=$1 ORDER BY input_source', [owner])
+    assert.deepEqual(result.rows, ['desktop', 'desktop_estimated'].map(input_source => ({
+      input_source, tokens_in: 4, tokens_out: 2, is_byok: false,
+    })))
   } finally {
     await pool.end()
     await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)

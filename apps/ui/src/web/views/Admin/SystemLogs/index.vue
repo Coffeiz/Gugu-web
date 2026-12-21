@@ -181,11 +181,11 @@ onMounted(load)
 
 .toolbar {
   display: flex; align-items: center; gap: var(--space-xs);
-  padding: 18px calc(var(--space-xl) + var(--space-md)) 0; flex-shrink: 0;
+  padding: var(--admin-page-header-gap) var(--admin-page-inset) 0; flex-shrink: 0;
 }
 .toolbar-count { font-size: 12px; color: rgba(255,255,255,0.3); margin-left: var(--space-xs); }
 .load-error {
-  margin: var(--space-md) calc(var(--space-xl) + var(--space-md)) 0;
+  margin: var(--space-md) var(--admin-page-inset) 0;
   padding: 9px var(--space-md);
   border: 1px solid rgba(220, 100, 100, 0.28);
   border-radius: 8px;
@@ -195,11 +195,11 @@ onMounted(load)
 }
 
 .log-table-wrap {
-  flex: 1; padding: 14px calc(var(--space-xl) + var(--space-md)) 0; overflow: hidden;
+  flex: 1; padding: var(--admin-page-panel-gap) var(--admin-page-inset) 0; overflow: hidden;
 }
 .pagination {
   display: flex; align-items: center; justify-content: center; gap: var(--space-md);
-  padding: var(--space-lg) calc(var(--space-xl) + var(--space-md)) var(--space-xl);
+  padding: var(--space-lg) var(--admin-page-inset) var(--admin-page-bottom);
 }
 .pg-btn {
   width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center;

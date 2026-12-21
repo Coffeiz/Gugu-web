@@ -9,11 +9,11 @@
     </div>
 
     <!-- 标签栏 -->
-    <SegmentedTabs v-if="!standaloneMode" :model-value="activeTab" :tabs="tabs" :aria-label="t('agent.tabsLabel')" class="agent-tabs" @update:model-value="switchTab" />
+    <SegmentedTabs v-if="!standaloneMode" :model-value="activeTab" :tabs="tabs" :aria-label="t('agent.tabsLabel')" class="admin-page-tabs" @update:model-value="switchTab" />
 
-    <SegmentedTabs v-if="activeTab === 'behavior'" v-model="behaviorTab" :tabs="behaviorTabs" :aria-label="t('agent.behaviorTabsLabel')" class="behavior-tabs" />
+    <SegmentedTabs v-if="activeTab === 'behavior'" v-model="behaviorTab" :tabs="behaviorTabs" :aria-label="t('agent.behaviorTabsLabel')" class="admin-page-tabs" />
 
-    <div class="panels-wrap">
+    <div class="admin-page-panels admin-page-panel-stack">
 
       <!-- ── 能力目录 ── -->
       <CapabilityCatalogPanel
@@ -111,9 +111,6 @@
         @probe-capabilities="probeCapabilities"
         @probe-media="probeMedia"
       />
-
-      <!-- ── 系统提示词 ── -->
-      <PromptPanel v-if="activeTab === 'prompts'" />
 
       <!-- ── 行为配置 ── -->
       <section v-if="activeTab === 'behavior' && behaviorTab === 'runtime'" class="config-card">
@@ -258,7 +255,6 @@ import { ref, computed, onMounted } from 'vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import { useRoute } from 'vue-router'
 import CapabilityCatalogPanel from './capabilities/components/CapabilityCatalogPanel.vue'
-import PromptPanel from './prompting/components/PromptPanel.vue'
 import StateLabelsPanel from './prompting/components/StateLabelsPanel.vue'
 import { readAdminModelDirectory } from './runtime-config/modelDirectory'
 import { useAgentRuntimeConfig } from './runtime-config/useAgentRuntimeConfig'
@@ -297,7 +293,6 @@ const tabs = computed(() => [
   { key: 'llm',      label: t('profileByokUi.generalModel') },
   { key: 'voice',    label: t('profileByokUi.speechModel') },
   { key: 'image-generation', label: t('profileByokUi.imageGeneration') },
-  { key: 'prompts',  label: t('agent.prompts') },
 ])
 const activeTab = ref(standaloneMode.value || 'llm')
 const behaviorTabs = computed(() => [
@@ -569,21 +564,6 @@ onMounted(async () => {
 <style scoped>
 .agent-page { min-height: 100%; display: flex; flex-direction: column; }
 
-
-/* ── 标签栏 ── */
-.agent-tabs, .behavior-tabs {
-  align-self: flex-start;
-  margin: 18px calc(var(--space-xl) + var(--space-md)) 0;
-}
-
-/* ── 面板区 ── */
-.panels-wrap {
-  flex: 1;
-  padding: 14px calc(var(--space-xl) + var(--space-md)) calc(var(--space-xl) + var(--space-sm));
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-}
 
 .config-card {
   background: rgba(255,255,255,0.05);

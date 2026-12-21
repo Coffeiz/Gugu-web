@@ -25,10 +25,10 @@ function show(page: LegalPage) {
       <a v-else :href="'/' + page" target="_blank" rel="noopener" @click.stop>{{ t(key) }}</a>
     </template>
   </i18n-t>
-  <div v-else class="legal-links" :class="{ 'desktop-links': desktop }">
+  <div v-else class="legal-links">
     <template v-for="(key, page) in legalKeys" :key="page">
       <button v-if="desktop" type="button" @click="show(page)">{{ t(key) }}<Icon name="action.chevron-next" size="sm" aria-hidden="true" /></button>
-      <a v-else :href="'/' + page" target="_blank" rel="noopener">{{ t(key) }}</a>
+      <a v-else :href="'/' + page" target="_blank" rel="noopener">{{ t(key) }}<Icon name="action.chevron-next" size="sm" aria-hidden="true" /></a>
     </template>
   </div>
   <BaseModal v-if="desktop" :show="open" width="660px" teleport-to="body" background="var(--panel-bg)" @close="open = false">
@@ -51,13 +51,13 @@ function show(page: LegalPage) {
   cursor: pointer;
   padding: 0;
 }
-.legal-inline :deep(a), .legal-inline :deep(button), .legal-links a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
-.legal-inline :deep(a:hover), .legal-inline :deep(button:hover), .legal-links a:hover { text-decoration-color: currentColor; }
-.legal-links { display: flex; gap: var(--space-sm, 8px); font-size: 13px; margin-block: 12px; }
-.desktop-links { margin: var(--space-lg) var(--space-xl) 0; }
-.legal-links button { flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); transition: background-color var(--motion-hover-control) var(--motion-ease-standard); }
-.legal-links button:hover { background-color: var(--action-soft); }
-.legal-links button :deep(svg) { color: var(--text-secondary); }
+.legal-inline :deep(a), .legal-inline :deep(button) { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
+.legal-inline :deep(a:hover), .legal-inline :deep(button:hover) { text-decoration-color: currentColor; }
+.legal-links { display: flex; gap: var(--space-sm, 8px); font-size: 13px; margin: var(--space-lg) var(--space-xl); flex-wrap: wrap; }
+.legal-links a { text-decoration: none; }
+.legal-links :is(a, button) { flex: 1 1 120px; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); transition: background-color var(--motion-hover-control) var(--motion-ease-standard); }
+.legal-links :is(a, button):hover { background-color: var(--action-soft); }
+.legal-links :is(a, button) :deep(svg) { color: var(--text-secondary); }
 .legal-panel { display: flex; flex-direction: column; max-height: 80dvh; min-height: 0; color: var(--text-primary); }
 .legal-panel header { padding: 18px 56px 18px 24px; border-bottom: 1px solid var(--content-divider); }
 .legal-panel h2 { font-size: 18px; margin: 0; }

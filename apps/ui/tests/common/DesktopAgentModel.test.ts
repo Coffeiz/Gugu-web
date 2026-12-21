@@ -43,7 +43,7 @@ it.each(['Web', '桌面', '新手引导'] as const)('%s 添加模型在独立弹
   }
 })
 
-it.each(['Web', '桌面本机', '桌面云端'] as const)('%s 在通用模型区用同一个下拉框切换默认模型', async surface => {
+it.each(['Web', '桌面本机', '桌面云端', '桌面连接 WebHost'] as const)('%s 在通用模型区用同一个下拉框切换默认模型', async surface => {
   const preset = { provider: 'openai', apiFormat: 'openai', baseUrl: 'https://example.test/v1' }
   const localModels: DesktopAgentModelList = { defaultId: 'local-a', items: [
     { ...preset, id: 'local-a', model: '模型 A' },
@@ -52,6 +52,9 @@ it.each(['Web', '桌面本机', '桌面云端'] as const)('%s 在通用模型区
   const cloudModels = { defaultId: 'local-a', items: [
     { id: 'local-a', model: '模型 A' }, { id: 'cloud_b', model: '模型 B' },
   ] }
+  const mixedModels = { defaultId: 'web_12345678901234567890_preset_first', items: [
+    { id: 'web_12345678901234567890_preset_first', model: '模型 A' }, ...localModels.items,
+  ] }
   let webDefault = 1
   const selectWeb = vi.spyOn(byokApi, 'selectLlm').mockImplementation(async id => { webDefault = id ?? 0 })
   vi.spyOn(byokApi, 'list').mockImplementation(async () => ({ enabled: true, items: localModels.items.map((item, index) => ({
@@ -59,6 +62,8 @@ it.each(['Web', '桌面本机', '桌面云端'] as const)('%s 在通用模型区
   })) }))
   const invoke = vi.fn(async (command: DesktopAgentModelCommand) => {
     if (command.action === 'chat_select') cloudModels.defaultId = command.id
+    if (command.action === 'chat_select') mixedModels.defaultId = command.id
+    if (command.action === 'chat_list' && surface === '桌面连接 WebHost') return { ok: true, result: structuredClone(mixedModels) }
     if (command.action === 'set_default') localModels.defaultId = command.id
     const catalog = command.action === 'chat_list' && surface === '桌面云端' ? cloudModels : localModels
     return { ok: true, result: structuredClone(catalog) }
@@ -76,8 +81,10 @@ it.each(['Web', '桌面本机', '桌面云端'] as const)('%s 在通用模型区
       .find(item => item.textContent?.trim() === '模型 B')
     await vi.waitFor(() => expect(option()).toBeDefined())
     option()!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    ;(option() as HTMLButtonElement).click()
     await vi.waitFor(() => expect(trigger()?.textContent).toContain('模型 B'))
     if (surface === 'Web') expect(selectWeb).toHaveBeenCalledExactlyOnceWith(2)
+    else if (surface === '桌面连接 WebHost') expect(invoke).toHaveBeenCalledWith({ action: 'chat_select', id: 'local-b' })
     else expect(invoke).toHaveBeenCalledWith(surface === '桌面云端'
       ? { action: 'chat_select', id: 'cloud_b' } : { action: 'set_default', id: 'local-b' })
   } finally {

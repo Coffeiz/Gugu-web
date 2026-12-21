@@ -13,21 +13,21 @@
               {{ t('profileByokUi.addModel') }}
             </button>
           </div>
-          <div v-if="hostOptions[group.value] || (group.value === 'llm' && !onboarding && defaultModelOptions.length)" class="byok-default-model">
+          <div v-if="(hostOptions[group.value] && !singlePreset(group.value)) || (group.value === 'llm' && !onboarding && defaultModelOptions.length)" class="byok-default-model">
             <span>{{ t('profileByokUi.defaultModel') }}</span>
-            <ModelSelectPopup :model-value="hostOptions[group.value]?.value ?? defaultModelValue"
+            <ModelSelectPopup :device="!!deviceApi" :model-value="hostOptions[group.value]?.value ?? defaultModelValue"
               :options="hostOptions[group.value]?.options ?? defaultModelOptions"
               :placeholder="t('chatComposer.model')" :aria-label="t('profileByokUi.defaultModel')"
               :disabled="saving || changingDefault"
               @update:model-value="hostOptions[group.value] ? chooseHostModel(group.value, $event) : setDefaultModel($event)" />
           </div>
-          <div v-if="!hostOptions[group.value] && cloudFor(group.value)" class="byok-card byok-cloud"
+          <div v-if="cloudFor(group.value)" class="byok-card byok-cloud"
             :class="{ 'is-selected': cloudFor(group.value)?.selected }">
             <div class="byok-summary">
               <span class="byok-summary-icon"><Icon name="resource.cloud" /></span>
               <div class="byok-summary-copy">
-                <p class="byok-summary-title">{{ t('profileByokUi.cloudVoice') }}</p>
-                <p class="byok-summary-hint">{{ t(group.value === 'image_generation' ? 'profileByokUi.cloudImageDescription' : 'profileByokUi.cloudVoiceDescription') }}</p>
+                <p class="byok-summary-title">{{ singlePreset(group.value)?.model ?? t('profileByokUi.cloudVoice') }}</p>
+                <p class="byok-summary-hint">{{ singlePreset(group.value) ? t(deviceApi ? 'chatComposer.hostModels' : 'chatComposer.serverModels') + ' · ' + providerLabel(singlePreset(group.value)!.provider) : t(group.value === 'image_generation' ? 'profileByokUi.cloudImageDescription' : 'profileByokUi.cloudVoiceDescription') }}</p>
               </div>
             </div>
             <span v-if="cloudFor(group.value)?.selected" class="byok-cloud-state">
@@ -35,7 +35,7 @@
               {{ t('profileByokUi.enabled') }}
             </span>
             <ActionButton v-else fit variant="secondary" :disabled="saving" @click="selectCloud(group.value)">
-              {{ t('profileByokUi.useCloudVoice') }}
+              {{ t('profileByokUi.enableModel') }}
             </ActionButton>
           </div>
           <div v-else-if="!hostOptions[group.value] && !itemsFor(group.value).length" class="byok-summary byok-empty">
@@ -590,11 +590,20 @@ async function probeCardMediaAll(item: Item) {
 }
 const cloudVoice = ref<{ selected: boolean }>()
 const cloudImage = ref<{ selected: boolean }>()
+function singlePreset(capability: string) {
+  const presets = hosts.value[capability]?.items
+  return capability !== 'llm' && presets?.length === 1 ? presets[0] : undefined
+}
 function cloudFor(capability: string) {
+  const preset = singlePreset(capability)
+  if (preset) return { selected: hostOptions.value[capability]?.value === preset.id }
+  if (hostOptions.value[capability]) return
   if (capability === 'image_generation') return cloudImage.value
   if (capability === 'speech_to_text') return cloudVoice.value
 }
 async function selectCloud(capability: string) {
+  const preset = singlePreset(capability)
+  if (preset) return chooseHostModel(capability, preset.id)
   const select = capability === 'image_generation' ? props.deviceApi?.selectCloudImage : props.deviceApi?.selectCloudVoice
   if (saving.value || !select) return
   saving.value = true

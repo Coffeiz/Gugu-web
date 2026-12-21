@@ -59,11 +59,22 @@ onMounted(() => {
   <section v-if="available" class="pm-section sync-settings">
     <p v-if="error" class="pm-field-hint" role="alert">{{ error }}</p>
     <ProjectSync
-      v-if="account?.state === 'connected' && account.projectSync"
+      v-if="account?.state === 'connected' && (account.projectSync || account.memorySyncEnabled !== undefined)"
       :sync="account.projectSync" :busy="busy"
       :projects-only="account.enterpriseProjects && !account.enterpriseWorkspace"
       @toggle="enabled => load(enabled ? 'enable-all' : 'disable-all')" @refresh="load()"
-    />
+    >
+      <div v-if="account.memorySyncEnabled !== undefined" :class="{ 'memory-sync': account.projectSync }">
+        <div class="pm-field-row">
+          <div class="pm-field-desc">
+            <span class="pm-field-name">{{ $t('pageUi.memorySync') }}</span>
+            <span class="pm-field-hint">{{ $t('pageUi.memorySyncHint') }}</span>
+          </div>
+          <ToggleSwitch :model-value="account.memorySyncEnabled" :disabled="busy" :aria-label="$t('pageUi.memorySync')"
+            @update:model-value="value => load({ memory: value })" />
+        </div>
+      </div>
+    </ProjectSync>
     <template v-else>
       <h3 class="pm-section-label">{{ $t('pageUi.projectSyncHeading') }}</h3>
       <p v-if="busy" class="pm-field-hint" role="status">{{ $t('pageUi.checkingRemote') }}</p>
@@ -80,20 +91,10 @@ onMounted(() => {
       <ActionButton v-else-if="error || account?.state === 'offline'" fit variant="secondary" @click="load()">{{ $t('pageUi.retry') }}</ActionButton>
       <p v-else-if="account?.state === 'signed-out' || account?.state === 'expired'" class="pm-field-hint">{{ $t('pageUi.syncSignIn') }}</p>
     </template>
-    <div v-if="account?.state === 'connected' && account.memorySyncEnabled !== undefined" class="memory-sync">
-      <div class="pm-field-row">
-        <div class="pm-field-desc">
-          <span class="pm-field-name">{{ $t('pageUi.memorySync') }}</span>
-          <span class="pm-field-hint">{{ $t('pageUi.memorySyncHint') }}</span>
-        </div>
-        <ToggleSwitch :model-value="account.memorySyncEnabled" :disabled="busy" :aria-label="$t('pageUi.memorySync')"
-          @update:model-value="value => load({ memory: value })" />
-      </div>
-    </div>
   </section>
 </template>
 
 <style scoped>
 .sync-settings { min-width: 0; }
-.memory-sync { margin-top: var(--space-md); border-top: 1px solid var(--content-divider); padding-top: var(--space-sm); }
+.memory-sync { margin-block: var(--space-sm); padding-inline-start: var(--space-md); border-inline-start: 2px solid var(--content-divider); }
 </style>

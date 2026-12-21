@@ -162,7 +162,9 @@ export function retainApiFormatForProvider(provider: string, selected: string, b
 
 export function modelOrigin(id: string) {
   if (/^cloud_[a-f0-9]{20}_/.test(id)) return 'cloud'
-  if (id === 'platform' || id.startsWith('preset:') || /^web_[a-f0-9]{20}_(platform|preset_.+)$/.test(id)) return 'server'
+  if (/^web_[a-f0-9]{20}_[1-9][0-9]*$/.test(id)) return 'account'
+  if (/^web_[a-f0-9]{20}_(platform|preset_.+)$/.test(id)) return 'host'
+  if (id === 'platform' || id.startsWith('preset:')) return 'server'
   return 'custom'
 }
 

@@ -121,7 +121,7 @@ export function registerSessionRoutes(app: FastifyInstance, auth: UserAuthOption
     const onlineDevices = auth.onlineDevices
     if (onlineDevices) {
       routes.post('/api/v1/auth/presence', async (request, reply) => {
-        await onlineDevices(request)
+        await onlineDevices(request, reply)
         return reply.code(204).send()
       })
       routes.get<{ Querystring: { page?: string } }>('/api/v1/auth/online-devices', async (request, reply) => {
@@ -130,7 +130,7 @@ export function registerSessionRoutes(app: FastifyInstance, auth: UserAuthOption
         if (typeof raw !== 'string' || !/^\d+$/u.test(raw) || !Number.isSafeInteger(page) || page < 1 || page > 100_000)
           return reply.code(422).send({ detail: '页码无效' })
         reply.header('cache-control', 'no-store')
-        return onlineDevices(request, page)
+        return onlineDevices(request, reply, page)
       })
     }
   })

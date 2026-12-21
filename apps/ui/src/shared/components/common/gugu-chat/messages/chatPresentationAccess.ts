@@ -4,7 +4,7 @@ import type { ChatCommandOption } from '../composer/chatCommands'
 
 export interface ChatModelCatalog {
   selectionKey: string | (() => string | null)
-  modelSource?: (id: string) => 'cloud' | 'server' | 'custom'
+  modelSource?: (id: string) => ReturnType<typeof import('@/utils/modelProviders').modelOrigin>
   select(sessionId: number, id: string | null): Promise<void>
   read(sessionId: number): Promise<string | null>
   snapshot?(sessionId: number | null | undefined): {

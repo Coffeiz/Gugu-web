@@ -108,7 +108,7 @@
       <div class="chat-composer-tools__group chat-composer-tools__end">
         <SelectPopup ref="modelPopup" class="chat-model-picker" @click="modelCursor = null" @keydown="onModelKeydown" v-if="catalogModels.length > 0" v-model="modelChoice" :disabled="!modelsLoaded || selectingModel" :options="modelOptions" :placeholder="t('chatComposer.model')" preferred-placement="top" :aria-label="t('chatComposer.model')">
           <template #trigger="{ label }">
-            <span class="chat-composer-label">{{ selectedModelLabel(label) }}</span>
+            <span class="chat-composer-label" :title="selectedModelLabel(label)">{{ expanded ? selectedModelLabel(label) : compactModelLabel || label }}</span>
           </template>
           <template #options="{ select }">
             <template v-for="(group, index) in modelGroups" :key="group.key">
@@ -677,16 +677,23 @@ const catalogModels = computed(() => modelDisplayOptions(catalogItems.value, key
 const catalogDefaultId = ref(initialCatalog?.defaultId === 'platform' ? '' : initialCatalog?.defaultId ?? '')
 const modelGroups = computed(() => {
   const server: ModelOption[] = []
+  const host: ModelOption[] = []
+  const account: ModelOption[] = []
   const cloud: typeof server = []
   const custom = new Map<string, typeof server>()
+  const hasWebHost = catalogModels.value.some(model => model.value.startsWith('web_'))
   for (const model of catalogModels.value) {
     const source = modelCatalog?.modelSource?.(model.value)
     if (source === 'cloud') {
       cloud.push(model)
+    } else if (source === 'host') {
+      host.push(model)
+    } else if (source === 'account') {
+      account.push(model)
     } else if (source === 'server') {
       server.push(model)
     } else {
-      const title = model.providerLabel || t('chatComposer.customModels')
+      const title = hasWebHost ? t('chatComposer.deviceModels') : model.providerLabel || t('chatComposer.customModels')
       const options = custom.get(title) ?? []
       options.push(model)
       custom.set(title, options)
@@ -694,14 +701,20 @@ const modelGroups = computed(() => {
   }
   return [
     { key: 'cloud', title: t('chatComposer.cloudModels'), options: cloud },
+    { key: 'host', title: t('chatComposer.hostModels'), options: host },
+    { key: 'account', title: t('chatComposer.accountModels'), options: account },
     { key: 'server', title: t('chatComposer.serverModels'), options: server },
     ...Array.from(custom, ([title, options]) => ({ key: 'custom:' + title, title, options })),
   ].filter(group => group.options.length)
 })
 const modelOptions = computed(() => modelGroups.value.flatMap(group => group.options))
+const compactModelLabel = computed(() => {
+  const option = modelOptions.value.find(item => item.value === catalogDefaultId.value)
+  return option?.ordinal ? (option.name ?? option.label) + ' · ' + option.ordinal : option?.name
+})
 function selectedModelLabel(label: string) {
   const source = modelCatalog?.modelSource?.(catalogDefaultId.value)
-  if (source === 'server') return label + ' · ' + t('chatComposer.serverModels')
+  if (source === 'server' || source === 'host' || source === 'account') return label + ' · ' + t('chatComposer.' + source + 'Models')
   return source === 'cloud'
     ? t('chatComposer.cloudModelLabel', { model: label })
     : label
@@ -761,7 +774,7 @@ async function refreshModels() {
     ])
     function applyCatalog(catalog: typeof result) {
       if (revision !== modelLoadRevision || key !== modelKey.value) return false
-      catalogDefaultId.value = storedId === 'platform' ? catalog.items.find(item => modelCatalog?.modelSource?.(item.id) === 'server')?.id ?? '' : storedId ?? catalog.defaultId ?? ''
+      catalogDefaultId.value = storedId === 'platform' ? catalog.items.find(item => ['server', 'host'].includes(modelCatalog?.modelSource?.(item.id) ?? ''))?.id ?? '' : storedId ?? catalog.defaultId ?? ''
       catalogItems.value = catalog.items
       modelsLoaded.value = true
       return true
@@ -887,7 +900,7 @@ defineExpose({
 .chat-model-picker :deep(.select-popup-trigger:disabled) { opacity: 1; }
 .chat-composer-tools :deep(.select-popup-trigger > svg) { flex-shrink: 0; }
 .chat-composer-tools :deep(.select-popup-trigger > .chat-composer-label) {
-  white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip;
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .chat-input-row {
   container-type: inline-size;

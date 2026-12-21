@@ -1,3 +1,4 @@
+import { modelNetwork } from '@gugu/model-gateway'
 import { isVerifiedImOwner } from '@gugu/core/agent/scenes/im'
 import { createViewMediaTool, describeAskUserPrompt, imAskUserPolicy } from '@gugu/core/agent'
 import { createDurableImLinkButtonDeliveryPort, createImSendFileTool } from '@gugu/core/tools'
@@ -94,7 +95,7 @@ export function imProductionProvider(options: Pick<ImProductionResourcesOptions,
     const actual = configured.createTransport!(config), guarded = wrap(actual)
     return { ...guarded, close: () => actual.close() }
   }, diagnose: () => options.diagnose('im_provider_failed') }
-  const factory = configured.transportFactory ?? createNodeProviderTransportFactory({ environment: () => options.environment })
+  const factory = configured.transportFactory ?? createNodeProviderTransportFactory(modelNetwork(options.environment))
   return { ...configured, transportFactory: { snapshot(config) {
     const actual = factory.snapshot(config)
     return { networkIdentity: actual.networkIdentity, create() {

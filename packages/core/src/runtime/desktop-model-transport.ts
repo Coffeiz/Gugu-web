@@ -1,4 +1,4 @@
-import { desktopByokRefHeader, desktopByokModelIdPattern } from '../byok/desktop-inference.js'
+import { desktopByokInferenceRoot, desktopByokRefHeader, desktopByokModelIdPattern } from '../byok/desktop-inference.js'
 import { ProviderError } from '../agent/providers/errors.js'
 import type { ProviderConfig, ProviderTransportFactory } from '../agent/providers/contracts.js'
 import { createNodeProviderTransportFactory, desktopModelTransportOptions, desktopTransportOptions, type NodeProviderTransportOptions } from '../agent/providers/transport/node.js'
@@ -26,8 +26,12 @@ export function isCloudModelId(value: unknown): value is `cloud_${string}` {
   return cloudModelPresetId(value) !== undefined
 }
 
-export function isDesktopHttpCloudGateway(modelId: unknown, endpoint: URL): boolean {
-  return isCloudModelId(modelId) && endpoint.protocol === 'http:' && endpoint.pathname === desktopCloudInferencePath
+export function isDesktopHttpModelGateway(modelId: unknown, endpoint: URL): boolean {
+  if (endpoint.protocol !== 'http:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) return false
+  if (isCloudModelId(modelId)) return endpoint.pathname === desktopCloudInferencePath
+  // 只接受宿主绑定后的账号模型，实际请求仍须由主进程逐次核对登录源、账号和完整路径。
+  return isDesktopByokModelId(modelId) && (endpoint.pathname === desktopByokInferenceRoot
+    || endpoint.pathname === desktopByokInferenceRoot + '/api')
 }
 
 export function isDesktopByokModelId(value: unknown): value is `byok_${string}` | `host_${string}` {
@@ -45,8 +49,7 @@ export function createDesktopRunModelTransport(
   const accountRef = typeof modelId === 'string' ? desktopByokModelIdPattern.exec(modelId)?.[1] : undefined
   const endpoint = new URL(String(config.base_url))
   // 直连网关前由宿主校验当前账号和完整请求地址。
-  const directRelay = isDesktopHttpCloudGateway(modelId, endpoint)
-    || Boolean(accountRef && endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname))
+  const directRelay = isDesktopHttpModelGateway(modelId, endpoint)
   const base = createNodeProviderTransportFactory(directRelay
     ? desktopTransportOptions(true) : { ...desktopModelTransportOptions(config, resolveProxy), ...(accountRef ? { allowLocal: true } : {}) })
   if (!modelId || (!cloudModel && !accountRef)) return base

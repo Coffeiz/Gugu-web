@@ -11,7 +11,7 @@
       <div v-if="flash" class="users-flash">{{ flash }}</div>
     </Transition>
 
-    <SegmentedTabs v-model="activeTab" :tabs="userTabs" :aria-label="t('adminUsers.title')" class="user-tabs" />
+    <SegmentedTabs v-model="activeTab" :tabs="userTabs" :aria-label="t('adminUsers.title')" class="admin-page-tabs" />
 
     <RiskUsersPanel v-if="activeTab === 'risk'" />
 
@@ -246,7 +246,6 @@ onMounted(load)
 <style scoped>
 .users-page { min-height: 100%; }
 
-.user-tabs { margin: 22px calc(var(--space-xl) + var(--space-md)) 0; }
 
 
 .users-flash {
@@ -259,7 +258,7 @@ onMounted(load)
 
 .toolbar {
   display: flex; align-items: center; gap: var(--space-xs);
-  padding: 18px calc(var(--space-xl) + var(--space-md)) 0;
+  padding: var(--admin-page-body-gap) var(--admin-page-inset) 0;
 }
 .search-input {
   height: 34px; padding: 0 var(--space-md); border-radius: 9px;
@@ -269,7 +268,7 @@ onMounted(load)
 
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
-.table-wrap { margin: 14px calc(var(--space-xl) + var(--space-md)) calc(var(--space-xl) + var(--space-sm)); }
+.table-wrap { margin: var(--admin-page-panel-gap) var(--admin-page-inset) var(--admin-page-bottom); }
 
 
 .user-table {

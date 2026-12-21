@@ -24,7 +24,7 @@ baseline
 
 本文统一替代并收口以下文档中的会话上下文预算与压缩语义：
 
-- `docs/product/PRD/【已归档】PRD-AGENT-1-会话上下文增量与压缩.md`
+- `docs/prds/[已归档]PRD-AGENT-1-会话上下文增量与压缩.md`
 - `docs/product/PRD/PRD-AGENT-3-统一会话历史窗口与持久化基线.md`
 - `docs/agent/04-CONTEXT-ENGINEERING.md`
 - `docs/product/PRD/[已完成]PRD-LLM-8-PROMPT-CACHING优化.md` 中的上下文压缩部分

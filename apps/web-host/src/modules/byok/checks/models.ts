@@ -1,7 +1,7 @@
 import { readOwnedCredential, type OwnedCredential } from '../store.js'
 import { createHash } from 'node:crypto'
 import { listProviderModels } from '@gugu/core/providers'
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { modelTransport, providerNetwork } from '@gugu/model-gateway'
 import { stableJson } from '@gugu/core/agent'
 import type { Kysely } from 'kysely'
 import { dataContext } from '@gugu/core/contracts'
@@ -15,7 +15,7 @@ export function createByokModelsPreviewFetcher(environment:NodeJS.ProcessEnv){
    if(baseUrl==='https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation')baseUrl='https://dashscope.aliyuncs.com/compatible-mode/v1'
    apiFormat='openai'
   }
-  const transport=createNodeProviderTransport({allowLocal:['local','ollama'].includes(provider.trim().toLowerCase()),connectTimeoutMs:8000,environment:()=>environment})
+  const transport=modelTransport(providerNetwork(environment, provider, 8000))
   try{
    const rows=await listProviderModels({provider,api_format:apiFormat,base_url:baseUrl,api_key:input.apiKey,model:input.model||'model-list',timeout_ms:8000},{transport,digest:value=>createHash('sha256').update(stableJson(value)).digest('hex')},AbortSignal.timeout(8000))
    return [...new Set(rows.flatMap(row=>row&&typeof row==='object'&&!Array.isArray(row)&&typeof (row as Record<string,unknown>).id==='string'&&(row as Record<string,unknown>).id?[(row as Record<string,unknown>).id as string]:[]))].sort()

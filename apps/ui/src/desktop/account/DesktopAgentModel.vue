@@ -18,7 +18,7 @@ async function readDefaultCatalog() {
   if (!available) return
   try {
     const catalog = await requestDesktopAgentModel({ action: 'chat_list' })
-    defaultCatalog.value = catalog.items.some(item => /^(web_|cloud_)/.test(item.id)) ? catalog : undefined
+    defaultCatalog.value = catalog.defaultId === null || catalog.items.some(item => /^(web_|cloud_)/.test(item.id)) ? catalog : undefined
   } catch (error) { showAppError(errorMessage(error)) }
 }
 async function changeDefault(value: string) {

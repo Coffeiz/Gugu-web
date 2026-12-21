@@ -1,3 +1,4 @@
+import { modelNetwork, modelTransport, providerNetwork } from '@gugu/model-gateway'
 import { createModelCatalog } from './model-catalog.js'
 import { createByokListService, type ByokEnvelope } from '@gugu/core/agent/config'
 import { createProviderCapabilityPreview } from '@gugu/core/byok/capabilities-preview'
@@ -24,7 +25,7 @@ export function createByokService(db: SqlDataRuntime['db'], pool: Pool, env: Nod
     encryptedDataKey: row.encrypted_data_key,
     keyVersion: row.key_version,
   })
-  const test = { enabled, decrypt, probe: createByokCredentialTestProbe(env) }
+  const test = { enabled, decrypt, probe: createByokCredentialTestProbe(env, { createTransport: local => modelTransport(modelNetwork(env), local) }) }
   return {
     modelCatalog: createModelCatalog(pool,resolveConfigOverridePath(env),env),
     credentialCreate: { create: createCredentialCreator({
@@ -48,7 +49,7 @@ export function createByokService(db: SqlDataRuntime['db'], pool: Pool, env: Nod
       savedTest: createCredentialSavedTest(db, test),
     },
     credentialMediaProbe: { probe: createByokMediaCapabilityProbe(db, {
-      enabled, decrypt, probe: createByokMediaCapabilityProbeRunner(env),
+      enabled, decrypt, probe: createByokMediaCapabilityProbeRunner(env, config => providerNetwork(env, config.provider)),
     }) },
     providerCapabilityPreview: { preview: createProviderCapabilityPreview(enabled) },
   }

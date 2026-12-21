@@ -131,8 +131,8 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 </script>
 
 <style scoped>
-.svc-page > .page-header { margin-bottom: var(--space-lg); }
-.svc-page { padding: var(--admin-page-top) var(--admin-page-inset); color: rgba(255,255,255,0.9); }
+.svc-page > .page-header { margin-bottom: var(--admin-page-header-gap); }
+.svc-page { padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: rgba(255,255,255,0.9); }
 .svc-head-right { display: flex; align-items: center; gap: var(--space-md); }
 .svc-deps { display: flex; gap: 6px; }
 .dep { font-size: 11px; padding: 3px 9px; border-radius: 6px; }

@@ -49,13 +49,13 @@ it('桌面端站内通知经主进程投递，权限状态从原生宿主刷新�
     expect(await requestNotificationPermission()).toBe('granted')
     show(2, '站内通知', vi.fn())
     await vi.waitFor(() => expect(notifyInbox).toHaveBeenCalledWith(expect.any(String)))
-    setReplyEnabled('inboxSystem', false)
+    setReplyEnabled('system', false)
     show(3, '站内通知', vi.fn())
     await Promise.resolve()
     expect(notifyInbox).toHaveBeenCalledOnce()
   } finally {
     focus.mockRestore()
-    setReplyEnabled('inboxSystem', true)
+    setReplyEnabled('system', true)
     delete (window as Window & { guguChatFabHost?: unknown }).guguChatFabHost
   }
 })

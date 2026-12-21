@@ -1,3 +1,4 @@
+import { modelNetwork, modelTransport } from '@gugu/model-gateway'
 import { randomUUID } from 'node:crypto'
 
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
@@ -248,7 +249,7 @@ export interface AdminVoicePresetTestOptions {
 export function createAdminVoiceTestOperations(path: string | null, environment: NodeJS.ProcessEnv) {
   return createAdminVoiceConnectionTest({
     readSettings: () => activeVoiceTestSettings(path ? readConfigOverride(path) : {}),
-    probe: createAdminVoiceProbe(environment),
+    probe: createAdminVoiceProbe(environment, { createTransport: () => modelTransport(modelNetwork(environment), true) }),
   })
 }
 

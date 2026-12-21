@@ -80,7 +80,6 @@ export function platformModelWire(protocol: ProviderProtocol, raw: JsonObject, o
       content(item.content)
       return { role: item.role, content: item.content ?? '' }
     })
-    body.store = false
     if (typeof body.prompt_cache_key === 'string') {
       body.prompt_cache_key = 'gugu-' + createHash('sha256').update(JSON.stringify([owner, body.prompt_cache_key])).digest('hex').slice(0, 32)
     }
@@ -104,6 +103,5 @@ export function platformModelWire(protocol: ProviderProtocol, raw: JsonObject, o
   if (protocol === 'ollama') body.options = { num_predict: output }
   else body[key] = output
   body.stream = raw.stream === true
-  if (body.stream && protocol === 'openai') body.stream_options = { include_usage: true }
   return body
 }

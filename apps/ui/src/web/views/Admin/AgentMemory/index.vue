@@ -1,8 +1,13 @@
 <template>
   <div class="agent-memory-page">
-    <div class="page-header"><div class="page-title-block"><h2 class="page-title">{{ t('adminExtraUi.memoryTitle') }}</h2><p class="page-desc">{{ t('adminExtraUi.memoryDescription') }}</p></div></div>
-    <SegmentedTabs v-model="activeTab" :tabs="tabs" :aria-label="t('adminExtraUi.memoryCategory')" class="memory-tabs" />
-    <div class="panels-wrap">
+    <header class="page-header">
+      <div class="page-title-block">
+        <h2 class="page-title">{{ t('adminExtraUi.memoryTitle') }}</h2>
+        <p class="page-desc">{{ t('adminExtraUi.memoryDescription') }}</p>
+      </div>
+    </header>
+    <SegmentedTabs v-model="activeTab" :tabs="tabs" :aria-label="t('adminExtraUi.memoryCategory')" class="admin-page-tabs" />
+    <div class="admin-page-panels admin-page-panel-stack">
       <template v-if="activeTab === 'maintenance'">
         <MemoryMaintenanceSettings />
         <MemoryMaintenancePanel />
@@ -25,5 +30,5 @@ const tabs = computed(() => [{ key: 'maintenance', label: t('adminExtraUi.mainte
 </script>
 
 <style scoped>
-.agent-memory-page{min-height:100%;display:flex;flex-direction:column}.page-header{padding:calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0}.page-title{font-size:22px;font-weight:700;color:var(--content-primary);line-height:1}.page-desc{margin-top:6px;font-size:12px;color:var(--content-tertiary)}.memory-tabs{align-self:flex-start;margin:18px calc(var(--space-xl) + var(--space-md)) 0}.panels-wrap{flex:1;padding:var(--space-xl) calc(var(--space-xl) + var(--space-md)) 48px;width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
+.agent-memory-page { min-height: 100%; display: flex; flex-direction: column; }
 </style>

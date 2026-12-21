@@ -26,7 +26,6 @@ import { registerSmtpProbeRoute } from './smtp.js'
 import { registerAdminEmailTestRoute } from './email.js'
 import { registerAdminEmailPublishRoute } from './email.js'
 import { registerAdminEmailTranslateRoute } from './email.js'
-import { registerAdminPromptRoutes } from './prompts.js'
 import { registerLlmPresetSelectionRoutes } from './llm.js'
 import { registerLlmCapabilityOverrideRoute } from './llm-probe.js'
 import { registerLlmPresetMutationRoutes } from './llm-settings.js'
@@ -165,7 +164,6 @@ export function registerAdminRoutes(app: FastifyInstance, options: WebUiOptions)
   if (options.adminAuth && options.adminEmailTest) registerAdminEmailTestRoute(app, { ...options.adminEmailTest, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.adminEmailPublish) registerAdminEmailPublishRoute(app, { operations: options.adminEmailPublish, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.adminEmailTranslate) registerAdminEmailTranslateRoute(app, { ...options.adminEmailTranslate, requireAdmin: options.adminAuth.requireAdmin })
-  if (options.adminAuth && options.adminPrompts) registerAdminPromptRoutes(app, { ...options.adminPrompts, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.llmPresetSelection) registerLlmPresetSelectionRoutes(app, { ...options.llmPresetSelection, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.llmCapabilityOverrides) registerLlmCapabilityOverrideRoute(app, { ...options.llmCapabilityOverrides, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.llmPresetMutations) registerLlmPresetMutationRoutes(app, { ...options.llmPresetMutations, requireAdmin: options.adminAuth.requireAdmin })

@@ -36,7 +36,7 @@
 5. 保持聊天 token 流、日志 tail、文件下载流的独立生命周期和错误语义。
 6. 让 Web、IM、Agent 工具和定时任务都能复用同一套业务事件发布机制。
 7. 事件层继续以 Python/FastAPI 为唯一服务 owner，不再把实时事件作为 TypeScript 后端迁移试点。
-8. 遵循已归档的 [`PRD-ARCH-1-TypeScript后端迁移.md`](【已归档】PRD-ARCH-1-TypeScript后端迁移.md) 所确定的 Vue + Vite、Python/FastAPI、Python Worker、PostgreSQL + Redis 分层；TypeScript 仅保留独立 RAG 辅助模块。
+8. 遵循已归档的 [`PRD-ARCH-1-TypeScript后端迁移.md`](%5B已归档%5DPRD-ARCH-1-TypeScript后端迁移.md) 所确定的 Vue + Vite、Python/FastAPI、Python Worker、PostgreSQL + Redis 分层；TypeScript 仅保留独立 RAG 辅助模块。
 9. 明确咕咕终端采用“结构化终端事件”定位：以命令、标准输出、错误输出、退出码、状态和时间为实时事件单元，而不是默认实现传统 PTY 终端模拟器。
 
 ### 1.3 核心不变量

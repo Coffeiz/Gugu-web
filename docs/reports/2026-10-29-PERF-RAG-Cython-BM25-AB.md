@@ -45,7 +45,7 @@ Python benchmark 进程峰值 RSS 为 683.64 MiB；TS worker 峰值 RSS 为 308.
 
 这证明当前 Cython BM25 基础内核能在真实 canonical 数据和同一 TS 分词结果上复现 Top-K，并显示词法搜索的潜在延迟收益。它不覆盖 Hybrid/RRF、query embedding、confidence-v4、候选预算/多样性、Memory snapshot、权限复核、缓存生命周期或 Agent 注入，因此不是“完整 RAG 已等效”或“可删除 TS worker”的证据。
 
-迁移仍须按 [PRD-RAG-11](../prds/【已归档】PRD-RAG-11-Cython等效模块与TS-RAG迁移.md) 完成其余行为等价实现，再用固定真实 query set 做全链路 shadow A/B。当前标题派生任务偏向 lexical exact-match，后续评测需补充脱敏真实用户 query、难负例和多来源任务，但只在用户确认评测集范围后使用。
+迁移仍须按 [PRD-RAG-11](../prds/%5B已归档%5DPRD-RAG-11-Cython等效模块与TS-RAG迁移.md) 完成其余行为等价实现，再用固定真实 query set 做全链路 shadow A/B。当前标题派生任务偏向 lexical exact-match，后续评测需补充脱敏真实用户 query、难负例和多来源任务，但只在用户确认评测集范围后使用。
 
 ## 2026-10-30 真实语料复测与基准修正
 

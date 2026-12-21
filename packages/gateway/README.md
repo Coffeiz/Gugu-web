@@ -2,7 +2,7 @@
 
 Desktop 和 Web Host 共用这里的平台连接、收发和事件契约。各宿主装配凭据、绑定、持久化与 Agent 调度。
 
-本包处理 IM 消息，与规划中的 SaaS Model Gateway 分属消息交付和托管推理两个领域。
+本包处理 IM 消息交付。模型网络策略和请求转发见[模型网关架构](../model-gateway/README.md)。
 
 ## 当前公开入口与消费方
 

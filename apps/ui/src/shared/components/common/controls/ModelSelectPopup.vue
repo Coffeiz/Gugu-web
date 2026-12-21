@@ -5,19 +5,20 @@ import { modelOrigin } from '@/utils/modelProviders'
 import SelectPopup from './SelectPopup.vue'
 
 const props = defineProps<{
+  device?: boolean
   modelValue: string
   options: Array<{ value: string; label: string; disabled?: boolean }>
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const { t } = useI18n()
-const groups = computed(() => (['cloud', 'server', 'custom'] as const).map(source => ({
+const groups = computed(() => (['cloud', 'host', 'account', 'server', 'custom'] as const).map(source => ({
   source,
-  title: t('chatComposer.' + source + 'Models'),
+  title: t('chatComposer.' + (props.device && source === 'custom' ? 'device' : source) + 'Models'),
   options: props.options.filter(option => modelOrigin(option.value) === source),
 })).filter(group => group.options.length))
 const selectedLabel = computed(() => {
   const option = props.options.find(item => item.value === props.modelValue)
-  if (!option || groups.value.length < 2) return ''
+  if (!option || (groups.value.length < 2 && !props.modelValue.startsWith('web_'))) return ''
   const group = groups.value.find(item => item.source === modelOrigin(option.value))
   return option.label + ' · ' + group?.title
 })

@@ -6,13 +6,13 @@ import { expect, it, vi } from 'vitest'
 import type { RemoteSession } from '@gugu/auth/contracts'
 import { desktopByokInferenceRoot, desktopByokModelPath, desktopByokRefHeader } from '@gugu/core/byok/desktop-inference'
 import { createDesktopAgentModelService, createDesktopAgentModelStore } from '../src/main/agent/model.js'
-import { createDesktopRunModelTransport } from '#core-source/runtime/desktop-model-transport.js'
+import { createDesktopRunModelTransport, isDesktopHttpModelGateway } from '#core-source/runtime/desktop-model-transport.js'
 import { createDesktopWebByokModels } from '../src/main/agent/web-byok-models.js'
 import { closeHttpServer } from './support/http-server.js'
 
-it('登录后从账号取当前模型，切换只写账号，退出后恢复设备选择', async () => {
+it('登录后合并账号和本机模型，本机选择按账号隔离，退出恢复设备选择', async () => {
   const original: RemoteSession = {
-    origin: 'https://account.example.test', accountId: '10000000-0000-4000-8000-000000000001',
+    origin: 'http://account.example.test', accountId: '10000000-0000-4000-8000-000000000001',
     token: 'synthetic-session', provider: 'self-hosted',
   }
   let session: RemoteSession | null = null
@@ -67,6 +67,16 @@ it('登录后从账号取当前模型，切换只写账号，退出后恢复设�
     session = original
     const { items, defaultId } = await service.listForChat()
     expect(defaultId).toBe(items[1]?.id)
+    expect(items.map(item => item.id)).toContain(local.id)
+    const before = fetch.mock.calls.length
+    await service.selectForChat(local.id)
+    expect(await service.resolveRunModelSelection()).toEqual(local)
+    expect(fetch.mock.calls.length).toBe(before)
+    expect((await service.listForChat()).defaultId).toBe(local.id)
+    session = { ...original, accountId: '10000000-0000-4000-8000-000000000002' }
+    expect((await service.listForChat()).defaultId).not.toBe(local.id)
+    session = original
+    await service.selectForChat(items[1]!.id)
     const pinned = await service.resolveRunModelSelection()
     expect(pinned.config).toMatchObject({ model: '远程模型 1', base_url: original.origin + desktopByokInferenceRoot })
     expect(pinned.config).not.toHaveProperty('api_key')
@@ -75,6 +85,15 @@ it('登录后从账号取当前模型，切换只写账号，退出后恢复设�
     await service.selectForChat(items[0]!.id)
     const platform = await service.resolveRunModelSelection()
     expect(platform.config.model).toBe('平台模型')
+    const endpoint = new URL(original.origin + desktopByokInferenceRoot)
+    for (const id of [pinned.id, platform.id]) {
+      expect(isDesktopHttpModelGateway(id, endpoint)).toBe(true)
+      expect(isDesktopHttpModelGateway(id, new URL(endpoint.href + '/api'))).toBe(true)
+      expect(isDesktopHttpModelGateway(id, new URL(endpoint.href + '/other'))).toBe(false)
+      expect(isDesktopHttpModelGateway(id, new URL(endpoint.href + '?bad=1'))).toBe(false)
+      await expect(remote.authorize(id, 'http://other.example.test' + desktopByokInferenceRoot + '/chat/completions')).rejects.toMatchObject({ code: 'model_unavailable' })
+    }
+    expect(isDesktopHttpModelGateway(items[0]!.id, endpoint)).toBe(false)
     expect(platform.id).toMatch(/^host_/)
     expect((await service.listForChat()).defaultId).toBe(items[0]?.id)
     expect(await remote.authorize(platform.id, original.origin + desktopByokInferenceRoot + '/chat/completions')).toBe(original.token)

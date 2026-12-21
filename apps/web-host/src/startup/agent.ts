@@ -1,3 +1,4 @@
+import { modelNetwork } from '@gugu/model-gateway'
 import { sessionModelChoice } from '../modules/byok/model-catalog.js'
 import { createPostgresSessionDelivery } from '../modules/agent/tools/session-delivery.js'
 import { imOwnerCanConfirm } from '@gugu/core/agent/scenes/im'
@@ -95,8 +96,8 @@ import { createWebCurrentMessageMaterializer, createWebSteeredAttachmentResolver
 import { formatAgentHistoryMessageTime } from '../modules/agent/context/time.js'
 import { createWebAgentReconstructor, createWebAgentRagResources } from '../modules/agent/run/reconstruct.js'
 import { createWebLoopScopeTrace } from '../modules/loopscope/trace.js'
-import { readAgentPrompt } from '@gugu/core/agent/context/prompts'
-import { createWebAgentPromptReader, webAgentPromptRoot } from '../modules/agent/context/prompts.js'
+import { agentPromptDefaults, readAgentPrompt } from '@gugu/core/agent/context/prompts'
+import { createWebAgentPromptReader } from '../modules/agent/context/prompts.js'
 import { createWebAgentMcpProductionPorts } from '../modules/agent/tools/mcp/production.js'
 import { createWebAgentRunLifecycle } from '../modules/agent/run/lifecycle.js'
 import { createConfiguredWebAgentProviderBinding } from '../modules/agent/llm/configured.js'
@@ -401,7 +402,7 @@ export async function createAgentServices(options: AgentDependencies) {
     const memoryEnabled = booleanSetting(undefined, agentSettings.memory_enabled, true)
     const ragEnabled = booleanSetting(undefined, searchSettings.rag_enabled, true)
     const serverTimezone = serverTimezoneSetting()
-    const promptRoot = webAgentPromptRoot(config.storageLocalPath)
+    const promptRoot = agentPromptDefaults
     const readPrompts = createWebAgentPromptReader(promptRoot)
     if (Object.values(readPrompts()).some(value => !value.trim())) throw new Error('Web Agent 提示词不可用')
     const builtinSkillDefinitions = await capabilitySkills
@@ -678,7 +679,7 @@ export async function createAgentServices(options: AgentDependencies) {
     }
     function mediaTool(lease: AgentDispatchLease, resolve: ProviderRuntimeOptions['resolve'], modelIdentity: string | null | undefined,
       authorize?: () => Promise<boolean>) {
-      const transportFactory = createNodeProviderTransportFactory({ environment: () => env })
+      const transportFactory = createNodeProviderTransportFactory(modelNetwork(env))
       const authorizeOwner = async () => await dispatch.isCurrent(lease) && (!authorize || await authorize())
       const voice = createImVoiceSelection({ pool, document: () => readConfigOverride(overridePath), environment: env,
         authorize: ownerId => ownerId === lease.identity.ownerId ? authorizeOwner() : Promise.resolve(false),
@@ -946,7 +947,7 @@ export async function createAgentServices(options: AgentDependencies) {
         extract: createOwnerReflectionExtractor({
           pool, source, bind: providerBinding.bind, modelScope: reflectionModelScope,
           context: { ...baseContext, observation: loopScopeTrace?.forSource('reflection') },
-          transport: model => createNodeProviderTransportFactory({ allowLocal: !model.isByok, environment: () => env }),
+          transport: model => createNodeProviderTransportFactory({ ...modelNetwork(env), allowLocal: !model.isByok }),
           readPrompt: async () => readAgentPrompt('reflection.md', promptRoot),
           timezone: serverTimezone,
           diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 反思分支失败'),
@@ -1061,7 +1062,7 @@ export async function createAgentServices(options: AgentDependencies) {
           runPreparation: preparation, runtime: { ...runtime, tools }, executor: noUnisolatedExecution,
           provider: {
             transportFactory: createNodeProviderTransportFactory({
-              allowLocal: !model.usageConfig.isByok, environment: () => env,
+              ...modelNetwork(env), allowLocal: !model.usageConfig.isByok,
             }),
             diagnose() { writeTimestampedAgentDiagnostic('定时任务模型调用失败') },
           },
@@ -1096,7 +1097,7 @@ export async function createAgentServices(options: AgentDependencies) {
         confirmation,
         async withTransport(signal, execute) {
           signal.throwIfAborted()
-          const transport = createNodeProviderTransport({ allowLocal: false, environment: () => env })
+          const transport = createNodeProviderTransport(modelNetwork(env))
           try { return await execute(transport) }
           finally { await transport.close() }
         },
@@ -1355,7 +1356,7 @@ export async function createAgentServices(options: AgentDependencies) {
           },
           async prepareRequest() { return { prefix: [], dynamicTail: [] } },
         }, { resolve, continuationStore: providerContinuationStore, continuationTtlMs: 35 * 60_000, transportFactory: createNodeProviderTransportFactory({
-          allowLocal: !binding.usageConfig.isByok, environment: () => env,
+          ...modelNetwork(env), allowLocal: !binding.usageConfig.isByok,
         }) })
         const cancellation = {
           ...childCancellation,
@@ -1426,7 +1427,7 @@ export async function createAgentServices(options: AgentDependencies) {
           provider: {
             ...resources.provider,
             transportFactory: createNodeProviderTransportFactory({
-              allowLocal: !binding.usageConfig.isByok, environment: () => env,
+              ...modelNetwork(env), allowLocal: !binding.usageConfig.isByok,
             }),
           },
         }

@@ -74,7 +74,7 @@ it.each([false, true])('任务模式保存具体模型并保留已有选择（�
   name.value = '合成任务'
   name.dispatchEvent(new Event('input', { bubbles: true }))
   await nextTick()
-  expect(host.textContent).toContain('自定义配置')
+  expect(host.textContent).toContain(desktop ? '本机配置' : '自定义配置')
   expect(host.textContent).toContain(desktop ? '咕咕云' : '服务器提供')
   button('创建').click()
   expect(save.mock.lastCall?.[0]).toMatchObject({ model_id: '1', execution_mode: 'instruction' })

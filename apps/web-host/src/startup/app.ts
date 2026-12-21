@@ -1,3 +1,4 @@
+import { modelNetwork, modelTransport } from '@gugu/model-gateway'
 import { preferredPreset } from '../modules/byok/preference.js'
 import { createModelCatalog } from '../modules/byok/model-catalog.js'
 import { createPostgresScheduledTaskLease } from '../modules/scheduled-tasks/run/lease.js'
@@ -168,7 +169,6 @@ import { createConfiguredByokEnvelope } from '../modules/byok/crypto.js'
 import { readConfiguredByokMasterKeys } from '../modules/byok/crypto.js'
 import { createDesktopPlatformModel } from '../modules/byok/desktop-platform-model.js'
 import { resolvePlatformModelSettings } from '../modules/agent/llm/platform.js'
-import { createDesktopPlatformQuota } from '../modules/byok/desktop-platform-quota.js'
 import { createByokService } from '../modules/byok/service.js'
 import { createDesktopRemoteDeepResearchExecutor, createDesktopRemoteSearchAvailability, createDesktopRemoteSimilarImageExecutor } from '../modules/agent/tools/search.js'
 import { createByokGateReader } from '../modules/byok/policy.js'
@@ -262,7 +262,7 @@ import { createKyselySmtpStore, createUserSmtpSettings } from '@gugu/core/smtp'
 import { encryptEncryptedString as encryptSmtpPassword } from '../adapters/security/encrypted-string.js'
 import { createPostgresProjectDeleteJournal, createLocalProjectUndoJournalStorage } from '../modules/undo/journal.js'
 import { createWebLoopScopeTrace } from '../modules/loopscope/trace.js'
-import { readWebAgentImPrompt, webAgentPromptRoot } from '../modules/agent/context/prompts.js'
+import { readWebAgentImPrompt } from '../modules/agent/context/prompts.js'
 import { createAgentShellSnapshotReader } from '../modules/agent/sandbox/snapshot.js'
 import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
 import { createPostgresAgentExecutionPhaseReader, createPostgresAgentActiveStatusReader, createPostgresAgentDispatch } from '../modules/agent/run/dispatch.js'
@@ -341,8 +341,8 @@ import { createPostgresAdminStorageSnapshotQuery, diskUsageForStorage } from '..
 import { createPostgresAdminUserStatusStore } from '../modules/admin/user-status.js'
 import { resolveAdminDebugLogFiles } from '../modules/admin/logs.js'
 import { createSecurityEventFingerprint } from '../modules/admin/audit.js'
-import { createAdminAuth, createAdminPromptOptions } from './admin.js'
-import { booleanSetting, objectSetting, desktopQuotaSettings, serverTimezoneSetting } from './settings.js'
+import { createAdminAuth } from './admin.js'
+import { booleanSetting, objectSetting, serverTimezoneSetting } from './settings.js'
 import { createMindServices } from './mind.js'
 import { createWebWorkers } from './workers.js'
 import { createAgentServices } from './agent.js'
@@ -440,7 +440,7 @@ export async function createWebUiApp(
   const imMemoryGroupDailyCompactor = createImMemoryGroupDailyCompactor({
     storage: imMemoryStorage,
     isTombstoned: imMemoryMaintenanceSource.isTombstoned,
-    readPrompt: () => readWebAgentImPrompt('group_compress', webAgentPromptRoot(config.storageLocalPath)),
+    readPrompt: () => readWebAgentImPrompt('group_compress'),
     readModelSettings: () => imMaintenanceProviderConfig(env, resolveConfigOverridePath(env)),
     complete: createStandaloneImMemoryModelCaller({ environment: env }),
   })
@@ -448,7 +448,7 @@ export async function createWebUiApp(
     messages: imMemoryMaintenanceSource.messages,
     storage: imMemoryStorage,
     readModelSettings: () => imMaintenanceProviderConfig(env, resolveConfigOverridePath(env)),
-    readPrompt: scopeType => readWebAgentImPrompt(scopeType === 'group' ? 'group_reflection' : 'member_reflection', webAgentPromptRoot(config.storageLocalPath)),
+    readPrompt: scopeType => readWebAgentImPrompt(scopeType === 'group' ? 'group_reflection' : 'member_reflection'),
     complete: createStandaloneImMemoryModelCaller({ environment: env }),
     diagnose() { console.error('管理员 IM 记忆模型预览 scope 处理失败') },
   })
@@ -943,7 +943,7 @@ export async function createWebUiApp(
   const recordingVoice = createImVoiceSelection({ pool, document: () => readConfigOverride(runtimeConfigPath),
     environment: env, authorize: authorizeRecordingOwner })
   const recordingAudio = createImAudioProcessor()
-  const recordingTransport = createNodeProviderTransportFactory({ environment: () => env })
+  const recordingTransport = createNodeProviderTransportFactory(modelNetwork(env))
   const transcribeRecording = (ownerId: string, input: ImVoiceInput) =>
     createImVoiceTranscriber<ImVoiceInput>({
       ownerId, voice: recordingVoice, authorize: () => authorizeRecordingOwner(ownerId), audio: recordingAudio,
@@ -1565,7 +1565,6 @@ export async function createWebUiApp(
       toolLabels: Object.fromEntries(filterConfiguredWebAgentTools(Object.keys(BUILTIN_AGENT_TOOL_STATE_LABELS))
         .map(name => [name, BUILTIN_AGENT_TOOL_STATE_LABELS[name]!])),
     }),
-    adminPrompts: createAdminPromptOptions(pool, config.storageLocalPath),
     adminConfig: config.configOverridePath ? { path: config.configOverridePath, env } : undefined,
     adminLlmPresetList: config.configOverridePath ? { read: createAdminLlmPresetReader(config.configOverridePath) } : undefined,
     adminVoiceTest: { test: createAdminVoiceTestOperations(config.configOverridePath, env) },
@@ -1635,7 +1634,7 @@ export async function createWebUiApp(
     llmPresetSelection: { operations: createLlmPresetSelection(createLlmStrategyFileMutator(resolveConfigOverridePath(env)), () => invalidateAllProviderReasoningStates(core.db)) },
     llmCapabilityOverrides: { set: createLlmCapabilityOverrideSetter(createLlmStrategyFileMutator(resolveConfigOverridePath(env)), () => invalidateAllProviderReasoningStates(core.db)) },
     llmPresetMutations: { operations: createLlmPresetMutations(createLlmStrategyFileMutator(resolveConfigOverridePath(env)), () => invalidateAllProviderReasoningStates(core.db), () => `p_${randomUUID().replaceAll('-', '').slice(0, 8)}`) },
-    modelDirectory: { operations: createAdminModelDirectory(() => readConfigOverride(resolveConfigOverridePath(env)), createLlmModelDirectory(() => createNodeProviderTransport({ allowLocal: true, environment: () => env }))) },
+    modelDirectory: { operations: createAdminModelDirectory(() => readConfigOverride(resolveConfigOverridePath(env)), createLlmModelDirectory(() => modelTransport(modelNetwork(env), true))) },
     adminRecentMisread: { available: () => Boolean(config.redisUrl), read: createAdminMisreadReader(core.db, createRedisListReader(config.redisUrl ?? '')) },
     adminPerceptionExport: { available: () => Boolean(config.redisUrl), read: createPerceptionEventExporter(createRedisListReader(config.redisUrl ?? '')) },
     adminMisreadExport: { read: createMisreadMarkdownExporter(createLocalMisreadTextReader(config.storageLocalPath)) },
@@ -1936,9 +1935,8 @@ export async function createWebUiApp(
       secret: config.secretKey, createTransport: attachmentEgress.createTransport,
       platform: {
         select: createDesktopPlatformModel(runtimeConfigPath, env, config.secretKey),
-        admit: createDesktopPlatformQuota(pool, desktopQuotaSettings(config, env)),
         createTransport: (model, signal) => ['local', 'ollama'].includes(model.provider ?? '')
-          ? createNodeProviderTransport({ allowLocal: true, environment: () => env })
+          ? modelTransport(modelNetwork(env), true)
           : attachmentEgress.createTransport(signal),
       },
     }),

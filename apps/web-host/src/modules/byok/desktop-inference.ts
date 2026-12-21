@@ -1,3 +1,4 @@
+import { modelPayload } from '@gugu/model-gateway'
 import { preferredPreset } from './preference.js'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
@@ -9,9 +10,8 @@ import { resolveByokLlmAsync } from '../agent/llm/byok.js'
 import { readPostgresLlmCredentialSnapshot, type ByokCredential } from './store.js'
 import { ByokDisabled } from '@gugu/core/agent/config'
 import type { createDesktopPlatformModel } from './desktop-platform-model.js'
-import type { createDesktopPlatformQuota } from './desktop-platform-quota.js'
 import { platformModelWire } from './desktop-platform-wire.js'
-import { createDesktopPlatformUsage } from './desktop-platform-usage.js'
+import { createDesktopPlatformUsage, recordDesktopPlatformUsage } from './desktop-platform-usage.js'
 import { withPostgresTransaction } from '../../adapters/database/postgres-transaction.js'
 
 class DesktopModelUnavailable extends Error {
@@ -49,7 +49,6 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
   createTransport(signal: AbortSignal): ProviderTransport
   platform?: {
     select: ReturnType<typeof createDesktopPlatformModel>
-    admit: ReturnType<typeof createDesktopPlatformQuota>
     createTransport(config: ProviderConfig, signal: AbortSignal): ProviderTransport
   }
 }) {
@@ -117,7 +116,6 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
     async request(owner: string, ref: string, path: string, body: JsonObject, signal: AbortSignal) {
       const selected = await resolve(owner, signal, ref)
       const { platform, config, metadata } = selected
-      let lease: Awaited<ReturnType<NonNullable<typeof platform>['admit']>> | undefined
       let transport: ProviderTransport | undefined
       let closed = false
       async function close() {
@@ -126,21 +124,12 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
         try { await transport?.close?.() }
         finally {
           selected.release()
-          await lease?.close()
         }
       }
       try {
         signal.throwIfAborted()
         if (path !== desktopByokEndpoints[metadata.api_format]) throw new DesktopModelUnavailable()
-        let wire = body
-        if (platform) {
-          lease = await platform.admit(owner, {
-            isByok: false,
-            model: metadata.model, provider: metadata.provider,
-          })
-          wire = platformModelWire(metadata.api_format, body, owner, Math.min(metadata.max_tokens, lease.remaining))
-        }
-        signal.throwIfAborted()
+        const wire = platform ? platformModelWire(metadata.api_format, body, owner, metadata.max_tokens) : body
         transport = platform ? platform.createTransport(config, signal) : options.createTransport(signal)
         const outbound = selected.driver.buildRequest({
           config, policy: selected.policy, signal,
@@ -149,11 +138,11 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
         }, { transport, digest }, wire.stream === true)
         const response = await transport.request({
           ...outbound, allowLocal: Boolean(platform && outbound.allowLocal), timeoutMs: 120_000,
-          body: { ...wire, model: config.model },
+          body: modelPayload(wire, config.model, platform ? metadata.api_format : undefined),
         }, signal)
         const clean = rejectEchoedKey(response.body, config.api_key ?? '')
-        const account = lease
-        async function* meteredBody() {
+        const source = { model: metadata.model, provider: metadata.provider }
+        async function* trackedBody() {
           const parser = createDesktopPlatformUsage(metadata.api_format, response.headers['content-type']?.split(';')[0]?.trim() ?? '')
           let length = 0
           try {
@@ -164,10 +153,10 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
             }
           } finally {
             const usage = parser.finish()
-            if (usage?.contextInput != null) await account?.record(usage)
+            if (usage?.contextInput != null) await recordDesktopPlatformUsage(pool, owner, source, usage)
             else if (length > 0) {
-              // 上游未报用量时对已执行的请求计入估算，避免客户端通过断流获得免费推理。
-              await account?.record({
+              // 上游未报用量时对已执行的请求计入估算，与实际报告值分开统计。
+              await recordDesktopPlatformUsage(pool, owner, source, {
                 input: usage?.input || Math.min(metadata.context_tokens, Math.ceil(Buffer.byteLength(JSON.stringify(wire)) / 3)),
                 output: usage?.output || Math.min(metadata.max_tokens, Math.ceil(length / 3)),
                 cacheRead: usage?.cacheRead ?? 0, cacheWrite: usage?.cacheWrite ?? 0, contextInput: null,
@@ -175,7 +164,7 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
             }
           }
         }
-        return { response: { ...response, body: account ? meteredBody() : clean }, close, metered: Boolean(account) }
+        return { response: { ...response, body: platform ? trackedBody() : clean }, close }
       } catch (error) {
         await close()
         throw error

@@ -344,7 +344,7 @@ onMounted(load)
 </script>
 
 <style scoped>
-.analytics-page { min-height: 100%; padding-bottom: 56px; }
+.analytics-page { min-height: 100%; padding-bottom: var(--admin-page-bottom); }
 
 /* ── header ── */
 
@@ -358,14 +358,14 @@ onMounted(load)
 .section-label {
   font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em;
   color: rgba(255,255,255,0.3); text-transform: uppercase;
-  padding: 28px calc(var(--space-xl) + var(--space-md)) 10px;
+  padding: var(--admin-page-header-gap) var(--admin-page-inset) var(--space-sm);
   display: flex; align-items: baseline; gap: 10px;
 }
 .sl-hint { font-size: 10px; font-weight: 500; letter-spacing: 0; text-transform: none; color: rgba(255,255,255,0.22); }
 
 /* ── funnel ── */
 .funnel-strip {
-  display: flex; align-items: center; padding: 0 calc(var(--space-xl) + var(--space-md)); overflow-x: auto; gap: 0;
+  display: flex; align-items: center; padding: 0 var(--admin-page-inset); overflow-x: auto; gap: 0;
 }
 .funnel-box {
   flex: 1; min-width: 110px;
@@ -389,7 +389,7 @@ onMounted(load)
 
 /* ── cards ── */
 .cards-grid {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-md); padding: 0 calc(var(--space-xl) + var(--space-md));
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-md); padding: 0 var(--admin-page-inset);
 }
 .cards-grid.col3 { grid-template-columns: repeat(3, 1fr); }
 
@@ -419,7 +419,7 @@ onMounted(load)
 
 /* ── charts ── */
 .charts-grid {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md); padding: 0 calc(var(--space-xl) + var(--space-md));
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md); padding: 0 var(--admin-page-inset);
 }
 .charts-grid.one { grid-template-columns: minmax(0, 1fr); }
 .chart-card {

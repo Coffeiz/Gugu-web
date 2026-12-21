@@ -19,7 +19,7 @@ import { memoryCompactionPrompt } from '@gugu/sync/memory/dispatch'
 
 type Preset = DesktopAgentModel & { apiKey: string }
 type StoredModel = { id: string; preset: Preset }
-type ModelStore = { items: StoredModel[]; defaultId: string | null; cloudSelectionId?: string }
+type ModelStore = { items: StoredModel[]; defaultId: string | null; cloudSelectionId?: string; deviceDefaults?: Record<string, string> }
 type Encryption = Parameters<typeof createEncryptedDesktopStore>[2]
 
 function localEndpoint(url: URL) {
@@ -134,7 +134,16 @@ function parseModelStore(value: unknown): ModelStore | Preset {
     throw new Error('默认模型配置无效')
   const cloudSelectionId = 'cloudSelectionId' in value ? value.cloudSelectionId : undefined
   if (cloudSelectionId !== undefined && !isCloudModelId(cloudSelectionId)) throw new Error('云模型选择无效')
-  return { items, defaultId: typeof defaultId === 'string' ? defaultId : null, cloudSelectionId }
+  const defaults = 'deviceDefaults' in value ? value.deviceDefaults : undefined
+  const deviceDefaults: Record<string, string> = {}
+  if (defaults !== undefined) {
+    if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) throw new Error('设备模型选择无效')
+    for (const [scope, id] of Object.entries(defaults)) {
+      if (!/^[a-f0-9]{20}$/.test(scope) || typeof id !== 'string' || !ids.has(id)) throw new Error('设备模型选择无效')
+      deviceDefaults[scope] = id
+    }
+  }
+  return { items, deviceDefaults, defaultId: typeof defaultId === 'string' ? defaultId : null, cloudSelectionId }
 }
 
 function listSummary(state: ModelStore): DesktopAgentModelList {
@@ -266,6 +275,11 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
   }
 
   async function resolveRunModelSelection(modelId?: string) {
+    // 显式会话选择优先。本机偏好只对所选服务器和账号生效，不写入远端。
+    if (modelId === undefined) {
+      const scope = await webByok?.currentScope()
+      if (scope) modelId = (await read()).deviceDefaults?.[scope]
+    }
     const remote = await webByok?.resolveCurrent(modelId)
     if (remote) return remote
     const state = await read()
@@ -295,12 +309,16 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
   return {
     async listForChat(waitForRefresh = false) {
       const remote = await webByok?.listCurrent()
-      if (remote) return remote
       const state = await read()
+      const local = state.items.map(({ id, preset }) => ({ id, ...summary(preset), ...chatReasoningOptions(providerConfig(preset)) }))
+      if (remote) return {
+        defaultId: state.deviceDefaults?.[remote.scope] ?? remote.defaultId,
+        items: [...remote.items, ...local],
+      }
       const cloudCatalog = await cloud?.list(waitForRefresh)
       return {
         defaultId: await currentModelId(state),
-        items: [...state.items.map(({ id, preset }) => ({ id, ...summary(preset), ...chatReasoningOptions(providerConfig(preset)) })), ...(cloudCatalog?.items ?? [])],
+        items: [...local, ...(cloudCatalog?.items ?? [])],
         ...(cloudCatalog?.refreshing ? { refreshing: true as const } : {}),
       }
     },
@@ -340,13 +358,27 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
     },
     setDefault: setLocalSelection,
     async selectForChat(id: string) {
-      if (!await webByok?.selectCurrent(id)) await setLocalSelection(id)
+      const scope = await webByok?.currentScope()
+      if (!scope || !webByok) await setLocalSelection(id)
+      else if (id.startsWith('web_')) {
+        await webByok.selectCurrent(id, scope)
+        if ((await read()).deviceDefaults?.[scope]) await mutate(state => { delete state.deviceDefaults?.[scope] })
+      } else {
+        await mutate(state => {
+          const local = findModel(state, id)
+          state.deviceDefaults ??= {}
+          state.deviceDefaults[scope] = local.id
+        })
+      }
       return null
     },
     remove(id: string) {
       return mutate(state => {
         findModel(state, id)
         state.items = state.items.filter(item => item.id !== id)
+        for (const [scope, selected] of Object.entries(state.deviceDefaults ?? {})) {
+          if (selected === id) delete state.deviceDefaults?.[scope]
+        }
         if (state.defaultId === id) state.defaultId = state.items[0]?.id ?? null
         return listSummary(state)
       })

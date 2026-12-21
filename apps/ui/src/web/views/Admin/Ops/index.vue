@@ -147,8 +147,8 @@ onMounted(load)
 </script>
 
 <style scoped>
-.ops-page > .page-header { margin-bottom: var(--space-lg); }
-.ops-page { padding: var(--admin-page-top) var(--admin-page-inset); color: rgba(255,255,255,0.9); }
+.ops-page > .page-header { margin-bottom: var(--admin-page-header-gap); }
+.ops-page { padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: rgba(255,255,255,0.9); }
 .ops-head-right { display: flex; align-items: center; gap: var(--space-md); }
 .ops-range { display: flex; gap: 2px; background: rgba(255,255,255,0.05); border-radius: 9px; padding: 3px; }
 .range-btn {

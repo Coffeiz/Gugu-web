@@ -30,7 +30,8 @@
     "packages/core/tests/fixtures/mind-relation-sqlite-worker.ts",
     "packages/sandbox/tests/linux/isolated-execution.test.ts",
     "packages/loopscope/trace.test.ts",
-    "packages/gateway/tests/**/*.ts"
+    "packages/gateway/tests/**/*.ts",
+    "packages/model-gateway/tests/**/*.ts"
   ],
   "exclude": [
     "apps/desktop/scripts/verify/workspace-switch.ts",

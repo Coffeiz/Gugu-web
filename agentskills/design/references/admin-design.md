@@ -57,17 +57,20 @@ Admin 使用暗色 Glass 和中性灰调色板。具体表面色阶由 Admin 入
 └──────────────┴──────────────────────────────────┘
 ```
 
-页面内容区统一 padding（所有带标题 + 工具栏的页面均遵循）：
+页面留白由 `apps/ui/src/web/layouts/admin-page.css` 管理：
 
-| 区域 | 样式 |
+| 区域 | 令牌与用法 |
 |------|------|
-| 标题区（`.page-header`） | `padding: 32px 36px 0` |
-| 筛选栏 / 工具栏 / Tab 栏 | `padding: 18px 36px 0` |
-| 主体内容区 | `padding: 14px 36px 32px`（卡片式内容）或 `margin: 14px 36px 32px`（带边框的表格容器） |
+| 页面边距 | `--admin-page-inset` 默认 36px，780px 及以下为 16px；上下使用 `--admin-page-top` 与 `--admin-page-bottom`，均为 32px |
+| 页头到一级页签、工具栏或无页签正文 | `--admin-page-header-gap`，20px |
+| 页签到正文、工具栏或下一行页签 | `--admin-page-body-gap`，16px |
+| 纵向卡片之间 | `--admin-page-panel-gap`，12px |
+
+页面标题用 `.page-header`；已有统一外边距的容器内使用 `.page-header--inset` 去掉页头自身内边距。独立页签使用 `.admin-page-tabs`，正文使用 `.admin-page-panels`，纵向卡片区再加 `.admin-page-panel-stack`。表格、图表和卡片内部按各自组件规格排布。
 
 **标题区子元素规范**（`.page-title-block`）：
 - 页面标题（`.page-title`）：`font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1`
-- 页面描述（`.page-desc`）：`font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px`
+- 页面描述（`.page-desc`）：`font-size: 12px; color: rgba(255,255,255,0.35); margin-top: var(--space-xs)`
 
 ---
 

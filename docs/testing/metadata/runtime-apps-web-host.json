@@ -103,14 +103,6 @@
     "keyBehavior": "预设修改在注入锁内读取最新配置并原子发布，仅改变 ai 相关字段；模型目录使用 Provider 传输、去重排序且不回传密钥；云 Provider 模型目录拒绝访问回环地址",
     "ci": "web-host"
   },
-  "apps/web-host/tests/admin/config/prompts.test.ts": {
-    "domain": "admin",
-    "layer": "L0",
-    "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/admin/prompt-files.ts",
-    "keyBehavior": "压缩提示词读取与列表映射到运行时消费的 memory_compress.md；更新压缩提示词写入消费文件并审计profile，不将提示词正文写入审计；未知profile和未授权访问被拒绝且不会创建任意文件",
-    "ci": "web-host"
-  },
   "apps/web-host/tests/admin/config/schema.test.ts": {
     "domain": "admin",
     "layer": "L0",
@@ -1692,7 +1684,7 @@
     "layer": "L0",
     "owner": "apps/web-host",
     "productionEntry": "apps/web-host/src/app.ts；@gugu/core/agent/context/prompts；apps/web-host/src/modules/agent/context/prompts.ts",
-    "keyBehavior": "Web Host 默认加载 Core 的完整对话提示词；Node IM 维护入口可读取随包发布的三种提示词；升级只导入有改动的旧模板，新覆盖优先且重复导入安全",
+    "keyBehavior": "Web Host 默认加载 Core 的完整对话提示词；Node IM 维护入口可读取随包发布的三种提示词；旧管理员提示词列表、读取和更新接口均不可访问",
     "ci": "web-host"
   },
   "apps/web-host/tests/host/http/admin/updates.test.ts": {

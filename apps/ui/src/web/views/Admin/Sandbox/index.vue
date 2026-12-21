@@ -185,8 +185,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.sandbox-page { min-height: 100%; padding-bottom: calc(var(--space-xl) + var(--space-sm)); }
-.sandbox-config-section { min-width: 0; padding: calc(var(--space-lg) + var(--space-xs)) calc(var(--space-xl) + var(--space-md)) 0; }
+.sandbox-page { min-height: 100%; padding-bottom: var(--admin-page-bottom); }
+.sandbox-config-section { min-width: 0; padding: var(--admin-page-header-gap) var(--admin-page-inset) 0; }
 .sandbox-config-section__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; min-width: 0; margin-bottom: 10px; }
 .sandbox-config-section__label { flex: 0 0 auto; color: var(--content-primary); font-size: 13px; font-weight: 600; }
 .sandbox-config-section__desc { flex: 1 1 280px; min-width: 0; color: var(--content-tertiary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -209,7 +209,6 @@ onMounted(async () => {
 .quota-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: var(--space-md); }
 .action-message { margin-right: auto; color: var(--status-success); font-size: 12px; }
 .action-message.error { color: var(--status-danger); }
-.error-message { margin: var(--space-lg) calc(var(--space-xl) + var(--space-md)) 0; color: var(--status-danger); font-size: 12px; }
-@media (max-width: 760px) { .page-header { padding-left: calc(var(--space-lg) + var(--space-xs)); padding-right: calc(var(--space-lg) + var(--space-xs)); } .section-wrap, .sandbox-config-section { padding-left: calc(var(--space-lg) + var(--space-xs)); padding-right: calc(var(--space-lg) + var(--space-xs)); } .error-message { margin-left: calc(var(--space-lg) + var(--space-xs)); margin-right: calc(var(--space-lg) + var(--space-xs)); } }
+.error-message { margin: var(--space-lg) var(--admin-page-inset) 0; color: var(--status-danger); font-size: 12px; }
 @media (max-width: 520px) { .page-header { flex-direction: column; gap: var(--space-md); } .page-header .app-action-button { align-self: flex-start; } }
 </style>

@@ -11,6 +11,7 @@ packages:
   - "packages/charts"
   - "packages/fs"
   - "packages/gateway"
+  - "packages/model-gateway"
   - "packages/log"
   - "packages/loopscope"
   - "packages/sandbox"

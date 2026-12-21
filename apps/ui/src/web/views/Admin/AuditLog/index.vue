@@ -12,7 +12,7 @@
       :tabs="auditTabs"
       :aria-label="t('adminAudit.title')"
       size="compact"
-      class="audit-tabs"
+      class="admin-page-tabs"
       @update:model-value="view = $event as 'ops' | 'security'"
     />
 
@@ -310,8 +310,7 @@ onMounted(() => { load(); loadSecurity() })
 
 <style scoped>
 .audit-log { min-height: 100%; }
-.audit-tabs { margin: 22px calc(var(--space-xl) + var(--space-md)) 0; }
-.security-events { padding: 18px calc(var(--space-xl) + var(--space-md)) calc(var(--space-xl) + var(--space-sm)); }
+.security-events { padding: var(--admin-page-body-gap) var(--admin-page-inset) var(--admin-page-bottom); }
 .security-toolbar { display: flex; gap: var(--space-xs); align-items: center; margin-bottom: var(--space-md); }
 .security-table code { color: rgba(180,190,230,.75); font-size: 11px; }
 .security-events > .log-table-wrap { margin: 14px 0 calc(var(--space-xl) + var(--space-sm)); }
@@ -328,7 +327,7 @@ onMounted(() => { load(); loadSecurity() })
 /* 筛选栏 */
 .filter-bar {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 18px calc(var(--space-xl) + var(--space-md)) 0; gap: var(--space-md); flex-wrap: wrap;
+  padding: var(--admin-page-body-gap) var(--admin-page-inset) 0; gap: var(--space-md); flex-wrap: wrap;
 }
 .filter-group  { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .filter-actions { display: flex; align-items: center; gap: var(--space-sm); }
@@ -360,7 +359,7 @@ onMounted(() => { load(); loadSecurity() })
   background: rgba(255,255,255,0.03);
   border: 1px solid rgba(255,255,255,0.08);
   border-radius: 14px; overflow: hidden;
-  margin: 14px calc(var(--space-xl) + var(--space-md)) calc(var(--space-xl) + var(--space-sm));
+  margin: var(--admin-page-panel-gap) var(--admin-page-inset) var(--admin-page-bottom);
 }
 
 .state-center {

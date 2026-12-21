@@ -1,7 +1,5 @@
 import { Pool } from 'pg'
-import type { FastifyRequest } from 'fastify'
 import { type WebUiConfig } from '../config.js'
-import { webAgentPromptRoot } from '../modules/agent/context/prompts.js'
 import { createRedisAdminAuthVersionStore, createRedisRateLimitCommands } from '../adapters/cache/redis-events.js'
 import { createInMemoryRateLimitCommands, createRedisRateLimiter, RateLimitError } from '../modules/auth/rate-limit.js'
 import { AdminAuthError, createAdminAuthAdapter, createInMemoryAdminAuthVersionStore } from '../modules/admin/auth.js'
@@ -43,16 +41,4 @@ export function createAdminAuth(pool: Pool, config: WebUiConfig) {
       )
     },
   })
-}
-
-export function createAdminPromptOptions(pool: Pool, storageRoot: string) {
-  return {
-    root: webAgentPromptRoot(storageRoot),
-    adminUsername: (request: FastifyRequest) => request.adminIdentity?.username ?? 'admin',
-    async writeAuditLog(username: string, action: 'prompt', description: string, request: FastifyRequest) {
-      const forwarded = request.headers['x-forwarded-for']
-      const ip = typeof forwarded === 'string' ? forwarded.split(',', 1)[0]?.trim().slice(0, 60) || null : request.ip.slice(0, 60) || null
-      await pool.query('INSERT INTO audit_logs (username, action, description, ip, created_at) VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)', [username, action, description, ip])
-    },
-  }
 }

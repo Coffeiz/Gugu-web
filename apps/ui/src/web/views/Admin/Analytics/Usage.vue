@@ -421,7 +421,7 @@ watch([excludeDev, includeByok], () => load(), { immediate: true })
 </script>
 
 <style scoped>
-.analytics-page { min-height: 100%; padding-bottom: 56px; }
+.analytics-page { min-height: 100%; padding-bottom: var(--admin-page-bottom); }
 
 
 
@@ -429,11 +429,11 @@ watch([excludeDev, includeByok], () => load(), { immediate: true })
 .section-label {
   font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em;
   color: rgba(255,255,255,0.3); text-transform: uppercase;
-  padding: 28px calc(var(--space-xl) + var(--space-md)) 10px;
+  padding: var(--admin-page-header-gap) var(--admin-page-inset) var(--space-sm);
   display: flex; align-items: baseline; gap: 10px;
 }
 .sl-hint { font-size: 10px; font-weight: 500; letter-spacing: 0; text-transform: none; color: rgba(255,255,255,0.22); }
-.section-label-row { justify-content: space-between; padding-right: calc(var(--space-xl) + var(--space-md)); }
+.section-label-row { justify-content: space-between; padding-right: var(--admin-page-inset); }
 .expand-btn {
   display: flex; align-items: center; gap: var(--space-xs);
   font-size: 11px; font-weight: 600; color: color-mix(in srgb, var(--action-primary-hover) 80%, transparent);
@@ -446,7 +446,7 @@ watch([excludeDev, includeByok], () => load(), { immediate: true })
 .expand-btn svg.open { transform: rotate(0deg); }
 
 .cards-grid {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-md); padding: 0 calc(var(--space-xl) + var(--space-md));
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-md); padding: 0 var(--admin-page-inset);
 }
 .cards-grid.col5 { grid-template-columns: repeat(5, 1fr); }
 
@@ -465,7 +465,7 @@ watch([excludeDev, includeByok], () => load(), { immediate: true })
 .card-lbl  { font-size: 11px; color: rgba(255,255,255,0.4); margin-top: 7px; }
 
 .charts-grid {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md); padding: 0 calc(var(--space-xl) + var(--space-md));
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md); padding: 0 var(--admin-page-inset);
 }
 .chart-card {
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
@@ -492,7 +492,7 @@ watch([excludeDev, includeByok], () => load(), { immediate: true })
 
 .chart-wrap { height: 180px; position: relative; overflow: hidden; }
 
-.tool-dist { padding: 0 calc(var(--space-xl) + var(--space-md)); display: flex; flex-direction: column; gap: var(--space-sm); }
+.tool-dist { padding: 0 var(--admin-page-inset); display: flex; flex-direction: column; gap: var(--space-sm); }
 .tool-bar-row { display: flex; align-items: center; gap: 10px; }
 .tool-name {
   width: 160px; flex-shrink: 0; font-size: 12px; color: rgba(255,255,255,0.55);
@@ -502,7 +502,7 @@ watch([excludeDev, includeByok], () => load(), { immediate: true })
 .tool-bar-fill  { height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--action-primary) 70%, transparent); transition: width 0.3s; }
 .tool-calls { width: 44px; flex-shrink: 0; text-align: right; font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.5); }
 
-.model-section { display: flex; gap: var(--space-xl); align-items: flex-start; padding: 0 calc(var(--space-xl) + var(--space-md)); }
+.model-section { display: flex; gap: var(--space-xl); align-items: flex-start; padding: 0 var(--admin-page-inset); }
 .model-donut-wrap { width: 160px; flex-shrink: 0; }
 .model-table {
   flex: 1; background: rgba(255,255,255,0.03);

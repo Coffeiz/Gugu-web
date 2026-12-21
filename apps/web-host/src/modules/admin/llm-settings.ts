@@ -1,3 +1,4 @@
+import { modelNetwork } from '@gugu/model-gateway'
 import { closeSync,existsSync,fsyncSync,openSync,renameSync,unlinkSync,writeFileSync } from 'node:fs'
 
 import { createHash,randomUUID } from 'node:crypto'
@@ -88,7 +89,7 @@ export function createAgentLlmConfigService(path: string, lock: ConfigFileLock, 
 /** 使用 Provider 的 DNS 固定、安全地址校验和禁止重定向的 Node 传输。 */
 export function createAdminProviderModelFetcher(options: { allowLocal: boolean; createTransport?: () => ProviderTransport & { close(): Promise<void> } }): AdminLlmPresetOptions['fetchModels'] {
   return async (baseUrl, provider, apiKey, apiFormat) => {
-    const transport = options.createTransport?.() ?? createNodeProviderTransport({ allowLocal: options.allowLocal, connectTimeoutMs: 8000 })
+    const transport = options.createTransport?.() ?? createNodeProviderTransport({ ...modelNetwork(process.env, 8000), allowLocal: options.allowLocal })
     try {
       const rows = await listProviderModels({ base_url: baseUrl, provider, api_key: apiKey, api_format: apiFormat,
         model: 'model-list', timeout_ms: 8000 }, { transport, digest: value => createHash('sha256').update(stableJson(value)).digest('hex') }, AbortSignal.timeout(8000))

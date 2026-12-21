@@ -1,6 +1,6 @@
 <template>
   <div class="feedback-page">
-    <div class="page-header">
+    <div class="page-header page-header--inset">
       <div class="page-title-block">
         <h2 class="page-title">{{ t('adminFeedback.title') }}</h2>
         <p class="page-desc">{{ t('adminFeedback.description') }}</p>
@@ -12,11 +12,10 @@
       :model-value="filter"
       :tabs="categoryTabs"
       :aria-label="t('adminFeedback.category')"
-      class="feedback-tabs"
       @update:model-value="changeFilter"
     />
 
-    <div class="feedback-list">
+    <div class="feedback-list admin-page-panels">
       <div v-if="loading && !items.length" class="admin-state admin-state--compact">{{ t('adminFeedback.loading') }}</div>
       <div v-else-if="!items.length" class="admin-state admin-state--compact">{{ t('adminFeedback.empty') }}</div>
       <div v-for="item in items" :key="item.id" class="feedback-item">
@@ -98,19 +97,13 @@ onMounted(load)
 <style scoped>
 .feedback-page {
   min-height: 100%;
-  padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md));
+  padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom);
   display: flex;
   flex-direction: column;
   gap: 0;
 }
 
-/* ── 页头 ── */
-.page-header { margin-bottom: calc(var(--space-lg) + var(--space-xs)); }
-
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
-
-/* ── 分类过滤 ── */
-.feedback-tabs { margin-bottom: var(--space-lg); }
 
 /* ── 反馈列表 ── */
 .feedback-list { display: flex; flex-direction: column; gap: 10px; flex: 1; }

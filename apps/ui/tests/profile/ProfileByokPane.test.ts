@@ -283,7 +283,7 @@ it('已连接服务器的桌面用户可在语音和生图下拉框选择预设�
   app = createApp(ProfileByokPane, { deviceApi })
   app.provide(hostModelsKey, {
     list: async kind => ({
-      defaultId: null, items: [{ id: 'preset:demo', provider: model.provider, model: kind === 'speech_to_text' ? model.model : '服务器-' + kind }],
+      defaultId: null, items: [{ id: 'preset:demo', provider: model.provider, model: kind === 'speech_to_text' ? model.model : '服务器-' + kind }, { id: 'preset:second', provider: model.provider, model: '备用模型' }],
     }),
     select,
   })
@@ -300,13 +300,53 @@ it('已连接服务器的桌面用户可在语音和生图下拉框选择预设�
       return popup!
     })
     if (kind === 'speech_to_text') {
-      expect(trigger.textContent).toContain('自定义配置')
-      expect(menu.textContent).toContain('自定义配置')
+      expect(trigger.textContent).toContain('本机配置')
+      expect(menu.textContent).toContain('本机配置')
       expect(menu.textContent).not.toContain('#2')
-      expect(menu.querySelectorAll('button')).toHaveLength(2)
+      expect(menu.querySelectorAll('button')).toHaveLength(3)
     }
     button(menu, kind === 'speech_to_text' ? model.model : '服务器-' + kind).click()
     await vi.waitFor(() => expect(select).toHaveBeenCalledWith(kind, 'preset:demo'))
     expect(root.textContent).toContain(model.model)
   }
+})
+
+it('单个服务器语音或生图预设复用云模型卡片，未启用时可以直接启用', async () => {
+  root = document.createElement('div')
+  document.body.appendChild(root)
+  const select = vi.fn(async () => {})
+  app = createApp(ProfileByokPane, { deviceApi })
+  app.provide(hostModelsKey, {
+    list: async kind => ({
+      defaultId: kind === 'speech_to_text' ? 'preset:demo' : null,
+      items: [{ id: 'preset:demo', provider: 'minimax', model: '服务器-' + kind }],
+    }),
+    select,
+  })
+  deviceApi.list.mockResolvedValue({ enabled: true, items: [], cloudVoice: { selected: true } })
+  app.use(i18n).mount(root)
+  await vi.waitFor(() => expect(root.querySelectorAll('.byok-cloud')).toHaveLength(2))
+  expect(root.querySelector('.byok-default-model')).toBeNull()
+  const [voice, image] = root.querySelectorAll('.byok-cloud')
+  expect(voice!.textContent).toContain('已启用')
+  expect(image!.textContent).toContain('服务器-image_generation')
+  button(image!, '启用').click()
+  await vi.waitFor(() => expect(select).toHaveBeenCalledWith('image_generation', 'preset:demo'))
+})
+
+it('桌面连接 WebHost 时区分同名管理员预设与账号个人模型，不误标为本机', async () => {
+  root = document.createElement('div')
+  document.body.appendChild(root)
+  const prefix = 'web_0123456789abcdef0123_'
+  const items = ['preset_demo', '12'].map(id => ({ id: prefix + id, provider: 'minimax', model: '同名模型' }))
+  app = createApp(ProfileByokPane, { deviceApi, capability: 'llm', defaultModelCatalog: { items, defaultId: prefix + '12' } })
+  app.use(i18n).mount(root)
+  await vi.waitFor(() => expect(root.querySelector('.byok-empty')).not.toBeNull())
+  const trigger = await vi.waitFor(() => button(root, '同名模型 · WebHost · 个人配置'))
+  trigger.click()
+  await nextTick()
+  const menu = document.querySelector('.popup-menu-host')!
+  expect(menu.textContent).toContain('WebHost · 管理员预设')
+  expect(menu.textContent).toContain('WebHost · 个人配置')
+  expect(menu.textContent).not.toMatch(/本机配置|#2/)
 })

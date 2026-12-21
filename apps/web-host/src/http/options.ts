@@ -76,7 +76,6 @@ import { registerSmtpProbeRoute } from '../modules/admin/smtp.js'
 import { registerAdminEmailTestRoute } from '../modules/admin/email.js'
 import { type AdminEmailPublishOperations } from '../modules/admin/email.js'
 import { type AdminEmailTranslateOptions } from '../modules/admin/email.js'
-import { type AdminPromptOptions } from '../modules/admin/prompts.js'
 import { type LlmPresetSelectionOptions } from '../modules/admin/llm.js'
 import { type LlmCapabilityOverrideOptions } from '../modules/admin/llm-probe.js'
 import { type LlmPresetMutationOptions } from '../modules/admin/llm-settings.js'
@@ -316,7 +315,6 @@ export interface WebUiOptions {
   adminSearchTest?: Omit<AdminSearchTestOptions, 'requireAdmin'>
   adminLlmPresets?: Omit<AdminLlmPresetOptions, 'requireAdmin'>
   adminLlmPresetList?: Omit<AdminLlmPresetReadOptions, 'requireAdmin'>
-  adminPrompts?: Omit<AdminPromptOptions, 'requireAdmin'>
   adminStorageSnapshots?: Omit<AdminStorageSnapshotOptions, 'requireAdmin'>
   adminUsers?: Omit<AdminUsersOptions, 'requireAdmin'>
   adminUserStatus?: Omit<AdminUserStatusRouteOptions, 'requireAdmin'>

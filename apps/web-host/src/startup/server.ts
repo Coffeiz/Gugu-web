@@ -17,10 +17,10 @@ import { loadConfig } from '../config.js'
 import { resolveConfigOverridePath } from '../adapters/config/config-override-file.js'
 import { hasProjectDeleteJournalSchema } from '../modules/undo/journal.js'
 import { checkPostgresBaseline, PostgresMigrationError } from '@gugu/database/postgres'
-import { migrateWebAgentPrompts, webAgentPromptRoot } from '../modules/agent/context/prompts.js'
+import { agentPromptDefaults } from '@gugu/core/agent/context/prompts'
 import { hasProjectExpiryJournalSchema } from '../modules/projects/lifecycle/expiry.js'
 import { createRedisEventPublisher } from '../adapters/cache/redis-events.js'
-import { createAdminAuth, createAdminPromptOptions } from './admin.js'
+import { createAdminAuth } from './admin.js'
 import { createPool } from './postgres.js'
 import { booleanSetting } from './settings.js'
 import { createWebUiApp } from './app.js'
@@ -51,8 +51,6 @@ export async function startScheduledTaskWorker(env: NodeJS.ProcessEnv = process.
 async function startHost(env: NodeJS.ProcessEnv, schedulerOnly: boolean) {
   const configOverridePath = resolveConfigOverridePath(env)
   const config = loadConfig(env, configOverridePath)
-  const promptRoot = webAgentPromptRoot(config.storageLocalPath)
-  await migrateWebAgentPrompts(promptRoot)
   const report = createWebRuntimeLog(config.logFile)
   const gatewayLog = createWebRuntimeLog(config.logFile, 'gateway')
   const ownership = readImRuntimeOwnership(env)
@@ -72,7 +70,6 @@ async function startHost(env: NodeJS.ProcessEnv, schedulerOnly: boolean) {
       isReady: async () => false,
       adminAuth: createAdminAuth(pool, config),
       adminUpdateMode: resolveAdminUpdateMode(env.GUGU_UPDATE_DEPLOYMENT_MODE),
-      adminPrompts: createAdminPromptOptions(pool, config.storageLocalPath),
       adminConfig: config.configOverridePath ? { path: config.configOverridePath, env } : undefined,
       adminLlmPresetList: config.configOverridePath ? { read: createAdminLlmPresetReader(config.configOverridePath) } : undefined,
       adminEmailTranslate: config.configOverridePath ? { translate: createAdminEmailTranslator(env, config.configOverridePath) } : undefined,
@@ -162,7 +159,7 @@ async function startHost(env: NodeJS.ProcessEnv, schedulerOnly: boolean) {
       if (ownership.runtime === 'node') imDeliveryPool = createPool(config, 4)
       const gateway = createNodeImHostRuntime({ pool, deliveryPool: imDeliveryPool ?? pool, core, redisUrl: config.redisUrl,
         secretKey: config.secretKey, storageRoot: config.storageLocalPath, configOverridePath, environment: env,
-        promptRoot, publicAppUrl: config.publicAppUrl, ownership, mcpRuntime: sharedMcp, imOwnerTools: web.imOwnerTools, registerImSubagentParentBinder: web.registerImSubagentParentBinder, mcpDirectory: web.imMcpDirectory,
+        promptRoot: agentPromptDefaults, publicAppUrl: config.publicAppUrl, ownership, mcpRuntime: sharedMcp, imOwnerTools: web.imOwnerTools, registerImSubagentParentBinder: web.registerImSubagentParentBinder, mcpDirectory: web.imMcpDirectory,
         filesystemAuthorization: web.imFilesystemAuthorization, harnessSandbox: web.imHarnessSandbox,
         automaticModeEnabled: config.workspaceRuntimeSettings.automaticModeEnabled,
         runAgent: web.runAgent, observation: web.loopScopeTrace?.forSource('im'), log: web.agentRunLog,

@@ -1,3 +1,4 @@
+import { modelNetwork } from '@gugu/model-gateway'
 import type { Pool } from 'pg'
 import { agentDispatchReadyChannel, createAgentRunStateReader, createAgentRuntime, createAgentRuntimeWithContextFactory, type AgentRuntimeOptions, type AgentRuntimeContextFactoryOptions, type CanonicalRunContext, type RunIdentity } from '@gugu/core/agent'
 import { createNodeProviderTransportFactory } from '@gugu/core/providers/node'
@@ -53,7 +54,7 @@ function persistentResources(options: Omit<PersistentAgentRuntimeOptions, 'conte
     provider: {
       ...options.provider,
       ...(!options.provider.transport && !options.provider.createTransport && !options.provider.transportFactory
-        ? { transportFactory: createNodeProviderTransportFactory() } : {}),
+        ? { transportFactory: createNodeProviderTransportFactory(modelNetwork(process.env)) } : {}),
     },
     runtime: {
       ...options.runtime,

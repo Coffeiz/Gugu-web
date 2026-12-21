@@ -339,7 +339,7 @@ onUnmounted(() => {
 
 .toolbar {
   display: flex; align-items: center; gap: var(--space-xs);
-  padding: 18px calc(var(--space-xl) + var(--space-md)) 0; flex-shrink: 0;
+  padding: var(--admin-page-header-gap) var(--admin-page-inset) 0; flex-shrink: 0;
 }
 .toolbar-count { font-size: 12px; color: rgba(255,255,255,0.3); }
 .debug-search {
@@ -363,7 +363,7 @@ onUnmounted(() => {
 .live-dot.connected { background: rgba(100,200,160,0.9); box-shadow: 0 0 6px rgba(100,200,160,0.5); }
 
 .log-table-wrap {
-  flex: 1; padding: 14px calc(var(--space-xl) + var(--space-md)) var(--space-xl); overflow-y: auto; min-height: 0;
+  flex: 1; padding: var(--admin-page-panel-gap) var(--admin-page-inset) var(--admin-page-bottom); overflow-y: auto; min-height: 0;
 }
 </style>
 

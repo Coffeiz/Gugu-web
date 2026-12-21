@@ -38,7 +38,8 @@ static void ExecuteNotificationWork(napi_env env, void *data) {
   if (work->request) {
     [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
                           completionHandler:^(BOOL granted, NSError *error) {
-      result = granted ? "granted" : "denied";
+      // 请求失败不代表用户拒绝，保留重新请求的入口。
+      result = error ? "default" : (granted ? "granted" : "denied");
       dispatch_semaphore_signal(semaphore);
     }];
   } else {
