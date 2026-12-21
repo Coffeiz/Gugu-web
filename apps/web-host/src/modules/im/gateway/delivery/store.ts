@@ -79,9 +79,9 @@ export async function withPostgresImDeliveryStore<T>(pool: Pick<Pool, 'connect'>
     await assertLease(identity)
     // 明确会话归属后才建立出站游标；不创建Agent运行或改变其状态。
     await query(`INSERT INTO gugu_im_run_delivery(user_id,session_id,run_id)
-      SELECT s.user_id,s.id,$3 FROM conversation_sessions s WHERE s.user_id=$1 AND s.id=$2
+      SELECT s.user_id,s.id,$3 FROM agent_sessions s WHERE s.user_id=$1 AND s.id=$2
       ON CONFLICT(user_id,session_id,run_id) DO NOTHING`, values)
-    const owned = `FROM gugu_im_run_delivery d JOIN conversation_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
+    const owned = `FROM gugu_im_run_delivery d JOIN agent_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
       WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3`
     const receipts: ImDeliverySession = {
       cursor: target => operation(target, async () => {
@@ -118,7 +118,7 @@ export async function withPostgresImDeliveryStore<T>(pool: Pick<Pool, 'connect'>
           const updated = await query(`WITH accepted AS (
             UPDATE gugu_im_delivery_receipts r SET state='accepted'
               WHERE r.user_id=$1 AND r.session_id=$2 AND r.run_id=$3 AND r.delivery_key=$4 AND r.attempt_id=$5 AND r.state='pending'
-                AND EXISTS(SELECT 1 FROM conversation_sessions s WHERE s.id=r.session_id AND s.user_id=r.user_id)
+                AND EXISTS(SELECT 1 FROM agent_sessions s WHERE s.id=r.session_id AND s.user_id=r.user_id)
               RETURNING r.user_id,r.session_id,r.run_id,r.delivery_key,r.attempt_id
           ) INSERT INTO gugu_im_accepted_delivery_facts(user_id,session_id,run_id,delivery_key,attempt_id,scope_hash,event_sequence,final_event_sequence,final_confirmed_at,nonce,payload)
             SELECT user_id,session_id,run_id,delivery_key,attempt_id,$6,$7,$8,CASE WHEN $8::bigint IS NOT NULL THEN clock_timestamp() END,$9,$10 FROM accepted RETURNING delivery_key`,
@@ -129,7 +129,7 @@ export async function withPostgresImDeliveryStore<T>(pool: Pick<Pool, 'connect'>
         }
         const updated = await query(`UPDATE gugu_im_delivery_receipts r SET state=$6
           WHERE r.user_id=$1 AND r.session_id=$2 AND r.run_id=$3 AND r.delivery_key=$4 AND r.attempt_id=$5 AND r.state='pending'
-            AND EXISTS(SELECT 1 FROM conversation_sessions s WHERE s.id=r.session_id AND s.user_id=r.user_id)
+            AND EXISTS(SELECT 1 FROM agent_sessions s WHERE s.id=r.session_id AND s.user_id=r.user_id)
           RETURNING r.delivery_key`, [...values, key, attempt, result])
         if (updated.rowCount !== 1) throw new ImDeliveryStoreError('conflict')
         attempts.delete(key)
@@ -143,7 +143,7 @@ export async function withPostgresImDeliveryStore<T>(pool: Pick<Pool, 'connect'>
             AND r.user_id=f.user_id AND r.session_id=f.session_id AND r.run_id=f.run_id AND r.delivery_key=f.delivery_key
             AND r.state='accepted' AND r.attempt_id=f.attempt_id AND r.fingerprint=$5 AND f.scope_hash=$7
             AND f.event_sequence<=$6 AND (f.final_event_sequence IS NULL OR f.final_event_sequence=$6)
-            AND EXISTS(SELECT 1 FROM conversation_sessions s WHERE s.id=f.session_id AND s.user_id=f.user_id)
+            AND EXISTS(SELECT 1 FROM agent_sessions s WHERE s.id=f.session_id AND s.user_id=f.user_id)
           RETURNING f.delivery_key`,[...values,key,fingerprint,event.sequence,ledger.scopeHash])
         // 旧收据无证据不伪造送达时间或正文；明确留作不完整覆盖。
         if (updated.rowCount !== 1) {
@@ -157,7 +157,7 @@ export async function withPostgresImDeliveryStore<T>(pool: Pick<Pool, 'connect'>
         if (!Number.isSafeInteger(expected) || expected < 0 || next !== expected + 1 || !Number.isSafeInteger(next)) throw new TypeError('IM 投递游标无效')
         const updated = await query(`UPDATE gugu_im_run_delivery d SET cursor=$5
           WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3 AND d.cursor=$4
-            AND EXISTS(SELECT 1 FROM conversation_sessions s WHERE s.id=d.session_id AND s.user_id=d.user_id)
+            AND EXISTS(SELECT 1 FROM agent_sessions s WHERE s.id=d.session_id AND s.user_id=d.user_id)
           RETURNING d.cursor`, [...values, expected, next])
         if (updated.rowCount !== 1) throw new ImDeliveryStoreError('conflict')
       }),

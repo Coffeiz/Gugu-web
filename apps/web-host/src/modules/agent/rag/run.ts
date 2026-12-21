@@ -44,7 +44,7 @@ export function createWebAgentMemoryAuthorizer(
       || (scope.id && scope.id.toLowerCase() !== bound.ownerId.toLowerCase()))))) return false
 
     const active = await pool.query<{ active_run_id: string }>(
-      `SELECT active_run_id FROM conversation_sessions WHERE user_id=$1 AND id=$2 AND active_run_id=$3`,
+      `SELECT active_run_id FROM agent_sessions WHERE user_id=$1 AND id=$2 AND active_run_id=$3`,
       [bound.ownerId, bound.sessionId, bound.runId],
     )
     signal.throwIfAborted()
@@ -79,7 +79,7 @@ export function createPostgresAgentMemorySnapshotReader(pool: Pick<Pool, 'query'
     if (!sameRun(identity, bound)) throw new Error('Agent RAG 运行身份不匹配')
 
     const result = await pool.query<{ active_run_id: string | null; context_epoch: number; session_context: unknown }>(
-      `SELECT active_run_id,context_epoch,session_context FROM conversation_sessions
+      `SELECT active_run_id,context_epoch,session_context FROM agent_sessions
        WHERE user_id=$1 AND id=$2 AND active_run_id=$3`,
       [bound.ownerId, bound.sessionId, bound.runId],
     )

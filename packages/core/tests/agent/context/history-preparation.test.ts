@@ -5,7 +5,7 @@ import { buildRunRagContext,canonicalToolRound,compactContext,formatAttachmentRe
 const identity = { ownerId: 'owner', sessionId: 'session' }
 const user = (content: string): CanonicalMessage => ({ role: 'user', content })
 function row(id: number, extra: Partial<PersistedHistoryRow> = {}): PersistedHistoryRow {
-  return { ...identity, id: String(id), conversationSeq: id, role: 'user', content: `消息${id}`, ...extra }
+  return { ...identity, id: String(id), messageSeq: id, role: 'user', content: `消息${id}`, ...extra }
 }
 function ports(): PreparationPorts {
   let id = 0
@@ -188,7 +188,7 @@ describe('历史加载的水位、所有权与顺序', () => {
     const selected = selectSessionHistory(identity, rows, baseline)
     expect(selected.effectiveBaselineSeq).toBe(expected)
     expect(selected.rows[0]!.role).toBe('summary')
-    expect(selected.rows.slice(1).every(item => item.conversationSeq > expected)).toBe(true)
+    expect(selected.rows.slice(1).every(item => item.messageSeq > expected)).toBe(true)
   })
   it('连续正文无100/500条上限，不恢复尚未消费的早落库用户', () => {
     const rows = Array.from({ length: 601 }, (_, index) => row(index + 1))

@@ -25,7 +25,7 @@ test('项目工作区关联检查 owner、保留文件，并通过项目概览�
       id integer, user_id uuid, name text, directory_name text, deleted_at timestamptz, UNIQUE (id,user_id));
       CREATE TABLE workspaces (id integer PRIMARY KEY, user_id uuid, directory_id integer, project_id integer,
         name text, kind text, enabled boolean, is_default boolean DEFAULT FALSE, updated_at timestamptz DEFAULT now());
-      CREATE TABLE conversation_sessions (id integer, user_id uuid, workspace_id integer)`)
+      CREATE TABLE agent_sessions (id integer, user_id uuid, workspace_id integer)`)
     await projectWorkspaces.apply(pool)
     await pool.query('ALTER TABLE project_workspace_directories ADD COLUMN active boolean NOT NULL DEFAULT FALSE')
     const owner = randomUUID(), other = randomUUID()

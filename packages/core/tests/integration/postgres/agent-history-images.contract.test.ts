@@ -13,11 +13,11 @@ it('历史图片两阶段读取按 owner 与用户消息限制，膨胀时不传
   const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}` })
   const db = new Kysely<any>({ dialect: new PostgresDialect({ pool }) })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,provider_image_content json)`)
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1),(2,$2)', [owner, other])
+    await pool.query(`CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,provider_image_content json)`)
+    await pool.query('INSERT INTO agent_sessions VALUES (1,$1),(2,$2)', [owner, other])
     const content = [{ type: 'text', text: '合成' }, { type: 'image', source: { type: 'base64', data: 'synthetic' } }]
-    await pool.query(`INSERT INTO conversation_messages VALUES (1,1,'user',$1),(2,2,'user',$1),(3,1,'assistant',$1),(4,1,'user',NULL),(5,1,'user','null'),(6,1,'user','{"type":"image"}')`, [JSON.stringify(content)])
+    await pool.query(`INSERT INTO agent_messages VALUES (1,1,'user',$1),(2,2,'user',$1),(3,1,'assistant',$1),(4,1,'user',NULL),(5,1,'user','null'),(6,1,'user','{"type":"image"}')`, [JSON.stringify(content)])
     const read = createSqlPostgresHistoryImages(db), identity = { ownerId: owner, sessionId: '1' }
     const sizes = await read.readSizes(identity, ['1','2','3','4','5','6','7'])
     expect([...sizes.keys()].sort()).toEqual(['1','5','6'])
@@ -27,7 +27,7 @@ it('历史图片两阶段读取按 owner 与用户消息限制，膨胀时不传
     expect((await read.readPayloads({ ownerId: other, sessionId: '1' }, ['1'])).size).toBe(0)
     const signal = new AbortController(); signal.abort(new Error('合成取消'))
     await expect(read.readSizes(identity, ['1'], signal.signal)).rejects.toThrow('合成取消')
-    await pool.query("UPDATE conversation_messages SET provider_image_content=json_build_array(json_build_object('type','image','data',repeat('x', $1))) WHERE id=1", [8 * 1024 * 1024])
+    await pool.query("UPDATE agent_messages SET provider_image_content=json_build_array(json_build_object('type','image','data',repeat('x', $1))) WHERE id=1", [8 * 1024 * 1024])
     let observed: readonly Record<string, unknown>[] = []
     const checked = createSqlPostgresHistoryImages(db.withPlugin({ transformQuery(args) { return args.node }, async transformResult(args) { observed = args.result.rows as readonly Record<string, unknown>[]; return args.result } }))
     await expect(checked.readPayloads(identity, ['1'])).rejects.toMatchObject({ code: 'storage_error', message: '历史图片快照超过读取上限' })

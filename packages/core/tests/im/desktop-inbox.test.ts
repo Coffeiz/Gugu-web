@@ -35,7 +35,7 @@ it('QQ 群聊保存已确认的 Bot 身份并仅在历史展示映射提及', as
         groupSender: { id: 'sender', name: '小北', botId: 'synthetic-bot',
           otherBotNames: [{ id: 'other-bot', name: '小南' }] } })
       const stored = await sql<{ content: string; platform_bot_user_id: string }>`SELECT content,platform_bot_user_id
-        FROM conversation_messages WHERE session_id=${incoming.sessionId} AND role='user'`.execute(runtime.db)
+        FROM agent_messages WHERE session_id=${incoming.sessionId} AND role='user'`.execute(runtime.db)
       expect(stored.rows[0]).toEqual({ content: text, platform_bot_user_id: 'synthetic-bot' })
       const history = await readDesktopAgentHistoryPage(runtime.db, ownerId, incoming.sessionId)
       expect(history.messages.find(message => message.role === 'user')).toMatchObject({
@@ -100,7 +100,7 @@ it('重启后为同一收件恢复原会话和消息标识，隔离其他连接'
     await sql`INSERT INTO agent_interaction_bindings VALUES
       (${owner},${first.sessionId},${key.runId},'interaction','tool',1)`.execute(db)
     // 等待交互期间会话指针可能清空，IM 收件仍持有对原运行的绑定。
-    await sql`UPDATE conversation_sessions SET active_run_id=NULL WHERE id=${first.sessionId}`.execute(db)
+    await sql`UPDATE agent_sessions SET active_run_id=NULL WHERE id=${first.sessionId}`.execute(db)
     const secretLookup = { ...connection, action: 'has-private-secret' }
     expect(await desktopImPrompt(db, opened.ownerId, secretLookup)).toEqual({ pending: false })
     await sql`UPDATE interaction_prompts SET schema_json=${JSON.stringify({
@@ -272,14 +272,14 @@ it('桌面收件与附件暂存原子提交，重复收件不创建附件', asyn
         session_id: prepared.sessionId, message: '测试', client_message_id: prepared.clientId, attachments: [attachment.attachId],
       })
       expect(await store.forSession(ownerId, prepared.sessionId)).toEqual([attachment.attachId])
-      const { rows: [message] } = await sql<{ files: string }>`SELECT files FROM conversation_messages
+      const { rows: [message] } = await sql<{ files: string }>`SELECT files FROM agent_messages
         WHERE session_id=${prepared.sessionId} AND client_message_id=${prepared.clientId}`.execute(runtime.db)
       expect(JSON.parse(message!.files)).toMatchObject([{ attach_id: attachment.attachId, quoted: true }])
 
       expect(await readDesktopImAttachmentReference(runtime.db, ownerId, reference)).toMatchObject({ attachId: attachment.attachId })
-      await sql`UPDATE conversation_sessions SET chat_type=NULL WHERE id=${prepared.sessionId}`.execute(runtime.db)
+      await sql`UPDATE agent_sessions SET chat_type=NULL WHERE id=${prepared.sessionId}`.execute(runtime.db)
       const { rows: [previous] } = await sql<{ id: number }>`
-        INSERT INTO conversation_messages(session_id,conversation_seq,role,content,created_at)
+        INSERT INTO agent_messages(session_id,message_seq,role,content,created_at)
         VALUES (${prepared.sessionId},0,'user','测试历史附件',CURRENT_TIMESTAMP) RETURNING id`.execute(runtime.db)
       await sql`UPDATE chat_attachments SET message_id=${previous!.id} WHERE attach_id=${attachment.attachId}`.execute(runtime.db)
       const delivery = (action: Parameters<typeof desktopImAttachmentDelivery>[3]) =>
@@ -349,7 +349,7 @@ it('桌面群收件保留群会话类型，并拒绝复用为私聊', async () =
       expect(await readPendingDesktopImConnection(runtime.db, ownerId, { platform: 'qq', after: connection.connectionId }))
         .toBeNull()
       const group = await prepareDesktopImEvent(runtime.db, ownerId, { ...connection, chatType: 'group' })
-      const { rows } = await sql`SELECT chat_type FROM conversation_sessions WHERE id=${group?.sessionId}`.execute(runtime.db)
+      const { rows } = await sql`SELECT chat_type FROM agent_sessions WHERE id=${group?.sessionId}`.execute(runtime.db)
       expect(rows).toEqual([{ chat_type: 'group' }])
       await expect(prepareDesktopImEvent(runtime.db, ownerId, connection)).rejects.toMatchObject({ code: 'conflict' })
     } finally { await runtime.close() }
@@ -403,7 +403,7 @@ it('仅记录的群消息只写一条历史，切到回应模式后重放也不�
       expect(history.messages).toMatchObject([{ text: event.text, quotedText: event.quotedText }])
       await admitDesktopImEvent(runtime.db, ownerId, { ...event, sealedEvent: 'AQ==' })
       expect(await readPendingDesktopImConnection(runtime.db, ownerId, { platform: 'qq' })).toBeNull()
-      const { rows } = await sql`SELECT role,content FROM conversation_messages`.execute(runtime.db)
+      const { rows } = await sql`SELECT role,content FROM agent_messages`.execute(runtime.db)
       expect(rows).toEqual([{ role: 'user', content: '测试群记录' }])
       const attachment = { attachId: 'a'.repeat(32), name: '测试图片', ext: 'png', mime: 'image/png', size: 100, voice: false }
       const image = { ...event, eventKey: 'e'.repeat(64), text: '', attachments: [attachment] }
@@ -411,17 +411,17 @@ it('仅记录的群消息只写一条历史，切到回应模式后重放也不�
       expect(await recordDesktopImGroupMessage(runtime.db, ownerId, image)).toBe(false)
       const stored = await createDesktopChatAttachmentStore(runtime.db).download(ownerId, attachment.attachId)
       expect(stored).toMatchObject({ name: '测试图片', mime: 'image/png' })
-      const saved = await sql<{ files: string }>`SELECT files FROM conversation_messages WHERE content=''`.execute(runtime.db)
+      const saved = await sql<{ files: string }>`SELECT files FROM agent_messages WHERE content=''`.execute(runtime.db)
       expect(saved.rows.map(row => JSON.parse(row.files))).toEqual([[expect.objectContaining({ attach_id: attachment.attachId })]])
       const other = { ...event, connectionId: 'f'.repeat(64), text: '测试其他群' }
       await recordDesktopImGroupMessage(runtime.db, ownerId, other)
       const session = (await sql<{ session_id: number }>`SELECT session_id FROM desktop_im_sessions
         WHERE connection_id=${event.connectionId}`.execute(runtime.db)).rows[0]!
-      const batch = (await sql<{ id: number }>`INSERT INTO conversation_batches(session_id,version,run_id,round_id,digest,created_at)
+      const batch = (await sql<{ id: number }>`INSERT INTO agent_message_batches(session_id,version,run_id,round_id,digest,created_at)
         VALUES(${session.session_id},'v1','technical','round-1','synthetic','2026-01-01T00:00:00Z') RETURNING id`.execute(runtime.db)).rows[0]!
-      await sql`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,canonical_batch_id,created_at)
+      await sql`INSERT INTO agent_messages(session_id,message_seq,role,content,canonical_batch_id,created_at)
         VALUES(${session.session_id},3,'user','测试内部工具回执',${batch.id},'2026-01-01T00:00:00Z')`.execute(runtime.db)
-      await sql`UPDATE conversation_sessions SET last_message_seq=3 WHERE id=${session.session_id}`.execute(runtime.db)
+      await sql`UPDATE agent_sessions SET last_message_seq=3 WHERE id=${session.session_id}`.execute(runtime.db)
       const incoming = { ...event, eventKey: '1'.repeat(64), sealedEvent: 'AQ==' }
       await admitDesktopImEvent(runtime.db, ownerId, incoming)
       await admitDesktopImEvent(runtime.db, ownerId, { ...incoming, eventKey: '3'.repeat(64), sealedEvent: 'Ag==' })
@@ -507,9 +507,9 @@ it('飞书和 Telegram 的延迟 ASK 复用被动历史消息，不重复追加�
           session_id: prepared.sessionId, message: text, client_message_id: prepared.clientId,
           groupSender: { id: 'member', name: '小北' }, resumePassiveMessage: true,
         })
-        const messages = await sql<{ content: string; conversation_seq: number }>`SELECT content,conversation_seq
-          FROM conversation_messages WHERE session_id=${prepared.sessionId} ORDER BY conversation_seq`.execute(runtime.db)
-        expect(messages.rows).toEqual([{ content: text, conversation_seq: 1 }])
+        const messages = await sql<{ content: string; message_seq: number }>`SELECT content,message_seq
+          FROM agent_messages WHERE session_id=${prepared.sessionId} ORDER BY message_seq`.execute(runtime.db)
+        expect(messages.rows).toEqual([{ content: text, message_seq: 1 }])
         expect(await desktopImGroupRunEvent(runtime.db, identity)).toMatchObject({ platform, eventKey, connectionId })
         expect(await resumeDesktopImPendingAsk(runtime.db, ownerId, { platform, connectionId, eventKey,
           sealedEvent: 'AQ==', ownerPlatformUserId: 'owner', platformUserId: 'member', text })).toBe(false)
@@ -593,19 +593,19 @@ it('/new 拒绝重置运行中的 IM 会话，空闲时清除旧对话并保留�
       if (!event) throw new Error('收件未准备')
       const { sessionId } = event
       const workspace = { workspace_id: 'desktop:11111111-1111-4111-8111-111111111111' }
-      await sql`UPDATE conversation_sessions SET session_context=${JSON.stringify({ workspace_binding: workspace, goal_text: '旧目标' })},
+      await sql`UPDATE agent_sessions SET session_context=${JSON.stringify({ workspace_binding: workspace, goal_text: '旧目标' })},
         summary='旧摘要',active_run_id='active',execution_state='running' WHERE id=${sessionId}`.execute(runtime.db)
-      await sql`INSERT INTO conversation_messages (session_id,conversation_seq,role,content,created_at)
+      await sql`INSERT INTO agent_messages (session_id,message_seq,role,content,created_at)
         VALUES (${sessionId},1,'user','旧消息',CURRENT_TIMESTAMP)`.execute(runtime.db)
       const reset = () => runtime.db.transaction().execute(tx => resetAgentSessionContext(tx, 'sqlite', ownerId, sessionId))
       expect(await reset()).toBeNull()
-      await sql`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle' WHERE id=${sessionId}`.execute(runtime.db)
+      await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle' WHERE id=${sessionId}`.execute(runtime.db)
       expect(await reset()).toEqual([])
-      const state = (await sql<{ summary: string; session_context: string }>`SELECT summary,session_context FROM conversation_sessions
+      const state = (await sql<{ summary: string; session_context: string }>`SELECT summary,session_context FROM agent_sessions
         WHERE id=${sessionId}`.execute(runtime.db)).rows[0]!
       expect(state.summary).toBe('')
       expect(JSON.parse(state.session_context)).toEqual({ workspace_binding: workspace })
-      expect((await sql`SELECT id FROM conversation_messages WHERE session_id=${sessionId}`.execute(runtime.db)).rows).toEqual([])
+      expect((await sql`SELECT id FROM agent_messages WHERE session_id=${sessionId}`.execute(runtime.db)).rows).toEqual([])
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
@@ -649,14 +649,14 @@ it('删除工作区登记只解除匹配的会话绑定并使快照失效', asyn
         await admitDesktopImEvent(runtime.db, ownerId, connection)
         const event = await prepareDesktopImEvent(runtime.db, ownerId, connection)
         if (!event) throw new Error('收件未准备')
-        await sql`UPDATE conversation_sessions SET session_context=${JSON.stringify({
+        await sql`UPDATE agent_sessions SET session_context=${JSON.stringify({
           workspace_binding: { directory_id: id }, goal_text: '保留目标',
         })},snapshot_hash='旧快照' WHERE id=${event.sessionId}`.execute(runtime.db)
       }
       await clearDesktopWorkspaceBindings(runtime.db, ownerId, ids[0]!)
       await clearDesktopWorkspaceBindings(runtime.db, ownerId, ids[0]!)
       const { rows } = await sql<{ session_context: string; snapshot_hash: string | null }>`
-        SELECT session_context,snapshot_hash FROM conversation_sessions ORDER BY id`.execute(runtime.db)
+        SELECT session_context,snapshot_hash FROM agent_sessions ORDER BY id`.execute(runtime.db)
       expect(JSON.parse(rows[0]!.session_context)).toEqual({ goal_text: '保留目标' })
       expect(rows[0]!.snapshot_hash).toBeNull()
       expect(JSON.parse(rows[1]!.session_context).workspace_binding.directory_id).toBe(ids[1])

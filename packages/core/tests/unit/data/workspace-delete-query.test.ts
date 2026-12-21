@@ -18,7 +18,7 @@ function runtime() { return createKyselyWorkspaceDeletionRuntime(db, 'sqlite') }
 function deleter() { return createWorkspaceDeleter(runtime()) }
 function rows(table: string) { return native.prepare(`SELECT * FROM ${table} ORDER BY id`).all() }
 function snapshot() {
-  return Object.fromEntries(['workspaces', 'conversation_sessions', 'scheduled_tasks', 'file_sync_bindings', 'terminal_sessions', 'projects', 'rag_index_jobs'].map(table => [table, rows(table)]))
+  return Object.fromEntries(['workspaces', 'agent_sessions', 'scheduled_tasks', 'file_sync_bindings', 'terminal_sessions', 'projects', 'rag_index_jobs'].map(table => [table, rows(table)]))
 }
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'gugu-workspace-delete-'))
@@ -27,7 +27,7 @@ beforeEach(async () => {
   native.exec(`
     CREATE TABLE projects(id INTEGER PRIMARY KEY,name TEXT);
     CREATE TABLE workspaces(id INTEGER PRIMARY KEY,user_id TEXT,project_id INTEGER REFERENCES projects(id));
-    CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT,workspace_id INTEGER REFERENCES workspaces(id) ON DELETE SET NULL);
+    CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT,workspace_id INTEGER REFERENCES workspaces(id) ON DELETE SET NULL);
     CREATE TABLE scheduled_tasks(id INTEGER PRIMARY KEY,user_id TEXT,workspace_id INTEGER REFERENCES workspaces(id) ON DELETE SET NULL,event_id INTEGER,enabled INTEGER);
     CREATE TABLE file_sync_bindings(id INTEGER PRIMARY KEY,user_id TEXT,workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE);
     CREATE TABLE terminal_sessions(id INTEGER PRIMARY KEY,owner_id TEXT,workspace_id INTEGER REFERENCES workspaces(id) ON DELETE SET NULL,running INTEGER);
@@ -37,7 +37,7 @@ beforeEach(async () => {
   native.prepare('INSERT INTO projects VALUES (?,?)').run(9, '保留项目')
   const workspace = native.prepare('INSERT INTO workspaces VALUES (?,?,9)')
   workspace.run(1, key(owner)); workspace.run(2, key(other)); workspace.run(3, key(owner))
-  const session = native.prepare('INSERT INTO conversation_sessions VALUES (?,?,?)')
+  const session = native.prepare('INSERT INTO agent_sessions VALUES (?,?,?)')
   session.run(11, key(owner), 1); session.run(12, key(other), 1); session.run(13, key(owner), 3); session.run(14, key(other), 2)
   const task = native.prepare('INSERT INTO scheduled_tasks VALUES (?,?,?,?,1)')
   task.run(21, key(owner), 1, null); task.run(22, key(owner), 1, 7); task.run(23, key(other), 1, null)
@@ -54,7 +54,7 @@ describe('工作区删除真实SQLite事务与单列FK副作用', () => {
   it('只主动停用owner普通任务，关联提醒和错误owner引用仅由FK解绑，不触及父资源或文件', async () => {
     expect(await deleter()(owner.toUpperCase(), 1)).toEqual({ ok: true, workspaceId: 1 })
     expect(rows('workspaces')).toEqual([{ id: 2, user_id: key(other), project_id: 9 }, { id: 3, user_id: key(owner), project_id: 9 }])
-    expect(rows('conversation_sessions')).toEqual([
+    expect(rows('agent_sessions')).toEqual([
       { id: 11, user_id: key(owner), workspace_id: null }, { id: 12, user_id: key(other), workspace_id: null },
       { id: 13, user_id: key(owner), workspace_id: 3 }, { id: 14, user_id: key(other), workspace_id: 2 },
     ])
@@ -78,7 +78,7 @@ describe('工作区删除真实SQLite事务与单列FK副作用', () => {
       await tx.detachSessions(owner, 1)
       await tx.disableOrdinaryTasks(owner, 1)
     })
-    expect(rows('conversation_sessions')).toContainEqual({ id: 12, user_id: key(other), workspace_id: 1 })
+    expect(rows('agent_sessions')).toContainEqual({ id: 12, user_id: key(other), workspace_id: 1 })
     expect(rows('scheduled_tasks')).toContainEqual({ id: 23, user_id: key(other), workspace_id: 1, event_id: null, enabled: 1 })
     expect(rows('scheduled_tasks')).toContainEqual({ id: 22, user_id: key(owner), workspace_id: 1, event_id: 7, enabled: 1 })
     expect(native.prepare("SELECT user_id,source_type,source_id,generation FROM rag_index_jobs").all()).toEqual([

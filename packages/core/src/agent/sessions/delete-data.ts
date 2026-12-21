@@ -22,13 +22,13 @@ export function deleteAgentSessionLocked(client: PoolClient, ownerId: string, se
 
 async function deleteSession(tx: Kysely<any>, rawOwnerId: string, sessionId: number) {
   const ownerId = dataContext(rawOwnerId).ownerId
-  const session = (await sql`SELECT id FROM conversation_sessions WHERE user_id=${ownerId} AND id=${sessionId} FOR UPDATE`.execute(tx)).rows[0]
+  const session = (await sql`SELECT id FROM agent_sessions WHERE user_id=${ownerId} AND id=${sessionId} FOR UPDATE`.execute(tx)).rows[0]
   if (!session) return null
 
   const rows = await sql<{ storage_key: string }>`
     SELECT DISTINCT a.storage_key
     FROM chat_attachments a
-    JOIN conversation_messages m ON m.id=a.message_id
+    JOIN agent_messages m ON m.id=a.message_id
     WHERE a.user_id=${ownerId} AND m.session_id=${sessionId}
     ORDER BY a.storage_key
   `.execute(tx)
@@ -60,11 +60,11 @@ async function deleteSession(tx: Kysely<any>, rawOwnerId: string, sessionId: num
   await sql`
     DELETE FROM chat_attachments
     WHERE user_id=${ownerId} AND message_id IN (
-      SELECT id FROM conversation_messages WHERE session_id=${sessionId}
+      SELECT id FROM agent_messages WHERE session_id=${sessionId}
     )
   `.execute(tx)
-  await sql`DELETE FROM conversation_messages WHERE session_id=${sessionId}`.execute(tx)
-  await sql`DELETE FROM conversation_sessions WHERE id=${sessionId} AND user_id=${ownerId}`.execute(tx)
+  await sql`DELETE FROM agent_messages WHERE session_id=${sessionId}`.execute(tx)
+  await sql`DELETE FROM agent_sessions WHERE id=${sessionId} AND user_id=${ownerId}`.execute(tx)
   return { storageKeys }
 }
 
@@ -81,18 +81,18 @@ export async function resetAgentSessionContext(tx: Kysely<Database>, backend: 'p
     ? sql`CASE WHEN json_valid(session_context) AND json_type(session_context,'$.workspace_binding')='object'
       THEN json_object('workspace_binding',json_extract(session_context,'$.workspace_binding')) ELSE NULL END`
     : sql`NULL`
-  const { rows } = await sql`UPDATE conversation_sessions SET summary='', session_context=${context},
+  const { rows } = await sql`UPDATE agent_sessions SET summary='', session_context=${context},
     session_info_hash=NULL, snapshot_hash=NULL, snapshot_expires_at=NULL, context_epoch=context_epoch+1,
     baseline_message_seq=0, baseline_message_hash=NULL, history_provider=NULL, history_api_format=NULL,
     updated_at=CURRENT_TIMESTAMP WHERE ${scope} AND active_run_id IS NULL AND execution_state='idle'
       AND pending_message_count=0 RETURNING id`.execute(tx)
   if (!rows.length) return null
   const { rows: files } = await sql<{ storage_key: string }>`DELETE FROM chat_attachments
-    WHERE user_id=${owner} AND message_id IN (SELECT id FROM conversation_messages WHERE session_id=${sessionId})
+    WHERE user_id=${owner} AND message_id IN (SELECT id FROM agent_messages WHERE session_id=${sessionId})
     RETURNING storage_key`.execute(tx)
   await sql`DELETE FROM interaction_prompts WHERE user_id=${owner} AND session_id=${sessionId}`.execute(tx)
   await sql`DELETE FROM agent_run_checkpoints WHERE user_id=${owner} AND session_id=${sessionId}`.execute(tx)
-  await sql`DELETE FROM conversation_messages WHERE session_id=${sessionId}`.execute(tx)
+  await sql`DELETE FROM agent_messages WHERE session_id=${sessionId}`.execute(tx)
   await enqueueAgentRagRebuildInTransaction(tx, backend, canonical, 'conversation')
   const indexSession = backend === 'sqlite' ? sql`json_extract(metadata_json,'$.session_id')` : sql`metadata_json->>'session_id'`
   await sql`UPDATE knowledge_index_entries SET deleted_at=CURRENT_TIMESTAMP,indexed_at=CURRENT_TIMESTAMP,

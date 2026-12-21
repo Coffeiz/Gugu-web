@@ -9,7 +9,7 @@ export function createTerminalDeletion<DB>(db:Kysely<DB>,publishChanged:(ownerId
    const terminal=(await sql<{session_id:number|null}>`SELECT session_id FROM terminal_sessions WHERE id=${terminalId} AND owner_id=${owner} FOR UPDATE`.execute(tx)).rows[0]
    if(!terminal)throw new CoreError('not_found','终端不存在')
    if(terminal.session_id!==null){
-    const session=(await sql`SELECT id FROM conversation_sessions WHERE id=${terminal.session_id} AND user_id=${owner}`.execute(tx)).rows[0]
+    const session=(await sql`SELECT id FROM agent_sessions WHERE id=${terminal.session_id} AND user_id=${owner}`.execute(tx)).rows[0]
     if(!session)throw Object.assign(new Error('终端会话不存在'),{statusCode:403})
    }
    await sql`DELETE FROM terminal_events WHERE terminal_id=${terminalId}`.execute(tx)

@@ -72,8 +72,8 @@ export function createDesktopAttachmentTools(options: {
         return { kind: 'failed', error: '当前会话没有绑定可写入的工作区，请先绑定工作区或保存到个人/项目文件' }
       const ids = input.source === 'latest'
         ? (await sql<{ attach_id: string }>`SELECT a.attach_id FROM chat_attachments a
-            JOIN conversation_messages m ON m.id=a.message_id
-            JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
+            JOIN agent_messages m ON m.id=a.message_id
+            JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
             WHERE a.user_id=${dataContext(identity.ownerId).ownerId.replaceAll('-', '')}
               AND s.id=${Number(identity.sessionId)} AND a.state='attached'
             ORDER BY a.created_at DESC,a.attach_id DESC LIMIT 1`.execute(db)).rows.map(row => row.attach_id)

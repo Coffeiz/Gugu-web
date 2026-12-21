@@ -14,21 +14,21 @@ let directory: string, native: SQLite.Database, db: Kysely<WorkspaceBindingTable
 let owner: string, other: string, queries: number
 const key = (value: string) => value.replaceAll('-', '')
 function session(id: number, user = owner, workspaceId: number | null = null) {
-  native.prepare('INSERT INTO conversation_sessions(id,user_id,workspace_id) VALUES (?,?,?)').run(id, key(user), workspaceId)
+  native.prepare('INSERT INTO agent_sessions(id,user_id,workspace_id) VALUES (?,?,?)').run(id, key(user), workspaceId)
 }
 function workspace(id: number, user = owner, enabled = true) {
   native.prepare('INSERT INTO workspaces(id,user_id,name,kind,project_id,directory_id,enabled,is_default,updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
     .run(id, key(user), '工作区' + id, 'directory', null, id + 10, Number(enabled), 0, '2026-01-01')
 }
 function saved(id = 1) {
-  return native.prepare('SELECT workspace_id FROM conversation_sessions WHERE id=?').get(id) as { workspace_id: number | null }
+  return native.prepare('SELECT workspace_id FROM agent_sessions WHERE id=?').get(id) as { workspace_id: number | null }
 }
 function operations() { return createWorkspaceBindings(createKyselyWorkspaceBindingRuntime(db, 'sqlite')) }
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'gugu-workspace-binding-'))
   native = new SQLite(join(directory, 'bindings.db'))
   native.exec('CREATE TABLE workspaces(id INTEGER PRIMARY KEY,user_id TEXT,name TEXT,kind TEXT,project_id INTEGER,directory_id INTEGER,enabled INTEGER,is_default INTEGER,updated_at TEXT);'
-    + 'CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT,workspace_id INTEGER);')
+    + 'CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT,workspace_id INTEGER);')
   owner = randomUUID(); other = randomUUID(); queries = 0
   db = new Kysely<WorkspaceBindingTables>({ dialect: new SqliteDialect({ database: native }), log() { queries++ } })
 })

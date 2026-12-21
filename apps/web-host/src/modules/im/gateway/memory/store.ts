@@ -52,7 +52,7 @@ export function createPostgresImCompact(options: {
     if(receipt.session_id===null||!receipt.token||!receipt.fence)return
     const result=await client.query(`UPDATE agent_run_leases SET expires_at=clock_timestamp(),updated_at=clock_timestamp()
       WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND token=$4 AND fence=$5 RETURNING run_id`,[owner,receipt.session_id,receipt.operation_id,receipt.token,receipt.fence])
-    if(result.rowCount===1)await client.query(`UPDATE conversation_sessions SET execution_state='idle',active_run_id=NULL
+    if(result.rowCount===1)await client.query(`UPDATE agent_sessions SET execution_state='idle',active_run_id=NULL
       WHERE user_id=$1 AND id=$2 AND active_run_id=$3 AND execution_state='baseline_updating'`,[owner,receipt.session_id,receipt.operation_id])
   }
   return {
@@ -76,8 +76,8 @@ export function createPostgresImCompact(options: {
           return {receipt:previous,session:null}
         }
         const bound=scope.chatType==='c2c'?await options.readOwnerSession(client,scope):null
-        const found=bound!==null?await client.query(`SELECT * FROM conversation_sessions WHERE user_id=$1 AND id=$2 AND (source='web' OR source IS NULL) FOR UPDATE`,[scope.ownerId,bound])
-          :await client.query(`SELECT * FROM conversation_sessions WHERE ${imSessionScopeSql}
+        const found=bound!==null?await client.query(`SELECT * FROM agent_sessions WHERE user_id=$1 AND id=$2 AND (source='web' OR source IS NULL) FOR UPDATE`,[scope.ownerId,bound])
+          :await client.query(`SELECT * FROM agent_sessions WHERE ${imSessionScopeSql}
             ORDER BY updated_at DESC,id DESC LIMIT 1 FOR UPDATE`,[scope.ownerId,scope.platform,scope.botId,scope.chatId,scope.platformUserId])
         const session=found.rows[0]
         let state:State=session?'requesting':'no_session',fence:string|null=null
@@ -96,7 +96,7 @@ export function createPostgresImCompact(options: {
               WHERE agent_run_leases.expires_at<=clock_timestamp() RETURNING fence::text`,[scope.ownerId,session.id,operation,token,ttl])
             fence=lease.rows[0]?.fence??null
             if(!fence)state='busy'
-            else await client.query("UPDATE conversation_sessions SET execution_state='baseline_updating',active_run_id=$3 WHERE user_id=$1 AND id=$2",[scope.ownerId,session.id,operation])
+            else await client.query("UPDATE agent_sessions SET execution_state='baseline_updating',active_run_id=$3 WHERE user_id=$1 AND id=$2",[scope.ownerId,session.id,operation])
           }
         }
         await client.query(`INSERT INTO gugu_im_compact_commands(user_id,event_hash,session_id,operation_id,state,token,fence) VALUES($1,$2,$3,$4,$5,$6,$7)`,[scope.ownerId,eventHash,session?.id??null,operation,state,fence?token:null,fence])
@@ -108,22 +108,22 @@ export function createPostgresImCompact(options: {
       signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort()
       let renewal=Promise.resolve(),runtime:ImCompactRuntime|undefined
       const args=[scope.ownerId,receipt.session_id,operation,token,receipt.fence]
-      async function current(){controller.signal.throwIfAborted();return tx(async client=>await authorize(client,scope)&&(await client.query(`SELECT 1 FROM agent_run_leases l JOIN conversation_sessions s ON s.user_id=l.user_id AND s.id=l.session_id
+      async function current(){controller.signal.throwIfAborted();return tx(async client=>await authorize(client,scope)&&(await client.query(`SELECT 1 FROM agent_run_leases l JOIN agent_sessions s ON s.user_id=l.user_id AND s.id=l.session_id
         WHERE l.user_id=$1 AND l.session_id=$2 AND l.run_id=$3 AND l.token=$4 AND l.fence=$5 AND l.expires_at>clock_timestamp() AND s.active_run_id=l.run_id AND s.execution_state='baseline_updating'`,args)).rowCount===1)}
       const timer=setInterval(()=>{renewal=renewal.then(async()=>{const result=await options.pool.query(`UPDATE agent_run_leases SET expires_at=clock_timestamp()+($6*interval '1 millisecond'),updated_at=clock_timestamp()
         WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND token=$4 AND fence=$5 AND expires_at>clock_timestamp() RETURNING fence`,[...args,ttl]);if(result.rowCount!==1)throw new ImCompactError()}).catch(()=>{controller.abort(new ImCompactError())})},Math.max(100,Math.floor(ttl/3)));timer.unref?.()
       try{
         const session=claim.session
         async function readHistory(client: Pick<Pool, 'query'> | PoolClient) {
-          return (await client.query<HistoryRow>(`SELECT id::text,role,content,content_json,coalesce(history_anchor_seq,conversation_seq)::text AS effective,
+          return (await client.query<HistoryRow>(`SELECT id::text,role,content,content_json,coalesce(history_anchor_seq,message_seq)::text AS effective,
             run_id AS "runId",round_id AS "roundId",canonical_batch_id::text AS "canonicalBatchId",covers_until_seq::text AS "coversUntilSeq"
-            FROM conversation_messages WHERE session_id=$1 AND (role='summary' OR coalesce(history_anchor_seq,conversation_seq)>$2)
-            AND EXISTS (SELECT 1 FROM conversation_sessions WHERE id=$1 AND user_id=$3)
+            FROM agent_messages WHERE session_id=$1 AND (role='summary' OR coalesce(history_anchor_seq,message_seq)>$2)
+            AND EXISTS (SELECT 1 FROM agent_sessions WHERE id=$1 AND user_id=$3)
             AND (run_id IS NULL OR run_id NOT LIKE 'im-pending:%')
             AND NOT (role='assistant' AND canonical_batch_id IS NULL AND display_timeline IS NOT NULL
               AND btrim(coalesce(content,''))='' AND content_json IS NULL
               AND (files IS NULL OR files='[]'::jsonb) AND coalesce(quoted_text,'')='')
-            ORDER BY coalesce(history_anchor_seq,conversation_seq),(history_anchor_seq IS NULL),conversation_seq`,
+            ORDER BY coalesce(history_anchor_seq,message_seq),(history_anchor_seq IS NULL),message_seq`,
           [receipt.session_id,session.baseline_message_seq,scope.ownerId])).rows
         }
         const rows=await readHistory(options.pool)
@@ -133,7 +133,7 @@ export function createPostgresImCompact(options: {
         const candidate=plan?await summarizeHistoryPrefix(plan,runtime.compaction,controller.signal):''
         if(!await current())throw new ImCompactError()
         const state=await tx(async client=>{
-          const fresh=(await client.query('SELECT * FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE',[scope.ownerId,receipt.session_id])).rows[0]
+          const fresh=(await client.query('SELECT * FROM agent_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE',[scope.ownerId,receipt.session_id])).rows[0]
           const lease=await client.query('SELECT 1 FROM agent_run_leases WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND token=$4 AND fence=$5 AND expires_at>clock_timestamp() FOR UPDATE',args)
           if(!fresh||!lease.rowCount||fresh.active_run_id!==operation||fresh.execution_state!=='baseline_updating'||!await authorize(client,scope)
             ||fresh.baseline_message_seq!==session.baseline_message_seq||fresh.baseline_message_hash!==session.baseline_message_hash||fresh.snapshot_hash!==session.snapshot_hash||fresh.context_epoch!==session.context_epoch
@@ -146,9 +146,9 @@ export function createPostgresImCompact(options: {
             // 旧Web/IM会话可以没有snapshot；有snapshot时沿正式更新契约，无snapshot仍保持待真实重建。
             const original:SessionSnapshotState={ownerId:scope.ownerId,sessionId:identity.sessionId,context:session.session_context,contextEpoch:session.context_epoch,snapshotHash:session.snapshot_hash,sessionInfoHash:session.session_info_hash,snapshotExpiresAt:session.snapshot_expires_at?new Date(session.snapshot_expires_at).getTime():null,baselineMessageSeq:Number(session.baseline_message_seq)}
             const snapshot=session.session_context?updateBaselineSnapshot(original,[{role:'summary',content:text}],{digest,nextId:randomUUID,now:Date.now},{baselineMessageSeq:baseline}):null
-            await client.query("DELETE FROM conversation_messages WHERE session_id=$1 AND role='summary'",[receipt.session_id])
-            await client.query(`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,covers_until_seq,created_at) VALUES($1,$2,'summary',$3,$4,clock_timestamp())`,[receipt.session_id,Number(fresh.last_message_seq)+1,text,baseline])
-            await client.query(`UPDATE conversation_sessions SET last_message_seq=last_message_seq+1,baseline_message_seq=$3,baseline_message_hash=$4,session_context=${sessionSnapshotContextSql},context_epoch=$6,snapshot_hash=$7,snapshot_expires_at=$8 WHERE user_id=$1 AND id=$2`,[scope.ownerId,receipt.session_id,baseline,hash,snapshot?JSON.stringify(snapshot.context):null,snapshot?.contextEpoch??session.context_epoch,snapshot?.snapshotHash??null,snapshot?.snapshotExpiresAt?new Date(snapshot.snapshotExpiresAt):null])
+            await client.query("DELETE FROM agent_messages WHERE session_id=$1 AND role='summary'",[receipt.session_id])
+            await client.query(`INSERT INTO agent_messages(session_id,message_seq,role,content,covers_until_seq,created_at) VALUES($1,$2,'summary',$3,$4,clock_timestamp())`,[receipt.session_id,Number(fresh.last_message_seq)+1,text,baseline])
+            await client.query(`UPDATE agent_sessions SET last_message_seq=last_message_seq+1,baseline_message_seq=$3,baseline_message_hash=$4,session_context=${sessionSnapshotContextSql},context_epoch=$6,snapshot_hash=$7,snapshot_expires_at=$8 WHERE user_id=$1 AND id=$2`,[scope.ownerId,receipt.session_id,baseline,hash,snapshot?JSON.stringify(snapshot.context):null,snapshot?.contextEpoch??session.context_epoch,snapshot?.snapshotHash??null,snapshot?.snapshotExpiresAt?new Date(snapshot.snapshotExpiresAt):null])
             await enqueuePostgresAgentRagRebuild(client, scope.ownerId, 'conversation');state='compacted'
           }
           await runtime!.recordUsage(client)
@@ -157,7 +157,7 @@ export function createPostgresImCompact(options: {
         })
         return imCompactReply(state)
       }catch{
-        try{await tx(async client=>{await client.query("SELECT id FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE",[scope.ownerId,receipt.session_id]);await client.query("UPDATE gugu_im_compact_commands SET state='unknown',updated_at=clock_timestamp() WHERE user_id=$1 AND event_hash=$2 AND state='requesting'",[scope.ownerId,eventHash]);await release(client,scope.ownerId,receipt)})}catch{/* 未知收据保留；后续显式命令只按过期精确租约回收。 */}
+        try{await tx(async client=>{await client.query("SELECT id FROM agent_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE",[scope.ownerId,receipt.session_id]);await client.query("UPDATE gugu_im_compact_commands SET state='unknown',updated_at=clock_timestamp() WHERE user_id=$1 AND event_hash=$2 AND state='requesting'",[scope.ownerId,eventHash]);await release(client,scope.ownerId,receipt)})}catch{/* 未知收据保留；后续显式命令只按过期精确租约回收。 */}
         try{options.diagnose('im_compaction_failed')}catch{/* 固定诊断不能改变控制收据。 */}
         signal.throwIfAborted();return imCompactReply('unknown')
       }finally{clearInterval(timer);signal.removeEventListener('abort',abort);await renewal;try{await runtime?.close()}catch{throw new ImCompactError()}}

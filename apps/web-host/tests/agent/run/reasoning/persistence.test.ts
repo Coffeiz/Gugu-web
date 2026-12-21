@@ -20,8 +20,8 @@ const capabilities=(kind:'string'|'number'='string'):RunCapabilities=>({toolName
  {name:'status',schema:{type:'function',function:{name:'status',description:'合成状态',parameters:{type:'object',properties:{}}}}}]})
 const refs={async hydrate(entry:{message:CanonicalRunContext['prepared']['area']['entries'][number]['message']}){return structuredClone(entry.message)},async dehydrate(entry:{message:CanonicalRunContext['prepared']['area']['entries'][number]['message']}){return structuredClone(entry.message)}}
 async function context(id=identity):Promise<CanonicalRunContext>{
- const prepared=await prepareContext({...id,fixedPrefix:[{role:'system',content:'合成规则'}],history:[{...id,id:'old-user',conversationSeq:1,role:'user',content:'旧问题'},
-  {...id,id:'old-assistant',conversationSeq:2,role:'assistant',content:'旧回答'}],currentUser:{persistedMessageId:'current-user',message:{role:'user',content:'合成当前问题'}}},
+ const prepared=await prepareContext({...id,fixedPrefix:[{role:'system',content:'合成规则'}],history:[{...id,id:'old-user',messageSeq:1,role:'user',content:'旧问题'},
+  {...id,id:'old-assistant',messageSeq:2,role:'assistant',content:'旧回答'}],currentUser:{persistedMessageId:'current-user',message:{role:'user',content:'合成当前问题'}}},
  {digest,nextId:randomUUID,buildRag:async()=>({tail:[]})})
  return{identity:id,modelIdentity:'selection',accessScopeHash:'scope',contextWindow:4096,capabilities:null,replyContext:{locale:'zh-CN'},
   prepared:await savePreparedContext(prepared,id,refs),compactions:[],continuationRef:null,pendingRound:null,failedCompactionInput:null,sourceEffects:null,providerCacheAnchor:null,currentProviderInput:null}
@@ -44,7 +44,7 @@ test('隔离PG：真实Provider私有状态与checkpoint原子保存、重启精
   await admin.query(`CREATE SCHEMA "${schema}"`);pool=new Pool({connectionString:dbUrl,options:`-c search_path=${schema} -c lock_timeout=2000`,max:4})
   const db=pool
   await db.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean);
-   CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid REFERENCES users(id));
+   CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid REFERENCES users(id));
    CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text);
    CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id varchar(128),token text,fence bigint,expires_at timestamptz);
    CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id varchar(128),version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
@@ -56,7 +56,7 @@ test('隔离PG：真实Provider私有状态与checkpoint原子保存、重启精
     reasoning_persistence text,config_digest text,reasoning_config_digest text,source_run_id text,source_round_id text,sequence integer,state_kind text,encrypted_payload text,payload_nonce text,
     encrypted_data_key text,key_version integer,payload_digest text,payload_size integer,state_summary jsonb,invalidated_reason text,invalidated_at timestamptz,created_at timestamptz,last_used_at timestamptz,expires_at timestamptz,updated_at timestamptz)`)
   await db.query(agentReasoningSql.agentReasoningActive)
-  await db.query('INSERT INTO users VALUES($1,true),($2,true);',[owner,other]);await db.query('INSERT INTO conversation_sessions VALUES(1,$1),(2,$2)',[owner,other])
+  await db.query('INSERT INTO users VALUES($1,true),($2,true);',[owner,other]);await db.query('INSERT INTO agent_sessions VALUES(1,$1),(2,$2)',[owner,other])
   await db.query("INSERT INTO agent_run_leases VALUES($1,1,$2,$3,1,clock_timestamp()+interval '1 hour')",[owner,identity.runId,lease.token])
   const binding=(id=identity):ResponsesReasoningBinding=>({identity:{ownerId:id.ownerId,sessionId:id.sessionId,provider:'openai',apiFormat:'responses',model:'synthetic-model',configDigest:'a'.repeat(64),reasoningConfigDigest:'b'.repeat(64)},
    runId:id.runId,modelIdentity:'selection',accessScopeHash:'scope',expectedVersion:0})

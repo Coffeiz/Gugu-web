@@ -28,8 +28,8 @@ CREATE TABLE gugu_im_inbound_receipts (
   scope_hash char(64) NOT NULL,
   event_hash char(64) NOT NULL,
   fingerprint char(64) NOT NULL,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
-  message_id integer NOT NULL REFERENCES conversation_messages(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
+  message_id integer NOT NULL REFERENCES agent_messages(id) ON DELETE CASCADE,
   state varchar(16) NOT NULL CHECK(state IN ('staged','passive','dispatched')),
   run_id varchar(128),
   sealed_payload jsonb NOT NULL,
@@ -47,7 +47,7 @@ CREATE TABLE gugu_im_inbound_segments (
   segment_key char(64) NOT NULL,
   batch_key char(64) NOT NULL,
   segment_index integer NOT NULL CHECK(segment_index>=0),
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
   state varchar(16) NOT NULL CHECK(state IN ('started','completed')),
   mode varchar(16) NOT NULL CHECK(mode IN ('dispatch','passive')),
   run_id varchar(128),
@@ -72,7 +72,7 @@ CREATE TABLE gugu_im_inbound_batch_members (
   delivery: `
 CREATE TABLE gugu_im_run_delivery (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
   run_id varchar(128) NOT NULL,
   cursor bigint NOT NULL DEFAULT 0 CHECK (cursor >= 0),
   PRIMARY KEY (user_id, session_id, run_id)
@@ -138,7 +138,7 @@ CREATE TABLE gugu_im_shortcut_controls (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   event_hash char(64) NOT NULL,
   reference uuid NOT NULL UNIQUE,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
   run_id varchar(128) NOT NULL,
   dispatch_sequence bigint NOT NULL,
   facts_hash char(64) NOT NULL,
@@ -153,7 +153,7 @@ CREATE TABLE gugu_im_shortcut_controls (
 CREATE TABLE gugu_im_native_deliveries (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   delivery_hash char(64) NOT NULL,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
   run_id varchar(128) NOT NULL,
   prompt_id integer NOT NULL REFERENCES interaction_prompts(id) ON DELETE CASCADE,
   state varchar(12) NOT NULL CHECK(state IN ('pending','accepted','rejected','unknown')),
@@ -166,7 +166,7 @@ CREATE TABLE gugu_im_native_prompt_messages (
   bot_id varchar(128) NOT NULL,
   chat_hash char(64) NOT NULL,
   message_hash char(64) NOT NULL,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
   run_id varchar(128) NOT NULL,
   prompt_id integer NOT NULL REFERENCES interaction_prompts(id) ON DELETE CASCADE,
   PRIMARY KEY(user_id,platform,bot_id,message_hash)
@@ -180,8 +180,8 @@ CREATE TABLE gugu_im_pending_ask_runs (
   scope_hash char(64) NOT NULL,
   resume_hash char(64) NOT NULL,
   event_hash char(64) NOT NULL,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
-  message_id integer NOT NULL REFERENCES conversation_messages(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
+  message_id integer NOT NULL REFERENCES agent_messages(id) ON DELETE CASCADE,
   state varchar(16) NOT NULL CHECK(state IN ('dispatched','consumed')),
   run_id varchar(128),
   PRIMARY KEY(user_id,platform,bot_id,scope_hash,resume_hash),
@@ -191,7 +191,7 @@ CREATE TABLE gugu_im_pending_ask_runs (
   reaction: `
 CREATE TABLE gugu_im_reaction_receipts (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
   run_id varchar(128) NOT NULL,
   call_hash varchar(64) NOT NULL CHECK (call_hash ~ '^[a-f0-9]{64}$'),
   fingerprint varchar(64) NOT NULL CHECK (fingerprint ~ '^[a-f0-9]{64}$'),
@@ -203,7 +203,7 @@ CREATE TABLE gugu_im_reaction_receipts (
   production: `
 CREATE TABLE gugu_im_runtime_bindings (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
   run_id varchar(128) NOT NULL,
   nonce bytea NOT NULL CHECK(octet_length(nonce)=12),
   payload bytea NOT NULL CHECK(octet_length(payload) BETWEEN 16 AND 65536),
@@ -213,7 +213,7 @@ CREATE TABLE gugu_im_runtime_bindings (
   fileTools: `
 CREATE TABLE gugu_im_file_tool_receipts (
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+ session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
  run_id varchar(128) NOT NULL,
  artifact_hash char(64) NOT NULL,
  state varchar(12) NOT NULL CHECK(state IN ('pending','sent','failed','unknown')),
@@ -225,8 +225,8 @@ CREATE TABLE gugu_im_file_tool_receipts (
 CREATE TABLE gugu_im_voice_cache (
   source_key text PRIMARY KEY CHECK (source_key ~ '^[a-f0-9]{64}$'),
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
-  message_id integer NOT NULL REFERENCES conversation_messages(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
+  message_id integer NOT NULL REFERENCES agent_messages(id) ON DELETE CASCADE,
   attach_id text NOT NULL,
   platform text NOT NULL CHECK (platform IN ('feishu','qq','telegram','wechat')),
   bot_id varchar(128) NOT NULL,
@@ -245,7 +245,7 @@ CREATE TABLE gugu_im_voice_cache (
 CREATE TABLE gugu_im_voice_run_bindings (
   source_key text NOT NULL REFERENCES gugu_im_voice_cache(source_key) ON DELETE CASCADE,
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
   run_id text NOT NULL,
   bound_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY(source_key,run_id)
@@ -255,13 +255,13 @@ CREATE TABLE gugu_im_voice_run_bindings (
 CREATE TABLE gugu_im_owner_sessions (
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  scope_hash text NOT NULL CHECK(scope_hash ~ '^[a-f0-9]{64}$'),
- session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+ session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
  expires_at timestamptz NOT NULL,
  PRIMARY KEY(user_id,scope_hash)
 );
 CREATE TABLE gugu_im_owner_session_receipts (
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+ session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
  run_id text NOT NULL,
  round_id text NOT NULL,
  call_id text NOT NULL,
@@ -276,7 +276,7 @@ CREATE TABLE gugu_im_owner_session_receipts (
 CREATE TABLE gugu_im_compact_commands (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   event_hash text NOT NULL CHECK (event_hash ~ '^[a-f0-9]{64}$'),
-  session_id integer REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer REFERENCES agent_sessions(id) ON DELETE CASCADE,
   operation_id varchar(128) NOT NULL,
   state text NOT NULL CHECK (state IN ('requesting','compacted','not_needed','failed','unknown','busy','no_session')),
   token text,
@@ -304,7 +304,7 @@ CREATE TABLE gugu_im_retired_inbound (
   historyRetention: `
 CREATE TABLE gugu_im_history_retention_targets (
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+ session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
  generation bigint NOT NULL CHECK(generation>0),
  completed_generation bigint NOT NULL DEFAULT 0 CHECK(completed_generation>=0),
  attempts integer NOT NULL DEFAULT 0,
@@ -342,5 +342,5 @@ export const imGateway = definePostgresMigration({
     'gugu_im_compact_commands', 'gugu_im_retired_inbound',
     'gugu_im_history_retention_targets', 'gugu_im_history_retention_storage',
   ],
-  prerequisites: ['users', 'user_bots', 'conversation_sessions', 'conversation_messages', 'interaction_prompts', 'agent_run_dispatch'],
+  prerequisites: ['users', 'user_bots', 'agent_sessions', 'agent_messages', 'interaction_prompts', 'agent_run_dispatch'],
 })

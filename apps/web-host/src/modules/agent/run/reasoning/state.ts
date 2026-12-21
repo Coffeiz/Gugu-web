@@ -20,7 +20,7 @@ function valid(identity: ReasoningIdentity): void {
     throw new TypeError('推理状态身份无效')
 }
 async function owned(client: PoolClient, identity: ReasoningIdentity): Promise<void> {
-  const result = await client.query('SELECT 1 FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE', [identity.ownerId, identity.sessionId])
+  const result = await client.query('SELECT 1 FROM agent_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE', [identity.ownerId, identity.sessionId])
   if (!result.rows.length) throw new Error('Agent 会话不存在')
 }
 async function read(client: PoolClient, identity: ReasoningIdentity): Promise<Row | undefined> {

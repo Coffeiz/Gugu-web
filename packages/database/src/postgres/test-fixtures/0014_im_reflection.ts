@@ -8,7 +8,7 @@ CREATE TABLE gugu_im_reflection_owner_revisions (
 );
 CREATE TABLE gugu_im_reflection_run_revisions (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
   run_id varchar(128) NOT NULL,
   owner_revision bigint NOT NULL CHECK(owner_revision>=0),
   scope_versions jsonb NOT NULL DEFAULT '{}'::jsonb CHECK(jsonb_typeof(scope_versions)='object'),
@@ -17,7 +17,7 @@ CREATE TABLE gugu_im_reflection_run_revisions (
 CREATE TABLE gugu_im_reflection_jobs (
   id uuid PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
   run_id varchar(128) NOT NULL,
   scope_hash varchar(64) NOT NULL,
   scope_version integer NOT NULL CHECK(scope_version>=0),
@@ -43,7 +43,7 @@ CREATE INDEX ix_gugu_im_reflection_ready ON gugu_im_reflection_jobs(next_attempt
   WHERE state IN ('pending','ready','running','prepared','retry','deferred');
 CREATE TABLE gugu_im_reflection_cursor_positions (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+  session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
   scope_hash varchar(64) NOT NULL,
   scope_version integer NOT NULL CHECK(scope_version>=0),
   last_sequence bigint NOT NULL CHECK(last_sequence>0),
@@ -54,7 +54,7 @@ CREATE TABLE gugu_im_reflection_cursor_positions (
   reflectionTrigger: `
 CREATE TABLE gugu_im_reflection_trigger_states(
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+ session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
  owner_revision bigint NOT NULL CHECK(owner_revision>=0),
  passive_count integer NOT NULL DEFAULT 0 CHECK(passive_count>=0 AND passive_count<50),
  through_message_id integer NOT NULL DEFAULT 0 CHECK(through_message_id>=0),
@@ -68,7 +68,7 @@ CREATE TABLE gugu_im_reflection_trigger_states(
 );
 CREATE TABLE gugu_im_reflection_trigger_observed(
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+ session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
  kind varchar(8) NOT NULL CHECK(kind IN('passive','active')),
  observation_key varchar(128) NOT NULL,
  owner_revision bigint NOT NULL CHECK(owner_revision>=0), ignored boolean NOT NULL,
@@ -78,7 +78,7 @@ CREATE TABLE gugu_im_reflection_trigger_observed(
 CREATE TABLE gugu_im_reflection_trigger_windows(
  id uuid PRIMARY KEY,
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+ session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
  owner_revision bigint NOT NULL CHECK(owner_revision>=0),
  through_message_id integer NOT NULL CHECK(through_message_id>0),
  through_message_seq bigint NOT NULL CHECK(through_message_seq>0),
@@ -103,5 +103,5 @@ export const imReflection = definePostgresMigration({
     'gugu_im_reflection_trigger_states', 'gugu_im_reflection_trigger_observed',
     'gugu_im_reflection_trigger_windows',
   ],
-  prerequisites: ['users', 'conversation_sessions'],
+  prerequisites: ['users', 'agent_sessions'],
 })

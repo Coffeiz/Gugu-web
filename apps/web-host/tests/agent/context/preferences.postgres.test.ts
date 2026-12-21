@@ -15,10 +15,10 @@ test('时区、偏好文件与版本均绑定会话 owner，缺失偏好不读�
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query('CREATE TABLE users(id uuid PRIMARY KEY,timezone text); CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid); CREATE TABLE user_preferences(user_id uuid,data_json text)')
+    await pool.query('CREATE TABLE users(id uuid PRIMARY KEY,timezone text); CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid); CREATE TABLE user_preferences(user_id uuid,data_json text)')
     const owner = randomUUID(), other = randomUUID(), identity = { ownerId: owner, sessionId: '1' }
     await pool.query("INSERT INTO users VALUES ($1,'Asia/Tokyo'),($2,'bad-zone')", [owner, other])
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1),(2,$2)', [owner, other])
+    await pool.query('INSERT INTO agent_sessions VALUES (1,$1),(2,$2)', [owner, other])
     await pool.query('INSERT INTO user_preferences VALUES ($1,$2)', [owner, JSON.stringify({ locale: 'ja-JP', custom_reply_style: '旧风格', custom_reply_style_enabled: true, personality_preference_enabled: true, personality_preference_revision: 4 })])
     const files = createLocalPreferenceTextFiles(root)
     await files.write(owner, 'reply-style', '  新风格  '); await files.write(owner, 'personality', '  温和  ')

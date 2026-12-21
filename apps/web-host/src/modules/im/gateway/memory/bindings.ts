@@ -24,7 +24,7 @@ async function bindOriginal(options: Options, identity: RunIdentity, modelIdenti
     checkpoint_nonce: Buffer | null; checkpoint_payload: Buffer | null
   }>(`SELECT d.nonce,d.payload,c.version,c.nonce AS checkpoint_nonce,c.payload AS checkpoint_payload,
     x.version AS context_version,x.nonce AS context_nonce,x.payload AS context_payload
-    FROM agent_run_dispatch d JOIN conversation_sessions s ON s.user_id=d.user_id AND s.id=d.session_id
+    FROM agent_run_dispatch d JOIN agent_sessions s ON s.user_id=d.user_id AND s.id=d.session_id
     LEFT JOIN agent_run_checkpoints c ON c.user_id=d.user_id AND c.session_id=d.session_id AND c.run_id=d.run_id
     LEFT JOIN agent_run_checkpoint_context x ON x.user_id=c.user_id AND x.session_id=c.session_id AND x.run_id=c.run_id
     WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3`, [identity.ownerId, identity.sessionId, identity.runId])
@@ -58,7 +58,7 @@ export function createImProductionHistory(options: Options, reflection?: ImRefle
     await options.retention.touchLocked(client,identity)
   }, async usageSource(identity, client) {
     const row = (await client.query(`SELECT d.nonce,d.payload FROM agent_run_dispatch d
-      JOIN conversation_sessions s ON s.user_id=d.user_id AND s.id=d.session_id
+      JOIN agent_sessions s ON s.user_id=d.user_id AND s.id=d.session_id
       WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3`, [identity.ownerId, identity.sessionId, identity.runId])).rows[0]
     if (!row) throw failed()
     const input = decryptAgentDispatchInput(options.secretKey, identity, row.nonce, row.payload)

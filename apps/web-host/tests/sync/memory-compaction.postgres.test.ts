@@ -206,17 +206,17 @@ test('个人记忆同步保留独立条目与删除，压缩超时降级后只�
         const json = pg ? 'jsonb' : 'text'
         const time = pg ? 'timestamptz' : 'text'
         return `
-          CREATE TABLE conversation_sessions (
+          CREATE TABLE agent_sessions (
             id ${id}, user_id ${pg ? 'uuid' : 'text'}, title text, title_locked ${pg ? 'boolean' : 'integer'}, summary text,
             source text, chat_id text, bot_id text, context_epoch int, created_at ${time}, updated_at ${time},
             active_run_id text, last_message_seq int DEFAULT 0, baseline_message_seq int DEFAULT 0,
             baseline_message_hash text,snapshot_hash text,session_info_hash text,snapshot_expires_at ${time}
           );
-          CREATE TABLE conversation_batches (
+          CREATE TABLE agent_message_batches (
             id ${id},session_id int,version text,run_id text,round_id text,digest text,created_at ${time}
           );
-          CREATE TABLE conversation_messages (
-            id ${id},session_id int,conversation_seq int,history_anchor_seq int,role text,content text,content_json ${json},
+          CREATE TABLE agent_messages (
+            id ${id},session_id int,message_seq int,history_anchor_seq int,role text,content text,content_json ${json},
             display_timeline ${json},canonical_batch_id int,run_id text,round_id text,created_at ${time},
             sent_at ${time},covers_until_seq int
           );`
@@ -229,12 +229,12 @@ test('个人记忆同步保留独立条目与删除，压缩超时降级后只�
       await installNativeMemoryHistory(webDb, 'postgres')
       await installNativeMemoryHistory(desktopDb, 'sqlite')
       const ownerText = account.replaceAll('-', '')
-      sqlite.prepare(`INSERT INTO conversation_sessions(user_id,title,source,context_epoch) VALUES(?,'合成会话','web',1)`).run(ownerText)
+      sqlite.prepare(`INSERT INTO agent_sessions(user_id,title,source,context_epoch) VALUES(?,'合成会话','web',1)`).run(ownerText)
       const at = '2026-01-01T10:00:00.000Z'
-      sqlite.prepare("INSERT INTO conversation_batches(session_id,version,run_id,created_at) VALUES(1,'finalize-v1','run-desktop',?)").run(at)
-      sqlite.prepare(`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,run_id,created_at)
+      sqlite.prepare("INSERT INTO agent_message_batches(session_id,version,run_id,created_at) VALUES(1,'finalize-v1','run-desktop',?)").run(at)
+      sqlite.prepare(`INSERT INTO agent_messages(session_id,message_seq,role,content,run_id,created_at)
         VALUES(1,1,'user','第一轮','run-desktop',?),(1,2,'assistant','桌面答复','run-desktop',?)`).run(at, at)
-      sqlite.exec('UPDATE conversation_sessions SET last_message_seq=2 WHERE id=1')
+      sqlite.exec('UPDATE agent_sessions SET last_message_seq=2 WHERE id=1')
       const client = createNativeMemoryHistory(desktopDb, 'sqlite', account, 'fixture-device')
       const host = createNativeMemoryHistory(webDb, 'postgres', account, 'fixture-webhost')
       const history = createMemoryHistoryStore(pg)
@@ -257,16 +257,16 @@ test('个人记忆同步保留独立条目与删除，压缩超时降级后只�
       assert.equal(await syncDevice(), 'complete')
       assert.equal(await syncHost(), 'complete')
       const { rows: [shared] } = await pg.query<{ id: number; last_message_seq: number }>(
-        'SELECT id,last_message_seq FROM conversation_sessions WHERE user_id=$1', [account])
+        'SELECT id,last_message_seq FROM agent_sessions WHERE user_id=$1', [account])
       assert.equal(shared.last_message_seq, 2)
-      await pg.query("INSERT INTO conversation_batches(session_id,version,run_id,created_at) VALUES($1,'finalize-v1','run-web',$2)", [shared.id, at])
-      await pg.query(`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,run_id,created_at)
+      await pg.query("INSERT INTO agent_message_batches(session_id,version,run_id,created_at) VALUES($1,'finalize-v1','run-web',$2)", [shared.id, at])
+      await pg.query(`INSERT INTO agent_messages(session_id,message_seq,role,content,run_id,created_at)
         VALUES($1,3,'user','第二轮','run-web',$2),($1,4,'assistant','网页答复','run-web',$2)`, [shared.id, at])
-      await pg.query('UPDATE conversation_sessions SET last_message_seq=4 WHERE id=$1', [shared.id])
+      await pg.query('UPDATE agent_sessions SET last_message_seq=4 WHERE id=$1', [shared.id])
       assert.equal(await syncHost(), 'complete')
       assert.equal(await syncDevice(), 'complete')
-      assert.equal(sqlite.prepare<[], { count: number }>('SELECT COUNT(*) AS count FROM conversation_sessions').get()?.count, 1)
-      assert.equal(sqlite.prepare<[], { count: number }>('SELECT COUNT(*) AS count FROM conversation_messages').get()?.count, 4)
+      assert.equal(sqlite.prepare<[], { count: number }>('SELECT COUNT(*) AS count FROM agent_sessions').get()?.count, 1)
+      assert.equal(sqlite.prepare<[], { count: number }>('SELECT COUNT(*) AS count FROM agent_messages').get()?.count, 4)
       const [turn] = await history.pull(account, '0')
       const [second] = await history.pull(account, turn.cursor)
       assert.equal(second.streamId, turn.streamId)
@@ -283,12 +283,12 @@ test('个人记忆同步保留独立条目与删除，压缩超时降级后只�
       assert.equal(await syncDevice(), 'complete')
       assert.equal(await syncDevice(), 'complete')
       assert.deepEqual(sqlite.prepare<[], { content: string; covers_until_seq: number }>(
-        "SELECT content,covers_until_seq FROM conversation_messages WHERE role='summary'").get(), {
+        "SELECT content,covers_until_seq FROM agent_messages WHERE role='summary'").get(), {
         content: '共享摘要', covers_until_seq: 4,
       })
-      assert.equal(sqlite.prepare<[], { count: number }>("SELECT COUNT(*) AS count FROM conversation_messages WHERE role<>'summary'").get()?.count, 4)
+      assert.equal(sqlite.prepare<[], { count: number }>("SELECT COUNT(*) AS count FROM agent_messages WHERE role<>'summary'").get()?.count, 4)
       assert.equal((await store.pull(account, '0')).length, 1)
-      assert.equal((await pg.query("SELECT COUNT(*)::int AS count FROM conversation_messages WHERE session_id=$1 AND role='summary'", [shared.id])).rows[0].count, 1)
+      assert.equal((await pg.query("SELECT COUNT(*)::int AS count FROM agent_messages WHERE session_id=$1 AND role='summary'", [shared.id])).rows[0].count, 1)
       await desktopDb.destroy()
     })
 

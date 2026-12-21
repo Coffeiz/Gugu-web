@@ -16,7 +16,7 @@ type Payload = Record<string, unknown>;
 export const imSessionScopeSql = `user_id=$1 AND source=$2 AND bot_id=$3
   AND (CASE WHEN $4::text IS NOT NULL THEN chat_id=$4 ELSE chat_id IS NULL AND platform_user_id=$5 END)`;
 export interface ImConversationAnchor {
-  sessionId: number; messageId: number; conversationSeq: number;
+  sessionId: number; messageId: number; messageSeq: number;
   runId: string | null; duplicate: boolean; isNewSession: boolean;
   /** 已确认的被动消息不能因普通事件重投/配置放宽而升级成新Run。 */
   recordedPassive?: true;
@@ -72,7 +72,7 @@ function captureNodeStreamEvent(payload: Payload, eventId: string): void {
   if (/^\d+-\d+$/.test(eventId)) payload._node_stream_event_id = eventId;
 }
 interface ReceiptRow {
-  fingerprint: string; session_id: number; message_id: number; conversation_seq: string;
+  fingerprint: string; session_id: number; message_id: number; message_seq: string;
   state: 'staged' | 'passive' | 'dispatched'; run_id: string | null; sealed_payload: Payload; batched?: boolean;
 }
 
@@ -144,13 +144,13 @@ export function createPostgresImConversationStore(options: {
           chatType: p.type, scopeHash: p.scopeHash, eventHash: p.eventHash }) ?? false;
         if (await retired()) return null;
         const key = [binding.ownerId, binding.platform, binding.botId, p.type, p.scopeHash, p.eventHash];
-        if (options.retired) await client.query(`SELECT s.id FROM conversation_sessions s WHERE s.user_id=$1 AND s.id IN (
+        if (options.retired) await client.query(`SELECT s.id FROM agent_sessions s WHERE s.user_id=$1 AND s.id IN (
           SELECT r.session_id FROM gugu_im_inbound_receipts r WHERE r.user_id=$1 AND r.platform=$2 AND r.bot_id=$3
             AND r.chat_type=$4 AND r.scope_hash=$5 AND r.event_hash=$6) ORDER BY s.id FOR UPDATE OF s`, key);
-        const existing = await client.query<ReceiptRow>(`SELECT r.fingerprint,r.session_id,r.message_id,m.conversation_seq::text,r.state,r.run_id,r.sealed_payload,
+        const existing = await client.query<ReceiptRow>(`SELECT r.fingerprint,r.session_id,r.message_id,m.message_seq::text,r.state,r.run_id,r.sealed_payload,
           EXISTS(SELECT 1 FROM gugu_im_inbound_batch_members bm WHERE bm.user_id=r.user_id AND bm.platform=r.platform AND bm.bot_id=r.bot_id AND bm.chat_type=r.chat_type AND bm.scope_hash=r.scope_hash AND bm.event_hash=r.event_hash) AS batched
-          FROM gugu_im_inbound_receipts r JOIN conversation_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
-          JOIN conversation_messages m ON m.id=r.message_id AND m.session_id=s.id
+          FROM gugu_im_inbound_receipts r JOIN agent_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
+          JOIN agent_messages m ON m.id=r.message_id AND m.session_id=s.id
           WHERE r.user_id=$1 AND r.platform=$2 AND r.bot_id=$3 AND r.chat_type=$4 AND r.scope_hash=$5 AND r.event_hash=$6 FOR UPDATE OF r,s`, key);
         const previous = existing.rows[0];
         if (previous && previous.fingerprint !== p.fingerprint) throw new ImConversationError('conflict');
@@ -158,22 +158,22 @@ export function createPostgresImConversationStore(options: {
         if (previous) {
           if (previous.batched && previous.state !== 'dispatched'
             && (input.mode === 'dispatch' || input.mode === 'passive' && previous.state !== 'passive')) throw new ImConversationError('conflict');
-          sessionId = positive(previous.session_id); messageId = positive(previous.message_id); sequence = Number(previous.conversation_seq);
+          sessionId = positive(previous.session_id); messageId = positive(previous.message_id); sequence = Number(previous.message_seq);
           if (!Number.isSafeInteger(sequence) || sequence < 1 || !['staged', 'passive', 'dispatched'].includes(previous.state)
             || previous.state === 'dispatched' && (typeof previous.run_id !== 'string' || !previous.run_id)) throw new ImConversationError('conflict');
           if (previous.state === 'passive' && input.mode === 'early')
-            return { sessionId, messageId, conversationSeq: sequence, runId: null, duplicate: true, isNewSession: false, recordedPassive: true };
-          if (previous.state === 'dispatched' || input.mode === 'early' || previous.state === 'passive' && input.mode === 'passive') return { sessionId, messageId, conversationSeq: sequence, runId: previous.run_id, duplicate: true, isNewSession: false };
+            return { sessionId, messageId, messageSeq: sequence, runId: null, duplicate: true, isNewSession: false, recordedPassive: true };
+          if (previous.state === 'dispatched' || input.mode === 'early' || previous.state === 'passive' && input.mode === 'passive') return { sessionId, messageId, messageSeq: sequence, runId: previous.run_id, duplicate: true, isNewSession: false };
         } else {
           const bound = p.type === 'c2c' ? await options.ownerSession?.(client, binding, p.value) ?? null : null;
           let session: { id: number } | undefined;
           if (bound !== null) {
-            session = (await client.query<{ id: number }>(`SELECT id FROM conversation_sessions WHERE id=$1 AND user_id=$2 AND (source='web' OR source IS NULL) FOR UPDATE`, [positive(bound), binding.ownerId])).rows[0];
+            session = (await client.query<{ id: number }>(`SELECT id FROM agent_sessions WHERE id=$1 AND user_id=$2 AND (source='web' OR source IS NULL) FOR UPDATE`, [positive(bound), binding.ownerId])).rows[0];
             if (!session) throw new ImConversationError('not_found');
           } else {
             const params = [binding.ownerId, binding.platform, binding.botId, p.chat, p.sender];
-            if (input.sessionId !== undefined) session = (await client.query<{ id: number }>(`SELECT id FROM conversation_sessions WHERE ${imSessionScopeSql} AND id=$6 FOR UPDATE`, [...params, positive(input.sessionId)])).rows[0];
-            if (!session) session = (await client.query<{ id: number }>(`SELECT id FROM conversation_sessions WHERE ${imSessionScopeSql} ORDER BY updated_at DESC,id DESC LIMIT 1 FOR UPDATE`, params)).rows[0];
+            if (input.sessionId !== undefined) session = (await client.query<{ id: number }>(`SELECT id FROM agent_sessions WHERE ${imSessionScopeSql} AND id=$6 FOR UPDATE`, [...params, positive(input.sessionId)])).rows[0];
+            if (!session) session = (await client.query<{ id: number }>(`SELECT id FROM agent_sessions WHERE ${imSessionScopeSql} ORDER BY updated_at DESC,id DESC LIMIT 1 FOR UPDATE`, params)).rows[0];
           }
           // 清理持session行锁；等到该锁后再次读取，防止早查墓碑后旧收据被级联删除。
           if (await retired()) return null;
@@ -183,7 +183,7 @@ export function createPostgresImConversationStore(options: {
             const ownBotId = binding.platform === 'qq' && p.type === 'group' ? optionalText(p.value.platform_bot_user_id, 128) : null
             const text = p.value.text as string
             const title = ownBotId ? (replacePlatformMentionIds(text, new Map([[ownBotId, '咕咕']])) ?? text) : text
-            session = (await client.query<{ id: number }>(`INSERT INTO conversation_sessions
+            session = (await client.query<{ id: number }>(`INSERT INTO agent_sessions
               (user_id,title,title_locked,summary,source,bot_id,chat_id,platform_user_id,chat_type,context_epoch,baseline_message_seq,last_message_seq,execution_state,pending_message_count,created_at,updated_at)
               VALUES($1,$2,false,'',$3,$4,$5,$6,$7,1,0,0,'idle',0,clock_timestamp(),clock_timestamp()) RETURNING id`,
             [binding.ownerId, Array.from(title).slice(0, 50).join('') || '新对话', binding.platform, binding.botId, p.chat, p.type === 'c2c' ? p.sender : null, p.type])).rows[0];
@@ -201,13 +201,13 @@ export function createPostgresImConversationStore(options: {
               normalizePersistentArtifact(stable);
             }
           }
-          const allocated = await client.query<{ last_message_seq: string }>(`UPDATE conversation_sessions SET last_message_seq=last_message_seq+1,
+          const allocated = await client.query<{ last_message_seq: string }>(`UPDATE agent_sessions SET last_message_seq=last_message_seq+1,
             updated_at=clock_timestamp(),chat_type=COALESCE($3,chat_type)
             WHERE id=$1 AND user_id=$2 RETURNING last_message_seq::text`, [sessionId, binding.ownerId, bound === null ? p.type : null]);
           sequence = Number(allocated.rows[0]?.last_message_seq);
           if (!Number.isSafeInteger(sequence) || sequence < 1) throw new ImConversationError('conflict');
-          const row = await client.query<{ id: number }>(`INSERT INTO conversation_messages
-            (session_id,conversation_seq,role,content,client_message_id,files,quoted_text,platform_user_id,platform_user_name,platform_bot_user_id,chat_type,im_platform_message_id,im_reply_to_message_id,im_reply_target_sender_id,im_reply_target_is_bot,im_sender_is_bot,im_event_received_ms,im_platform_sent_ms,run_id,created_at,sent_at)
+          const row = await client.query<{ id: number }>(`INSERT INTO agent_messages
+            (session_id,message_seq,role,content,client_message_id,files,quoted_text,platform_user_id,platform_user_name,platform_bot_user_id,chat_type,im_platform_message_id,im_reply_to_message_id,im_reply_target_sender_id,im_reply_target_is_bot,im_sender_is_bot,im_event_received_ms,im_platform_sent_ms,run_id,created_at,sent_at)
             VALUES($1,$2,'user',$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,clock_timestamp(),clock_timestamp()) RETURNING id`,
           [sessionId, sequence, p.value.text, p.eventHash, cards.length ? JSON.stringify(cards) : null, typeof p.value.quoted_text === 'string' ? p.value.quoted_text : null,
             p.sender, optionalText(p.value.platform_user_name, 200), optionalText(p.value.platform_bot_user_id, 128), p.type,
@@ -225,19 +225,19 @@ export function createPostgresImConversationStore(options: {
             if (options.attachments.mode !== 'enabled') throw new ImConversationError('invalid_input');
             await options.attachments.claim(client, binding.ownerId, messageId, p.ids);
           }
-          const anchor = { sessionId, messageId, conversationSeq: sequence, runId: null, duplicate: !!previous, isNewSession: isNew };
+          const anchor = { sessionId, messageId, messageSeq: sequence, runId: null, duplicate: !!previous, isNewSession: isNew };
           runId = input.mode === 'dispatch' ? identifier(await input.onDispatch!(client, anchor), 128) : null;
           if (runId !== null && (await client.query(`SELECT 1 FROM gugu_im_inbound_receipts WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND message_id<>$4 LIMIT 1`,
             [binding.ownerId, sessionId, runId, messageId])).rowCount) throw new ImConversationError('conflict');
           if (!await options.authorize(client, binding, p.value)) throw new ImConversationError('unauthorized');
-          await client.query('UPDATE conversation_messages SET run_id=$3 WHERE id=$1 AND session_id=$2', [messageId, sessionId, runId]);
+          await client.query('UPDATE agent_messages SET run_id=$3 WHERE id=$1 AND session_id=$2', [messageId, sessionId, runId]);
           if (input.mode === 'dispatch') await client.query(`UPDATE gugu_im_inbound_receipts SET state='dispatched',run_id=$7 WHERE user_id=$1 AND platform=$2 AND bot_id=$3 AND chat_type=$4 AND scope_hash=$5 AND event_hash=$6`, [...key, runId]);
           else await client.query(`UPDATE gugu_im_inbound_receipts SET state='passive',run_id=NULL WHERE user_id=$1 AND platform=$2 AND bot_id=$3 AND chat_type=$4 AND scope_hash=$5 AND event_hash=$6`, key);
           if (runId) await options.afterDispatch?.(client, binding, p.value,
             { ownerId: binding.ownerId, sessionId: String(sessionId), runId }, [String(messageId)]);
           else if(input.mode==='passive')await options.afterPassive?.(client,binding.ownerId,sessionId,[String(messageId)]);
         }
-        return { sessionId, messageId, conversationSeq: sequence, runId, duplicate: !!previous, isNewSession: isNew };
+        return { sessionId, messageId, messageSeq: sequence, runId, duplicate: !!previous, isNewSession: isNew };
       })();
   }
   function openSegment(binding: NodeImBotBinding, row: SegmentRow): ImConversationSegment {
@@ -255,7 +255,7 @@ export function createPostgresImConversationStore(options: {
     const ids = new Set<number>();
     for (const anchor of row.anchors) {
       if (positive(anchor.sessionId) !== positive(row.session_id) || ids.has(positive(anchor.messageId))
-        || !Number.isSafeInteger(anchor.conversationSeq) || anchor.conversationSeq < 1) throw new ImConversationError('conflict');
+        || !Number.isSafeInteger(anchor.messageSeq) || anchor.messageSeq < 1) throw new ImConversationError('conflict');
       ids.add(anchor.messageId);
     }
     return { batchKey: row.batch_key, segmentKey: row.segment_key, index: row.segment_index,
@@ -263,8 +263,8 @@ export function createPostgresImConversationStore(options: {
   }
   async function validateSegment(client: PoolClient, binding: NodeImBotBinding, row: SegmentRow) {
     const segment = openSegment(binding, row), messages = segment.aggregate._batch_messages as Payload[];
-    const anchors = await client.query<{ id: number; conversation_seq: string; run_id: string | null; fingerprint: string }>(`SELECT m.id,m.conversation_seq::text,m.run_id,r.fingerprint
-      FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+    const anchors = await client.query<{ id: number; message_seq: string; run_id: string | null; fingerprint: string }>(`SELECT m.id,m.message_seq::text,m.run_id,r.fingerprint
+      FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
       JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=s.id AND r.message_id=m.id
       JOIN gugu_im_inbound_batch_members bm ON bm.user_id=r.user_id AND bm.platform=r.platform AND bm.bot_id=r.bot_id AND bm.chat_type=r.chat_type AND bm.scope_hash=r.scope_hash AND bm.event_hash=r.event_hash
       WHERE s.user_id=$1 AND s.id=$2 AND m.id=ANY($3::integer[]) AND m.role='user' AND bm.segment_key=$4
@@ -272,7 +272,7 @@ export function createPostgresImConversationStore(options: {
     if (anchors.rows.length !== segment.anchors.length) throw new ImConversationError('conflict');
     for (const [index, payload] of messages.entries()) {
       const p = normalize(binding, payload), anchor = segment.anchors[index]!, stored = anchors.rows.find(a => a.id === anchor.messageId);
-      if (p.pendingMedia || p.scopeHash !== row.scope_hash || !stored || Number(stored.conversation_seq) !== anchor.conversationSeq
+      if (p.pendingMedia || p.scopeHash !== row.scope_hash || !stored || Number(stored.message_seq) !== anchor.messageSeq
         || stored.fingerprint !== p.fingerprint || row.state === 'completed' && stored.run_id !== row.run_id)
         throw new ImConversationError('conflict');
       if (!await options.authorize(client, binding, p.value)) throw new ImConversationError('unauthorized');
@@ -290,10 +290,10 @@ export function createPostgresImConversationStore(options: {
         || input.eventHashes.some(hash => !/^[a-f0-9]{64}$/.test(hash)) || new Set(input.eventHashes).size !== input.eventHashes.length)
         throw new ImConversationError('invalid_input');
       return locked(async client => {
-        if (options.retired) await client.query('SELECT id FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE',
+        if (options.retired) await client.query('SELECT id FROM agent_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE',
           [binding.ownerId, positive(input.sessionId)]);
         const found = await client.query<SegmentRow>(`SELECT b.* FROM gugu_im_inbound_segments b
-          JOIN conversation_sessions s ON s.id=b.session_id AND s.user_id=b.user_id
+          JOIN agent_sessions s ON s.id=b.session_id AND s.user_id=b.user_id
           WHERE b.user_id=$1 AND b.platform=$2 AND b.bot_id=$3 AND b.chat_type='group' AND b.scope_hash=$4 AND b.session_id=$5
             AND EXISTS(SELECT 1 FROM gugu_im_inbound_batch_members bm WHERE bm.user_id=b.user_id AND bm.platform=b.platform
               AND bm.bot_id=b.bot_id AND bm.chat_type=b.chat_type AND bm.scope_hash=b.scope_hash AND bm.segment_key=b.segment_key
@@ -344,7 +344,7 @@ export function createPostgresImConversationStore(options: {
         const lock = Buffer.from(first.scopeHash, 'hex');
         await client.query('SELECT pg_advisory_xact_lock($1,$2)', [lock.readInt32BE(0), lock.readInt32BE(4)]);
         for (const item of ordered) if (!await options.authorize(client, binding, item.p.value)) throw new ImConversationError('unauthorized');
-        if (options.retired) await client.query(`SELECT s.id FROM conversation_sessions s WHERE s.user_id=$1 AND s.id IN (
+        if (options.retired) await client.query(`SELECT s.id FROM agent_sessions s WHERE s.user_id=$1 AND s.id IN (
           SELECT r.session_id FROM gugu_im_inbound_receipts r WHERE r.user_id=$1 AND r.platform=$2 AND r.bot_id=$3
             AND r.chat_type=$4 AND r.scope_hash=$5 AND r.event_hash=ANY($6::text[])) ORDER BY s.id FOR UPDATE OF s`,
         [...prefix, ordered.map(item => item.p.eventHash)]);
@@ -423,11 +423,11 @@ export function createPostgresImConversationStore(options: {
         const result = await locked(async client => {
           const lock = Buffer.from(first.scopeHash, 'hex');
           await client.query('SELECT pg_advisory_xact_lock($1,$2)', [lock.readInt32BE(0), lock.readInt32BE(4)]);
-          if (options.retired) await client.query(`SELECT s.id FROM conversation_sessions s JOIN gugu_im_inbound_segments b
+          if (options.retired) await client.query(`SELECT s.id FROM agent_sessions s JOIN gugu_im_inbound_segments b
             ON b.session_id=s.id AND b.user_id=s.user_id WHERE b.user_id=$1 AND b.platform=$2 AND b.bot_id=$3
               AND b.chat_type=$4 AND b.scope_hash=$5 AND b.segment_key=$6 FOR UPDATE OF s`, [...prefix, segmentKey]);
           const found = await client.query<SegmentRow>(`SELECT b.* FROM gugu_im_inbound_segments b
-            JOIN conversation_sessions s ON s.id=b.session_id AND s.user_id=b.user_id
+            JOIN agent_sessions s ON s.id=b.session_id AND s.user_id=b.user_id
             WHERE b.user_id=$1 AND b.platform=$2 AND b.bot_id=$3 AND b.chat_type=$4 AND b.scope_hash=$5 AND b.segment_key=$6 FOR UPDATE OF b,s`, [...prefix, segmentKey]);
           if (found.rows.length !== 1) throw new ImConversationError('conflict');
           const row = found.rows[0]!, segment = await validateSegment(client, binding, row);
@@ -454,8 +454,8 @@ export function createPostgresImConversationStore(options: {
           if (runId !== null && (await client.query(`SELECT 1 FROM gugu_im_inbound_receipts WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND message_id<>ALL($4::integer[]) LIMIT 1`,
             [binding.ownerId, row.session_id, runId, segment.anchors.map(a => a.messageId)])).rowCount) throw new ImConversationError('conflict');
           for (const payload of messages) if (!await options.authorize(client, binding, payload)) throw new ImConversationError('unauthorized');
-          const updated = await client.query(`UPDATE conversation_messages m SET run_id=$4 WHERE m.session_id=$2 AND m.id=ANY($3::integer[])
-            AND EXISTS(SELECT 1 FROM conversation_sessions s WHERE s.id=m.session_id AND s.user_id=$1)`, [binding.ownerId, row.session_id, segment.anchors.map(a => a.messageId), runId]);
+          const updated = await client.query(`UPDATE agent_messages m SET run_id=$4 WHERE m.session_id=$2 AND m.id=ANY($3::integer[])
+            AND EXISTS(SELECT 1 FROM agent_sessions s WHERE s.id=m.session_id AND s.user_id=$1)`, [binding.ownerId, row.session_id, segment.anchors.map(a => a.messageId), runId]);
           if (updated.rowCount !== segment.anchors.length) throw new ImConversationError('conflict');
           const receipts = await client.query(`UPDATE gugu_im_inbound_receipts r SET state=$7,run_id=$8 FROM gugu_im_inbound_batch_members bm
             WHERE bm.user_id=$1 AND bm.platform=$2 AND bm.bot_id=$3 AND bm.chat_type=$4 AND bm.scope_hash=$5 AND bm.segment_key=$6
@@ -478,11 +478,11 @@ export function createPostgresImConversationStore(options: {
     /** 借用调用方事务，成功历史登记反思时不得另借连接等待自身会话锁。 */
     async readRouteLocked(client: PoolClient, identity: RunIdentity): Promise<{ binding: NodeImBotBinding; payload: Payload }> {
         // 已完成材料只在同Session围栏下读；调用方可能已持S，不能反向等待入站先持的scope锁。
-        const owned = await client.query('SELECT id FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR NO KEY UPDATE',
+        const owned = await client.query('SELECT id FROM agent_sessions WHERE user_id=$1 AND id=$2 FOR NO KEY UPDATE',
           [normalizeOwnerId(identity.ownerId), positive(identity.sessionId)]);
         if (owned.rowCount !== 1) throw new ImConversationError('not_found');
         const batches = await client.query<SegmentRow>(`SELECT b.* FROM gugu_im_inbound_segments b
-          JOIN conversation_sessions s ON s.id=b.session_id AND s.user_id=b.user_id
+          JOIN agent_sessions s ON s.id=b.session_id AND s.user_id=b.user_id
           JOIN user_bots bot ON bot.id::text=b.bot_id AND bot.user_id=b.user_id AND bot.platform=b.platform AND bot.enabled IS TRUE
           WHERE b.user_id=$1 AND b.session_id=$2 AND b.run_id=$3 AND b.state='completed'`,
         [normalizeOwnerId(identity.ownerId), positive(identity.sessionId), identifier(identity.runId, 128)]);
@@ -494,7 +494,7 @@ export function createPostgresImConversationStore(options: {
           return { binding, payload: segment.aggregate };
         }
         const rows = await client.query<{ platform: NodeImBotBinding['platform']; bot_id: string; sealed_payload: Payload }>(`SELECT r.platform,r.bot_id,r.sealed_payload FROM gugu_im_inbound_receipts r
-          JOIN conversation_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
+          JOIN agent_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
           JOIN user_bots b ON b.id::text=r.bot_id AND b.user_id=r.user_id AND b.platform=r.platform AND b.enabled IS TRUE
           WHERE r.user_id=$1 AND r.session_id=$2 AND r.run_id=$3 AND r.state='dispatched'`, [normalizeOwnerId(identity.ownerId), positive(identity.sessionId), identifier(identity.runId, 128)]);
         if (rows.rows.length !== 1) throw new ImConversationError('not_found');

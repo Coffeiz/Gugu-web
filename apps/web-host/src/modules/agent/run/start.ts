@@ -13,7 +13,7 @@ function parameters(identity: RunIdentity): [string, number, string] {
 /** 所有启动登记、租约获取、首次 checkpoint 必须先以相同顺序锁住会话。 */
 export async function lockAgentRunSession(client: PoolClient, identity: RunIdentity): Promise<boolean> {
   const [owner, session] = parameters(identity)
-  const result = await client.query('SELECT id FROM conversation_sessions WHERE user_id = $1 AND id = $2 FOR UPDATE', [owner, session])
+  const result = await client.query('SELECT id FROM agent_sessions WHERE user_id = $1 AND id = $2 FOR UPDATE', [owner, session])
   return result.rowCount === 1
 }
 
@@ -46,20 +46,20 @@ export async function registerAgentRunStartupLocked(client: Parameters<typeof en
 export async function registerWebSubagentStartup(tx: Transaction<Database>, identity: RunIdentity, secret: string): Promise<void> {
   const [owner, session, run] = parameters(identity)
   const { rows: [owned] } = await sql<{ last_message_seq: string }>`
-    SELECT last_message_seq FROM conversation_sessions
+    SELECT last_message_seq FROM agent_sessions
     WHERE user_id=${owner} AND id=${session} AND source='subagent' FOR UPDATE`.execute(tx)
   if (!owned) throw new Error('子会话无法登记运行')
   const { rows: [existing] } = await sql<{ id: number }>`
-    SELECT id FROM conversation_messages WHERE session_id=${session} AND run_id=${run} AND role='user'`.execute(tx)
+    SELECT id FROM agent_messages WHERE session_id=${session} AND run_id=${run} AND role='user'`.execute(tx)
   let messageId = existing?.id
   if (messageId === undefined) {
-    const { rows: [message] } = await sql<{ id: number; conversation_seq: string }>`
-      INSERT INTO conversation_messages(session_id,conversation_seq,role,content,run_id)
+    const { rows: [message] } = await sql<{ id: number; message_seq: string }>`
+      INSERT INTO agent_messages(session_id,message_seq,role,content,run_id)
       VALUES(${session},${owned.last_message_seq}::bigint+1,'user','子 Agent 委派',${run})
-      RETURNING id,conversation_seq`.execute(tx)
+      RETURNING id,message_seq`.execute(tx)
     if (!message) throw new Error('子会话消息锚点未保存')
     messageId = message.id
-    await sql`UPDATE conversation_sessions SET last_message_seq=${message.conversation_seq}
+    await sql`UPDATE agent_sessions SET last_message_seq=${message.message_seq}
       WHERE user_id=${owner} AND id=${session}`.execute(tx)
   }
   const client = agentRunTransactionQuery(tx)
@@ -76,9 +76,9 @@ export async function migrateWebSubagentStartups(db: Kysely<Database>, secret: s
       SELECT d.owner_id,s.id::text AS session_id,e.child_run_id AS run_id
       FROM agent_subagent_deliveries d
       JOIN agent_subagent_executions e USING(child_run_id)
-      JOIN agent_subagent_conversations c ON c.owner_id=d.owner_id AND c.parent_session_id=d.parent_session_id
+      JOIN agent_subagent_bindings c ON c.owner_id=d.owner_id AND c.parent_session_id=d.parent_session_id
         AND c.child_id=d.child_id AND c.current_run_id=e.child_run_id AND c.child_session_id=e.child_session_id
-      JOIN conversation_sessions s ON s.id=e.child_session_id AND s.user_id::text=d.owner_id
+      JOIN agent_sessions s ON s.id=e.child_session_id AND s.user_id::text=d.owner_id
       WHERE d.status IN ('queued','running') AND e.payload IS NOT NULL AND s.source='subagent'
         AND e.child_run_id>${after}
         AND NOT EXISTS (SELECT 1 FROM agent_run_dispatch a

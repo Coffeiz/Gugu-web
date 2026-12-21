@@ -32,8 +32,8 @@ export function createWebCurrentMessageMaterializer(pool: Pick<Pool, 'query'>, a
   return async (identity: RunIdentity, message: OwnedCurrentMessage, signal?: AbortSignal): Promise<CurrentTurnSources> => {
     signal?.throwIfAborted()
     if (!identity.ownerId || !identity.sessionId || !identity.runId || !/^[1-9]\d*$/.test(message.id) || typeof message.content !== 'string') throw new Error('当前消息身份无效')
-    const result = await pool.query<{ content: string; content_json: unknown; files: unknown; references_json: unknown }>(`SELECT m.content,m.content_json,m.files,m.references_json FROM conversation_messages m
-      JOIN conversation_sessions s ON s.id=m.session_id WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3 AND m.role='user'`, [identity.ownerId, identity.sessionId, message.id])
+    const result = await pool.query<{ content: string; content_json: unknown; files: unknown; references_json: unknown }>(`SELECT m.content,m.content_json,m.files,m.references_json FROM agent_messages m
+      JOIN agent_sessions s ON s.id=m.session_id WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3 AND m.role='user'`, [identity.ownerId, identity.sessionId, message.id])
     signal?.throwIfAborted()
     const stored = result.rows[0]
     if (!stored || typeof stored.content !== 'string') throw new Error('用户消息不存在')

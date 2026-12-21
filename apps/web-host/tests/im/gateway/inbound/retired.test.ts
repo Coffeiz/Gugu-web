@@ -28,7 +28,7 @@ test('真实PG历史消费墓碑：删除/回滚/并发与当前授权，不因�
  try{
   await t.test('消息删除后无原receipt仍确认消费；跨owner/Bot/group不同，重建附件ID或编辑正文不复活历史事件',async()=>{
    const {payload,anchor}=await original(),client=await f.pool.connect()
-   try{await client.query('BEGIN');await retired.markLocked(client,f.ownerId,anchor.sessionId,[anchor.messageId]);await client.query('DELETE FROM conversation_messages WHERE id=$1',[anchor.messageId]);await client.query('COMMIT')}finally{client.release()}
+   try{await client.query('BEGIN');await retired.markLocked(client,f.ownerId,anchor.sessionId,[anchor.messageId]);await client.query('DELETE FROM agent_messages WHERE id=$1',[anchor.messageId]);await client.query('COMMIT')}finally{client.release()}
    assert.equal((await f.pool.query('SELECT 1 FROM gugu_im_inbound_receipts WHERE message_id=$1',[anchor.messageId])).rowCount,0)
    assert.equal(await retired.seen(binding,payload),true)
    assert.equal(await store().persist(binding,{...payload,text:'同事件的新文本',attachments:['synthetic-new-attach-id']},{eventId:'1700000000000-100',mode:'passive'}),null)
@@ -40,7 +40,7 @@ test('真实PG历史消费墓碑：删除/回滚/并发与当前授权，不因�
   })
   await t.test('标记与删除回滚不留墓碑，也不丢原消息/收据',async()=>{
    const {payload,anchor}=await original(),client=await f.pool.connect()
-   try{await client.query('BEGIN');await retired.markLocked(client,f.ownerId,anchor.sessionId,[anchor.messageId]);await client.query('DELETE FROM conversation_messages WHERE id=$1',[anchor.messageId]);await client.query('ROLLBACK')}finally{client.release()}
+   try{await client.query('BEGIN');await retired.markLocked(client,f.ownerId,anchor.sessionId,[anchor.messageId]);await client.query('DELETE FROM agent_messages WHERE id=$1',[anchor.messageId]);await client.query('ROLLBACK')}finally{client.release()}
    assert.equal(await retired.seen(binding,payload),false)
    assert.equal((await store().persist(binding,payload,{eventId:'1700000000000-101',mode:'passive'}))?.messageId,anchor.messageId)
   })
@@ -52,7 +52,7 @@ test('真实PG历史消费墓碑：删除/回滚/并发与当前授权，不因�
    }finally{client.release()}
    assert.equal(await retired.seen(binding,payload),true)
    assert.equal(await store().persist(binding,payload,{eventId:'1700000000000-102',mode:'passive'}),null)
-   assert.equal((await f.pool.query('SELECT 1 FROM conversation_sessions WHERE id=$1',[anchor.sessionId])).rowCount,0)
+   assert.equal((await f.pool.query('SELECT 1 FROM agent_sessions WHERE id=$1',[anchor.sessionId])).rowCount,0)
   })
   await t.test('先查未退休再等待session锁：清理提交后复核，不死锁、不重建消息',async()=>{
    const {payload,anchor}=await original(),client=await f.pool.connect()
@@ -60,11 +60,11 @@ test('真实PG历史消费墓碑：删除/回滚/并发与当前授权，不因�
    const concurrent=store(async(c,k)=>{const result=await retired.seenLocked(c,k);if(++peekCount===1)entered();return result})
    let inbound:ReturnType<typeof concurrent.persist>|undefined
    try{
-    await client.query('BEGIN');await client.query("SET LOCAL lock_timeout='2s'");await client.query('SELECT id FROM conversation_sessions WHERE id=$1 FOR UPDATE',[anchor.sessionId])
+    await client.query('BEGIN');await client.query("SET LOCAL lock_timeout='2s'");await client.query('SELECT id FROM agent_sessions WHERE id=$1 FOR UPDATE',[anchor.sessionId])
     inbound=concurrent.persist(binding,payload,{eventId:'1700000000000-103',mode:'passive'});await firstPeek
-    await retired.markLocked(client,f.ownerId,anchor.sessionId,[anchor.messageId]);await client.query('DELETE FROM conversation_messages WHERE id=$1',[anchor.messageId]);await client.query('COMMIT')
+    await retired.markLocked(client,f.ownerId,anchor.sessionId,[anchor.messageId]);await client.query('DELETE FROM agent_messages WHERE id=$1',[anchor.messageId]);await client.query('COMMIT')
     assert.equal(await inbound,null);assert.ok(peekCount>=2)
-    assert.equal((await f.pool.query('SELECT 1 FROM conversation_messages WHERE session_id=$1',[anchor.sessionId])).rowCount,0)
+    assert.equal((await f.pool.query('SELECT 1 FROM agent_messages WHERE session_id=$1',[anchor.sessionId])).rowCount,0)
    }finally{await client.query('ROLLBACK');client.release();await inbound?.catch(()=>undefined)}
   })
   await t.test('Bot撤权后依然先拒绝当前授权，墓碑不成为宽松入口',async()=>{

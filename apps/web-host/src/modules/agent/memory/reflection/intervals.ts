@@ -44,7 +44,7 @@ export async function observePrivateReflectionTurn(
   const { rows: [window] } = await client.query<{ due: string }>(`
     INSERT INTO web_reflection_intervals(session_id,user_id,observed_through,completed_through,idle_due_at)
     SELECT s.id,s.user_id,$3,0,clock_timestamp()+$4*interval '1 second'
-    FROM conversation_sessions s WHERE s.id=$1 AND s.user_id=$2 AND ${imPrivateSessionSql}
+    FROM agent_sessions s WHERE s.id=$1 AND s.user_id=$2 AND ${imPrivateSessionSql}
     ON CONFLICT(session_id) DO UPDATE SET
       idle_due_at=CASE WHEN excluded.observed_through>web_reflection_intervals.observed_through
         THEN greatest(web_reflection_intervals.idle_due_at,excluded.idle_due_at)
@@ -67,7 +67,7 @@ export async function freezePrivateReflectionWindow(
   const updated = await client.query(`
     INSERT INTO web_reflection_intervals(session_id,user_id,observed_through,idle_due_at,frozen,lease_token,lease_until)
     SELECT s.id,s.user_id,$5,clock_timestamp(),$6::jsonb,j.token,j.lease_until
-    FROM conversation_sessions s JOIN gugu_im_reflection_jobs j ON j.session_id=s.id AND j.user_id=s.user_id
+    FROM agent_sessions s JOIN gugu_im_reflection_jobs j ON j.session_id=s.id AND j.user_id=s.user_id
     WHERE s.id=$1 AND s.user_id=$2 AND ${imPrivateSessionSql} AND j.id=$3 AND j.token=$4
       AND j.lease_until>clock_timestamp()
     ON CONFLICT(session_id) DO UPDATE SET
@@ -104,7 +104,7 @@ export async function recordPrivateReflectionCompletion(
   if (!await hasPrivateReflectionLedger(client)) return
   const result = await client.query(`
     INSERT INTO web_reflection_intervals(session_id,user_id,observed_through,completed_through,idle_due_at)
-    SELECT s.id,s.user_id,$3,$3,clock_timestamp() FROM conversation_sessions s
+    SELECT s.id,s.user_id,$3,$3,clock_timestamp() FROM agent_sessions s
     WHERE s.id=$1 AND s.user_id=$2 AND ${imPrivateSessionSql}
     ON CONFLICT(session_id) DO UPDATE SET
       observed_through=greatest(web_reflection_intervals.observed_through,excluded.observed_through),
@@ -124,7 +124,7 @@ export async function clearWebReflectionIntervals(pool: Pick<Pool, 'query'>, own
   if (!schema?.available) return
   await pool.query(`
     INSERT INTO web_reflection_intervals(session_id,user_id,observed_through,idle_due_at)
-    SELECT id,user_id,last_message_seq,clock_timestamp() FROM conversation_sessions
+    SELECT id,user_id,last_message_seq,clock_timestamp() FROM agent_sessions
     WHERE user_id=$1 AND source='web' AND (chat_type IS NULL OR chat_type='private')
     ON CONFLICT(session_id) DO UPDATE SET
       observed_through=greatest(web_reflection_intervals.observed_through,excluded.observed_through),
@@ -152,12 +152,12 @@ export function createPostgresWebReflectionIntervals(options: {
     const modelScope = options.modelScope(input.identity, input)
     const result = await pool.query(`
       INSERT INTO web_reflection_intervals(session_id,user_id,observed_through,pending,idle_due_at)
-      SELECT s.id,s.user_id,m.conversation_seq,jsonb_build_array(jsonb_build_object(
-        'userMessageId',m.id::text,'seq',m.conversation_seq::text,'runId',m.run_id,
+      SELECT s.id,s.user_id,m.message_seq,jsonb_build_array(jsonb_build_object(
+        'userMessageId',m.id::text,'seq',m.message_seq::text,'runId',m.run_id,
         'modelIdentity',$5::text,'accessScopeHash',$6::text,'modelScope',$7::text,
         'timestamp',extract(epoch FROM $8::timestamptz)
       )),$8::timestamptz+$9*interval '1 second'
-      FROM conversation_sessions s JOIN conversation_messages m ON m.session_id=s.id
+      FROM agent_sessions s JOIN agent_messages m ON m.session_id=s.id
       WHERE s.id=$1 AND s.user_id=$2 AND s.source='web' AND (s.chat_type IS NULL OR s.chat_type='private')
         AND m.id=$3 AND m.run_id=$4 AND m.role='user'
       ON CONFLICT(session_id) DO UPDATE SET
@@ -202,7 +202,7 @@ export function createPostgresWebReflectionIntervals(options: {
         SELECT i.session_id,i.user_id,i.pending,i.frozen,i.batch_limit, i.idle_due_at<=$1 AS idle_due,
           ${compactionEnabled ? "i.compaction_through::text" : "NULL"} AS compaction_through
         FROM web_reflection_intervals i
-        JOIN conversation_sessions s ON s.id=i.session_id AND s.user_id=i.user_id
+        JOIN agent_sessions s ON s.id=i.session_id AND s.user_id=i.user_id
         JOIN users u ON u.id=i.user_id
         WHERE u.is_active IS TRUE AND coalesce(u.account_status,'active')='active'
           AND s.source='web' AND (s.chat_type IS NULL OR s.chat_type='private')

@@ -4,7 +4,7 @@ import {dataExportCategories} from './create-export.js'
 type Group={records:number;bytes:number}
 export interface DataExportPreview {categories:Record<string,Group>;format_version:string}
 const owned=[
- ['preferences','user_preferences','user_id'],['projects','projects','user_id'],['clients','clients','user_id'],['mind','mind_maps','user_id'],['mind','mind_nodes','user_id'],['mind','mind_canvas_items','user_id'],['mind','mind_relations','user_id'],['calendar','calendar_events','user_id'],['conversations','conversation_sessions','user_id'],['scheduled_tasks','scheduled_tasks','user_id'],['drafts','conversation_pending_queues','user_id'],['im_memory','memory_entries','owner_user_id'],
+ ['preferences','user_preferences','user_id'],['projects','projects','user_id'],['clients','clients','user_id'],['mind','mind_maps','user_id'],['mind','mind_nodes','user_id'],['mind','mind_canvas_items','user_id'],['mind','mind_relations','user_id'],['calendar','calendar_events','user_id'],['conversations','agent_sessions','user_id'],['scheduled_tasks','scheduled_tasks','user_id'],['drafts','agent_pending_queues','user_id'],['im_memory','memory_entries','owner_user_id'],
 ] as const
 const categories=[...dataExportCategories,'archive_docs']
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value)
@@ -22,14 +22,14 @@ export function createDataExportPreviewReader<DB>(db:Kysely<DB>) {
  return async(ownerId:string):Promise<DataExportPreview>=>{
   const owner=dataContext(ownerId).ownerId,groups:Record<string,Group>=Object.fromEntries(categories.map(key=>[key,{records:0,bytes:0}]))
   for(const [category,table,column] of owned){const row=(await sql<{n:unknown}>`SELECT COUNT(*) AS n FROM ${sql.table(table)} WHERE ${sql.ref(column)}=${owner}`.execute(db)).rows[0];groups[category]!.records+=number(row?.n)}
-  for(const table of ['conversation_messages','conversation_batches']){const row=(await sql<{n:unknown}>`SELECT COUNT(*) AS n FROM ${sql.table(table)} AS r JOIN conversation_sessions AS s ON s.id=r.session_id WHERE s.user_id=${owner}`.execute(db)).rows[0];groups.conversations!.records+=number(row?.n)}
-  const source=(await sql<{n:unknown}>`SELECT COUNT(*) AS n FROM memory_sources AS r JOIN memory_entries AS e ON e.id=r.entry_id JOIN conversation_messages AS m ON m.id=r.message_id JOIN conversation_sessions AS s ON s.id=m.session_id WHERE e.owner_user_id=${owner} AND s.user_id=${owner}`.execute(db)).rows[0];groups.im_memory!.records+=number(source?.n)
+  for(const table of ['agent_messages','agent_message_batches']){const row=(await sql<{n:unknown}>`SELECT COUNT(*) AS n FROM ${sql.table(table)} AS r JOIN agent_sessions AS s ON s.id=r.session_id WHERE s.user_id=${owner}`.execute(db)).rows[0];groups.conversations!.records+=number(row?.n)}
+  const source=(await sql<{n:unknown}>`SELECT COUNT(*) AS n FROM memory_sources AS r JOIN memory_entries AS e ON e.id=r.entry_id JOIN agent_messages AS m ON m.id=r.message_id JOIN agent_sessions AS s ON s.id=m.session_id WHERE e.owner_user_id=${owner} AND s.user_id=${owner}`.execute(db)).rows[0];groups.im_memory!.records+=number(source?.n)
   const pending=new Set<string>()
-  for(const row of (await sql<{items:unknown}>`SELECT CAST(items AS TEXT) AS items FROM conversation_pending_queues WHERE user_id=${owner}`.execute(db)).rows){let items=row.items;if(typeof items==='string'){try{items=JSON.parse(items)}catch{throw new CoreError('storage_error','待发送草稿格式无效')}}for(const item of iterable(items)){if(!object(item))continue;for(const attachment of iterable(item.attachments)){if(object(attachment)&&truthy(attachment.attach_id))pending.add(identity(attachment.attach_id))}}}
+  for(const row of (await sql<{items:unknown}>`SELECT CAST(items AS TEXT) AS items FROM agent_pending_queues WHERE user_id=${owner}`.execute(db)).rows){let items=row.items;if(typeof items==='string'){try{items=JSON.parse(items)}catch{throw new CoreError('storage_error','待发送草稿格式无效')}}for(const item of iterable(items)){if(!object(item))continue;for(const attachment of iterable(item.attachments)){if(object(attachment)&&truthy(attachment.attach_id))pending.add(identity(attachment.attach_id))}}}
   const attached = new Set<string>(), drafts = new Map<string, number>()
   let after:number|undefined
   for(;;){
-   const rows=(await sql<{id:number;attach_id:string;storage_key:string;state:string;size:unknown}>`SELECT a.id,a.attach_id,a.storage_key,a.state,a.size FROM chat_attachments AS a WHERE a.user_id=${owner} AND (a.state='draft' OR (a.state='attached' AND EXISTS(SELECT 1 FROM conversation_messages AS m JOIN conversation_sessions AS s ON s.id=m.session_id WHERE m.id=a.message_id AND s.user_id=${owner}))) AND ${after===undefined?sql`1=1`:sql`a.id>${after}`} ORDER BY a.id LIMIT 500`.execute(db)).rows
+   const rows=(await sql<{id:number;attach_id:string;storage_key:string;state:string;size:unknown}>`SELECT a.id,a.attach_id,a.storage_key,a.state,a.size FROM chat_attachments AS a WHERE a.user_id=${owner} AND (a.state='draft' OR (a.state='attached' AND EXISTS(SELECT 1 FROM agent_messages AS m JOIN agent_sessions AS s ON s.id=m.session_id WHERE m.id=a.message_id AND s.user_id=${owner}))) AND ${after===undefined?sql`1=1`:sql`a.id>${after}`} ORDER BY a.id LIMIT 500`.execute(db)).rows
    if(!rows.length)break
    for (const row of rows) {
     if (row.state === 'draft' && !pending.has(row.attach_id)) continue

@@ -104,7 +104,7 @@ test('完整沙箱授权提示只使用固定可信文案并绑定 owner 会话'
   const queries: Array<{ text: string; values?: unknown[] }> = []
   const client = { async query(text: string, values?: unknown[]) {
     queries.push({ text, values })
-    if (text.includes('FROM conversation_sessions')) return { rows: [{ id: 41 }], rowCount: 1 }
+    if (text.includes('FROM agent_sessions')) return { rows: [{ id: 41 }], rowCount: 1 }
     return { rows: [], rowCount: 0 }
   } } as never
   const descriptions = createTrustedPromptDescriptions({

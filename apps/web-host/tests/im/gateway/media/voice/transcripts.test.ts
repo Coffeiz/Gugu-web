@@ -23,22 +23,22 @@ test('隔离PG：首个非quoted语音消息级聚合、幂等/状态清理与�
   try{
     await admin.query(`CREATE SCHEMA "${schema}"`);pool=new Pool({connectionString:pgUrl,options:`-c search_path=${schema} -c lock_timeout=2000`,max:5})
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text,files json,content_json jsonb);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,run_id text,role text,chat_type text,platform_user_id text,message_seq integer,im_platform_message_id text,files json,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id varchar(128),chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb)`)
     await pool.query('INSERT INTO users VALUES($1),($2)',[owner,other])
     const db=pool,c=context(),proof=receipt(c)
-    await db.query("INSERT INTO conversation_sessions VALUES(91,$1,'web',NULL,NULL,NULL),(92,$2,'telegram','91','group','other-group')",[owner,other])
+    await db.query("INSERT INTO agent_sessions VALUES(91,$1,'web',NULL,NULL,NULL),(92,$2,'telegram','91','group','other-group')",[owner,other])
     const original=[{kind:'voice',quoted:true,attach_id:'quoted-voice',transcript:'引用卡片保持原样'},
       {kind:'file',name:'合成附件',extra:{preserve:true}},
       {kind:'voice',quoted:[],attach_id:'voice-main',duration:2,extra:{preserve:['nested',1]},transcript:'旧字幕',transcript_status:'failed'},
       {kind:'voice',attach_id:'voice-second',transcript:'第二声源卡片不单独写入'},'legacy-card',null]
-    await db.query("INSERT INTO conversation_messages VALUES(11,91,$1,'user','c2c','202',3,'31',$2::json)",[c.identity.runId,JSON.stringify(original)])
+    await db.query("INSERT INTO agent_messages VALUES(11,91,$1,'user','c2c','202',3,'31',$2::json)",[c.identity.runId,JSON.stringify(original)])
     await db.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,91,11,$2,'dispatched','telegram','91','c2c',$3,$4,$5,$6)",[owner,c.identity.runId,proof.scope_hash,proof.event_hash,proof.fingerprint,proof.sealed_payload])
     let allowed=true
     const opts={...c,pool:db,messageIds:['11'],authorize:async()=>allowed},store=createImVoiceTranscriptStore(opts)
-    const saved=async()=>(await db.query('SELECT files FROM conversation_messages WHERE id=11')).rows[0].files
-    const reset=async(files:unknown=original)=>db.query('UPDATE conversation_messages SET files=$1::json WHERE id=11',[JSON.stringify(files)])
+    const saved=async()=>(await db.query('SELECT files FROM agent_messages WHERE id=11')).rows[0].files
+    const reset=async(files:unknown=original)=>db.query('UPDATE agent_messages SET files=$1::json WHERE id=11',[JSON.stringify(files)])
     await t.test('两声源转写聚合只写首个本消息voice；引用/第二卡/其他结构不变且重复保存幂等',async()=>{
       const transcript='第一声源合成字幕\n第二声源合成字幕'
       const files=await store.save('11',` \u3000${transcript}\t `,'completed');assert.ok(files)
@@ -100,30 +100,30 @@ test('隔离PG：首个非quoted语音消息级聚合、幂等/状态清理与�
       const payload={...last,_batch_messages:[first,last]}
       const actor=resolveImActor(imActorInputFromPayload({ownerId:owner,platform:'telegram',botId:'91'},payload),input=>({role:input.platformUserId==='202'?'owner':'member',allowedToolNames:input.platformUserId==='202'?null:['read_file']}))
       assert.equal(actor.role,'member')
-      await db.query("INSERT INTO conversation_sessions VALUES(93,$1,'telegram','91','group','synthetic-group')",[owner])
+      await db.query("INSERT INTO agent_sessions VALUES(93,$1,'telegram','91','group','synthetic-group')",[owner])
       for(const[id,fact]of[[21,first],[22,last]]as const){const sealed=receipt({...c,identity,scope:{...groupScope,platformUserId:fact.platform_user_id},payload:fact})
-        await db.query("INSERT INTO conversation_messages VALUES($1,93,$2,'user','group',$3,$4,$5,$6::json)",[id,identity.runId,fact.platform_user_id,id,fact.message_id,JSON.stringify([{kind:'voice',attach_id:`synthetic-${id}`}])])
+        await db.query("INSERT INTO agent_messages VALUES($1,93,$2,'user','group',$3,$4,$5,$6::json)",[id,identity.runId,fact.platform_user_id,id,fact.message_id,JSON.stringify([{kind:'voice',attach_id:`synthetic-${id}`}])])
         await db.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,93,$2,$3,'dispatched','telegram','91','group',$4,$5,$6,$7)",[owner,id,identity.runId,sealed.scope_hash,sealed.event_hash,sealed.fingerprint,sealed.sealed_payload])}
       const group=createImVoiceTranscriptStore({...opts,identity,scope:groupScope,actor,payload,messageIds:['21','22']})
       const files=await group.save('21','首speaker字幕','completed');assert.equal((files![0]as Record<string,unknown>).transcript,'首speaker字幕')
-      assert.deepEqual((await db.query('SELECT files FROM conversation_messages WHERE id=22')).rows[0].files,[{kind:'voice',attach_id:'synthetic-22'}])
+      assert.deepEqual((await db.query('SELECT files FROM agent_messages WHERE id=22')).rows[0].files,[{kind:'voice',attach_id:'synthetic-22'}])
       await db.query("UPDATE gugu_im_inbound_receipts SET fingerprint=$1 WHERE message_id=22",['0'.repeat(64)])
       await assert.rejects(group.save('21','不能覆盖首speaker字幕','completed'),ImVoiceTranscriptError)
-      assert.deepEqual((await db.query('SELECT files FROM conversation_messages WHERE id=21')).rows[0].files,files)
+      assert.deepEqual((await db.query('SELECT files FROM agent_messages WHERE id=21')).rows[0].files,files)
     })
     await t.test('写后撤权在同一真实PG事务回滚，SQL失败静态脱敏且不吞错',async()=>{
       const before=await saved()
       // 只注入撤权时机；所有query/BEGIN/COMMIT/ROLLBACK仍实际执行于此随机schema。
       const wrapped={query:db.query.bind(db),async connect(){const client=await db.connect();return new Proxy(client,{get(target,key){
         if(key==='query')return async(...args:unknown[])=>{const result=await(target.query as (...a:unknown[])=>Promise<unknown>).apply(target,args)
-          if(typeof args[0]==='string'&&args[0].includes('UPDATE conversation_messages SET files='))allowed=false
+          if(typeof args[0]==='string'&&args[0].includes('UPDATE agent_messages SET files='))allowed=false
           return result}
         const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value}}) as PoolClient}} as Pick<Pool,'query'|'connect'>
       await assert.rejects(createImVoiceTranscriptStore({...opts,pool:wrapped}).save('11','会回滚的字幕','completed'),ImVoiceTranscriptError)
       assert.deepEqual(await saved(),before);allowed=true
-      await db.query("CREATE FUNCTION reject_transcript() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'synthetic-private-transcript';END$$;CREATE TRIGGER reject_transcript BEFORE UPDATE ON conversation_messages FOR EACH ROW EXECUTE FUNCTION reject_transcript()")
+      await db.query("CREATE FUNCTION reject_transcript() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'synthetic-private-transcript';END$$;CREATE TRIGGER reject_transcript BEFORE UPDATE ON agent_messages FOR EACH ROW EXECUTE FUNCTION reject_transcript()")
       await assert.rejects(store.save('11','不应提交','completed'),error=>error instanceof ImVoiceTranscriptError&&!error.message.includes('synthetic-private')&&!('cause'in error))
-      assert.deepEqual(await saved(),before);await db.query('DROP TRIGGER reject_transcript ON conversation_messages')
+      assert.deepEqual(await saved(),before);await db.query('DROP TRIGGER reject_transcript ON agent_messages')
     })
   }finally{await pool?.end();await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.end()}
 })

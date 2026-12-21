@@ -48,7 +48,7 @@ test('PATCH workspace 保持 owner、directory path、绑定名称、enabled 与
       )
     `)
     await pool.query(`
-      CREATE TABLE conversation_sessions (
+      CREATE TABLE agent_sessions (
         id serial PRIMARY KEY,
         user_id uuid NOT NULL,
         workspace_id integer
@@ -73,7 +73,7 @@ test('PATCH workspace 保持 owner、directory path、绑定名称、enabled 与
       [ownerId, otherOwnerId],
     )
     await pool.query(
-      'INSERT INTO conversation_sessions (user_id, workspace_id) VALUES ($1, 41), ($1, 41), ($1, 42)',
+      'INSERT INTO agent_sessions (user_id, workspace_id) VALUES ($1, 41), ($1, 41), ($1, 42)',
       [ownerId],
     )
 

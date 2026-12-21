@@ -154,12 +154,12 @@ test('纯被动50条仅保留持久窗口，重启后等待首次真实主动 Ru
   await f.pool.query('UPDATE user_bots SET group_requires_at=true,group_read_enabled=false,group_memory_enabled=true,member_memory_enabled=true,group_owner_memory_enabled=true WHERE user_id=$1 AND id=$2',[f.ownerId,f.botId])
   const otherBot=await f.insert('user_bots',{user_id:f.ownerId,platform:'telegram',name:'合成停用群Bot',enabled:true,app_id:'synthetic-disabled-group',
     app_secret:encryptEncryptedString(f.secretKey,'111111111:synthetic-disabled-group'),owner_platform_user_id:'202',group_chat_enabled:false,group_memory_enabled:true})
-  const disabled=await f.insert('conversation_sessions',{user_id:f.ownerId,source:'telegram',bot_id:String(otherBot.id),chat_type:'group',chat_id:'-606'})
+  const disabled=await f.insert('agent_sessions',{user_id:f.ownerId,source:'telegram',bot_id:String(otherBot.id),chat_type:'group',chat_id:'-606'})
   const binding={ownerId:f.ownerId,platform:'telegram' as const,botId:String(otherBot.id)},envelope=createImInboundEnvelope(f.secretKey)
   // 最早128条来自随后停用的群，且历史观察通知丢失；不能占满恢复扫描并阻塞后面的正常群。
   for(let i=0;i<128;i++){
     const payload={owner_user_id:f.ownerId,platform:'telegram',bot_id:String(otherBot.id),channel_id:String(otherBot.id),chat_type:'group',chat_id:'-606',platform_user_id:'404',text:'合成停用群历史',message_id:String(66000+i),platform_message_id:String(66000+i)}
-    const m=await f.insert('conversation_messages',{session_id:disabled.id,conversation_seq:i+1,role:'user',content:payload.text,platform_user_id:'404',chat_type:'group',im_platform_message_id:payload.message_id})
+    const m=await f.insert('agent_messages',{session_id:disabled.id,message_seq:i+1,role:'user',content:payload.text,platform_user_id:'404',chat_type:'group',im_platform_message_id:payload.message_id})
     const hash=imConversationScopeHash(f.secretKey,binding,payload)
     await f.pool.query(`INSERT INTO gugu_im_inbound_receipts(user_id,platform,bot_id,chat_type,scope_hash,event_hash,fingerprint,session_id,message_id,state,sealed_payload)
       VALUES($1,'telegram',$2,'group',$3,$4,$5,$6,$7,'passive',$8::jsonb)`,[f.ownerId,String(otherBot.id),hash,imConversationDigest(f.secretKey,[hash,'404',payload.message_id]),
@@ -168,7 +168,7 @@ test('纯被动50条仅保留持久窗口，重启后等待首次真实主动 Ru
   await f.pool.query("CREATE FUNCTION synthetic_observation_failure() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN IF NEW.kind='passive' THEN RAISE EXCEPTION 'synthetic-observation-failure';END IF;RETURN NEW;END$$;CREATE TRIGGER synthetic_observation_failure BEFORE INSERT ON gugu_im_reflection_trigger_observed FOR EACH ROW EXECUTE FUNCTION synthetic_observation_failure()")
   baseline=new Set(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-cold-reflection-cleanup']) as string[])
   runtime=make();await runtime.start()
-  await until(async()=>(await f.pool.query("SELECT 1 FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id WHERE s.user_id=$1 AND s.bot_id=$2 AND m.role='user'",[f.ownerId,f.botId])).rowCount===50,detail)
+  await until(async()=>(await f.pool.query("SELECT 1 FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id WHERE s.user_id=$1 AND s.bot_id=$2 AND m.role='user'",[f.ownerId,f.botId])).rowCount===50,detail)
   assert.equal((await f.pool.query('SELECT 1 FROM gugu_im_reflection_trigger_windows')).rowCount,0,'观察故障不能假记为已观察，也不能回滚已经接收的消息')
   await f.pool.query('DROP TRIGGER synthetic_observation_failure ON gugu_im_reflection_trigger_observed;DROP FUNCTION synthetic_observation_failure()')
   await f.pool.query('UPDATE gugu_im_reflection_trigger_states SET observe_after=clock_timestamp()')

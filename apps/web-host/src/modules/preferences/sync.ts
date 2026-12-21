@@ -36,7 +36,7 @@ export function createWebHostPreferenceSync(pool: Pool, publish: (owner: string,
       const scoped: PreferencesStore = {
         ...store, ...createKyselyPreferenceDocumentStore(tx, 'postgres'),
         async invalidatePersonalitySnapshots(ownerId) {
-          await sql`UPDATE conversation_sessions SET snapshot_expires_at=CURRENT_TIMESTAMP WHERE user_id=${ownerId}`.execute(tx)
+          await sql`UPDATE agent_sessions SET snapshot_expires_at=CURRENT_TIMESTAMP WHERE user_id=${ownerId}`.execute(tx)
         },
       }
       const value = await run(scoped, user.timezone, async timezone => {

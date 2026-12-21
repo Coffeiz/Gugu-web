@@ -68,9 +68,9 @@ test('飞书/QQ/微信上传阶段撤权后不发消息或后续分片确认，�
   for (const [kind, phase] of [['feishu', 'upload'], ['qq', 'prepare'], ['qq', 'upload'], ['wechat', 'prepare'], ['wechat', 'upload']] as const) {
     const c = context(kind), db = fakeDatabase()
     // 此用例仅PG查询为受控替身；底层sender/client/media和本地文件读取均为实际实现。
-    const pool = { async query(sql: string) { if (sql.includes('gugu_im_inbound_receipts')) return { rows: [{ id: '11', conversation_seq: '3', ...receipt(c) }] }
+    const pool = { async query(sql: string) { if (sql.includes('gugu_im_inbound_receipts')) return { rows: [{ id: '11', message_seq: '3', ...receipt(c) }] }
       return { rows: [{ name: '合成报告', ext: 'txt', mime: 'text/plain', size: data.length, storage_key: stored,
-        extra: { im_ingress_scope: imAttachmentScopeKey(c.scope) }, conversation_seq: 3 }] }
+        extra: { im_ingress_scope: imAttachmentScopeKey(c.scope) }, message_seq: 3 }] }
     } } as unknown as Pool
     let allowed = true
     const p = platform(kind, request => {
@@ -160,17 +160,17 @@ test('真实隔离PG/FS→四平台真实sender/client协议，附件引用受Ru
   let pool: Pool | undefined
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`); pool = new Pool({ connectionString: pgUrl, options: `-c search_path=${schema}`, max: 3 })
-    await pool.query(`CREATE TABLE conversation_sessions(id integer,user_id uuid,source text,bot_id text,chat_type text,chat_id text);
-      CREATE TABLE conversation_messages(id integer,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text,content_json jsonb);
+    await pool.query(`CREATE TABLE agent_sessions(id integer,user_id uuid,source text,bot_id text,chat_type text,chat_id text);
+      CREATE TABLE agent_messages(id integer,session_id integer,run_id text,role text,chat_type text,platform_user_id text,message_seq integer,im_platform_message_id text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id text,chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb);
       CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,state text,platform text,extra jsonb,storage_key text,name text,ext text,mime text,size bigint,kind text DEFAULT 'binary')`)
-    await pool.query("INSERT INTO conversation_sessions VALUES(91,$1,'web',NULL,NULL,NULL)", [owner])
+    await pool.query("INSERT INTO agent_sessions VALUES(91,$1,'web',NULL,NULL,NULL)", [owner])
     const db = pool
     for (const kind of ['telegram', 'feishu', 'qq', 'wechat'] as const) {
       const c = context(kind), p = platform(kind, undefined, true)
-      await db.query('DELETE FROM chat_attachments'); await db.query('DELETE FROM gugu_im_inbound_receipts'); await db.query('DELETE FROM conversation_messages')
+      await db.query('DELETE FROM chat_attachments'); await db.query('DELETE FROM gugu_im_inbound_receipts'); await db.query('DELETE FROM agent_messages')
       const proof = receipt(c)
-      await db.query("INSERT INTO conversation_messages VALUES(11,91,$1,'user','c2c',$2,3,$3),(12,91,'later','user','c2c',$2,4,'later')", [c.identity.runId, c.scope.platformUserId, proof.im_platform_message_id])
+      await db.query("INSERT INTO agent_messages VALUES(11,91,$1,'user','c2c',$2,3,$3),(12,91,'later','user','c2c',$2,4,'later')", [c.identity.runId, c.scope.platformUserId, proof.im_platform_message_id])
       await db.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,91,11,$2,'dispatched',$3,'91','c2c',$4,$5,$6,$7)", [owner, c.identity.runId, kind, proof.scope_hash, proof.event_hash, proof.fingerprint, proof.sealed_payload])
       await db.query("INSERT INTO chat_attachments VALUES('attachment',$1,11,'attached',$2,$3,$4,'合成报告','txt','text/plain',$5)", [owner, kind, { im_ingress_scope: imAttachmentScopeKey(c.scope) }, stored, data.length])
       const send = createImRunArtifactSender({ ...c, pool: db, storageRoot: root, messageIds: ['11'], sender: () => p.sender, authorize: async () => true })
@@ -192,8 +192,8 @@ test('真实隔离PG/FS→四平台真实sender/client协议，附件引用受Ru
           await db.query(`UPDATE chat_attachments SET platform='telegram',kind='binary',ext='txt',mime='text/plain'`)
           const groupScope: ImAttachmentScope = { ...c.scope, chatType: 'group', chatId: '-777' }
           const groupActor = resolveImActor({ ...groupScope, botMentioned: true, mentionsOtherBot: false }, () => ({ role: 'member', allowedToolNames: ['send_item', 'read_file'] }))
-          await db.query("UPDATE conversation_sessions SET source='telegram',bot_id='91',chat_type='group',chat_id='-777'")
-          await db.query("UPDATE conversation_messages SET chat_type='group'")
+          await db.query("UPDATE agent_sessions SET source='telegram',bot_id='91',chat_type='group',chat_id='-777'")
+          await db.query("UPDATE agent_messages SET chat_type='group'")
           await db.query("UPDATE gugu_im_inbound_receipts SET chat_type='group'")
           await db.query('UPDATE chat_attachments SET message_id=11,extra=$1', [{ im_ingress_scope: imAttachmentScopeKey(groupScope) }])
           const groupC = { ...c, actor: groupActor, scope: groupScope, payload: { ...c.payload, chat_type: 'group' as const, chat_id: '-777' } }, groupProof = receipt(groupC)
@@ -202,20 +202,20 @@ test('真实隔离PG/FS→四平台真实sender/client协议，附件引用受Ru
             pool: db, storageRoot: root, messageIds: ['11'], sender: () => p.sender, authorize: async () => true })
           assert.equal(deliveryOutcome(await groupSend({ identity: c.identity, deliveryId: 'group', artifact: { attach_id: 'attachment' } })), 'accepted')
           const groupCount = p.requests.length
-          await db.query("UPDATE conversation_sessions SET bot_id='92'")
+          await db.query("UPDATE agent_sessions SET bot_id='92'")
           assert.equal(await groupSend({ identity: c.identity, deliveryId: 'wrong-bot', artifact: { attach_id: 'attachment' } }), 'rejected')
           assert.equal(p.requests.length, groupCount)
-          await db.query("UPDATE conversation_sessions SET source='web',bot_id=NULL,chat_type=NULL,chat_id=NULL")
+          await db.query("UPDATE agent_sessions SET source='web',bot_id=NULL,chat_type=NULL,chat_id=NULL")
         }
         if (kind === 'feishu') {
           const last = { ...c.payload, message_id: '32', platform_message_id: '32', chat_id: 'oc_synthetic_batch_last', text: '合成第二条消息', _node_stream_event_id: '1791000000001-1' }
           const lastProof = receipt({ ...c, payload: last })
-          await db.query("UPDATE conversation_messages SET run_id=$1,im_platform_message_id='32' WHERE id=12", [c.identity.runId])
+          await db.query("UPDATE agent_messages SET run_id=$1,im_platform_message_id='32' WHERE id=12", [c.identity.runId])
           await db.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,91,12,$2,'dispatched','feishu','91','c2c',$3,$4,$5,$6)", [owner, c.identity.runId, lastProof.scope_hash, lastProof.event_hash, lastProof.fingerprint, lastProof.sealed_payload])
           await db.query('UPDATE chat_attachments SET message_id=11')
           const aggregate = aggregateImInboundPayloads([
-            { eventId: '1791000000000-1', payload: c.payload, anchor: { messageId: 11, conversationSeq: 3 } },
-            { eventId: '1791000000001-1', payload: last, anchor: { messageId: 12, conversationSeq: 4 } },
+            { eventId: '1791000000000-1', payload: c.payload, anchor: { messageId: 11, messageSeq: 3 } },
+            { eventId: '1791000000001-1', payload: last, anchor: { messageId: 12, messageSeq: 4 } },
           ])
           assert.equal(aggregate.chat_id, null, '正式私聊聚合最外路由不携带原生chat ID')
           const batchSender = (payload: Record<string, unknown>) => createImRunArtifactSender({ ...c, payload, pool: db, storageRoot: root, messageIds: ['11', '12'], sender: () => p.sender, authorize: async () => true })
@@ -236,14 +236,14 @@ test('真实隔离PG/FS→四平台真实sender/client协议，附件引用受Ru
           const groupScope: ImAttachmentScope = { ...c.scope, chatType: 'group', chatId: 'oc_synthetic_group' }
           const groupActor = resolveImActor({ ...groupScope, botMentioned: true, mentionsOtherBot: false }, () => ({ role: 'member', allowedToolNames: ['send_item', 'read_file'] }))
           const groupFacts = [c.payload, last].map(fact => ({ ...fact, chat_type: 'group' as const, chat_id: groupScope.chatId! }))
-          await db.query("UPDATE conversation_sessions SET source='feishu',bot_id='91',chat_type='group',chat_id=$1", [groupScope.chatId])
-          await db.query("UPDATE conversation_messages SET chat_type='group'")
+          await db.query("UPDATE agent_sessions SET source='feishu',bot_id='91',chat_type='group',chat_id=$1", [groupScope.chatId])
+          await db.query("UPDATE agent_messages SET chat_type='group'")
           for (const [index, payload] of groupFacts.entries()) {
             const r = receipt({ ...c, scope: groupScope, actor: groupActor, payload })
             await db.query("UPDATE gugu_im_inbound_receipts SET chat_type='group',scope_hash=$1,event_hash=$2,fingerprint=$3,sealed_payload=$4 WHERE message_id=$5", [r.scope_hash, r.event_hash, r.fingerprint, r.sealed_payload, 11 + index])
           }
           await db.query('UPDATE chat_attachments SET extra=$1', [{ im_ingress_scope: imAttachmentScopeKey(groupScope) }])
-          const grouped = aggregateImInboundPayloads(groupFacts.map((payload, index) => ({ payload, eventId: `179100000000${index}-1`, anchor: { messageId: 11 + index, conversationSeq: 3 + index } })))
+          const grouped = aggregateImInboundPayloads(groupFacts.map((payload, index) => ({ payload, eventId: `179100000000${index}-1`, anchor: { messageId: 11 + index, messageSeq: 3 + index } })))
           const groupedSender = (payload: Record<string, unknown>) => createImRunArtifactSender({ ...c, scope: groupScope, actor: groupActor, payload, pool: db, storageRoot: root, messageIds: ['11', '12'], sender: () => p.sender, authorize: async () => true })
           assert.equal(deliveryOutcome(await groupedSender(grouped)({ identity: c.identity, deliveryId: 'group-batch', artifact: { attach_id: 'attachment' } })), 'accepted')
           const groupMessage = p.requests.filter(r => new URL(r.url).pathname.endsWith('/messages')).at(-1)!
@@ -254,7 +254,7 @@ test('真实隔离PG/FS→四平台真实sender/client协议，附件引用受Ru
           await db.query('UPDATE chat_attachments SET extra=$1', [{ im_ingress_scope: 'other-group-scope' }])
           assert.equal(await groupedSender(grouped)({ identity: c.identity, deliveryId: 'cross-group-attachment', artifact: { attach_id: 'attachment' } }), 'rejected')
           assert.equal(p.requests.length, groupCount)
-          await db.query("UPDATE conversation_sessions SET source='web',bot_id=NULL,chat_type=NULL,chat_id=NULL")
+          await db.query("UPDATE agent_sessions SET source='web',bot_id=NULL,chat_type=NULL,chat_id=NULL")
         }
         if (kind === 'qq') { assert.equal(p.requests.filter(r => r.method === 'PUT').length, 1); assert.equal(p.requests.filter(r => r.url.endsWith('/messages')).length, 1) }
         if (kind === 'wechat') { const cdn = p.requests.find(r => r.url.includes('/c2c/upload'))!; assert.notDeepEqual(Buffer.from(cdn.body as Uint8Array), data) }

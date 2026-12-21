@@ -33,7 +33,7 @@ beforeEach(async () => {
   await sql`CREATE TABLE projects(id INTEGER PRIMARY KEY,user_id TEXT,name TEXT)`.execute(workspaceDb)
   await sql`CREATE TABLE workspace_directories(id INTEGER PRIMARY KEY,user_id TEXT,name TEXT)`.execute(workspaceDb)
   await sql`CREATE TABLE workspaces(id INTEGER PRIMARY KEY,user_id TEXT,name TEXT,kind TEXT,enabled INTEGER,is_default INTEGER,project_id INTEGER,directory_id INTEGER,updated_at TEXT)`.execute(workspaceDb)
-  await sql`CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT,workspace_id INTEGER)`.execute(workspaceDb)
+  await sql`CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT,workspace_id INTEGER)`.execute(workspaceDb)
   const own = owner.replaceAll('-', ''), foreign = other.replaceAll('-', '')
   await core.transaction(dataContext(owner), async data => {
     await data.projects.create({ name: '项目甲', status: 'active' }); await data.projects.create({ name: '项目乙', status: 'done' })
@@ -47,7 +47,7 @@ beforeEach(async () => {
     (2,${own},'顶层目录绑定','directory',1,1,NULL,7,'2026-11-01'),
     (3,${own},'错误关联','folder',1,0,NULL,NULL,'2026-10-01'),
     (4,${foreign},'他人声明','folder',1,0,NULL,NULL,'2026-11-01')`.execute(workspaceDb)
-  await sql`INSERT INTO conversation_sessions VALUES(1,${own},2),(2,${own},2),(3,${foreign},2)`.execute(workspaceDb)
+  await sql`INSERT INTO agent_sessions VALUES(1,${own},2),(2,${own},2),(3,${foreign},2)`.execute(workspaceDb)
   for (const [id, user, date, type, deleted] of [[1,own,'2026-11-15','event',null],[2,own,'2026-11-16','deadline',null],
     [3,foreign,'2026-11-15','event',null],[4,own,'2026-11-15','event','2026-11-01'],[5,own,'2030-01-01','event',null]] as const)
     await sql`INSERT INTO calendar_events(id,user_id,title,date,time,type,version,created_at,deleted_at) VALUES(${id},${user},${'活动'+id},${date},'09:00',${type},1,'2026-11-01',${deleted})`.execute(core.db)

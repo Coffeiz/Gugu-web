@@ -33,8 +33,8 @@ async function fixture(work: (f: {
     await admin.query(`CREATE SCHEMA "${schema}"`)
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,owner_platform_user_id text,group_allowed_tools json,group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean,group_memory_enabled boolean,member_memory_enabled boolean);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text,active_run_id text,title text,summary text,baseline_message_seq bigint,updated_at timestamptz);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,content text,conversation_seq bigint,history_anchor_seq bigint,created_at timestamptz,run_id text,platform_user_id text,sent_at timestamptz,content_json jsonb);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text,active_run_id text,title text,summary text,baseline_message_seq bigint,updated_at timestamptz);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,content text,message_seq bigint,history_anchor_seq bigint,created_at timestamptz,run_id text,platform_user_id text,sent_at timestamptz,content_json jsonb);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,platform text,bot_id text,chat_type text,state text);
       CREATE TABLE memory_reflection_cursors(owner_user_id uuid,platform text,bot_id text,scope_type text,scope_id text,scope_version integer,updated_at timestamptz);
@@ -42,8 +42,8 @@ async function fixture(work: (f: {
       CREATE TABLE knowledge_index_entries(id serial PRIMARY KEY,owner_user_id uuid,indexed_at timestamptz DEFAULT now(),deleted_at timestamptz,source_type text,source_id text,scope_type text,scope_id text,platform text,bot_id text,group_id text,document_id text,parent_document_id text,document_version text,chunk_index integer DEFAULT 0,chunk_count integer DEFAULT 1,title text,summary text,content text,metadata_json jsonb,source_updated_at timestamptz DEFAULT now());`)
     await pool.query(`INSERT INTO users VALUES($1,true,'active')`, [owner])
     await pool.query(`INSERT INTO user_bots VALUES(97,$1,'qq',true,'owner-user','["group_context_search"]',false,true,NULL,true,true)`, [owner])
-    await pool.query(`INSERT INTO conversation_sessions VALUES(1,$1,'qq',97,'group','room','synthetic-run','合成群','部署旧摘要',2,'2020-01-01Z'),(2,$1,'qq',97,'group','other',NULL,'其他群','部署其他群',1,'2020-01-01Z')`, [owner])
-    await pool.query(`INSERT INTO conversation_messages VALUES(10,1,'user','部署过去事实',1,NULL,'2020-01-01Z',NULL,'member-a'),
+    await pool.query(`INSERT INTO agent_sessions VALUES(1,$1,'qq',97,'group','room','synthetic-run','合成群','部署旧摘要',2,'2020-01-01Z'),(2,$1,'qq',97,'group','other',NULL,'其他群','部署其他群',1,'2020-01-01Z')`, [owner])
+    await pool.query(`INSERT INTO agent_messages VALUES(10,1,'user','部署过去事实',1,NULL,'2020-01-01Z',NULL,'member-a'),
       (99,1,'user','部署当前第一锚点',10,NULL,'2021-01-01Z','synthetic-run','member-a'),
       (150,1,'user','部署当前第二锚点',11,NULL,'2021-01-01Z','synthetic-run','member-a'),
       (20,1,'user','部署未来消息',12,NULL,'2022-01-01Z',NULL,'member-a'),(30,2,'user','部署别群事实',1,NULL,'2020-01-01Z',NULL,'member-a')`)
@@ -111,22 +111,22 @@ test('最早真实批次锚点与事实seq阻止当前/未来/伪造邻文，sum
   const text = JSON.stringify(result)
   assert.match(text, /部署过去事实|部署旧摘要/)
   assert.doesNotMatch(text, /未来消息|当前和未来|不可信|伪装|过期summary/)
-  await f.pool.query("UPDATE conversation_messages SET created_at='2021-01-01 00:00:00.000100+00' WHERE id=99")
-  await f.pool.query(`INSERT INTO conversation_sessions VALUES(3,$1,'qq','97','group','room',NULL,'同群旧会话','部署微秒未来摘要',1,'2021-01-01 00:00:00.000900+00')`, [f.owner])
-  await f.pool.query("INSERT INTO conversation_messages VALUES(40,3,'user','部署早ID但晚到消息',1,NULL,'2021-01-01 00:00:00.000900+00',NULL,'member-a',NULL)")
+  await f.pool.query("UPDATE agent_messages SET created_at='2021-01-01 00:00:00.000100+00' WHERE id=99")
+  await f.pool.query(`INSERT INTO agent_sessions VALUES(3,$1,'qq','97','group','room',NULL,'同群旧会话','部署微秒未来摘要',1,'2021-01-01 00:00:00.000900+00')`, [f.owner])
+  await f.pool.query("INSERT INTO agent_messages VALUES(40,3,'user','部署早ID但晚到消息',1,NULL,'2021-01-01 00:00:00.000900+00',NULL,'member-a',NULL)")
   await f.pool.query(`INSERT INTO knowledge_index_entries(owner_user_id,source_type,source_id,scope_type,scope_id,platform,bot_id,group_id,document_id,parent_document_id,document_version,title,summary,content,metadata_json)
     VALUES($1,'conversation','later-summary','group','room','qq','97','room','later-summary','later-summary','v1','部署资料','','部署微秒未来摘要','{"kind":"summary","session_id":"3"}'),
       ($1,'conversation','later-message','group','room','qq','97','room','later-message','later-message','v1','部署资料','','部署早ID但晚到消息','{"kind":"message","session_id":"3","message_id":"40"}')`, [f.owner])
   assert.doesNotMatch(JSON.stringify(await build(f.input())), /微秒未来摘要|早ID但晚到消息/, '同毫秒内PG微秒和真实消息时间水位不能被JS Date截断或较小ID绕过')
-  await f.pool.query("UPDATE conversation_sessions SET title='部署未来标题',updated_at='2021-01-01 00:00:00.000900+00' WHERE id=1")
+  await f.pool.query("UPDATE agent_sessions SET title='部署未来标题',updated_at='2021-01-01 00:00:00.000900+00' WHERE id=1")
   const changedSession = JSON.stringify(await build(f.input()))
   assert.match(changedSession, /部署过去事实/)
   assert.doesNotMatch(changedSession, /部署未来标题|部署旧摘要/, '同session旧baseline不能证明可变summary或title版本早于本Run')
-  await f.pool.query("UPDATE conversation_sessions SET title='合成群',updated_at='2020-01-01Z' WHERE id=1")
+  await f.pool.query("UPDATE agent_sessions SET title='合成群',updated_at='2020-01-01Z' WHERE id=1")
   assert.equal((await build(f.input({ beforeMessageId: '150' }))).reason, 'unavailable', '不能用批次末尾放宽before')
   const history = [{ id: '1', contentJson: [{ type: 'knowledge-context', content_hashes: [sha('user：部署过去事实'), sha('会话摘要：部署旧摘要')] }] }] as unknown as PersistedHistoryRow[]
   assert.equal((await build(f.input({ history }))).injected, false)
-  await f.pool.query('UPDATE conversation_sessions SET baseline_message_seq=10')
+  await f.pool.query('UPDATE agent_sessions SET baseline_message_seq=10')
   const bounded = await build(f.input())
   assert.doesNotMatch(JSON.stringify(bounded), /部署旧摘要/, 'summary不能覆盖到本批锚点')
   await f.pool.query("UPDATE gugu_im_inbound_receipts SET state='claimed' WHERE message_id=99")
@@ -135,7 +135,7 @@ test('最早真实批次锚点与事实seq阻止当前/未来/伪造邻文，sum
 
 test('只有当前已验证owner与显式group-owner政策可读owner；撤权/墓碑/旧租约均failclosed', { skip: !url && '需任务隔离PG', timeout: 30000 }, async () => fixture(async f => {
   await f.write('group', '部署本群公开记忆'); await f.write('owner', '部署owner私人记忆')
-  await f.pool.query("UPDATE user_bots SET group_owner_memory_enabled=true; UPDATE conversation_messages SET platform_user_id='owner-user' WHERE run_id='synthetic-run'")
+  await f.pool.query("UPDATE user_bots SET group_owner_memory_enabled=true; UPDATE agent_messages SET platform_user_id='owner-user' WHERE run_id='synthetic-run'")
   const actor = { ...f.actor, platformUserId: 'owner-user', role: 'owner' as const, verifiedOwner: true, ownerMentionAuthorized: true, allowedToolNames: null }
   const lease = structuredClone(f.lease); assert.equal(lease.input.v, 3); if (lease.input.v === 3) lease.input.im.platformUserId = 'owner-user'
   const build = await f.build(actor, lease), result = await build(f.input())
@@ -154,20 +154,20 @@ test('Telegram群owner必须验证平台身份，私聊仅真实owner可自动�
   await f.write('owner', '部署owner私人记忆')
   const path = join(f.root, f.owner, '.agent/memories/im/telegram/97/groups/room/memory.md')
   await mkdir(dirname(path), { recursive: true }); await writeFile(path, '部署Telegram本群公开记忆')
-  await f.pool.query("UPDATE user_bots SET platform='telegram'; UPDATE conversation_sessions SET source='telegram'; UPDATE gugu_im_inbound_receipts SET platform='telegram'; UPDATE conversation_messages SET platform_user_id='owner-user' WHERE run_id='synthetic-run'")
+  await f.pool.query("UPDATE user_bots SET platform='telegram'; UPDATE agent_sessions SET source='telegram'; UPDATE gugu_im_inbound_receipts SET platform='telegram'; UPDATE agent_messages SET platform_user_id='owner-user' WHERE run_id='synthetic-run'")
   const actor = { ...f.actor, platform: 'telegram' as const, platformUserId: 'owner-user', role: 'owner' as const, verifiedOwner: true, ownerMentionAuthorized: true, allowedToolNames: null }
   const lease = structuredClone(f.lease)
   if (lease.input.v === 3) { lease.input.im.platform = 'telegram'; lease.input.im.platformUserId = 'owner-user' }
   const group = await (await f.build(actor, lease))(f.input())
   assert.equal(group.injected, true); assert.match(JSON.stringify(group), /Telegram本群公开记忆/)
   assert.doesNotMatch(JSON.stringify(group), /owner私人|owner独占/)
-  await f.pool.query("UPDATE conversation_sessions SET source='web',chat_type=NULL,chat_id=NULL,bot_id=NULL WHERE id=1; UPDATE gugu_im_inbound_receipts SET chat_type='c2c'")
+  await f.pool.query("UPDATE agent_sessions SET source='web',chat_type=NULL,chat_id=NULL,bot_id=NULL WHERE id=1; UPDATE gugu_im_inbound_receipts SET chat_type='c2c'")
   const privateActor = { ...actor, chatType: 'c2c' as const, chatId: null }
   if (lease.input.v === 3) { lease.input.im.chatType = 'c2c'; lease.input.im.chatId = null }
   const personal = await (await f.build(privateActor, lease))(f.input())
   assert.equal(personal.injected, true); assert.match(JSON.stringify(personal), /owner私人记忆/)
   // Telegram非owner私聊实际为unknown；用QQ真实unknown私聊规则验证同样不得回落owner。
-  await f.pool.query("UPDATE user_bots SET platform='qq'; UPDATE gugu_im_inbound_receipts SET platform='qq'; UPDATE conversation_messages SET platform_user_id='member-a' WHERE run_id='synthetic-run'")
+  await f.pool.query("UPDATE user_bots SET platform='qq'; UPDATE gugu_im_inbound_receipts SET platform='qq'; UPDATE agent_messages SET platform_user_id='member-a' WHERE run_id='synthetic-run'")
   const member = { ...privateActor, platform: 'qq' as const, role: 'unknown' as const, verifiedOwner: false, ownerMentionAuthorized: false, platformUserId: 'member-a', allowedToolNames: ['group_context_search'] }
   if (lease.input.v === 3) { lease.input.im.platform = 'qq'; lease.input.im.platformUserId = 'member-a' }
   assert.equal((await (await f.build(member, lease))(f.input())).reason, 'unavailable', '未绑定的私聊身份不能绕过当前授权')
@@ -189,9 +189,9 @@ test('自动RAG关闭不伪造命中，调用者取消可见，十秒预算返�
 }))
 
 test('真实Core assembler按PG历史seq取首锚，业务顺序相反的多currentUsers仍接通IM RAG并提交同一canonical区块', { skip: !url && '需真实隔离PG历史与索引', timeout: 30000 }, async () => fixture(async f => {
-  await f.pool.query("INSERT INTO conversation_messages VALUES(300,1,'assistant','保留的旧历史',9,NULL,'2020-01-01Z',NULL,NULL,NULL)")
-  const rows = await f.pool.query('SELECT id,role,content,conversation_seq FROM conversation_messages WHERE session_id=1 AND id=ANY(ARRAY[10,300,99,150]) ORDER BY conversation_seq')
-  const history: PersistedHistoryRow[] = rows.rows.map(row => ({ ownerId: f.owner, sessionId: '1', id: String(row.id), role: row.role, content: row.content, conversationSeq: Number(row.conversation_seq) }))
+  await f.pool.query("INSERT INTO agent_messages VALUES(300,1,'assistant','保留的旧历史',9,NULL,'2020-01-01Z',NULL,NULL,NULL)")
+  const rows = await f.pool.query('SELECT id,role,content,message_seq FROM agent_messages WHERE session_id=1 AND id=ANY(ARRAY[10,300,99,150]) ORDER BY message_seq')
+  const history: PersistedHistoryRow[] = rows.rows.map(row => ({ ownerId: f.owner, sessionId: '1', id: String(row.id), role: row.role, content: row.content, messageSeq: Number(row.message_seq) }))
   const factory = await f.build(), calls: { before: string | null; query: string; historyIds: string[] }[] = []
   const ports: PreparationPorts = { digest: value => sha(stableJson(value)), nextId: () => randomUUID(), async buildRag(input, signal) {
     calls.push({ before: input.beforeMessageId, query: input.query, historyIds: input.history.map(row => row.id) })

@@ -80,32 +80,32 @@ test('Web Agent 文件技能创建、更新、收据重放和撤销使用同一 
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY);
       CREATE TABLE user_skills(id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,owner_id uuid,skill_id text,name text,description_short text,description_long text,category text,
         related_tools jsonb,body text,enabled boolean,managed_by text,source text);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,references_json jsonb);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,references_json jsonb);
       CREATE TABLE mind_nodes(id integer PRIMARY KEY,user_id uuid,content_md text,version integer);
-      CREATE TABLE conversation_pending_queues(user_id uuid,queue_id text,items jsonb)` )
+      CREATE TABLE agent_pending_queues(user_id uuid,queue_id text,items jsonb)` )
     const other = randomUUID()
     await pool.query('INSERT INTO users VALUES($1),($2)', [identity.ownerId, other])
     await pool.query(`INSERT INTO user_skills(owner_id,skill_id,name,description_short,description_long,category,related_tools,body,enabled,managed_by,source) VALUES
       ($1,'U1','旧技能','描述',NULL,'personal','[]','旧正文',FALSE,'user','user'),
       ($2,'U1','其他用户','描述',NULL,'personal','[]','其他正文',TRUE,'user','user')`, [identity.ownerId, other])
-    await pool.query('INSERT INTO conversation_sessions VALUES(1,$1),(2,$2)', [identity.ownerId, other])
+    await pool.query('INSERT INTO agent_sessions VALUES(1,$1),(2,$2)', [identity.ownerId, other])
     const refs = JSON.stringify([{ type: 'skill', id: 'U1', label: '旧技能' }, { type: 'skill', id: 1, label: '旧技能' }])
-    await pool.query('INSERT INTO conversation_messages VALUES(1,1,$1),(2,2,$1)', [refs])
+    await pool.query('INSERT INTO agent_messages VALUES(1,1,$1),(2,2,$1)', [refs])
     await pool.query("INSERT INTO mind_nodes VALUES(1,$1,'[[skill:1|旧技能]]',1),(2,$2,'[[skill:1|其他用户]]',1)", [identity.ownerId, other])
-    await pool.query('INSERT INTO conversation_pending_queues VALUES($1,$2,$3)', [identity.ownerId, 'draft', JSON.stringify([{ key: 1, references: [{ type: 'skill', id: 'U1', label: '旧技能' }] }])])
+    await pool.query('INSERT INTO agent_pending_queues VALUES($1,$2,$3)', [identity.ownerId, 'draft', JSON.stringify([{ key: 1, references: [{ type: 'skill', id: 'U1', label: '旧技能' }] }])])
     assert.deepEqual(await cutoverLegacySkillBundles({ db: core.db, backend: 'postgres', dataRoot: root, ownerId: identity.ownerId }),
       [{ slug: 'u1', enabled: false, created: true }])
     assert.equal((await readUserSkillBundle(root, identity.ownerId, 'u1')).body, '旧正文')
     const sources = await pool.query('SELECT owner_id::text,source FROM user_skills ORDER BY owner_id')
     assert.equal(sources.rows.find(row => row.owner_id === identity.ownerId)?.source, 'migrated')
     assert.equal(sources.rows.find(row => row.owner_id === other)?.source, 'user')
-    const messages = await pool.query('SELECT id,references_json FROM conversation_messages ORDER BY id')
+    const messages = await pool.query('SELECT id,references_json FROM agent_messages ORDER BY id')
     assert.deepEqual(messages.rows[0].references_json.map((ref: { id: string }) => ref.id), ['u1', 'u1'])
     assert.deepEqual(messages.rows[1].references_json, JSON.parse(refs))
     assert.deepEqual((await pool.query('SELECT content_md,version FROM mind_nodes ORDER BY id')).rows,
       [{ content_md: '[[skill:u1|旧技能]]', version: 2 }, { content_md: '[[skill:1|其他用户]]', version: 1 }])
-    assert.equal((await pool.query('SELECT items FROM conversation_pending_queues')).rows[0].items[0].references[0].id, 'u1')
+    assert.equal((await pool.query('SELECT items FROM agent_pending_queues')).rows[0].items[0].references[0].id, 'u1')
     assert.deepEqual(await cutoverLegacySkillBundles({ db: core.db, backend: 'postgres', dataRoot: root, ownerId: identity.ownerId }), [])
     const conflict = '---\nname: 已有目录\ndescription: 保留\n---\n已有内容'
     await createUserSkillBundle(root, other, 'u1', conflict)

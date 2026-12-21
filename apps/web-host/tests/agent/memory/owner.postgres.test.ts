@@ -63,19 +63,19 @@ test('Node 反思从已提交私聊读取证据，经原模型与持久发布写
     await pool.query([ddl.receipts, ddl.ragJobs,
       'CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean DEFAULT true,account_status text,display_name text,username text,timezone text,token_limit_6h integer,quota_window_started_at timestamptz)',
       'CREATE TABLE data_import_jobs(id uuid PRIMARY KEY,user_id uuid NOT NULL,mode text NOT NULL,status text NOT NULL,updated_at timestamptz NOT NULL)',
-      "CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,source text,chat_type text,execution_state text DEFAULT 'idle',pending_message_count integer DEFAULT 0,active_run_id text)",
-      'CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer NOT NULL,run_id text,role text,content text,conversation_seq bigint,created_at timestamptz DEFAULT now(),canonical_batch_id bigint)',
+      "CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,source text,chat_type text,execution_state text DEFAULT 'idle',pending_message_count integer DEFAULT 0,active_run_id text)",
+      'CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer NOT NULL,run_id text,role text,content text,message_seq bigint,created_at timestamptz DEFAULT now(),canonical_batch_id bigint)',
       'CREATE TABLE agent_usage(user_id uuid,session_id integer,tokens_in integer,tokens_out integer,cache_read integer,cache_write integer,cache_round_stats jsonb,model text,provider text,is_byok boolean,tools_used jsonb,scenario text,input_source text,created_at timestamptz)',
     ].join(';\n'))
     await pool.query("INSERT INTO users(id,username,timezone) VALUES ($1,'小北','UTC'),($2,'合成用户','UTC')", [ownerId, other])
-    await pool.query("INSERT INTO conversation_sessions(id,user_id,source) VALUES (71,$1,'web'),(72,$2,'web')", [ownerId, other])
-    await pool.query(`INSERT INTO conversation_messages(id,session_id,run_id,role,content,conversation_seq,canonical_batch_id)
+    await pool.query("INSERT INTO agent_sessions(id,user_id,source) VALUES (71,$1,'web'),(72,$2,'web')", [ownerId, other])
+    await pool.query(`INSERT INTO agent_messages(id,session_id,run_id,role,content,message_seq,canonical_batch_id)
       VALUES (1,71,'first-run','user','整理虚构资料',1,NULL),(2,71,'first-run','assistant','私有中间证据',2,1),
       (3,71,'first-run','assistant','已整理虚构资料',3,NULL),(4,71,'revoked-run','user','权限撤回的内容',4,NULL),
       (5,71,'revoked-run','assistant','权限撤回的回复',7,NULL),(6,72,'first-run','user','另一账户内容',1,NULL),
       (7,71,'second-run','user','追加虚构资料',4,NULL),(8,71,'second-run','assistant','已追加虚构资料',5,NULL),
       (9,71,'later-run','user','保留剩余资料',8,NULL),(10,71,'later-run','assistant','仍可反思的资料',9,NULL)`)
-    await pool.query(`INSERT INTO conversation_messages(id,session_id,run_id,role,content,conversation_seq)
+    await pool.query(`INSERT INTO agent_messages(id,session_id,run_id,role,content,message_seq)
       VALUES (11,71,$1,'user',$2,10),(12,71,$1,'assistant',$3,11)`, [oversized.runId, longMessage, longReply])
     await applyRagIndexMigration(pool)
     await mkdir(join(root, ownerId), { recursive: true })
@@ -83,11 +83,11 @@ test('Node 反思从已提交私聊读取证据，经原模型与持久发布写
     const submitted = { ...first, turns: [{ runId: first.runId, userMessageId: '1' }] }
     assert.equal((await source({ ...first, ownerId: other, turns: [{ runId: first.runId, userMessageId: '1' }] }, signal)).kind, 'discard')
     assert.equal((await source({ ...first, turns: [{ runId: first.runId, userMessageId: '6' }] }, signal)).kind, 'discard')
-    await pool.query("UPDATE conversation_sessions SET pending_message_count=1 WHERE id=71")
+    await pool.query("UPDATE agent_sessions SET pending_message_count=1 WHERE id=71")
     assert.equal((await source(submitted, signal)).kind, 'defer')
-    await pool.query("UPDATE conversation_sessions SET pending_message_count=0,chat_type='group' WHERE id=71")
+    await pool.query("UPDATE agent_sessions SET pending_message_count=0,chat_type='group' WHERE id=71")
     assert.equal((await source(submitted, signal)).kind, 'discard')
-    await pool.query("UPDATE conversation_sessions SET chat_type=NULL WHERE id=71")
+    await pool.query("UPDATE agent_sessions SET chat_type=NULL WHERE id=71")
     const writer = createLocalOwnerReflectionWriter({ core, storageRoot: root, authorize: authorizeOwnerReflectionWrite })
     let reflectionClock = Date.now()
     const enqueue = createRedisAgentReflectionQueue({ commands, modelScope, now: () => reflectionClock })
@@ -214,10 +214,10 @@ test('反思批次发布和恢复复用 PostgreSQL 收据，Redis 回执保留�
     const ddl = tablesSql('postgres')
     await pool.query([ddl.receipts, ddl.ragJobs, 'CREATE TABLE users(id uuid PRIMARY KEY)',
       'CREATE TABLE data_import_jobs(id uuid PRIMARY KEY,user_id uuid NOT NULL,mode text NOT NULL,status text NOT NULL,updated_at timestamptz NOT NULL)',
-      'CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL)',
+      'CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL)',
     ].join(';\n'))
     await pool.query('INSERT INTO users VALUES ($1),($2)', [ownerId, other])
-    await pool.query('INSERT INTO conversation_sessions VALUES (41,$1),(42,$2)', [ownerId, other])
+    await pool.query('INSERT INTO agent_sessions VALUES (41,$1),(42,$2)', [ownerId, other])
     await applyRagIndexMigration(pool)
     await mkdir(base, { recursive: true })
     await writeFile(join(base, 'profile.json'), JSON.stringify([{ type: 'note', text: '保持原有偏好' }]))
@@ -231,7 +231,7 @@ test('反思批次发布和恢复复用 PostgreSQL 收据，Redis 回执保留�
     const writer = createLocalOwnerReflectionWriter({ core, storageRoot: root,
       async authorize(tx, batch) {
         if (denyOnAuthorization && --denyOnAuthorization === 0) return false
-        return (await sql`SELECT id FROM conversation_sessions WHERE id=${batch.sessionId} AND user_id=${batch.ownerId}`.execute(tx)).rows.length === 1
+        return (await sql`SELECT id FROM agent_sessions WHERE id=${batch.sessionId} AND user_id=${batch.ownerId}`.execute(tx)).rows.length === 1
       },
     })
     const enqueue = createRedisAgentReflectionQueue({ commands, modelScope: () => 'synthetic-model-scope' })
@@ -316,12 +316,12 @@ test('Owner 反思证据查询按会话与 Run 锚点筛选，缺一条证据时
   try {
     const owner = randomUUID(), other = randomUUID()
     await pool.query(`CREATE TABLE users (id uuid PRIMARY KEY, username text, display_name text, timezone text, is_active boolean, account_status text);
-      CREATE TABLE conversation_sessions (id integer PRIMARY KEY, user_id uuid, execution_state text, pending_message_count integer, active_run_id text, source text, chat_type text);
-      CREATE TABLE conversation_messages (id integer PRIMARY KEY, session_id integer, role text, run_id text,
-        content text, created_at timestamptz, canonical_batch_id integer, conversation_seq integer)`)
+      CREATE TABLE agent_sessions (id integer PRIMARY KEY, user_id uuid, execution_state text, pending_message_count integer, active_run_id text, source text, chat_type text);
+      CREATE TABLE agent_messages (id integer PRIMARY KEY, session_id integer, role text, run_id text,
+        content text, created_at timestamptz, canonical_batch_id integer, message_seq integer)`)
     await pool.query("INSERT INTO users VALUES ($1,'小北',NULL,'UTC',TRUE,'active'), ($2,'小南',NULL,'UTC',TRUE,'active')", [owner, other])
-    await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,'idle',0,NULL,'web',NULL),(2,$2,'idle',0,NULL,'web',NULL),(3,$1,'idle',0,NULL,'web','group')", [owner, other])
-    await pool.query(`INSERT INTO conversation_messages VALUES
+    await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'idle',0,NULL,'web',NULL),(2,$2,'idle',0,NULL,'web',NULL),(3,$1,'idle',0,NULL,'web','group')", [owner, other])
+    await pool.query(`INSERT INTO agent_messages VALUES
       (1,1,'user','run-a','本次问题','2026-01-01T00:00:00Z',NULL,1),
       (2,1,'assistant','run-a','中间过程','2026-01-01T00:00:01Z',22,2),
       (3,1,'assistant','run-a','本次终态回复','2026-01-01T00:00:02Z',NULL,3),
@@ -334,7 +334,7 @@ test('Owner 反思证据查询按会话与 Run 锚点筛选，缺一条证据时
     assert.deepEqual(await read({ ...batch, ownerId: other }, signal), { kind: 'discard' })
     assert.deepEqual(await read({ ...batch, sessionId: '3' }, signal), { kind: 'discard' })
     assert.deepEqual(await read({ ...batch, turns: [...batch.turns, { userMessageId: '4', runId: 'run-b' }] }, signal), { kind: 'split' })
-    await pool.query("UPDATE conversation_sessions SET execution_state='running' WHERE id=1")
+    await pool.query("UPDATE agent_sessions SET execution_state='running' WHERE id=1")
     assert.deepEqual(await read(batch, signal), { kind: 'defer' })
   } finally { await pool.end(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() }
 })

@@ -475,27 +475,27 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       ALTER TABLE user_bots ADD COLUMN group_memory_enabled boolean DEFAULT true;
       ALTER TABLE user_bots ADD COLUMN feishu_group_chat_enabled boolean DEFAULT true;
       ALTER TABLE user_bots ADD COLUMN group_chat_enabled boolean DEFAULT true;
-      CREATE TABLE conversation_sessions(id serial PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text,
+      CREATE TABLE agent_sessions(id serial PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text,
         title text,title_locked boolean,summary text,platform_user_id text,context_epoch int,baseline_message_seq int,
         last_message_seq int DEFAULT 0,execution_state text DEFAULT 'idle',active_run_id text,
         pending_message_count int,created_at timestamptz,updated_at timestamptz);
-      CREATE TABLE conversation_messages(id serial PRIMARY KEY,session_id int,role text,content text,content_json jsonb,
-        conversation_seq int,platform_user_id text,platform_user_name text,created_at timestamptz,sent_at timestamptz,
+      CREATE TABLE agent_messages(id serial PRIMARY KEY,session_id int,role text,content text,content_json jsonb,
+        message_seq int,platform_user_id text,platform_user_name text,created_at timestamptz,sent_at timestamptz,
         history_anchor_seq int,covers_until_seq int,run_id text,files jsonb,
-        UNIQUE(session_id,conversation_seq));
-      CREATE TABLE chat_attachments(user_id uuid,message_id int REFERENCES conversation_messages(id),storage_key text,
+        UNIQUE(session_id,message_seq));
+      CREATE TABLE chat_attachments(user_id uuid,message_id int REFERENCES agent_messages(id),storage_key text,
         attach_id text,name text,ext text,mime text,size int,extra jsonb,state text,platform text,
         platform_message_id text,attachment_index int,kind text,duration float,img_width int,img_height int,created_at timestamptz,attached_at timestamptz);
       CREATE TABLE interaction_prompts(id int PRIMARY KEY,user_id uuid,session_id int,status text,created_at timestamptz);
       CREATE TABLE memory_scope_tombstones(owner_user_id uuid,platform text,bot_id text,scope_type text,scope_id text)`)
     await pool.query("INSERT INTO user_bots(user_id,platform,enabled,id) VALUES($1,'qq',true,5)", [owner])
-    await pool.query(`INSERT INTO conversation_sessions VALUES
+    await pool.query(`INSERT INTO agent_sessions VALUES
       (31,$1,'qq','5','group','synthetic-group'),(32,$1,'qq','6','group','synthetic-group'),
       (33,$1,'qq','5','group','another-group'),(34,$2,'qq','5','group','synthetic-group'),
       (35,$1,'feishu','5','group','synthetic-group')`, [owner, other])
-    await pool.query(`INSERT INTO conversation_messages(id,session_id,role,content,content_json,conversation_seq,platform_user_id,platform_user_name,created_at)
+    await pool.query(`INSERT INTO agent_messages(id,session_id,role,content,content_json,message_seq,platform_user_id,platform_user_name,created_at)
       SELECT id,id,'user',CASE WHEN id=31 THEN '合成部署本群证据' ELSE '合成部署隔离证据' END,NULL,1,'synthetic-member','小北',NOW()
-      FROM conversation_sessions`)
+      FROM agent_sessions`)
     await pool.query(`INSERT INTO scheduled_tasks(id,user_id,enabled,name,payload,channels,delivery_targets,authorized_tools,
       email_attachment_file_paths,schedule_kind,start_at,last_run_failed) VALUES
       (27,$1,TRUE,'群历史定时','合成群历史搜索','web,qq',$2,'[]','[]','once',NOW()+interval '1 day',FALSE),
@@ -562,7 +562,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     const binding = `im:owner-session:${owner}:wechat:synthetic-private:6`
     reachKeys.push(binding)
     assert.equal(await redis.saveIfAbsent(binding, '36', 60), true)
-    await pool.query(`INSERT INTO conversation_sessions(id,user_id,source,bot_id,chat_type,chat_id,platform_user_id,last_message_seq,updated_at)
+    await pool.query(`INSERT INTO agent_sessions(id,user_id,source,bot_id,chat_type,chat_id,platform_user_id,last_message_seq,updated_at)
       VALUES(36,$1,'web',NULL,NULL,NULL,NULL,7,now()-interval '1 day'),
       (37,$1,'wechat','6','c2c',NULL,'synthetic-private',0,now()),
       (38,$2,'wechat','6','c2c',NULL,'synthetic-private',0,now())`, [owner, other])
@@ -591,11 +591,11 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     assert.equal(preview.statusCode, 200)
     assert.equal(preview.json().result.微信, '已发送')
     assert.equal(wechatMessages.length, 2)
-    assert.deepEqual((await pool.query(`SELECT session_id,conversation_seq,role,content FROM conversation_messages
-      WHERE session_id IN (36,37,38) ORDER BY session_id,conversation_seq`)).rows, [{
-      session_id: 36, conversation_seq: 8, role: 'assistant', content: '⏰ 旧私聊\n\n定时工作已完成',
+    assert.deepEqual((await pool.query(`SELECT session_id,message_seq,role,content FROM agent_messages
+      WHERE session_id IN (36,37,38) ORDER BY session_id,message_seq`)).rows, [{
+      session_id: 36, message_seq: 8, role: 'assistant', content: '⏰ 旧私聊\n\n定时工作已完成',
     }, {
-      session_id: 36, conversation_seq: 9, role: 'assistant',
+      session_id: 36, message_seq: 9, role: 'assistant',
       content: '⏰ 兼容测试（测试）\n\n这是一条测试提醒——「兼容测试」。如果你收到了这条消息，说明提醒渠道工作正常。',
     }])
     assert.equal(await redis.get(binding), '36')
@@ -605,13 +605,13 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     assert.equal(recovered.status, 200)
     assert.equal((await recovered.json()).result.微信, '已发送')
     assert.equal(await redis.get(binding), '37')
-    assert.deepEqual((await pool.query(`SELECT session_id,count(*)::int AS count FROM conversation_messages
+    assert.deepEqual((await pool.query(`SELECT session_id,count(*)::int AS count FROM agent_messages
       WHERE session_id IN (36,37,38) GROUP BY session_id ORDER BY session_id`)).rows,
     [{ session_id: 36, count: 2 }, { session_id: 37, count: 1 }])
 
-    await pool.query("UPDATE conversation_sessions SET last_message_seq=2002 WHERE id=37")
-    await pool.query("UPDATE conversation_messages SET role='user',run_id='im-pending:synthetic' WHERE session_id=37 AND conversation_seq=1")
-    await pool.query(`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,created_at,covers_until_seq)
+    await pool.query("UPDATE agent_sessions SET last_message_seq=2002 WHERE id=37")
+    await pool.query("UPDATE agent_messages SET role='user',run_id='im-pending:synthetic' WHERE session_id=37 AND message_seq=1")
+    await pool.query(`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at,covers_until_seq)
       SELECT 5000+seq,37,seq,CASE WHEN seq=2002 THEN 'summary' ELSE 'user' END,'合成历史',now()-interval '1 day',
         CASE WHEN seq=2002 THEN 24 ELSE NULL END FROM generate_series(2,2002) seq`)
     const orphan = `${owner}/.chat_staging/synthetic-orphan.txt`
@@ -628,9 +628,9 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     const trimmed = await run(32, owner)
     assert.equal(trimmed.status, 200)
     assert.equal((await trimmed.json()).result.微信, '已发送')
-    assert.deepEqual((await pool.query(`SELECT conversation_seq FROM conversation_messages
-      WHERE session_id=37 AND conversation_seq<=4 ORDER BY conversation_seq`)).rows,
-    [{ conversation_seq: 1 }, { conversation_seq: 4 }])
+    assert.deepEqual((await pool.query(`SELECT message_seq FROM agent_messages
+      WHERE session_id=37 AND message_seq<=4 ORDER BY message_seq`)).rows,
+    [{ message_seq: 1 }, { message_seq: 4 }])
     assert.deepEqual((await pool.query('SELECT message_id FROM chat_attachments ORDER BY message_id')).rows, [{ message_id: 7001 }])
     await assert.rejects(readFile(join(root, 'storage', orphan)), { code: 'ENOENT' })
     assert.equal(await readFile(join(root, 'storage', shared), 'utf8'), '合成附件')
@@ -678,7 +678,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       VALUES($1,$2,'synthetic-staged-image','staged-image','png','image/png',21)`, [owner, staged])
     await pool.query(`INSERT INTO user_bots(id,user_id,platform,enabled,app_id,app_secret)
       VALUES(7,$1,'feishu',true,'cli_synthetic',$2)`, [owner, encryptEncryptedString(secret, 'synthetic-feishu-secret')])
-    await pool.query(`INSERT INTO conversation_sessions(id,user_id,source,bot_id,chat_type,chat_id)
+    await pool.query(`INSERT INTO agent_sessions(id,user_id,source,bot_id,chat_type,chat_id)
       VALUES(39,$1,'feishu','7','group','oc_synthetic')`, [owner])
     reachKeys.push('imsession:feishu:7:oc_synthetic')
     await pool.query(`INSERT INTO scheduled_tasks(id,user_id,enabled,name,payload,channels,delivery_targets,authorized_tools,
@@ -694,7 +694,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     assert.ok(feishuUploads.some(upload => upload.body.includes('synthetic image bytes')))
     assert.deepEqual(feishuMessages.map(message => [message.receive_id, message.msg_type]), [['oc_synthetic', 'text'], ['oc_synthetic', 'file']])
     assert.equal((await pool.query('SELECT last_run_failed FROM scheduled_tasks WHERE id=37')).rows[0]?.last_run_failed, true)
-    const cards = (await pool.query('SELECT files FROM conversation_messages WHERE session_id=39')).rows[0]?.files as Array<Record<string, unknown>>
+    const cards = (await pool.query('SELECT files FROM agent_messages WHERE session_id=39')).rows[0]?.files as Array<Record<string, unknown>>
     assert.deepEqual(cards.map(card => card.file_path ?? card.attach_id).sort(), ['/personal/synthetic-schedule.txt', 'synthetic-staged-image'])
     rejectFeishuImage = false
     const feishuRetry = await run(37, owner)
@@ -707,7 +707,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     await writeFile(config, JSON.stringify({ im: { qq: true } }))
     await pool.query(`INSERT INTO user_bots(id,user_id,platform,enabled,app_id,app_secret,sandbox)
       VALUES(8,$1,'qq',true,'synthetic-qq-app',$2,false)`, [owner, encryptEncryptedString(secret, 'synthetic-qq-secret')])
-    await pool.query(`INSERT INTO conversation_sessions(id,user_id,source,bot_id,chat_type,chat_id)
+    await pool.query(`INSERT INTO agent_sessions(id,user_id,source,bot_id,chat_type,chat_id)
       VALUES(40,$1,'qq','8','group','synthetic-qq-group')`, [owner])
     reachKeys.push('imsession:qq:8:synthetic-qq-group')
     await pool.query(`INSERT INTO scheduled_tasks(id,user_id,enabled,name,payload,channels,delivery_targets,authorized_tools,

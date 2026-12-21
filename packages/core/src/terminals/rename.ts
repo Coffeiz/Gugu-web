@@ -30,7 +30,7 @@ export function createTerminalRenamer<DB>(
       `.execute(tx)).rows[0]
       if (!row) throw new CoreError('not_found', '终端不存在')
       if (row.session_id !== null) {
-        const session = (await sql`SELECT id FROM conversation_sessions WHERE id = ${row.session_id} AND user_id = ${ownerId}`.execute(tx)).rows[0]
+        const session = (await sql`SELECT id FROM agent_sessions WHERE id = ${row.session_id} AND user_id = ${ownerId}`.execute(tx)).rows[0]
         if (!session) throw Object.assign(new Error('终端会话不存在'), { statusCode: 403 })
       }
       const access = terminalPageAccess(input.preferences, input.settings)

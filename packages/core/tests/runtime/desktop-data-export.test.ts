@@ -169,8 +169,8 @@ it.each([false, true])('归档往返恢复附件、草稿与技能包并保护�
       expect(await importDesktopBusinessArchive(runtime.db, ownerId, file, plan.digest, undefined, memory)).toMatchObject({ added: 15, skipped: 4 })
       await memory.flush()
       await memory.flushImportedIm()
-      const message = (await sql<{ content: string; conversation_seq: number }>`SELECT content,conversation_seq FROM conversation_messages`.execute(runtime.db)).rows[0]
-      expect(message).toEqual({ content: '合成答复', conversation_seq: 1 })
+      const message = (await sql<{ content: string; message_seq: number }>`SELECT content,message_seq FROM agent_messages`.execute(runtime.db)).rows[0]
+      expect(message).toEqual({ content: '合成答复', message_seq: 1 })
       expect((await sql`SELECT enabled FROM scheduled_tasks`.execute(runtime.db)).rows).toEqual([{ enabled: 0 }])
       expect((await sql`SELECT id FROM feedbacks`.execute(runtime.db)).rows).toEqual([])
       expect((await sql`SELECT skill_id,enabled FROM user_skills`.execute(runtime.db)).rows).toEqual([])
@@ -201,12 +201,12 @@ it.each([false, true])('归档往返恢复附件、草稿与技能包并保护�
       const sqliteOwner = ownerId.replaceAll('-', '')
       await sql`INSERT INTO chat_attachments(attach_id,user_id,message_id,storage_key,name,ext,kind,size,state,created_at)
         SELECT ${attachmentId},${sqliteOwner},id,${'.chat_attachments/' + attachmentId},'测试附件','bin','file',
-          ${fileBytes.length},'attached','2026-01-01 00:00:00' FROM conversation_messages`.execute(runtime.db)
+          ${fileBytes.length},'attached','2026-01-01 00:00:00' FROM agent_messages`.execute(runtime.db)
       await writeFile(join(directory, '.chat_attachments', draftAttachmentId), draftBytes)
       await sql`INSERT INTO chat_attachments(attach_id,user_id,storage_key,name,ext,kind,size,state,created_at)
         VALUES(${draftAttachmentId},${sqliteOwner},${'.chat_attachments/' + draftAttachmentId},'草稿附件','bin','file',
           ${draftBytes.length},'draft','2026-01-01 00:00:00')`.execute(runtime.db)
-      await sql`UPDATE conversation_pending_queues SET items=${JSON.stringify([{
+      await sql`UPDATE agent_pending_queues SET items=${JSON.stringify([{
         key: 1, text: '合成草稿', attachments: [{ attach_id: draftAttachmentId }],
       }])}`.execute(runtime.db)
       await createUserSkillBundle(directory, ownerId, 'sample-skill', '---\nname: sample-skill\ndescription: 合成技能\n---\n测试正文\n')
@@ -268,16 +268,16 @@ it.each([false, true])('归档往返恢复附件、草稿与技能包并保护�
         await expect(importZip(brokenArchive, createHash('sha256').update(brokenBytes).digest('hex'))).rejects.toThrow()
         expect(await readdir(join(targetRoot, '.chat_attachments'))).toEqual([])
         expect((await sql`SELECT attach_id FROM chat_attachments`.execute(target.runtime.db)).rows).toEqual([])
-        expect((await sql`SELECT id FROM conversation_messages`.execute(target.runtime.db)).rows).toEqual([])
+        expect((await sql`SELECT id FROM agent_messages`.execute(target.runtime.db)).rows).toEqual([])
 
         expect(await importZip(exported, preview.digest)).toMatchObject({ added: preview.added })
-        const attached = await sql<{ content: string; files: string }>`SELECT content,files FROM conversation_messages`.execute(target.runtime.db)
+        const attached = await sql<{ content: string; files: string }>`SELECT content,files FROM agent_messages`.execute(target.runtime.db)
         const card = JSON.parse(attached.rows[0]!.files)[0]
         expect(card).toMatchObject({ name: '测试附件', size_bytes: fileBytes.length })
         expect(card.attach_id).not.toBe(attachmentId)
         const download = await createDesktopChatAttachmentStore(target.runtime.db).download(target.ownerId, card.attach_id)
         expect(await readFile(join(targetRoot, download.storageKey))).toEqual(fileBytes)
-        const drafts = await sql<{ items: string }>`SELECT items FROM conversation_pending_queues`.execute(target.runtime.db)
+        const drafts = await sql<{ items: string }>`SELECT items FROM agent_pending_queues`.execute(target.runtime.db)
         const draft = JSON.parse(drafts.rows[0]!.items)[0]
         expect(draft).toMatchObject({ text: '合成草稿', attachments: [{ name: '草稿附件', size_bytes: draftBytes.length }] })
         expect(await readFile(join(targetRoot, '.chat_attachments', draft.attachments[0].attach_id))).toEqual(draftBytes)
@@ -303,7 +303,7 @@ it.each([false, true])('归档往返恢复附件、草稿与技能包并保护�
         expect(await targetMemory.readTarget('memory')).toBe('合成个人记忆')
         expect((await sql`SELECT id FROM feedbacks`.execute(target.runtime.db)).rows).toEqual([])
         expect(await targetMemory.readImScope({ ...scope, owner_user_id: target.ownerId }, 'memory.md')).toBe('合成群记忆')
-        const restored = await sql<{ content: string }>`SELECT content FROM conversation_messages`.execute(target.runtime.db)
+        const restored = await sql<{ content: string }>`SELECT content FROM agent_messages`.execute(target.runtime.db)
         expect(restored.rows).toEqual([{ content: '合成答复' }])
         const restoredEvent = await target.runtime.db.selectFrom('calendar_events')
           .innerJoin('projects', 'projects.id', 'calendar_events.project_id').select('projects.name').executeTakeFirstOrThrow()
@@ -327,14 +327,14 @@ it('排除内部子会话及旧归档导入的副本，保留普通同名对话'
       const owner = ownerId.replaceAll('-', '')
       const timestamp = '2026-01-01 00:00:00.000000'
       for (const source of ['subagent', 'web']) {
-        await sql`INSERT INTO conversation_sessions (user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
+        await sql`INSERT INTO agent_sessions (user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
           VALUES(${owner},'内部搜索任务',1,'',${source},0,${timestamp},${timestamp})`.execute(runtime.db)
       }
-      await sql`INSERT INTO conversation_messages (session_id,conversation_seq,role,content,created_at)
-        SELECT id,1,'user','子 Agent 委派',${timestamp} FROM conversation_sessions WHERE user_id=${owner}`.execute(runtime.db)
-      await sql`INSERT INTO conversation_pending_queues(user_id,queue_id,session_id,items,updated_at)
+      await sql`INSERT INTO agent_messages (session_id,message_seq,role,content,created_at)
+        SELECT id,1,'user','子 Agent 委派',${timestamp} FROM agent_sessions WHERE user_id=${owner}`.execute(runtime.db)
+      await sql`INSERT INTO agent_pending_queues(user_id,queue_id,session_id,items,updated_at)
         SELECT user_id,'session-'||id,id,'[{"key":1,"text":"内部草稿"}]',${timestamp}
-        FROM conversation_sessions WHERE user_id=${owner} AND source='subagent'`.execute(runtime.db)
+        FROM agent_sessions WHERE user_id=${owner} AND source='subagent'`.execute(runtime.db)
       const file = join(directory, 'portable.zip')
       await exportDesktopBusinessArchive(runtime.db, ownerId, file)
       const zip = unzipSync(await readFile(file))

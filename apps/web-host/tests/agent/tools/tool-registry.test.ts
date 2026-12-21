@@ -353,9 +353,9 @@ test('http_get 缺少可信网络端口时不注册，注入后使用认证 owne
 test('历史搜索仅在完整可信搜索端口注入且授权时开放', async () => {
   let allowed=true
   const options={core:{} as SqlDataRuntime,authorize:async()=>allowed}
-  assert.equal((await createAgentToolRegistry(options).capabilities(identity)).some(item=>item.name==='search_conversations'),false)
-  const registry=createAgentToolRegistry({...options,sessionSearch:{recent:async()=>[],search:async()=>[],resolve:async()=>null}})
-  const call={id:'history',name:'search_conversations',input:{query:'合成查询'}}
+  assert.equal((await createAgentToolRegistry(options).capabilities(identity)).some(item=>item.name==='session_search'),false)
+  const registry=createAgentToolRegistry({...options,sessionSearch:{search:async()=>[],resolve:async()=>null}})
+  const call={id:'history',name:'session_search',input:{query:'合成查询'}}
   assert.match(JSON.stringify(await registry.tools.dispatch(call,scope())),/没找到/)
   allowed=false
   assert.match(JSON.stringify(await registry.tools.dispatch(call,scope())),/没有权限/)

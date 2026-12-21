@@ -50,7 +50,7 @@ export async function ownsDesktopScheduleImTarget<DB>(db: Kysely<DB>, ownerId: s
   const owner = ownerId.replaceAll('-', '')
   const connection = desktopScheduleImConnection(target)
   const { rows } = await sql`SELECT 1 FROM desktop_im_sessions im
-    JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+    JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
     WHERE im.owner_id=${owner} AND im.platform=${target.platform} AND im.connection_id=${connection}
       AND s.chat_type='group'`.execute(db)
   return rows.length === 1

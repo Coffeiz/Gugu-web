@@ -137,7 +137,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
               followupReplies++
               choice = { delta: { content: 'Web 父会话收到续聊结果' }, finish_reason: 'stop' }
             } else {
-              const childId = (await pool.query('SELECT child_id FROM agent_subagent_conversations')).rows[0]?.child_id
+              const childId = (await pool.query('SELECT child_id FROM agent_subagent_bindings')).rows[0]?.child_id
               const started = body.includes('synthetic-followup-send')
               choice = { delta: { tool_calls: [{ index: 0, id: started ? 'synthetic-followup-wait' : 'synthetic-followup-send', type: 'function',
                 function: { name: started ? 'agent_wait' : 'agent_message', arguments: JSON.stringify(started ? { childId }
@@ -267,7 +267,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         const workspace = await pool.query<{ id: number }>(`
           INSERT INTO workspaces(user_id,name,kind,project_id,enabled) VALUES ($1,'合成项目','project',$2,true) RETURNING id`, [owner, projectId])
         const session = await pool.query<{ id: number }>(
-          'INSERT INTO conversation_sessions(user_id,workspace_id) VALUES ($1,$2) RETURNING id', [owner, workspace.rows[0]!.id])
+          'INSERT INTO agent_sessions(user_id,workspace_id) VALUES ($1,$2) RETURNING id', [owner, workspace.rows[0]!.id])
         parentSessionId = session.rows[0]!.id
         shellResultPath = join(root, 'storage', await readPostgresProjectPathKey(pool, owner, projectId), 'synthetic-searcher.txt')
         await pool.query(`INSERT INTO user_preferences(user_id,data_json) VALUES($1,$2)
@@ -383,13 +383,13 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         // 模拟缺少普通准入记录的旧派单，保留原执行与 checkpoint。
         await pool.query('DELETE FROM agent_run_dispatch WHERE run_id=$1', [originalChildId])
         await pool.query('DELETE FROM agent_run_startups WHERE run_id=$1', [originalChildId])
-        await pool.query("DELETE FROM conversation_messages WHERE run_id=$1 AND role='user'", [originalChildId])
+        await pool.query("DELETE FROM agent_messages WHERE run_id=$1 AND role='user'", [originalChildId])
         host = await startServer(env)
       } else assert.match(await delegated.text(), /"background_wait":true/u, '派单等待通过后台续跑并由事件更新父会话')
       await waitFor(async () => Boolean((await pool.query(`
         SELECT 1 FROM agent_subagent_deliveries d JOIN agent_run_checkpoints p
         ON p.run_id=d.parent_run_id AND p.user_id::text=d.owner_id AND p.session_id::text=d.parent_session_id
-        WHERE p.status='completed' AND d.status='completed' AND EXISTS (SELECT 1 FROM agent_subagent_background_waits w WHERE w.owner_id=d.owner_id AND w.child_parent_run_id=d.parent_run_id AND w.child_id=d.child_id AND w.resolution='completed') AND EXISTS (SELECT 1 FROM conversation_messages m WHERE m.session_id=p.session_id AND m.role='assistant' AND m.content LIKE '%父 Run 汇总了子任务%')`)).rowCount),
+        WHERE p.status='completed' AND d.status='completed' AND EXISTS (SELECT 1 FROM agent_subagent_background_waits w WHERE w.owner_id=d.owner_id AND w.child_parent_run_id=d.parent_run_id AND w.child_id=d.child_id AND w.resolution='completed') AND EXISTS (SELECT 1 FROM agent_messages m WHERE m.session_id=p.session_id AND m.role='assistant' AND m.content LIKE '%父 Run 汇总了子任务%')`)).rowCount),
       AbortSignal.timeout(restart ? 30_000 : 12_000), () => `Web 父 Run 没有续跑并消费 Searcher 终态: ${providerFailure instanceof Error ? providerFailure.stack : String(providerFailure)}`)
       if (mode === '跨父运行续聊') {
         const { rows: [parent] } = await pool.query('SELECT parent_session_id,parent_run_id,child_id FROM agent_subagent_deliveries')
@@ -408,8 +408,8 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         assert.equal(followup.child_id, parent.child_id)
         const startup = await pool.query(`
           SELECT a.run_id FROM agent_run_startups a
-          JOIN conversation_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
-          JOIN conversation_messages m ON m.session_id=s.id AND m.run_id=a.run_id
+          JOIN agent_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
+          JOIN agent_messages m ON m.session_id=s.id AND m.run_id=a.run_id
           WHERE a.run_id=$1 AND s.source='subagent' AND m.role='user'`, [followup.child_run_id])
         assert.deepEqual(startup.rows, [{ run_id: followup.child_run_id }])
         const held = await pool.query('SELECT state,fence,token IS NOT NULL AS leased FROM agent_run_dispatch WHERE run_id=$1', [followup.child_run_id])
@@ -421,7 +421,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         await stopProcess()
         await parentStream
         // 固定重启时序：父运行已提交后台等待，但进程还没释放会话或完成调度结算。
-        await pool.query(`UPDATE conversation_sessions SET execution_state='running',active_run_id=$3
+        await pool.query(`UPDATE agent_sessions SET execution_state='running',active_run_id=$3
           WHERE user_id=$1 AND id=$2`, [owner, parent.parent_session_id, followup.parent_run_id])
         await pool.query(`UPDATE agent_run_dispatch SET state='selected'
           WHERE user_id=$1 AND session_id=$2 AND run_id=$3`, [owner, parent.parent_session_id, followup.parent_run_id])

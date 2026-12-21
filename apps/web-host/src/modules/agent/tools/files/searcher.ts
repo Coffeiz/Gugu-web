@@ -20,8 +20,8 @@ export function createWebSearcherFileAccess(pool: Pick<Pool, 'query'>, storageRo
     if (!refs.length) return []
     const { rows: [row] } = await pool.query<{ references_json: unknown }>(`
       SELECT m.references_json FROM agent_run_dispatch d
-      JOIN conversation_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
-      JOIN conversation_messages m ON m.id=d.message_id AND m.session_id=s.id AND m.role='user'
+      JOIN agent_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
+      JOIN agent_messages m ON m.id=d.message_id AND m.session_id=s.id AND m.role='user'
       WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3 AND s.source='web' AND NOT d.cancel_requested`,
     [parent.ownerId, parent.sessionId, parent.runId])
     if (!Array.isArray(row?.references_json)) return []

@@ -19,10 +19,10 @@ export function createSqlAgentToolEventDetails(db: Kysely<any>, backend: 'postgr
     const normalized = dataContext(ownerId).ownerId
     const owner = backend === 'sqlite' ? normalized.replaceAll('-', '') : normalized
     try {
-      const session = await sql`SELECT id FROM conversation_sessions WHERE id=${sessionId} AND user_id=${owner}`.execute(db)
+      const session = await sql`SELECT id FROM agent_sessions WHERE id=${sessionId} AND user_id=${owner}`.execute(db)
       if (!session.rows.length) throw new AgentToolEventSessionNotFoundError()
       const size = backend === 'postgres' ? sql`pg_column_size(display_timeline)` : sql`length(CAST(display_timeline AS TEXT))`
-      const result = await sql<{ display_timeline: unknown }>`SELECT CASE WHEN ${size} > 1048576 THEN NULL ELSE display_timeline END AS display_timeline FROM conversation_messages WHERE id=${messageId} AND session_id=${sessionId} AND EXISTS (SELECT 1 FROM conversation_sessions WHERE id=${sessionId} AND user_id=${owner})`.execute(db)
+      const result = await sql<{ display_timeline: unknown }>`SELECT CASE WHEN ${size} > 1048576 THEN NULL ELSE display_timeline END AS display_timeline FROM agent_messages WHERE id=${messageId} AND session_id=${sessionId} AND EXISTS (SELECT 1 FROM agent_sessions WHERE id=${sessionId} AND user_id=${owner})`.execute(db)
       let timeline = result.rows[0]?.display_timeline
       if (backend === 'sqlite' && typeof timeline === 'string') {
         try { timeline = JSON.parse(timeline) } catch { throw new CoreError('storage_error', '工具事件数据格式无效') }
@@ -55,7 +55,7 @@ export function createSqlAgentToolEventDetails(db: Kysely<any>, backend: 'postgr
       return sanitizeMediaPayload(details) as Record<string, unknown>
     } catch (error) {
       const e = error as { code?: string; message?: string }
-      if (backend === 'sqlite' && e.code === 'SQLITE_ERROR' && /no such table: (?:conversation_sessions|conversation_messages)/.test(e.message ?? '')) throw new CoreError('schema_upgrade_required', '工具事件所需数据表尚未初始化')
+      if (backend === 'sqlite' && e.code === 'SQLITE_ERROR' && /no such table: (?:agent_sessions|agent_messages)/.test(e.message ?? '')) throw new CoreError('schema_upgrade_required', '工具事件所需数据表尚未初始化')
       throw error
     }
   }

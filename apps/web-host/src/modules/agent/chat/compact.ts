@@ -25,22 +25,22 @@ async function readHistory(db: Pick<Pool, 'query'> | PoolClient, context: Canoni
   const { identity, historyBaseline } = context
   return (await db.query<HistoryRow>(`
     SELECT m.id::text, m.role, m.content, m.content_json,
-      coalesce(m.history_anchor_seq, m.conversation_seq)::text AS effective,
+      coalesce(m.history_anchor_seq, m.message_seq)::text AS effective,
       m.run_id AS "runId", m.round_id AS "roundId", m.canonical_batch_id::text AS "canonicalBatchId", m.covers_until_seq::text AS "coversUntilSeq"
-    FROM conversation_sessions s JOIN conversation_messages m ON m.session_id=s.id
+    FROM agent_sessions s JOIN agent_messages m ON m.session_id=s.id
     WHERE s.id=$1 AND s.user_id=$2 AND s.baseline_message_seq=$3 AND (
       m.role='summary' OR (
-        coalesce(m.history_anchor_seq,m.conversation_seq)>$3 AND
-        coalesce(m.history_anchor_seq,m.conversation_seq)<(
-          SELECT a.conversation_seq FROM conversation_messages a
+        coalesce(m.history_anchor_seq,m.message_seq)>$3 AND
+        coalesce(m.history_anchor_seq,m.message_seq)<(
+          SELECT a.message_seq FROM agent_messages a
           WHERE a.session_id=s.id AND a.id=$4 AND a.role='user'
         ) AND (m.run_id IS NULL OR m.run_id NOT LIKE 'im-pending:%')
         AND NOT (m.role='assistant' AND m.canonical_batch_id IS NULL AND m.display_timeline IS NOT NULL
           AND btrim(coalesce(m.content,''))='' AND m.content_json IS NULL
           AND (m.files IS NULL OR m.files='[]'::jsonb) AND coalesce(m.quoted_text,'')='')
       ))
-    ORDER BY (m.role<>'summary'), coalesce(m.history_anchor_seq,m.conversation_seq),
-      (m.history_anchor_seq IS NULL),m.conversation_seq
+    ORDER BY (m.role<>'summary'), coalesce(m.history_anchor_seq,m.message_seq),
+      (m.history_anchor_seq IS NULL),m.message_seq
   `, [identity.sessionId, identity.ownerId, historyBaseline!.baselineSeq, anchorId])).rows
 }
 
@@ -79,15 +79,15 @@ export async function persistRunCompaction(pool: Pick<Pool, 'query' | 'connect'>
       await client.query('ROLLBACK')
       return false
     }
-    await client.query("DELETE FROM conversation_messages WHERE session_id=$1 AND role='summary'", [identity.sessionId])
-    await client.query(`UPDATE conversation_sessions SET last_message_seq=last_message_seq+1, baseline_message_seq=$3,
+    await client.query("DELETE FROM agent_messages WHERE session_id=$1 AND role='summary'", [identity.sessionId])
+    await client.query(`UPDATE agent_sessions SET last_message_seq=last_message_seq+1, baseline_message_seq=$3,
       baseline_message_hash=$4, session_context=${sessionSnapshotContextSql}, context_epoch=$6, snapshot_hash=$7,
       session_info_hash=$8, snapshot_expires_at=$9 WHERE id=$1 AND user_id=$2`,
     [identity.sessionId, identity.ownerId, baseline, canonicalBaselineHash(covered), JSON.stringify(snapshot.context),
       snapshot.contextEpoch, snapshot.snapshotHash, snapshot.sessionInfoHash,
       snapshot.snapshotExpiresAt === null ? null : new Date(snapshot.snapshotExpiresAt)])
-    await client.query(`INSERT INTO conversation_messages (session_id,conversation_seq,role,content,covers_until_seq,created_at)
-      SELECT id,last_message_seq,'summary',$3,$4,clock_timestamp() FROM conversation_sessions WHERE id=$1 AND user_id=$2`,
+    await client.query(`INSERT INTO agent_messages (session_id,message_seq,role,content,covers_until_seq,created_at)
+      SELECT id,last_message_seq,'summary',$3,$4,clock_timestamp() FROM agent_sessions WHERE id=$1 AND user_id=$2`,
     [identity.sessionId, identity.ownerId, summary, baseline])
     await stageReflection?.(client, identity, anchors)
     await enqueuePostgresAgentRagRebuild(client, identity.ownerId, 'conversation')

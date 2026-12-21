@@ -25,7 +25,7 @@ test('生产LLM六项配置事务与PG状态，验证能力快照与状态失效
  try{
   await initializeTestDatabase(pool,owner,other)
   for(const [id,user] of [[1,owner],[2,other],[3,owner]] as const){
-   await pool.query("INSERT INTO conversation_sessions(id,user_id,source) VALUES($1,$2,'web')",[id,user])
+   await pool.query("INSERT INTO agent_sessions(id,user_id,source) VALUES($1,$2,'web')",[id,user])
    await pool.query(`INSERT INTO provider_reasoning_states(id,user_id,session_id,version,status,provider,api_format,model_id,
     reasoning_persistence,config_digest,reasoning_config_digest,source_run_id,state_kind,encrypted_payload,payload_nonce,
     encrypted_data_key,payload_digest,payload_size,state_summary,created_at,last_used_at,updated_at,expires_at)

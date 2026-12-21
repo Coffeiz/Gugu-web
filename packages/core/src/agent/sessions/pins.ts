@@ -53,8 +53,8 @@ export function createSessionPins(db: Kysely<Database>, dialect: 'sqlite' | 'pos
     async list(owner: string, session: number, query = '', limit: number | null = 5): Promise<{ items: SessionPin[]; has_more: boolean }> {
       const match = query.trim().toLowerCase()
       const { rows } = await sql<Row>`SELECT p.id AS pin_id, m.id AS message_id, p.event_id, p.pinned_at, ${messageColumns}
-        FROM conversation_pins p JOIN conversation_sessions s ON s.id=p.session_id
-        JOIN conversation_messages m ON m.id=p.message_id AND m.session_id=s.id
+        FROM agent_session_pins p JOIN agent_sessions s ON s.id=p.session_id
+        JOIN agent_messages m ON m.id=p.message_id AND m.session_id=s.id
         WHERE s.user_id=${ownerKey(owner)} AND s.id=${session}
         ORDER BY p.pinned_at DESC,p.id DESC`.execute(db)
       const items: SessionPin[] = []
@@ -68,18 +68,18 @@ export function createSessionPins(db: Kysely<Database>, dialect: 'sqlite' | 'pos
     },
     async pin(owner: string, session: number, message: number, eventId = ''): Promise<void> {
       const { rows: [row] } = await sql<Row>`SELECT ${messageColumns}, ${eventId} AS event_id
-        FROM conversation_sessions s JOIN conversation_messages m ON m.session_id=s.id
+        FROM agent_sessions s JOIN agent_messages m ON m.session_id=s.id
         WHERE s.user_id=${ownerKey(owner)} AND s.id=${session} AND m.id=${message}`.execute(db)
       if (!row || !text(row)) throw new CoreError('not_found', '消息不存在')
-      await sql`INSERT INTO conversation_pins(id,session_id,message_id,event_id,pinned_at)
+      await sql`INSERT INTO agent_session_pins(id,session_id,message_id,event_id,pinned_at)
         SELECT ${randomUUID()},s.id,m.id,${eventId},${new Date().toISOString()}
-        FROM conversation_sessions s JOIN conversation_messages m ON m.session_id=s.id
+        FROM agent_sessions s JOIN agent_messages m ON m.session_id=s.id
         WHERE s.user_id=${ownerKey(owner)} AND s.id=${session} AND m.id=${message}
         ON CONFLICT(message_id,event_id) DO NOTHING`.execute(db)
     },
     async unpin(owner: string, session: number, pin: string): Promise<boolean> {
-      const result = await sql`DELETE FROM conversation_pins
-        WHERE id=${pin} AND session_id IN (SELECT id FROM conversation_sessions WHERE id=${session} AND user_id=${ownerKey(owner)})`.execute(db)
+      const result = await sql`DELETE FROM agent_session_pins
+        WHERE id=${pin} AND session_id IN (SELECT id FROM agent_sessions WHERE id=${session} AND user_id=${ownerKey(owner)})`.execute(db)
       return Boolean(result.numAffectedRows)
     },
   }

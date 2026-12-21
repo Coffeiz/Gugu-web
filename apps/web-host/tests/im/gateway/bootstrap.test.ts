@@ -204,7 +204,7 @@ for (const {platform,privateStreaming=false,chart=false,flip=false,plainFlip=fal
         assert.match(resultText(forwarded.content), /\[时区\]UTC\b/)
       }
     }
-    const sessionId = (await f.pool.query('SELECT id FROM conversation_sessions')).rows[0]?.id
+    const sessionId = (await f.pool.query('SELECT id FROM agent_sessions')).rows[0]?.id
     assert.ok(sessionId)
     const liveSignal = AbortSignal.timeout(5000)
     const operations = new Set<string>()

@@ -20,7 +20,7 @@ export function createPostgresSnapshotReader(pool: Pick<Pool, 'query'>): Context
   return async (identity, signal) => {
     valid(identity); signal?.throwIfAborted()
     const result = await pool.query<SnapshotRow>(`SELECT context_epoch,session_context,snapshot_hash,session_info_hash,snapshot_expires_at,baseline_message_seq
-      FROM conversation_sessions WHERE user_id=$1 AND id=$2`, [identity.ownerId, identity.sessionId])
+      FROM agent_sessions WHERE user_id=$1 AND id=$2`, [identity.ownerId, identity.sessionId])
     signal?.throwIfAborted()
     const row = result.rows[0]
     if (!row) return null
@@ -37,7 +37,7 @@ export function createPostgresCurrentTurnReader(pool: Pick<Pool, 'query'>, messa
   return async (identity, signal) => {
     valid(identity); signal?.throwIfAborted()
     const result = await pool.query<{ id: string; role: string; content: string; content_json: unknown; files: unknown; references_json: unknown; created_at: string | null }>(`SELECT m.id::text,m.role,m.content,m.content_json,m.files,m.references_json,m.created_at::text
-      FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+      FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
       WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3
         AND (m.role='user' OR (m.role='system' AND m.run_id=$4 AND m.content_json->>'kind'=$5))`,
     [identity.ownerId, identity.sessionId, messageId, identity.runId, backgroundWaitAnchorKind])

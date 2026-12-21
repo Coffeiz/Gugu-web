@@ -11,12 +11,11 @@ interface AgentSessionRagSearch {
   search(ownerId: string, queries: string[], mode: 'OR' | 'AND', limit: number, signal: AbortSignal): Promise<SessionSearchHit[]>
 }
 
-/** RAG 由宿主显式装配，近期会话和命中归属使用共享领域查询。 */
+/** RAG 由宿主显式装配，命中归属使用共享领域查询。 */
 export function createAgentSessionSearchPort(core: Pick<SqlDataRuntime, 'db' | 'backend'>,
   rag: AgentSessionRagSearch): SessionSearchPort {
   const source = createSqlAgentSessionSearchSources(core.db, core.backend)
   return {
-    recent: (identity, limit, signal) => source.recent(identity.ownerId, limit, signal),
     search: (identity, queries, mode, limit, signal) => rag.search(identity.ownerId, queries, mode, limit, signal),
     resolve: (identity, hit, signal) => source.resolve(identity.ownerId, hit, signal),
   }

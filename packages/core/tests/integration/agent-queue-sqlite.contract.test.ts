@@ -13,8 +13,8 @@ agentQueueContract('隔离 SQLite 待发送队列契约', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-core-queue-')), owner = randomUUID(), other = randomUUID()
   const connection = new SQLite(join(dir, 'queue.db'))
   connection.pragma('busy_timeout=5000')
-  connection.exec('CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id text); CREATE TABLE conversation_pending_queues(id integer PRIMARY KEY,user_id text,queue_id text,session_id integer,items text,updated_at text,UNIQUE(user_id,queue_id))')
-  connection.prepare('INSERT INTO conversation_sessions VALUES (1,?)').run(owner.replaceAll('-', ''))
+  connection.exec('CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id text); CREATE TABLE agent_pending_queues(id integer PRIMARY KEY,user_id text,queue_id text,session_id integer,items text,updated_at text,UNIQUE(user_id,queue_id))')
+  connection.prepare('INSERT INTO agent_sessions VALUES (1,?)').run(owner.replaceAll('-', ''))
   const db = new Kysely<any>({ dialect: new SqliteDialect({ database: connection }) })
   return { db, owner, other, async close() { await db.destroy(); await rm(dir, { recursive: true, force: true }) } }
 }, 'sqlite')
@@ -26,12 +26,12 @@ it('正式 SQLite 损坏队列 JSON 脱敏失败且写事务回滚，合法非�
     const { runtime, ownerId } = await openSqliteRuntime(path)
     try {
       const owner = ownerId.replaceAll('-', ''), stamp = '2026-01-01 00:00:00.000000'
-      await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
+      await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
         VALUES (1,${owner},'会话',0,'原值','web',1,${stamp},${stamp})`.execute(runtime.db)
       const secret = 'synthetic-secret-queue-value', bad = `{"text":"${secret}`
-      await sql`INSERT INTO conversation_pending_queues(user_id,queue_id,session_id,items,updated_at)
+      await sql`INSERT INTO agent_pending_queues(user_id,queue_id,session_id,items,updated_at)
         VALUES (${owner},'session-1',1,${bad},${stamp}),(${owner},'import-corrupt',NULL,${bad},${stamp})`.execute(runtime.db)
-      await sql`CREATE TRIGGER queue_probe AFTER UPDATE ON conversation_pending_queues BEGIN UPDATE conversation_sessions SET summary='事务内变动' WHERE id=1; END`.execute(runtime.db)
+      await sql`CREATE TRIGGER queue_probe AFTER UPDATE ON agent_pending_queues BEGIN UPDATE agent_sessions SET summary='事务内变动' WHERE id=1; END`.execute(runtime.db)
       const queue = createSqlAgentPendingQueue(runtime.db, 'sqlite', {})
       for (const work of [() => queue.readQueue(ownerId, 'session-1'), () => queue.readImportedDrafts(ownerId),
         () => queue.patch(ownerId, 'session-1', 1, [{key:1,text:'新消息'}], [])]) {
@@ -39,9 +39,9 @@ it('正式 SQLite 损坏队列 JSON 脱敏失败且写事务回滚，合法非�
         expect(error).toMatchObject({ code: 'storage_error', message: '队列数据格式无效' })
         expect(String(error.stack)).not.toContain(secret)
       }
-      expect((await sql<{summary:string}>`SELECT summary FROM conversation_sessions WHERE id=1`.execute(runtime.db)).rows[0]?.summary).toBe('原值')
-      expect((await sql<{items:string}>`SELECT items FROM conversation_pending_queues WHERE queue_id='session-1'`.execute(runtime.db)).rows[0]?.items).toBe(bad)
-      await sql`UPDATE conversation_pending_queues SET items='{}' WHERE queue_id='session-1'`.execute(runtime.db)
+      expect((await sql<{summary:string}>`SELECT summary FROM agent_sessions WHERE id=1`.execute(runtime.db)).rows[0]?.summary).toBe('原值')
+      expect((await sql<{items:string}>`SELECT items FROM agent_pending_queues WHERE queue_id='session-1'`.execute(runtime.db)).rows[0]?.items).toBe(bad)
+      await sql`UPDATE agent_pending_queues SET items='{}' WHERE queue_id='session-1'`.execute(runtime.db)
       expect((await queue.readQueue(ownerId, 'session-1'))?.items).toEqual([])
     } finally { await runtime.close() }
   } finally { await rm(dir, { recursive: true, force: true }) }
@@ -51,11 +51,11 @@ it('仅含本机文件引用的排队消息可引导到当前运行', async () =
   const connection = new SQLite(':memory:')
   const owner = randomUUID(), ownerKey = owner.replaceAll('-', '')
   connection.exec(`
-    CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id text);
-    CREATE TABLE conversation_pending_queues(user_id text,queue_id text,session_id integer,items text,updated_at text,UNIQUE(user_id,queue_id));
+    CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id text);
+    CREATE TABLE agent_pending_queues(user_id text,queue_id text,session_id integer,items text,updated_at text,UNIQUE(user_id,queue_id));
     CREATE TABLE agent_run_checkpoints(user_id text,session_id integer,run_id text,status text,phase text);
   `)
-  connection.prepare('INSERT INTO conversation_sessions VALUES (1,?)').run(ownerKey)
+  connection.prepare('INSERT INTO agent_sessions VALUES (1,?)').run(ownerKey)
   connection.prepare("INSERT INTO agent_run_checkpoints VALUES (?,1,'run-a','running','tools')").run(ownerKey)
   const db = new Kysely<any>({ dialect: new SqliteDialect({ database: connection }) })
   try {

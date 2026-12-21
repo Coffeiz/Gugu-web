@@ -20,26 +20,26 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
    await client.query('INSERT INTO synthetic_retired_sessions VALUES($1,$2)',[ownerId,sessionId])
   }})
   async function reset(count=50){
-   await f.pool.query('DELETE FROM conversation_sessions WHERE user_id=$1',[f.ownerId])
+   await f.pool.query('DELETE FROM agent_sessions WHERE user_id=$1',[f.ownerId])
    await f.pool.query('DELETE FROM synthetic_retired_sessions')
    const ids:number[]=[]
    for(let i=0;i<count;i++){
-    const row=await f.insert('conversation_sessions',{user_id:f.ownerId,title:'合成保留会话',source:i%2?'web':'telegram',bot_id:i%2?null:f.botId,
+    const row=await f.insert('agent_sessions',{user_id:f.ownerId,title:'合成保留会话',source:i%2?'web':'telegram',bot_id:i%2?null:f.botId,
      chat_type:i%2?null:'group',chat_id:i%2?null:`old-peer-${i}`,updated_at:new Date(Date.UTC(2020,0,1)+Math.max(0,i-1)*1000).toISOString()})
     ids.push(row.id)
    }
    return ids
   }
   async function insertNew(client:PoolClient,peer:string){
-   return (await client.query(`INSERT INTO conversation_sessions(user_id,title,title_locked,summary,source,bot_id,chat_id,platform_user_id,chat_type,
+   return (await client.query(`INSERT INTO agent_sessions(user_id,title,title_locked,summary,source,bot_id,chat_id,platform_user_id,chat_type,
     context_epoch,baseline_message_seq,last_message_seq,execution_state,pending_message_count,created_at,updated_at)
     VALUES($1,'合成新增会话',false,'','telegram',$2,$3,NULL,'group',1,0,0,'idle',0,clock_timestamp(),clock_timestamp()) RETURNING id`,[f.ownerId,f.botId,peer])).rows[0]!.id
   }
-  const count=async()=>Number((await f.pool.query('SELECT count(*)::text AS count FROM conversation_sessions WHERE user_id=$1',[f.ownerId])).rows[0]!.count)
-  await f.insert('conversation_sessions',{user_id:f.otherOwnerId,title:'其他合成用户最旧会话',updated_at:'2000-01-01T00:00:00Z'})
+  const count=async()=>Number((await f.pool.query('SELECT count(*)::text AS count FROM agent_sessions WHERE user_id=$1',[f.ownerId])).rows[0]!.count)
+  await f.insert('agent_sessions',{user_id:f.otherOwnerId,title:'其他合成用户最旧会话',updated_at:'2000-01-01T00:00:00Z'})
   await t.test('最旧updated_at相同时按id稳定清理，返回keys但不在未提交时清FS；回滚恢复全体记录',async()=>{
    const ids=await reset(),sessionId=ids[0]!
-   const message=await f.insert('conversation_messages',{session_id:sessionId,conversation_seq:1,role:'user',content:'合成待保留正文'})
+   const message=await f.insert('agent_messages',{session_id:sessionId,message_seq:1,role:'user',content:'合成待保留正文'})
    const key=`${f.ownerId}/.chat_attachments/retention.bin`,file=join(f.storageRoot,key)
    await mkdir(dirname(file),{recursive:true});await writeFile(file,'synthetic')
    await f.insert('chat_attachments',{user_id:f.ownerId,message_id:message.id,attach_id:'synthetic-retention-file',storage_key:key,state:'attached',size:9})
@@ -49,8 +49,8 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
    try{
     await client.query('BEGIN')
     assert.deepEqual(await retention.beforeCreate(client,f.ownerId),{deleted:[{sessionId,storageKeys:[key]}]})
-    assert.equal((await client.query('SELECT id FROM conversation_sessions WHERE id=$1',[sessionId])).rows.length,0)
-    assert.equal((await f.pool.query('SELECT id FROM conversation_sessions WHERE id=$1',[sessionId])).rows.length,1)
+    assert.equal((await client.query('SELECT id FROM agent_sessions WHERE id=$1',[sessionId])).rows.length,0)
+    assert.equal((await f.pool.query('SELECT id FROM agent_sessions WHERE id=$1',[sessionId])).rows.length,1)
     assert.equal((await readFile(file)).toString(),'synthetic')
     await client.query('ROLLBACK')
     assert.equal(await count(),50)
@@ -64,13 +64,13 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
     assert.deepEqual(terminals.map(r=>[r.id,r.status,r.closed_at!==null,r.session_id]),[
      ['synthetic-agent-terminal','terminated',true,null],['synthetic-manual-terminal','running',false,null]])
     assert.equal((await readFile(file)).toString(),'synthetic')
-    assert.equal((await f.pool.query('SELECT id FROM conversation_sessions WHERE user_id=$1',[f.otherOwnerId])).rows.length,1)
+    assert.equal((await f.pool.query('SELECT id FROM agent_sessions WHERE user_id=$1',[f.otherOwnerId])).rows.length,1)
    }finally{client.release()}
   })
 
   await t.test('运行/排队/等待/交互/投递/反思与started消息逐项阻止最旧会话被删',async()=>{
    const ids=await reset(),old=ids[0]!,next=ids[1]!,client=await f.pool.connect(),run='synthetic-retention-run'
-   async function message(){return Number((await client.query(`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,created_at)
+   async function message(){return Number((await client.query(`INSERT INTO agent_messages(session_id,message_seq,role,content,created_at)
     VALUES($1,1,'user','合成边界消息',clock_timestamp()) RETURNING id`,[old])).rows[0]!.id)}
    async function checkpoint(status:string){await client.query(`INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,version,sequence,status,phase,nonce,payload,created_at,updated_at)
     VALUES($1,$2,$3,1,1,$4,'synthetic',$5,$6,now(),now())`,[f.ownerId,old,run,status,Buffer.alloc(12),Buffer.alloc(16)])}
@@ -86,9 +86,9 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
      VALUES($1,$2,$3,'synthetic-interaction','synthetic-tool','synthetic-cipher','synthetic-nonce','synthetic-key',1,$4)`,[f.ownerId,old,run,expiry])
    }
    const cases:Array<[string,()=>Promise<unknown>]>= [
-    ['active',()=>client.query("UPDATE conversation_sessions SET execution_state='running' WHERE id=$1",[old])],
-    ['active-run-id',()=>client.query('UPDATE conversation_sessions SET active_run_id=$2 WHERE id=$1',[old,run])],
-    ['pending-count',()=>client.query('UPDATE conversation_sessions SET pending_message_count=1 WHERE id=$1',[old])],
+    ['active',()=>client.query("UPDATE agent_sessions SET execution_state='running' WHERE id=$1",[old])],
+    ['active-run-id',()=>client.query('UPDATE agent_sessions SET active_run_id=$2 WHERE id=$1',[old,run])],
+    ['pending-count',()=>client.query('UPDATE agent_sessions SET pending_message_count=1 WHERE id=$1',[old])],
     ['live-lease',()=>client.query("INSERT INTO agent_run_leases VALUES($1,$2,$3,'synthetic-token',1,now()+interval '1 hour',now(),now())",[f.ownerId,old,run])],
     ['waiting',()=>checkpoint('waiting')],['unknown',()=>checkpoint('unknown')],
     ['startup',()=>client.query("INSERT INTO agent_run_startups VALUES($1,$2,$3,'pending',now(),now())",[f.ownerId,old,run])],
@@ -111,7 +111,7 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
     ['staged',()=>receipt('staged')],
     ['started-segment',async()=>{const id=await message();await client.query(`INSERT INTO gugu_im_inbound_segments(user_id,platform,bot_id,chat_type,scope_hash,segment_key,batch_key,segment_index,
      session_id,state,mode,run_id,anchors,sealed_payload) VALUES($1,'telegram',$2,'group',$3,$3,$3,0,$4,'started','dispatch',NULL,$5::jsonb,'{}')`,
-     [f.ownerId,f.botId,'c'.repeat(64),old,JSON.stringify([{sessionId:old,messageId:id,conversationSeq:1}])])}],
+     [f.ownerId,f.botId,'c'.repeat(64),old,JSON.stringify([{sessionId:old,messageId:id,messageSeq:1}])])}],
     ['file-tool-unknown',()=>client.query(`INSERT INTO gugu_im_file_tool_receipts VALUES($1,$2,$3,$4,'unknown',$5)`,[f.ownerId,old,run,'d'.repeat(64),randomUUID()])],
     ['reaction-unknown',()=>client.query(`INSERT INTO gugu_im_reaction_receipts VALUES($1,$2,$3,$4,$4,$5,'unknown')`,[f.ownerId,old,run,'d'.repeat(64),randomUUID()])],
    ]
@@ -151,8 +151,8 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
 
   await t.test('另一保留会话的引用语音保护原来源，引用删除后才可删原会话',async()=>{
    const ids=await reset(),source=ids[0]!,quoted=ids[1]!,key=`${f.ownerId}/.chat_attachments/quoted-voice.ogg`
-   const sourceMessage=await f.insert('conversation_messages',{session_id:source,conversation_seq:1,role:'user',content:'合成语音来源'})
-   const quoteMessage=await f.insert('conversation_messages',{session_id:quoted,conversation_seq:1,role:'user',content:'合成引用语音'})
+   const sourceMessage=await f.insert('agent_messages',{session_id:source,message_seq:1,role:'user',content:'合成语音来源'})
+   const quoteMessage=await f.insert('agent_messages',{session_id:quoted,message_seq:1,role:'user',content:'合成引用语音'})
    await f.insert('chat_attachments',{user_id:f.ownerId,message_id:sourceMessage.id,attach_id:'synthetic-source-voice',storage_key:key,
     state:'attached',kind:'voice',platform:'telegram',extra:{im_ingress_scope:'synthetic-voice-scope',quoted:false}})
    await f.insert('chat_attachments',{user_id:f.ownerId,message_id:quoteMessage.id,attach_id:'synthetic-quoted-voice',storage_key:key,
@@ -181,7 +181,7 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
   })
 
   await t.test('reuse持原附件SHARE期间quota等待，draft提交后以新快照拒删原来源',async()=>{
-   const ids=await reset(),source=ids[0]!,message=await f.insert('conversation_messages',{session_id:source,conversation_seq:1,role:'user',content:'合成并发语音来源'})
+   const ids=await reset(),source=ids[0]!,message=await f.insert('agent_messages',{session_id:source,message_seq:1,role:'user',content:'合成并发语音来源'})
    await f.insert('chat_attachments',{user_id:f.ownerId,message_id:message.id,attach_id:'synthetic-racing-source',
     storage_key:`${f.ownerId}/.chat_attachments/racing.ogg`,state:'attached',kind:'voice',platform:'telegram',
     extra:{im_ingress_scope:'synthetic-racing-scope',quoted:false}})
@@ -206,7 +206,7 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
       jsonb_set(extra::jsonb,'{quoted}','true')::json,name,ext,mime,size,clock_timestamp()
      FROM chat_attachments WHERE user_id=$1 AND attach_id='synthetic-racing-source'`,[f.ownerId])
     await clone.query('COMMIT');await rejected;await quota.query('ROLLBACK')
-    assert.equal((await f.pool.query('SELECT id FROM conversation_sessions WHERE id=$1',[source])).rowCount,1)
+    assert.equal((await f.pool.query('SELECT id FROM agent_sessions WHERE id=$1',[source])).rowCount,1)
     assert.equal((await f.pool.query('SELECT * FROM synthetic_retired_sessions')).rowCount,0,'拒删前不得写永久墓碑')
     await quota.query('BEGIN')
     assert.equal((await retention.beforeCreate(quota,f.ownerId)).deleted[0]?.sessionId,ids[1],'有效draft也应在候选阶段跳过原来源')
@@ -223,7 +223,7 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
    try{await client.query('BEGIN');assert.deepEqual(await retention.beforeCreate(client,f.ownerId),{deleted:[]});await insertNew(client,'below-limit');await client.query('COMMIT')}
    finally{client.release()}
    assert.equal(await count(),50)
-   await f.pool.query("UPDATE conversation_sessions SET execution_state='waiting' WHERE user_id=$1",[f.ownerId])
+   await f.pool.query("UPDATE agent_sessions SET execution_state='waiting' WHERE user_id=$1",[f.ownerId])
    client=await f.pool.connect()
    try{await client.query('BEGIN');await assert.rejects(retention.beforeCreate(client,f.ownerId),error=>error instanceof ImSessionRetentionError&&error.code==='capacity');await client.query('ROLLBACK')}
    finally{client.release()}
@@ -231,7 +231,7 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
    ids=await reset(52);client=await f.pool.connect()
    try{await client.query('BEGIN');assert.equal((await retention.beforeCreate(client,f.ownerId)).deleted.length,1);await insertNew(client,'historically-over-limit');await client.query('COMMIT')}
    finally{client.release()}
-   assert.equal(await count(),52);assert.equal((await f.pool.query('SELECT id FROM conversation_sessions WHERE id=$1',[ids[0]])).rowCount,0)
+   assert.equal(await count(),52);assert.equal((await f.pool.query('SELECT id FROM agent_sessions WHERE id=$1',[ids[0]])).rowCount,0)
   })
 
   await t.test('Web与IM创建共享owner锁，提交后重读数量；竞争回滚不影响其他owner',async()=>{
@@ -244,13 +244,13 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
     await im.query('ROLLBACK');await im.query('BEGIN')
     const other=await createPostgresWebChatSession(im,f.otherOwnerId,'合成其他owner')
     await im.query('ROLLBACK')
-    assert.equal((await f.pool.query('SELECT id FROM conversation_sessions WHERE id=$1',[other])).rowCount,0)
+    assert.equal((await f.pool.query('SELECT id FROM agent_sessions WHERE id=$1',[other])).rowCount,0)
     await web.query('COMMIT');assert.equal(await count(),50)
     await im.query('BEGIN')
     assert.equal((await retention.beforeCreate(im,f.ownerId)).deleted[0]?.sessionId,ids[0])
     await insertNew(im,'web-race-im');await im.query('COMMIT')
     assert.equal(await count(),50)
-    assert.equal((await f.pool.query('SELECT id FROM conversation_sessions WHERE id=$1',[webId])).rowCount,1)
+    assert.equal((await f.pool.query('SELECT id FROM agent_sessions WHERE id=$1',[webId])).rowCount,1)
 
     await im.query('BEGIN');await retention.beforeCreate(im,f.ownerId)
     await web.query('BEGIN')
@@ -260,7 +260,7 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
     await web.query('BEGIN')
     const retry=await createPostgresWebChatSession(web,f.ownerId,'合成重试成功')
     await web.query('COMMIT');assert.equal(await count(),51,'Web保留原有不淘汰的语义')
-    assert.equal((await f.pool.query('SELECT id FROM conversation_sessions WHERE id=$1',[retry])).rowCount,1)
+    assert.equal((await f.pool.query('SELECT id FROM agent_sessions WHERE id=$1',[retry])).rowCount,1)
    }finally{await web.query('ROLLBACK');await im.query('ROLLBACK');web.release();im.release()}
   })
 
@@ -270,8 +270,8 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
     await a.query('BEGIN');await b.query('BEGIN');await a.query("SET LOCAL statement_timeout='3s'");await b.query("SET LOCAL statement_timeout='3s'")
     await a.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[f.schema+':peer-a'])
     await b.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[f.schema+':peer-b'])
-    await a.query('UPDATE conversation_sessions SET pending_message_count=1 WHERE id=$1',[ids[0]])
-    await b.query('SELECT id FROM conversation_sessions WHERE id=$1 FOR UPDATE',[ids[1]])
+    await a.query('UPDATE agent_sessions SET pending_message_count=1 WHERE id=$1',[ids[0]])
+    await b.query('SELECT id FROM agent_sessions WHERE id=$1 FOR UPDATE',[ids[1]])
     assert.equal((await retention.beforeCreate(a,f.ownerId)).deleted[0]?.sessionId,ids[2])
     await assert.rejects(retention.beforeCreate(b,f.ownerId),error=>error instanceof ImSessionRetentionError&&error.code==='busy')
     await b.query('ROLLBACK');await insertNew(a,'concurrent-peer-a');await a.query('COMMIT');assert.equal(await count(),50)

@@ -68,7 +68,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
         suspended_until timestamptz, suspended_reason text, updated_at timestamptz DEFAULT now()
       );
       CREATE TABLE user_bots (id integer, user_id uuid NOT NULL, platform text NOT NULL, enabled boolean NOT NULL, owner_platform_user_id text);
-      CREATE TABLE conversation_sessions (id integer, user_id uuid, source text, chat_type text, chat_id text, title text, bot_id text);
+      CREATE TABLE agent_sessions (id integer, user_id uuid, source text, chat_type text, chat_id text, title text, bot_id text);
       CREATE TABLE user_preferences (user_id uuid NOT NULL, data_json jsonb, updated_at timestamptz);
       CREATE TABLE user_smtp_configs (id serial PRIMARY KEY, user_id uuid NOT NULL UNIQUE,
         host varchar(255) NOT NULL, port integer NOT NULL, "user" varchar(300) NOT NULL,
@@ -183,7 +183,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
     await pool.query(`INSERT INTO user_bots VALUES(10,$1,'qq',true,NULL)` , [ownerId])
     // 0076 起日程联系人必须命中真实联系人，登记用例里改用的「小北」。
     await pool.query(`INSERT INTO clients(user_id, name, notes, created_at) VALUES ($1, '小北', '', CURRENT_TIMESTAMP)`, [ownerId])
-    await pool.query(`INSERT INTO conversation_sessions VALUES
+    await pool.query(`INSERT INTO agent_sessions VALUES
       (1,$1,'qq','group','group-a','合成群','10'),(2,$2,'qq','group','private-group','其他用户的群','20')`, [ownerId, otherOwnerId])
     const inserted = await pool.query<{ id: number }>(
       `INSERT INTO projects (

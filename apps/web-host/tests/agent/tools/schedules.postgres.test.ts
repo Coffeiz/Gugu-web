@@ -39,7 +39,7 @@ test('定时任务删除验证真实确认、事务回滚和 PostgreSQL 索引�
     const ddl = tablesSql('postgres')
     await pool.query([ddl.scheduledTasks, ddl.ragJobs, ddl.receipts, `
       CREATE TABLE users(id uuid PRIMARY KEY, security_version integer DEFAULT 1, is_active boolean DEFAULT true, account_status text);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY, user_id uuid, active_run_id text);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY, user_id uuid, active_run_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
       CREATE TABLE agent_interaction_intents(user_id uuid,session_id integer,run_id text,interaction_id text,tool_call_id text,ciphertext text,nonce text,encrypted_data_key text,key_version integer,expires_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,interaction_id));
@@ -51,7 +51,7 @@ test('定时任务删除验证真实确认、事务回滚和 PostgreSQL 索引�
     `].join(';\n'))
     await pool.query('INSERT INTO users(id) VALUES ($1),($2)', [identity.ownerId, foreign])
     await applyRagIndexMigration(pool)
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1,$2)', [identity.ownerId, identity.runId])
+    await pool.query('INSERT INTO agent_sessions VALUES (1,$1,$2)', [identity.ownerId, identity.runId])
     await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,1,$2,'selected',$3,1,CURRENT_TIMESTAMP+interval '5 minutes')", [identity.ownerId, identity.runId, lease.token])
     await pool.query("INSERT INTO agent_run_leases VALUES ($1,1,$2,CURRENT_TIMESTAMP+interval '5 minutes')", [identity.ownerId, identity.runId])
     await pool.query(`INSERT INTO scheduled_tasks

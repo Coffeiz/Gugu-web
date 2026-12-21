@@ -19,9 +19,9 @@ describe('真实Canonical取消收尾与下一Run回放', () => {
     let baselineSeq = 0
     let sequence = 3
     const rows: PersistedHistoryRow[] = [
-      { ...identity, id: 'history-1', conversationSeq: 1, role: 'user', content: '先前问题' },
-      { ...identity, id: 'history-2', conversationSeq: 2, role: 'assistant', content: '先前回答' },
-      { ...identity, id: 'first-user', conversationSeq: 3, role: 'user', content: '执行本轮查询' },
+      { ...identity, id: 'history-1', messageSeq: 1, role: 'user', content: '先前问题' },
+      { ...identity, id: 'history-2', messageSeq: 2, role: 'assistant', content: '先前回答' },
+      { ...identity, id: 'first-user', messageSeq: 3, role: 'user', content: '执行本轮查询' },
     ]
     const contextPorts: CanonicalContextPorts = {
       ...services,
@@ -89,13 +89,13 @@ describe('真实Canonical取消收尾与下一Run回放', () => {
           histories.push(persisted)
           for (const entry of persisted.delta.entries) rows.push({
             ownerId: change.identity.ownerId, sessionId: change.identity.sessionId,
-            id: `stored-${++sequence}`, conversationSeq: sequence, runId: change.identity.runId,
+            id: `stored-${++sequence}`, messageSeq: sequence, runId: change.identity.runId,
             roundId: entry.roundId, canonicalBatchId: entry.batchId, role: entry.message.role,
             content: '', contentJson: structuredClone(entry.message.content)
           })
           if (persisted.text) rows.push({
             ownerId: change.identity.ownerId, sessionId: change.identity.sessionId,
-            id: `display-${++sequence}`, conversationSeq: sequence, runId: change.identity.runId, role: 'assistant',
+            id: `display-${++sequence}`, messageSeq: sequence, runId: change.identity.runId, role: 'assistant',
             content: persisted.text + (persisted.outcome === 'interruption' ? '\n\n[本轮已中止，以上内容未完成]' : '')
           })
           if (persisted.outcome === 'success') {
@@ -191,7 +191,7 @@ describe('真实Canonical取消收尾与下一Run回放', () => {
     expect(leases.size).toBe(0)
 
     const nextIdentity = { ...identity, runId: 'next-run' }
-    rows.push({ ...nextIdentity, id: 'next-user', conversationSeq: ++sequence, role: 'user', content: '继续处理' })
+    rows.push({ ...nextIdentity, id: 'next-user', messageSeq: ++sequence, role: 'user', content: '继续处理' })
     for await (const _event of makeHarness().start(nextIdentity)) { /* 下一Run实际准备及模型轮次。 */ }
     expect(nextRequests).toHaveLength(1)
     const messages = nextRequests[0]!

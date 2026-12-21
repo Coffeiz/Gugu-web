@@ -34,8 +34,8 @@ describe('共享Core搜索与认证Host路由的真实隔离PostgreSQL', { skip:
       CREATE TABLE mind_nodes(id integer PRIMARY KEY,user_id uuid,title text,content_plain text,kind text,deleted_at timestamptz,captured_at timestamptz,updated_at timestamptz,version integer);
       CREATE TABLE mind_canvas_items(id integer PRIMARY KEY,node_id integer,canvas_id integer,user_id uuid,deleted_at timestamptz);
       CREATE TABLE mind_maps(id integer PRIMARY KEY,user_id uuid,deleted_at timestamptz);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,title text,updated_at timestamptz);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,content text,created_at timestamptz);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,title text,updated_at timestamptz);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,content text,created_at timestamptz);
     `)
     const inserts: Array<[string, unknown[]]> = [
       ["INSERT INTO projects VALUES (1,$1,'命中','小北','active','',NULL,'2026-01-01'),(2,$1,'命中扩展','小北','pending','',NULL,'2026-01-03'),(3,$2,'命中其他账号','小北','active','',NULL,'2026-01-01'),(4,$1,'命中已删','小北','active','','2026-01-01','2026-01-01')", [owner, foreign]],
@@ -46,11 +46,11 @@ describe('共享Core搜索与认证Host路由的真实隔离PostgreSQL', { skip:
       ["INSERT INTO mind_nodes VALUES (1,$1,'命中便签','正文','note',NULL,'2026-01-01','2026-01-01',2),(2,$1,'命中画布便签','正文','canvas_note',NULL,'2026-01-01','2026-01-01',1),(3,$2,'命中其他便签','私密','note',NULL,'2026-01-01','2026-01-01',1),(4,$1,'命中已删便签','正文','note','2026-01-01','2026-01-01','2026-01-01',1),(5,$1,'命中越权画布','正文','canvas_note',NULL,'2026-01-01','2026-01-01',1)", [owner, foreign]],
       ["INSERT INTO mind_maps VALUES (1,$1,NULL),(2,$2,NULL)", [owner, foreign]],
       ["INSERT INTO mind_canvas_items VALUES (1,2,1,$1,NULL),(2,5,2,$1,NULL)", [owner]],
-      ["INSERT INTO conversation_sessions VALUES (1,$1,'命中标题','2026-01-03'),(2,$1,'正文会话','2026-01-02'),(3,$2,'命中其他会话','2026-01-01'),(5,$1,'重复扫描会话','2026-01-01'),(6,$1,'扫描窗口之外','2026-01-01')", [owner, foreign]],
-      ["INSERT INTO conversation_messages VALUES (1,1,'命中标题内正文','2026-01-03'),(2,2,$1,'2026-01-02'),(3,3,'命中其他正文','2026-01-01'),(4,6,'窗口探针','2026-01-01')", [`${'🙂'.repeat(25)}命中${'🚀'.repeat(25)}`]],
+      ["INSERT INTO agent_sessions VALUES (1,$1,'命中标题','2026-01-03'),(2,$1,'正文会话','2026-01-02'),(3,$2,'命中其他会话','2026-01-01'),(5,$1,'重复扫描会话','2026-01-01'),(6,$1,'扫描窗口之外','2026-01-01')", [owner, foreign]],
+      ["INSERT INTO agent_messages VALUES (1,1,'命中标题内正文','2026-01-03'),(2,2,$1,'2026-01-02'),(3,3,'命中其他正文','2026-01-01'),(4,6,'窗口探针','2026-01-01')", [`${'🙂'.repeat(25)}命中${'🚀'.repeat(25)}`]],
     ]
     for (const [sql, values] of inserts) await pool.query(sql, values)
-    for (let i = 0; i < 8; i++) await pool.query('INSERT INTO conversation_messages VALUES ($1,5,$2,$3)', [100 + i, '窗口探针', `2026-02-01T00:00:0${i}Z`])
+    for (let i = 0; i < 8; i++) await pool.query('INSERT INTO agent_messages VALUES ($1,5,$2,$3)', [100 + i, '窗口探针', `2026-02-01T00:00:0${i}Z`])
     skillRoot = await mkdtemp(join(tmpdir(), 'gugu-search-skills-'))
     await createUserSkillBundle(skillRoot, owner, 'demo', '---\nname: 命中技能\ndescription: 元数据说明\nmetadata:\n  gugu:\n    enabled: false\n---\n机密正文仅内部')
     await createUserSkillBundle(skillRoot, foreign, 'demo', '---\nname: 命中其他账号技能\ndescription: 其他\n---\n其他私密正文')
@@ -135,9 +135,9 @@ describe('共享Core搜索与认证Host路由的真实隔离PostgreSQL', { skip:
     assert.equal(scan.total, 1)
   })
   it('消息实际查询复用片段首词选择和控制空白边界', async () => {
-    await pool.query("INSERT INTO conversation_sessions VALUES (20,$1,'折叠片段','2026-01-03'),(21,$1,'空白片段','2026-01-02')", [owner])
+    await pool.query("INSERT INTO agent_sessions VALUES (20,$1,'折叠片段','2026-01-03'),(21,$1,'空白片段','2026-01-02')", [owner])
     try {
-      await pool.query('INSERT INTO conversation_messages VALUES (20,20,$1,$3),(21,21,$2,$3)',
+      await pool.query('INSERT INTO agent_messages VALUES (20,20,$1,$3),(21,21,$2,$3)',
         ['甲'.repeat(70) + 'ß' + '乙'.repeat(30) + 'needle' + '丙'.repeat(30), '\u0085\ufeffneedle\ufeff\u001c', '2026-01-03'])
       const query = new URLSearchParams([['queries', 'ss'], ['queries', 'needle'], ['types', 'conversation'], ['mode', 'OR']])
       const result = await search(query.toString())
@@ -146,8 +146,8 @@ describe('共享Core搜索与认证Host路由的真实隔离PostgreSQL', { skip:
       assert.equal(items.find(item => item.id === 20)!.subtitle, '甲'.repeat(60))
       assert.equal(items.find(item => item.id === 21)!.subtitle, '\ufeffneedle\ufeff')
     } finally {
-      await pool.query('DELETE FROM conversation_messages WHERE session_id IN (20,21)')
-      await pool.query('DELETE FROM conversation_sessions WHERE id IN (20,21) AND user_id=$1', [owner])
+      await pool.query('DELETE FROM agent_messages WHERE session_id IN (20,21)')
+      await pool.query('DELETE FROM agent_sessions WHERE id IN (20,21) AND user_id=$1', [owner])
     }
   })
   it('默认全来源遇到真实表缺失拒绝，不返回前面来源已生成的部分groups', async () => {

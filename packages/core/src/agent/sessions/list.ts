@@ -65,7 +65,7 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
   async function guarded<T>(work: () => Promise<T>): Promise<T> {
     try { return await work() } catch (error) {
       const e = error as { code?: string; message?: string }
-      if (backend === 'sqlite' && e.code === 'SQLITE_ERROR' && /no such table: (?:conversation_sessions|conversation_messages|workspaces|core_operation_receipts)/.test(e.message ?? '')) throw new CoreError('schema_upgrade_required', 'Agent 会话列表所需数据表尚未初始化')
+      if (backend === 'sqlite' && e.code === 'SQLITE_ERROR' && /no such table: (?:agent_sessions|agent_messages|workspaces|core_operation_receipts)/.test(e.message ?? '')) throw new CoreError('schema_upgrade_required', 'Agent 会话列表所需数据表尚未初始化')
       throw error
     }
   }
@@ -77,13 +77,13 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
     const workspaceUnavailable = backend === 'sqlite' && runtime.sqliteWorkspace === 'unavailable'
     const workspaceName = workspaceUnavailable ? sql`NULL` : sql`w.name`
     const workspaceJoin = workspaceUnavailable ? sql`` : sql`LEFT JOIN workspaces w ON w.id=s.workspace_id AND w.user_id=s.user_id AND w.enabled`
-    const bound = workspaceUnavailable ? sql`EXISTS (SELECT 1 FROM conversation_sessions x WHERE x.user_id=${owner} AND x.workspace_id IS NOT NULL)` : sql`0`
+    const bound = workspaceUnavailable ? sql`EXISTS (SELECT 1 FROM agent_sessions x WHERE x.user_id=${owner} AND x.workspace_id IS NOT NULL)` : sql`0`
     const updated = backend === 'postgres' ? sql`to_char(s.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US')` : sql`s.updated_at`
     const created = backend === 'postgres' ? sql`to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US')` : sql`s.created_at`
     const titleBot = backend === 'postgres' ? sql`CASE WHEN s.source='qq' AND s.chat_type='group' AND NOT s.title_locked AND s.title LIKE '%<@%' THEN
-      (SELECT m.platform_bot_user_id FROM conversation_messages m WHERE m.session_id=s.id AND m.platform_bot_user_id IS NOT NULL
+      (SELECT m.platform_bot_user_id FROM agent_messages m WHERE m.session_id=s.id AND m.platform_bot_user_id IS NOT NULL
         AND (strpos(s.title,'<@'||m.platform_bot_user_id||'>')>0 OR strpos(s.title,'<@!'||m.platform_bot_user_id||'>')>0)
-        ORDER BY m.conversation_seq DESC LIMIT 1) END` : sql`NULL`
+        ORDER BY m.message_seq DESC LIMIT 1) END` : sql`NULL`
     const desktopIm = backend === 'sqlite' && runtime.desktopImSessions === true
     const sessionSource = desktopIm ? sql`COALESCE(im.platform,s.source)` : sql`s.source`
     const chatType = desktopIm ? sql`CASE WHEN im.platform IS NOT NULL THEN COALESCE(s.chat_type, 'c2c') ELSE s.chat_type END` : sql`s.chat_type`
@@ -92,12 +92,12 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
     const desktopAccessible = desktopIm ? sql`AND (s.source IS NULL OR s.source='web')` : sql``
     const load = async (connection: Kysely<any> | Transaction<any>, web: boolean) => {
       const source = web ? sql`(${sessionSource} IS NULL OR ${sessionSource}='web')` : sql`(${sessionSource} IS NOT NULL AND ${sessionSource}<>'web')`
-      return (await sql<Row>`SELECT s.id,s.title,${titleBot} AS title_bot_id,${sessionSource} AS source,${chatType} AS chat_type,${workspaceName} AS workspace_name,s.session_context,${updated} AS updated_at_iso,${created} AS created_at_iso,${bound} AS unavailable_workspace_bound FROM conversation_sessions s ${workspaceJoin} ${imJoin} WHERE s.user_id=${owner} AND ${userSessionFilter} ${desktopAccessible} AND ${source} ORDER BY s.updated_at DESC LIMIT 50`.execute(connection)).rows
+      return (await sql<Row>`SELECT s.id,s.title,${titleBot} AS title_bot_id,${sessionSource} AS source,${chatType} AS chat_type,${workspaceName} AS workspace_name,s.session_context,${updated} AS updated_at_iso,${created} AS created_at_iso,${bound} AS unavailable_workspace_bound FROM agent_sessions s ${workspaceJoin} ${imJoin} WHERE s.user_id=${owner} AND ${userSessionFilter} ${desktopAccessible} AND ${source} ORDER BY s.updated_at DESC LIMIT 50`.execute(connection)).rows
     }
     const [web, im] = backend === 'sqlite'
       ? await db.transaction().execute(async tx => {
           // 校验与筛选处于同一事务快照，不在事务中等待 Host 状态服务。
-          const dates = await sql<{ created_at: string; updated_at: string }>`SELECT created_at,updated_at FROM conversation_sessions WHERE user_id=${owner}`.execute(tx)
+          const dates = await sql<{ created_at: string; updated_at: string }>`SELECT created_at,updated_at FROM agent_sessions WHERE user_id=${owner}`.execute(tx)
           for (const row of dates.rows) for (const value of [row.created_at, row.updated_at])
             if (databaseTime(value, 'sqlite') !== value) throw new CoreError('storage_error', '会话时间不是规范 UTC 微秒格式')
           const first = await load(tx, true)
@@ -118,14 +118,14 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
       // 按会话倒序走序号索引，找到可见回复即停止，避免聚合整段历史。
       webIds.length ? sql<{ session_id: number; id: number | null }>`
         SELECT s.id AS session_id, (
-          SELECT message.id FROM conversation_messages AS message
+          SELECT message.id FROM agent_messages AS message
           WHERE message.session_id = s.id AND message.role = 'assistant'
             AND message.content_json IS NULL
             AND (message.content <> '' OR (message.files IS NOT NULL AND ${files} NOT IN ('[]','null')))
-          ORDER BY message.conversation_seq DESC
+          ORDER BY message.message_seq DESC
           LIMIT 1
         ) AS id
-        FROM conversation_sessions AS s
+        FROM agent_sessions AS s
         WHERE s.user_id = ${owner} AND s.id IN (${sql.join(webIds)})
       `.execute(db).then(result => result.rows) : Promise.resolve([]),
     ])

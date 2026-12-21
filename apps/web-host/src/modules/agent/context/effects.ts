@@ -12,7 +12,7 @@ export async function applyCanonicalSnapshotEffects(client: PoolClient, identity
   const { effect, baseline } = requireCanonicalSnapshotEffect(identity, context)
   const state = effect.state
   const result = await client.query(
-    `UPDATE conversation_sessions SET session_context = ${sessionSnapshotContextSql},
+    `UPDATE agent_sessions SET session_context = ${sessionSnapshotContextSql},
        context_epoch = $6,
        snapshot_hash = $7, session_info_hash = $8, snapshot_expires_at = $9
      WHERE user_id = $1 AND id = $2 AND context_epoch = $3 AND snapshot_hash IS NOT DISTINCT FROM $4

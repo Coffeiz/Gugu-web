@@ -81,39 +81,39 @@ test('PostgreSQL 消息定位只返回 owner 的展示正文并隐藏 timeline �
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 2 })
   try {
     await pool.query(`
-      CREATE TABLE conversation_sessions (
+      CREATE TABLE agent_sessions (
         id serial PRIMARY KEY,
         user_id uuid NOT NULL
       );
-      CREATE TABLE conversation_messages (
+      CREATE TABLE agent_messages (
         id serial PRIMARY KEY,
-        session_id integer NOT NULL REFERENCES conversation_sessions(id),
+        session_id integer NOT NULL REFERENCES agent_sessions(id),
         role text NOT NULL,
         content_json jsonb
       )
     `)
     const ownerId = randomUUID(), otherOwnerId = randomUUID()
     const { rows: ownerSessions } = await pool.query<{ id: number }>(
-      'INSERT INTO conversation_sessions (user_id) VALUES ($1) RETURNING id', [ownerId],
+      'INSERT INTO agent_sessions (user_id) VALUES ($1) RETURNING id', [ownerId],
     )
     const { rows: otherSessions } = await pool.query<{ id: number }>(
-      'INSERT INTO conversation_sessions (user_id) VALUES ($1) RETURNING id', [otherOwnerId],
+      'INSERT INTO agent_sessions (user_id) VALUES ($1) RETURNING id', [otherOwnerId],
     )
     const ownerSession = ownerSessions[0]!.id, otherSession = otherSessions[0]!.id
     const { rows: [visible] } = await pool.query<{ id: number }>(
-      "INSERT INTO conversation_messages (session_id,role,content_json) VALUES ($1,'user',NULL) RETURNING id",
+      "INSERT INTO agent_messages (session_id,role,content_json) VALUES ($1,'user',NULL) RETURNING id",
       [ownerSession],
     )
     const { rows: [timeline] } = await pool.query<{ id: number }>(
-      "INSERT INTO conversation_messages (session_id,role,content_json) VALUES ($1,'assistant','[]'::jsonb) RETURNING id",
+      "INSERT INTO agent_messages (session_id,role,content_json) VALUES ($1,'assistant','[]'::jsonb) RETURNING id",
       [ownerSession],
     )
     const { rows: [summary] } = await pool.query<{ id: number }>(
-      "INSERT INTO conversation_messages (session_id,role,content_json) VALUES ($1,'summary',NULL) RETURNING id",
+      "INSERT INTO agent_messages (session_id,role,content_json) VALUES ($1,'summary',NULL) RETURNING id",
       [ownerSession],
     )
     const { rows: [foreign] } = await pool.query<{ id: number }>(
-      "INSERT INTO conversation_messages (session_id,role,content_json) VALUES ($1,'user',NULL) RETURNING id",
+      "INSERT INTO agent_messages (session_id,role,content_json) VALUES ($1,'user',NULL) RETURNING id",
       [otherSession],
     )
 

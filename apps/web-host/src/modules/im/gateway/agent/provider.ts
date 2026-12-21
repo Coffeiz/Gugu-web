@@ -63,7 +63,7 @@ export async function createConfiguredImAgentProviderBinding(options: {
     const client = await options.pool.connect()
     try {
       const { rows } = await client.query<{ model_id: string | null }>(
-        'SELECT model_id FROM conversation_sessions WHERE id=$1 AND user_id=$2', [identity.sessionId, identity.ownerId],
+        'SELECT model_id FROM agent_sessions WHERE id=$1 AND user_id=$2', [identity.sessionId, identity.ownerId],
       )
       const id = rows[0]?.model_id
       return id === 'platform' ? null : id == null ? undefined : Number(id)

@@ -12,10 +12,10 @@ test('终端视图删除限定owner及关联会话，原子删除事件，并发
  const pool=new Pool({connectionString:databaseUrl,options:`-c search_path=${schema}`,max:1}),runtime=await createPostgresRuntime({url:databaseUrl!,schema})
  const published:unknown[][]=[]
  try{
-  await pool.query('CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid)')
+  await pool.query('CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid)')
   await pool.query('CREATE TABLE terminal_sessions(id text PRIMARY KEY,owner_id uuid,session_id integer)')
   await pool.query('CREATE TABLE terminal_events(id integer PRIMARY KEY,terminal_id text)')
-  await pool.query('INSERT INTO conversation_sessions VALUES(10,$1),(20,$2)',[owner,foreign])
+  await pool.query('INSERT INTO agent_sessions VALUES(10,$1),(20,$2)',[owner,foreign])
   await pool.query("INSERT INTO terminal_sessions VALUES('owned',$1,10),('foreign',$2,NULL),('cross-session',$1,20),('missing-session',$1,999),('concurrent',$1,NULL),('rollback',$1,NULL),('notify-failure',$1,NULL)",[owner,foreign])
   await pool.query("INSERT INTO terminal_events VALUES(1,'owned'),(2,'foreign'),(3,'rollback')")
   const remove=createTerminalDeletion(runtime.db,async(...args)=>{

@@ -44,7 +44,7 @@ it('父运行等待子代理时归还会话执行位，用户可以继续发言�
 
       // 等待中的父运行已经归还会话执行位。
       const session_row = await sql<{ active_run_id: string | null; execution_state: string }>`
-        SELECT active_run_id,execution_state FROM conversation_sessions WHERE id=${session.id}`.execute(db)
+        SELECT active_run_id,execution_state FROM agent_sessions WHERE id=${session.id}`.execute(db)
       expect(session_row.rows[0]).toEqual({ active_run_id: null, execution_state: 'idle' })
 
       // 等待期不再把会话判成「已有运行中的任务」，新消息可以直接进来。
@@ -53,7 +53,7 @@ it('父运行等待子代理时归还会话执行位，用户可以继续发言�
 
       // 新一轮占着会话时，当前运行是新一轮；它结束后回退到等待中的父运行。
       expect(await admission.active(ownerId, session.id)).toMatchObject({ identity: { runId: followUp.identity.runId } })
-      await sql`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle'
+      await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'
         WHERE id=${session.id}`.execute(db)
       expect(await admission.active(ownerId, session.id)).toMatchObject({ identity: { runId: identity.runId } })
       expect((await listActiveSqliteAgentRuns(db, ownerId)).map(row => row.identity.runId)).toContain(identity.runId)
@@ -84,7 +84,7 @@ it('仍在执行中的运行保留会话归属，恢复索引才能找到这轮�
 
       // 崩溃残留的运行仍在执行中：会话归属不能被归还，恢复流程要靠它找到这轮运行。
       const session_row = await sql<{ active_run_id: string | null; execution_state: string }>`
-        SELECT active_run_id,execution_state FROM conversation_sessions WHERE id=${session.id}`.execute(db)
+        SELECT active_run_id,execution_state FROM agent_sessions WHERE id=${session.id}`.execute(db)
       expect(session_row.rows[0]).toEqual({ active_run_id: identity.runId, execution_state: 'running' })
       expect((await listActiveSqliteAgentRuns(db, ownerId)).map(row => row.identity.runId)).toContain(identity.runId)
     } finally { await runtime.close() }
@@ -108,7 +108,7 @@ it('租约接管必须要求会话空闲，抢占他人运行时整体回滚', a
       // 会话已被准入但尚未开始的运行占着：别的运行不能抢走它的会话归属。
       expect(await leases.acquire(other)).toBeNull()
       const session_row = await sql<{ active_run_id: string | null }>`
-        SELECT active_run_id FROM conversation_sessions WHERE id=${session.id}`.execute(db)
+        SELECT active_run_id FROM agent_sessions WHERE id=${session.id}`.execute(db)
       expect(session_row.rows[0]?.active_run_id).toBe(identity.runId)
       const lease_row = await sql<{ run_id: string }>`SELECT run_id FROM agent_run_leases
         WHERE user_id=${ownerId.replaceAll('-', '')} AND session_id=${session.id}`.execute(db)

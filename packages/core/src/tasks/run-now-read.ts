@@ -178,7 +178,7 @@ export function createKyselyScheduledTaskGroupScopeReader<DB>(db: Kysely<DB>, ba
     if (!target?.group) return null
     const ownerId = dataContext(plan.ownerId).ownerId
     const botId = String(target.botId)
-    const result = await sql`SELECT 1 FROM conversation_sessions s
+    const result = await sql`SELECT 1 FROM agent_sessions s
       JOIN user_bots b ON b.user_id=s.user_id AND b.platform=s.source
       WHERE s.user_id=${ownerId} AND s.source=${platform} AND s.chat_type='group'
         AND s.bot_id=${botId} AND s.chat_id=${target.recipient} AND b.id=${target.botId} AND b.enabled=TRUE

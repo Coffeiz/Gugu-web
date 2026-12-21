@@ -89,11 +89,11 @@ test('MCP 配置更新和删除按 owner 写入密文并原子失效对应工具
     await pool.query(`CREATE TABLE core_operation_receipts(owner_id uuid,operation_id uuid,fingerprint text,method text,
       result_json text,created_at timestamptz,PRIMARY KEY(owner_id,operation_id));
       CREATE TABLE users(id uuid,is_active boolean,account_status text,security_version integer);
-      CREATE TABLE conversation_sessions(id integer,user_id uuid,active_run_id text);
+      CREATE TABLE agent_sessions(id integer,user_id uuid,active_run_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence integer,lease_expires_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz)`)
     await pool.query("INSERT INTO users VALUES($1,true,'active',1)", [owner])
-    await pool.query("INSERT INTO conversation_sessions VALUES(17,$1,'synthetic-run')", [owner])
+    await pool.query("INSERT INTO agent_sessions VALUES(17,$1,'synthetic-run')", [owner])
     await pool.query("INSERT INTO agent_run_dispatch VALUES($1,17,'synthetic-run','selected','token',1,clock_timestamp()+interval '2 minutes')", [owner])
     await pool.query("INSERT INTO agent_run_leases VALUES($1,17,'synthetic-run',clock_timestamp()+interval '2 minutes')", [owner])
     await pool.query('INSERT INTO user_mcp_tool_schema_snapshots VALUES($1,$2,$3,clock_timestamp())', [owner, 'cached', '[]'])

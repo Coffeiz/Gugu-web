@@ -25,7 +25,7 @@ export async function readImFrozenRequestPrefix(pool: Pick<Pool, 'query'>, ident
     throw new ImContextServicesError('invalid_scope')
   let snapshot = context.sourceEffects?.sessionSnapshot.state.context
   if (!snapshot) {
-    const row = (await pool.query(`SELECT session_context FROM conversation_sessions WHERE user_id=$1 AND id=$2`,
+    const row = (await pool.query(`SELECT session_context FROM agent_sessions WHERE user_id=$1 AND id=$2`,
       [identity.ownerId, identity.sessionId])).rows[0]
     snapshot = row?.session_context
   }
@@ -126,7 +126,7 @@ export async function createImAgentContextServices(options: {
   }
   let skillIndex = await readSkillIndex()
   async function groupStyle(target: HistoryIdentity, signal?: AbortSignal): Promise<Json> {
-    const row = (await options.pool.query<{ data_json: string | null }>(`SELECT p.data_json FROM conversation_sessions s
+    const row = (await options.pool.query<{ data_json: string | null }>(`SELECT p.data_json FROM agent_sessions s
       LEFT JOIN user_preferences p ON p.user_id=s.user_id WHERE s.user_id=$1 AND s.id=$2`, [identity.ownerId, identity.sessionId])).rows[0]
     abort(signal)
     if (!row) throw new ImContextServicesError('unauthorized')

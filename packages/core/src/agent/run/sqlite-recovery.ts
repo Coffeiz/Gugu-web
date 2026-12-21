@@ -147,7 +147,7 @@ export async function settleExclusiveSqliteAgentRuns(db: Kysely<Database>, path:
         claimed_at_ms=NULL,last_error='reflection_interrupted'
       WHERE user_id=${owner} AND status='processing'`.execute(db)
     // 独占锁已接管，未绑定运行的整理任务不会再提交；仅释放状态，保留已落库的基线。
-    await sql`UPDATE conversation_sessions AS s SET execution_state='idle',active_run_id=NULL
+    await sql`UPDATE agent_sessions AS s SET execution_state='idle',active_run_id=NULL
       WHERE s.user_id=${owner} AND (s.source IS NULL OR s.source='web') AND s.execution_state='baseline_updating'
         AND NOT EXISTS (SELECT 1 FROM agent_run_admissions a
           WHERE a.user_id=s.user_id AND a.session_id=s.id AND a.run_id=s.active_run_id)`.execute(db)
@@ -181,7 +181,7 @@ export async function settleExclusiveSqliteAgentRuns(db: Kysely<Database>, path:
       continue
     }
     if (terminalRunStates.has(previous.status)) {
-      await sql`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle'
+      await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'
         WHERE user_id=${owner} AND id=${row.session_id} AND active_run_id=${row.run_id}`.execute(db)
       continue
     }

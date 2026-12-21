@@ -107,16 +107,16 @@ test('PostgreSQL claim 使用行锁保持单一活动 token，60 秒到期可重
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 6 })
   try {
     await pool.query(`
-      CREATE TABLE conversation_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL);
-      CREATE TABLE conversation_pending_queues (
+      CREATE TABLE agent_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL);
+      CREATE TABLE agent_pending_queues (
         id serial PRIMARY KEY, user_id uuid NOT NULL, queue_id varchar(64) NOT NULL,
         session_id integer, items jsonb NOT NULL, updated_at timestamptz NOT NULL,
         UNIQUE(user_id, queue_id)
       )
     `)
     const owner = randomUUID()
-    await pool.query('INSERT INTO conversation_sessions VALUES (3,$1)', [owner])
-    await pool.query(`INSERT INTO conversation_pending_queues(user_id,queue_id,session_id,items,updated_at)
+    await pool.query('INSERT INTO agent_sessions VALUES (3,$1)', [owner])
+    await pool.query(`INSERT INTO agent_pending_queues(user_id,queue_id,session_id,items,updated_at)
       VALUES ($1,'session-3',3,'[{"key":4,"text":"正文不得进入事件"}]',now())`, [owner])
     let now = 1000
     let tokenId = 0
@@ -139,7 +139,7 @@ test('PostgreSQL claim 使用行锁保持单一活动 token，60 秒到期可重
     assert.equal(await store.release(owner, 3, 'session-3', 4, 'wrong-token'), false)
     assert.equal(await store.release(owner, 3, 'session-3', 4, reclaimed.claimToken!), true)
     const { rows: [row] } = await pool.query<{ items: Array<Record<string, unknown>> }>(
-      'SELECT items FROM conversation_pending_queues WHERE user_id=$1 AND queue_id=$2', [owner, 'session-3'],
+      'SELECT items FROM agent_pending_queues WHERE user_id=$1 AND queue_id=$2', [owner, 'session-3'],
     )
     assert.deepEqual(row!.items, [{ key: 4, text: '正文不得进入事件' }])
     await assert.rejects(store.claim(randomUUID(), 3, 'session-3', 4), AgentPendingQueueSessionNotFoundError)

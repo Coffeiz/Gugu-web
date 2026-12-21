@@ -1,7 +1,7 @@
 export type AnalyticsQuery = (sql:string,params:unknown[])=>Promise<{rows:Record<string,unknown>[]}>
 const developerFilter = (alias:string) => ` AND ${alias}.user_id NOT IN (SELECT id FROM users WHERE is_developer)`
 export async function readSessionDepth(query:AnalyticsQuery,excludeDev:boolean) {
- const rows=(await query(`SELECT s.user_id,MAX(t.turns)::int AS max_turns FROM (SELECT session_id,COUNT(*) AS turns FROM conversation_messages WHERE role='user' GROUP BY session_id) t JOIN conversation_sessions s ON s.id=t.session_id WHERE TRUE ${excludeDev?developerFilter('s'):''} GROUP BY s.user_id`,[])).rows
+ const rows=(await query(`SELECT s.user_id,MAX(t.turns)::int AS max_turns FROM (SELECT session_id,COUNT(*) AS turns FROM agent_messages WHERE role='user' GROUP BY session_id) t JOIN agent_sessions s ON s.id=t.session_id WHERE TRUE ${excludeDev?developerFilter('s'):''} GROUP BY s.user_id`,[])).rows
  const buckets=[{label:'1',users:0},{label:'2-3',users:0},{label:'4-10',users:0},{label:'11-30',users:0},{label:'30+',users:0}]
  for(const row of rows) {const n=Number(row.max_turns);const index=n<=1?0:n<=3?1:n<=10?2:n<=30?3:4; buckets[index]!.users++}
  return {buckets,total_users:rows.length}
@@ -98,7 +98,7 @@ projects_stats AS (
 sessions_stats AS (
   SELECT COUNT(*) AS total,
          COUNT(*) FILTER (WHERE s.source = 'web' OR s.source IS NULL) AS web
-  FROM conversation_sessions s, params p
+  FROM agent_sessions s, params p
   WHERE NOT p.exclude_dev OR EXISTS (SELECT 1 FROM allowed_users au WHERE au.id = s.user_id)
 ),
 bot_platforms AS (
@@ -216,7 +216,7 @@ export async function readAnalyticsTrends(query:AnalyticsQuery,keys:string[],tim
  const params=[start,timeZone],nd=excludeDev?' AND user_id NOT IN (SELECT id FROM users WHERE is_developer)':'',agentNd=nd+(includeByok?'':' AND NOT is_byok'),userNd=excludeDev?' AND NOT is_developer':''
  const read=async(sql:string)=> (await query(sql,params)).rows
  const agent=await read(`SELECT to_char(created_at AT TIME ZONE $2,'YYYY-MM-DD') AS d,COUNT(*)::int AS calls,COALESCE(SUM(tokens_in+tokens_out),0)::bigint AS tokens FROM agent_usage WHERE created_at >= $1 ${agentNd} GROUP BY d`)
- const interactions=await read(`SELECT to_char(a.created_at AT TIME ZONE $2,'YYYY-MM-DD') AS d,COALESCE(a.input_source,s.source) AS source,COUNT(*)::int AS calls FROM agent_usage a LEFT JOIN conversation_sessions s ON s.id=a.session_id WHERE a.created_at >= $1 AND a.scenario='chat' AND COALESCE(a.input_source,s.source) IN ('web','qq','feishu','telegram','wechat') ${excludeDev?' AND a.user_id NOT IN (SELECT id FROM users WHERE is_developer)':''} ${includeByok?'':' AND NOT a.is_byok'} GROUP BY d,COALESCE(a.input_source,s.source)`)
+ const interactions=await read(`SELECT to_char(a.created_at AT TIME ZONE $2,'YYYY-MM-DD') AS d,COALESCE(a.input_source,s.source) AS source,COUNT(*)::int AS calls FROM agent_usage a LEFT JOIN agent_sessions s ON s.id=a.session_id WHERE a.created_at >= $1 AND a.scenario='chat' AND COALESCE(a.input_source,s.source) IN ('web','qq','feishu','telegram','wechat') ${excludeDev?' AND a.user_id NOT IN (SELECT id FROM users WHERE is_developer)':''} ${includeByok?'':' AND NOT a.is_byok'} GROUP BY d,COALESCE(a.input_source,s.source)`)
  const users=await read(`SELECT to_char(created_at AT TIME ZONE $2,'YYYY-MM-DD') AS d,COUNT(*)::int AS cnt FROM users WHERE created_at >= $1 ${userNd} GROUP BY d`)
  const completed=await read(`SELECT to_char(done_at AT TIME ZONE $2,'YYYY-MM-DD') AS d,COUNT(*)::int AS cnt FROM projects WHERE done_at >= $1 ${nd} GROUP BY d`)
  const created=await read(`SELECT to_char(created_at AT TIME ZONE $2,'YYYY-MM-DD') AS d,COUNT(*)::int AS cnt FROM projects WHERE created_at >= $1 ${nd} GROUP BY d`)

@@ -108,8 +108,8 @@ function createPostgresGreetingScene(pool: Pick<Pool, 'query'>, storageRoot: str
       catch { return undefined }
     },
     async 'greeting.last-seen'(ownerId) {
-      const result = await pool.query<{ created_at: Date | string }>(`SELECT m.created_at FROM conversation_messages m
-        JOIN conversation_sessions s ON s.id = m.session_id WHERE s.user_id = $1
+      const result = await pool.query<{ created_at: Date | string }>(`SELECT m.created_at FROM agent_messages m
+        JOIN agent_sessions s ON s.id = m.session_id WHERE s.user_id = $1
         ORDER BY m.created_at DESC LIMIT 1`, [ownerId]).catch(() => ({ rows: [], queryFailed: true as const }))
       return { lastMessageAt: date(result.rows[0]?.created_at),
         ...('queryFailed' in result ? { lastMessageQueryFailed: true } : {}) }

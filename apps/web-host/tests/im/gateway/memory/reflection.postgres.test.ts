@@ -36,12 +36,12 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text,token_limit_6h integer,quota_window_started_at timestamptz);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,owner_platform_user_id text,group_allowed_tools json,
         group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean,group_memory_enabled boolean,member_memory_enabled boolean);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text,
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text,
         execution_state text DEFAULT 'idle',active_run_id text,pending_message_count integer DEFAULT 0,last_message_seq bigint DEFAULT 1,session_context jsonb,
         context_epoch integer DEFAULT 0,snapshot_hash text,session_info_hash text,snapshot_expires_at timestamptz,baseline_message_seq integer DEFAULT 0,baseline_message_hash text);
-      CREATE TABLE conversation_pending_queues(user_id uuid,queue_id text,session_id integer,items jsonb,updated_at timestamptz,PRIMARY KEY(user_id,queue_id));
-      CREATE TABLE conversation_batches(id bigserial PRIMARY KEY,session_id integer,version text,run_id text,round_id text,digest text,created_at timestamptz,UNIQUE(session_id,digest));
-      CREATE TABLE conversation_messages(id serial PRIMARY KEY,session_id integer,conversation_seq bigint,history_anchor_seq bigint,role text,content text,content_json jsonb,
+      CREATE TABLE agent_pending_queues(user_id uuid,queue_id text,session_id integer,items jsonb,updated_at timestamptz,PRIMARY KEY(user_id,queue_id));
+      CREATE TABLE agent_message_batches(id bigserial PRIMARY KEY,session_id integer,version text,run_id text,round_id text,digest text,created_at timestamptz,UNIQUE(session_id,digest));
+      CREATE TABLE agent_messages(id serial PRIMARY KEY,session_id integer,message_seq bigint,history_anchor_seq bigint,role text,content text,content_json jsonb,
         canonical_batch_id bigint,run_id text,round_id text,created_at timestamptz,sent_at timestamptz,im_platform_sent_ms bigint,im_event_received_ms bigint,
         files jsonb,display_timeline jsonb,run_outcome jsonb,covers_until_seq bigint,platform_user_id text,platform_user_name text,quoted_text text,
         im_reply_to_message_id text,chat_type text,im_platform_message_id text);
@@ -91,7 +91,7 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
         return r?{binding:{ownerId:id.ownerId,botId:'91',platform:r.platform},payload:envelope.open({ownerId:id.ownerId,botId:'91',platform:r.platform},r.sealed_payload)}:null},
       async readRouteLocked(client,id){
         // 实际同事务锁读取；canonical writer已持有s行，另借连接会触发本测试的lock_timeout。
-        const r=(await client.query(`SELECT r.sealed_payload,r.platform FROM gugu_im_inbound_receipts r JOIN conversation_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
+        const r=(await client.query(`SELECT r.sealed_payload,r.platform FROM gugu_im_inbound_receipts r JOIN agent_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
           WHERE r.user_id=$1 AND r.session_id=$2 AND r.run_id=$3 LIMIT 1 FOR UPDATE OF s,r`,[id.ownerId,id.sessionId,id.runId])).rows[0]
         return r?{binding:{ownerId:id.ownerId,botId:'91',platform:r.platform},payload:envelope.open({ownerId:id.ownerId,botId:'91',platform:r.platform},r.sealed_payload)}:null},
       async memoryEnabled(){return true},
@@ -106,14 +106,14 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       const binding={ownerId:owner,platform:src.scope.platform,botId:src.scope.botId},scopeHash=imConversationScopeHash(secret,binding,src.payload)
       const receipt={scope_hash:scopeHash,event_hash:imConversationDigest(secret,[scopeHash,src.scope.platformUserId,src.payload.message_id]),
         fingerprint:imConversationFingerprint(secret,scopeHash,src.payload,[]),sealed_payload:envelope.seal(binding,src.payload)}
-      await db.query("INSERT INTO conversation_sessions(id,user_id,source,bot_id,chat_type,chat_id) VALUES($1,$2,$5,'91',$3,$4)",[session,owner,src.scope.chatType,src.scope.chatId,platform])
-      const anchor=(await db.query("INSERT INTO conversation_messages(session_id,conversation_seq,role,content,platform_user_id,chat_type,im_platform_message_id,run_id,created_at,sent_at) VALUES($1,1,'user',$2,$6,$3,$4,$5,clock_timestamp(),clock_timestamp()) RETURNING id::text",[session,src.payload.text,src.scope.chatType,src.payload.message_id,identity.runId,sender])).rows[0].id as string
+      await db.query("INSERT INTO agent_sessions(id,user_id,source,bot_id,chat_type,chat_id) VALUES($1,$2,$5,'91',$3,$4)",[session,owner,src.scope.chatType,src.scope.chatId,platform])
+      const anchor=(await db.query("INSERT INTO agent_messages(session_id,message_seq,role,content,platform_user_id,chat_type,im_platform_message_id,run_id,created_at,sent_at) VALUES($1,1,'user',$2,$6,$3,$4,$5,clock_timestamp(),clock_timestamp()) RETURNING id::text",[session,src.payload.text,src.scope.chatType,src.payload.message_id,identity.runId,sender])).rows[0].id as string
       await db.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,$2,$3,$4,'dispatched',$10,'91',$5,$6,$7,$8,$9)",[owner,session,anchor,identity.runId,src.scope.chatType,receipt.scope_hash,receipt.event_hash,receipt.fingerprint,receipt.sealed_payload,platform])
       const client=await db.connect();try{await client.query('BEGIN');await enqueueAgentRunLocked(client,secret,identity,{v:3,source:'im',userMessageId:Number(anchor),locale:null,origin:null,accessVersion:'a'.repeat(64),im:{platform,botId:'91',chatType:src.scope.chatType,chatId:src.scope.chatId,platformUserId:sender}},600);await client.query('COMMIT')}finally{client.release()}
       let mainFailure: unknown
       let usageClient:PoolClient|null=null
       const currentService=service!,writer=createCanonicalHistoryWriter(async(_id,_model,client)=>{usageClient=client;return{model:'synthetic',provider:'openai',isByok:false}},{
-        async usageSource(id,client){assert.equal(client,usageClient);await client.query('SELECT 1 FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE',[id.ownerId,id.sessionId]);return'telegram'},
+        async usageSource(id,client){assert.equal(client,usageClient);await client.query('SELECT 1 FROM agent_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE',[id.ownerId,id.sessionId]);return'telegram'},
         async afterSuccess(...args){if(clearBeforeHistory){clearBeforeHistory=false;await currentService.clearOwner(owner,()=>removeLocalTree(root,`${owner}/.agent`))}
           await currentService.historyHook(...args);if(historyFail)throw Error('合成history收尾失败')},
       })
@@ -153,7 +153,7 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       assert.ok(pending.next_attempt_at.getTime()>=before.getTime()+180000)
       assert.ok(pending.next_attempt_at.getTime()<=pending.at.getTime()+180001,'成功Run应使用180秒闲置窗口，不能混用240秒busy重试')
       assert.equal(await service!.runOnce(),false,'未到闲置期限不调用反思Provider')
-      const userIds = (await db.query("SELECT id::text FROM conversation_messages WHERE session_id=1 AND role='user'")).rows.map(row => row.id)
+      const userIds = (await db.query("SELECT id::text FROM agent_messages WHERE session_id=1 AND role='user'")).rows.map(row => row.id)
       assert.ok(userIds.length > 0)
       const transaction = await db.connect()
       try {
@@ -185,7 +185,7 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       historyFail=true;const failed=await run(2);historyFail=false
       assert.notEqual(failed.checkpoint?.status,'completed')
       assert.equal((await db.query('SELECT count(*)::integer AS n FROM gugu_im_reflection_jobs WHERE session_id=2')).rows[0].n,0)
-      assert.equal((await db.query("SELECT count(*)::integer AS n FROM conversation_messages WHERE session_id=2 AND role='assistant'")).rows[0].n,0)
+      assert.equal((await db.query("SELECT count(*)::integer AS n FROM agent_messages WHERE session_id=2 AND role='assistant'")).rows[0].n,0)
     })
     await t.test('真实文件已写但cursor事务失败：重启读取同密文计划，不再调用Provider或重复daily',async()=>{
       await run(3)
@@ -236,11 +236,11 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       const tx=await db.connect()
       try{
         await tx.query('BEGIN')
-        const {rows:[anchor]}=await tx.query("SELECT id::text,conversation_seq::text FROM conversation_messages WHERE session_id=6 AND role='user'")
+        const {rows:[anchor]}=await tx.query("SELECT id::text,message_seq::text FROM agent_messages WHERE session_id=6 AND role='user'")
         await service!.stageCompaction!(tx,groupIdentity,[anchor.id])
         await service!.stageCompaction!(tx,groupIdentity,[anchor.id])
         const windows=await tx.query("SELECT through_message_seq::text FROM gugu_im_reflection_trigger_windows WHERE session_id=6 AND status='pending'")
-        assert.deepEqual(windows.rows,[{through_message_seq:anchor.conversation_seq}])
+        assert.deepEqual(windows.rows,[{through_message_seq:anchor.message_seq}])
       }finally{await tx.query('ROLLBACK');tx.release()}
       assert.equal((await db.query('SELECT 1 FROM gugu_im_reflection_trigger_windows WHERE session_id=6')).rowCount,0)
       await service!.stop();service=createImReflectionService(options);await due()
@@ -300,7 +300,7 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       const base=sourceContext(),payload={...base.payload,owner_user_id:owner,chat_type:'group',chat_id:'synthetic-group',platform_user_id:'202',
         message_id:'1499',platform_message_id:'1499',text:'合成Admin围栏前旧事实'}
       const binding={ownerId:owner,platform:'telegram' as const,botId:'91'},scope=imConversationScopeHash(secret,binding,payload)
-      const tail=(await db.query(`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,run_id,chat_type,platform_user_id,platform_user_name,
+      const tail=(await db.query(`INSERT INTO agent_messages(session_id,message_seq,role,content,run_id,chat_type,platform_user_id,platform_user_name,
         quoted_text,im_platform_message_id,created_at) VALUES(14,3,'user',$1,NULL,'group','202',$2,$3,'1499',clock_timestamp()) RETURNING id`,
         [payload.text,null,null])).rows[0].id
       await db.query(`INSERT INTO gugu_im_inbound_receipts VALUES($1,14,$2,NULL,'passive','telegram','91','group',$3,$4,$5,$6)`,
@@ -310,7 +310,7 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       const old=Number(selected.row.scope_version),current=old+2
       // 模拟一次合法Admin版本推进，再加一个更早范围的Node提交；中间版本没有Node连续证明。
       await db.query(`UPDATE memory_reflection_cursors SET scope_version=$2 WHERE owner_user_id=$1 AND platform='telegram' AND bot_id='91' AND scope_type='group' AND scope_id='synthetic-group'`,[owner,current])
-      const anchor=(await db.query("SELECT id FROM conversation_messages WHERE session_id=14 AND run_id=$1 AND role='user'",[actual.identity.runId])).rows[0].id
+      const anchor=(await db.query("SELECT id FROM agent_messages WHERE session_id=14 AND run_id=$1 AND role='user'",[actual.identity.runId])).rows[0].id
       await db.query(`INSERT INTO gugu_im_reflection_cursor_positions(user_id,session_id,scope_hash,scope_version,last_sequence,last_message_id)
         VALUES($1,14,$2,$3,1,$4)`,[owner,selected.row.scope_hash,current,anchor])
       const calls=reflectionCalls;await service!.runOnce()
@@ -432,10 +432,10 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       assert.equal(reflectionCalls,before)
       await db.query("UPDATE user_bots SET owner_platform_user_id='202' WHERE id=91")
       await run(25,true,'404','qq');await service.stop();service=createImReflectionService(options)
-      await db.query('UPDATE conversation_sessions SET pending_message_count=1 WHERE id=25');await due(25);await service.runOnce()
+      await db.query('UPDATE agent_sessions SET pending_message_count=1 WHERE id=25');await due(25);await service.runOnce()
       assert.equal((await db.query('SELECT state FROM gugu_im_reflection_jobs WHERE session_id=25')).rows[0].state,'deferred')
       assert.equal(reflectionCalls,before)
-      await db.query('UPDATE conversation_sessions SET pending_message_count=0 WHERE id=25');await due(25);await service.runOnce()
+      await db.query('UPDATE agent_sessions SET pending_message_count=0 WHERE id=25');await due(25);await service.runOnce()
       assert.equal((await db.query('SELECT state FROM gugu_im_reflection_jobs WHERE session_id=25')).rows[0].state,'completed')
       assert.equal(reflectionCalls,before+1)
       await db.query('UPDATE user_bots SET group_memory_enabled=true WHERE id=91')
@@ -444,7 +444,7 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       await db.query("UPDATE gugu_im_reflection_jobs SET next_attempt_at=clock_timestamp()+interval '1 day' WHERE state IN('pending','ready','retry','deferred')")
       await db.query("UPDATE user_bots SET platform='telegram',owner_platform_user_id='202' WHERE id=91")
       const { identity } = await run(26)
-      const messages = (await db.query("SELECT id::text,role,content FROM conversation_messages WHERE session_id=26 ORDER BY conversation_seq")).rows
+      const messages = (await db.query("SELECT id::text,role,content FROM agent_messages WHERE session_id=26 ORDER BY message_seq")).rows
       const user = messages.find(message => message.role === 'user')
       const reply = messages.findLast(message => message.role === 'assistant')
       const evidence = createHash('sha256').update(JSON.stringify([[user.content, reply.content]])).digest('hex')

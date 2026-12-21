@@ -108,7 +108,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
     const result=await client.query(`SELECT c.scope_version,c.last_reflected_message_id,
       COALESCE((SELECT p.last_sequence FROM gugu_im_reflection_cursor_positions p WHERE p.user_id=c.owner_user_id AND p.session_id=$6
         AND p.scope_hash=$7 AND p.scope_version=c.scope_version),
-        (SELECT m.conversation_seq FROM conversation_messages m WHERE m.session_id=$6 AND m.id=c.last_reflected_message_id),0)::text AS node_last_sequence,
+        (SELECT m.message_seq FROM agent_messages m WHERE m.session_id=$6 AND m.id=c.last_reflected_message_id),0)::text AS node_last_sequence,
       EXISTS(SELECT 1 FROM gugu_im_reflection_cursor_positions p WHERE p.user_id=c.owner_user_id AND p.session_id=$6 AND p.scope_hash=$7 AND p.scope_version=c.scope_version) AS node_position,
       EXISTS(SELECT 1 FROM memory_scope_tombstones t WHERE t.owner_user_id=$1 AND t.platform=$2 AND t.bot_id=$3 AND t.scope_type=$4 AND t.scope_id=$5) AS tombstoned
       FROM memory_reflection_cursors c WHERE owner_user_id=$1 AND platform=$2 AND bot_id=$3 AND scope_type=$4 AND scope_id=$5`,[...values,job.identity.sessionId,reflectionScopeHash(job,options.secretKey)])
@@ -139,7 +139,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
         AND scope_version=$4 AND plan_payload IS NULL AND state='running' AND lease_until>clock_timestamp() RETURNING id`,[row.id,row.token,current.scope_version,row.scope_version])
       if(rebound.rowCount!==1)throw new Stale();row.scope_version=current.scope_version
     }
-    const state=(await client.query(`SELECT 1 FROM conversation_sessions s JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
+    const state=(await client.query(`SELECT 1 FROM agent_sessions s JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
       WHERE s.user_id=$1 AND s.id=$2 AND d.run_id=$3 AND d.state='done'
         AND s.active_run_id IS NULL AND (s.execution_state IS NULL OR s.execution_state='idle') AND COALESCE(s.pending_message_count,0)=0
         AND NOT EXISTS(SELECT 1 FROM agent_run_dispatch n WHERE n.user_id=s.user_id AND n.session_id=s.id AND n.state IN ('selected','queued'))`,
@@ -159,10 +159,10 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
   async function targetMessages(job:Job,after:number){
     const sender=job.scope.type==='owner'?job.actor.platformUserId:job.scope.type==='platform-user'
       ?job.actor.chatType==='group'?job.scope.id.slice(`${job.actor.chatId}:`.length):job.scope.id:null
-    const rows=(await options.pool.query(`SELECT m.id::text,r.sealed_payload FROM conversation_messages m
+    const rows=(await options.pool.query(`SELECT m.id::text,r.sealed_payload FROM agent_messages m
       JOIN gugu_im_inbound_receipts r ON r.message_id=m.id AND r.session_id=m.session_id AND r.user_id=$1
-      WHERE m.session_id=$2 AND m.role='user' AND m.conversation_seq>$3 AND m.conversation_seq<=$4 AND r.platform=$5 AND r.bot_id=$6
-        AND r.chat_type=$7 AND ($8::text IS NULL OR m.platform_user_id=$8) ORDER BY m.conversation_seq,m.id LIMIT 1001`,
+      WHERE m.session_id=$2 AND m.role='user' AND m.message_seq>$3 AND m.message_seq<=$4 AND r.platform=$5 AND r.bot_id=$6
+        AND r.chat_type=$7 AND ($8::text IS NULL OR m.platform_user_id=$8) ORDER BY m.message_seq,m.id LIMIT 1001`,
       [job.identity.ownerId,job.identity.sessionId,after,job.throughMessageSeq,job.actor.platform,job.actor.botId,job.actor.chatType,sender])).rows
     if(rows.length>1000)throw invalid()
     const result:{id:string;text:string;sender:string}[]=[]
@@ -183,7 +183,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
     const { rows } = await client.query<Row>(`
       SELECT j.* FROM gugu_im_reflection_jobs j
       JOIN users u ON u.id=j.user_id
-      JOIN conversation_sessions s ON s.id=j.session_id AND s.user_id=j.user_id
+      JOIN agent_sessions s ON s.id=j.session_id AND s.user_id=j.user_id
       WHERE j.user_id=$1 AND j.session_id=$2 AND j.window_key='run'
         AND j.state NOT IN ('completed','cancelled','dead') AND u.is_active IS TRUE
         AND ${imPrivateSessionSql}
@@ -207,13 +207,13 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
     const { rows } = await client.query<{ input: string; reply: string }>(`
       SELECT m.content AS input,a.content AS reply
       FROM unnest($3::integer[]) WITH ORDINALITY AS ids(id,ord)
-      JOIN conversation_messages m ON m.id=ids.id AND m.session_id=$2 AND m.role='user'
-      JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=$1
+      JOIN agent_messages m ON m.id=ids.id AND m.session_id=$2 AND m.role='user'
+      JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=$1
       CROSS JOIN LATERAL (
-        SELECT content FROM conversation_messages
+        SELECT content FROM agent_messages
         WHERE session_id=m.session_id AND run_id=m.run_id AND role='assistant'
-          AND canonical_batch_id IS NULL AND conversation_seq>m.conversation_seq
-        ORDER BY conversation_seq DESC LIMIT 1
+          AND canonical_batch_id IS NULL AND message_seq>m.message_seq
+        ORDER BY message_seq DESC LIMIT 1
       ) a
       ORDER BY ids.ord
     `, [job.identity.ownerId, job.identity.sessionId, job.messageIds])
@@ -261,13 +261,13 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
   async function stageWindows(signal:AbortSignal){
     if(!options.passiveMemoryEnabled)return
     await options.pool.query(`UPDATE gugu_im_reflection_trigger_windows w SET status='cancelled',completed_at=clock_timestamp()
-      FROM conversation_sessions s WHERE w.status='pending' AND s.id=w.session_id AND s.user_id=w.user_id AND
+      FROM agent_sessions s WHERE w.status='pending' AND s.id=w.session_id AND s.user_id=w.user_id AND
         (w.owner_revision<>coalesce((SELECT revision FROM gugu_im_reflection_owner_revisions r WHERE r.user_id=w.user_id),0)
          OR EXISTS(SELECT 1 FROM memory_scope_tombstones t WHERE t.owner_user_id=w.user_id AND t.platform=s.source AND t.bot_id=s.bot_id
            AND t.scope_type='group' AND t.scope_id=s.chat_id))`)
     // 提交后通知可以丢失；从真实最终passive收据补记，观察表使恢复不重复累计。
-    const pending=(await options.pool.query(`SELECT r.user_id,r.session_id,array_agg(r.message_id::text ORDER BY m.conversation_seq) AS ids
-      FROM (SELECT r.* FROM gugu_im_inbound_receipts r JOIN conversation_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
+    const pending=(await options.pool.query(`SELECT r.user_id,r.session_id,array_agg(r.message_id::text ORDER BY m.message_seq) AS ids
+      FROM (SELECT r.* FROM gugu_im_inbound_receipts r JOIN agent_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
         JOIN users u ON u.id=s.user_id JOIN user_bots b ON b.user_id=s.user_id AND b.id::text=s.bot_id AND b.platform=s.source
         WHERE r.state='passive' AND r.run_id IS NULL AND r.chat_type='group' AND s.chat_type='group' AND s.source=r.platform AND s.bot_id=r.bot_id
           AND s.source IN('feishu','qq','telegram') AND b.enabled IS TRUE AND u.is_active IS TRUE
@@ -275,7 +275,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
           AND coalesce(u.account_status,'active')='active'
           AND NOT EXISTS(SELECT 1 FROM gugu_im_reflection_trigger_states st WHERE st.user_id=r.user_id AND st.session_id=r.session_id AND st.observe_after>clock_timestamp())
           AND NOT EXISTS(SELECT 1 FROM gugu_im_reflection_trigger_observed o WHERE o.user_id=r.user_id AND o.session_id=r.session_id AND o.kind='passive' AND o.observation_key=r.message_id::text)
-        ORDER BY r.message_id LIMIT 128) r JOIN conversation_messages m ON m.id=r.message_id AND m.session_id=r.session_id
+        ORDER BY r.message_id LIMIT 128) r JOIN agent_messages m ON m.id=r.message_id AND m.session_id=r.session_id
       GROUP BY r.user_id,r.session_id`)).rows
     for(const row of pending){signal.throwIfAborted();const client=await options.pool.connect()
       try{await client.query('BEGIN');await service.observePassiveLocked(client,row.user_id,Number(row.session_id),row.ids);await client.query('COMMIT')}
@@ -287,7 +287,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
         await client.query('BEGIN')
         try{
           await assertLock()
-          const session=await client.query(`SELECT id FROM conversation_sessions WHERE user_id=$1 AND id=$2 AND active_run_id IS NULL
+          const session=await client.query(`SELECT id FROM agent_sessions WHERE user_id=$1 AND id=$2 AND active_run_id IS NULL
             AND coalesce(execution_state,'idle')='idle' AND pending_message_count=0 FOR NO KEY UPDATE NOWAIT`,[window.ownerId,window.sessionId]).catch(error=>{
               if(error?.code==='55P03')throw new SessionBusy();throw error
             })
@@ -350,13 +350,13 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
         await client.query('RELEASE SAVEPOINT im_reflection_observe')
       }catch{await client.query('ROLLBACK TO SAVEPOINT im_reflection_observe');await client.query('RELEASE SAVEPOINT im_reflection_observe')
         await client.query(`INSERT INTO gugu_im_reflection_trigger_states(user_id,session_id,owner_revision,observe_after)
-          SELECT s.user_id,s.id,coalesce(r.revision,0),clock_timestamp()+interval '4 minutes' FROM conversation_sessions s
+          SELECT s.user_id,s.id,coalesce(r.revision,0),clock_timestamp()+interval '4 minutes' FROM agent_sessions s
           LEFT JOIN gugu_im_reflection_owner_revisions r ON r.user_id=s.user_id WHERE s.user_id=$1 AND s.id=$2
           ON CONFLICT(user_id,session_id) DO UPDATE SET observe_after=EXCLUDED.observe_after`,[ownerId,sessionId])
         options.diagnose('reflection_retry')}
     },
     async stageCompaction(client, identity, coveredUserIds) {
-      const session=(await client.query('SELECT chat_type FROM conversation_sessions WHERE user_id=$1 AND id=$2',[identity.ownerId,identity.sessionId])).rows[0]
+      const session=(await client.query('SELECT chat_type FROM agent_sessions WHERE user_id=$1 AND id=$2',[identity.ownerId,identity.sessionId])).rows[0]
       if(session?.chat_type==='group'){
         if(await options.memoryEnabled(identity)===true)await triggers.stageCompactionLocked(client,identity,coveredUserIds)
         return
@@ -389,7 +389,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
       await client.query('INSERT INTO gugu_im_reflection_owner_revisions(user_id,revision) VALUES($1,0) ON CONFLICT DO NOTHING',[identity.ownerId])
       const ownerRevision=(await client.query('SELECT revision::text FROM gugu_im_reflection_owner_revisions WHERE user_id=$1 FOR SHARE',[identity.ownerId])).rows[0]
       if(Number(ownerRevision?.revision)!==revision)return
-      const throughMessageId=Number(src.messageIds.at(-1)),throughMessageSeq=Number((await client.query('SELECT conversation_seq FROM conversation_messages WHERE session_id=$1 AND id=$2',[identity.sessionId,throughMessageId])).rows[0]?.conversation_seq)
+      const throughMessageId=Number(src.messageIds.at(-1)),throughMessageSeq=Number((await client.query('SELECT message_seq FROM agent_messages WHERE session_id=$1 AND id=$2',[identity.sessionId,throughMessageId])).rows[0]?.message_seq)
       if(!Number.isSafeInteger(throughMessageSeq)||throughMessageSeq<1)throw invalid()
       const groupScope={identity,actor:src.actor,scope:{type:'group' as const,id:src.actor.chatId??''}}
       const groupCursor=src.actor.chatType==='group'&&src.flags.group_memory_enabled?await cursor(client,groupScope,true):null
@@ -430,7 +430,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
         const src=await source(input.identity);if(!src)throw invalid()
         const client=await options.pool.connect()
         try{await client.query('BEGIN')
-          const session=await client.query('SELECT id FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR NO KEY UPDATE',[input.identity.ownerId,input.identity.sessionId]);if(session.rowCount!==1)throw invalid()
+          const session=await client.query('SELECT id FROM agent_sessions WHERE user_id=$1 AND id=$2 FOR NO KEY UPDATE',[input.identity.ownerId,input.identity.sessionId]);if(session.rowCount!==1)throw invalid()
           await client.query('INSERT INTO gugu_im_reflection_owner_revisions(user_id,revision) VALUES($1,0) ON CONFLICT DO NOTHING',[input.identity.ownerId])
           const revision=(await client.query('SELECT revision::text FROM gugu_im_reflection_owner_revisions WHERE user_id=$1 FOR SHARE',[input.identity.ownerId])).rows[0]?.revision
           const versions=await readImReflectionScopeVersions(client,{ownerId:input.identity.ownerId,sessionId:input.identity.sessionId,platform:src.actor.platform,botId:src.actor.botId,chatId:src.actor.chatId},options.secretKey)

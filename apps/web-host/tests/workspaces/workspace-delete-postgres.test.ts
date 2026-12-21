@@ -38,7 +38,7 @@ async function withWorkspaceFixture(mode: Mode, work: (context: {
       )
     `)
     await pool.query(`
-      CREATE TABLE conversation_sessions (
+      CREATE TABLE agent_sessions (
         id integer PRIMARY KEY,
         user_id uuid NOT NULL,
         workspace_id integer REFERENCES workspaces(id) ON DELETE SET NULL
@@ -79,7 +79,7 @@ async function withWorkspaceFixture(mode: Mode, work: (context: {
       [ownerId],
     )
     await pool.query(
-      `INSERT INTO conversation_sessions (id, user_id, workspace_id)
+      `INSERT INTO agent_sessions (id, user_id, workspace_id)
        VALUES (101, $1, 41), (102, $2, 41)`,
       [ownerId, otherOwnerId],
     )
@@ -125,7 +125,7 @@ for (const mode of ['host', 'core'] as const) {
       assert.equal((await pool.query('SELECT id FROM workspaces WHERE id = 41')).rowCount, 1)
       assert.deepEqual(await remove(ownerId, 41), { ok: true, workspaceId: 41 })
 
-      assert.deepEqual((await pool.query('SELECT workspace_id FROM conversation_sessions ORDER BY id')).rows, [
+      assert.deepEqual((await pool.query('SELECT workspace_id FROM agent_sessions ORDER BY id')).rows, [
         { workspace_id: null }, { workspace_id: null },
       ])
       assert.deepEqual((await pool.query('SELECT event_id, workspace_id, enabled FROM scheduled_tasks ORDER BY id')).rows, [
@@ -147,7 +147,7 @@ for (const mode of ['host', 'core'] as const) {
 async function persistentState(pool: Pool) {
   const statements = [
     'SELECT * FROM workspaces ORDER BY id',
-    'SELECT * FROM conversation_sessions ORDER BY id',
+    'SELECT * FROM agent_sessions ORDER BY id',
     'SELECT * FROM scheduled_tasks ORDER BY id',
     'SELECT * FROM file_sync_bindings ORDER BY id',
     'SELECT * FROM terminal_sessions ORDER BY id',

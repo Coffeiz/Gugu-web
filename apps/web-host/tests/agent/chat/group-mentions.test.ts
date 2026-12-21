@@ -52,10 +52,10 @@ test('群消息昵称查询不能跨 owner 访问会话', { skip: !process.env.G
   const admin = new Pool({ connectionString: url }); await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query('CREATE TABLE conversation_sessions(id int,user_id uuid,chat_type text,source text); CREATE TABLE conversation_messages(id int,session_id int,platform_user_id text,platform_user_name text,created_at timestamptz,platform_bot_user_id text); CREATE TABLE user_bots(id int,user_id uuid,platform text,bot_platform_user_id text,name text)')
+    await pool.query('CREATE TABLE agent_sessions(id int,user_id uuid,chat_type text,source text); CREATE TABLE agent_messages(id int,session_id int,platform_user_id text,platform_user_name text,created_at timestamptz,platform_bot_user_id text); CREATE TABLE user_bots(id int,user_id uuid,platform text,bot_platform_user_id text,name text)')
     const owner = randomUUID(), other = randomUUID()
-    await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,'group','qq')", [owner])
-    await pool.query("INSERT INTO conversation_messages VALUES (1,1,'person','旧昵称',now(),'own-bot'), (2,1,'person','新昵称',now(),NULL)")
+    await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'group','qq')", [owner])
+    await pool.query("INSERT INTO agent_messages VALUES (1,1,'person','旧昵称',now(),'own-bot'), (2,1,'person','新昵称',now(),NULL)")
     await pool.query("INSERT INTO user_bots VALUES (1,$1,'qq','other-bot','二号小咕')", [owner])
     const input = { pool, sessionId: 1, session: { chatType: 'group', source: 'qq' }, messages: [{ content: '<@person> <@own-bot> <@other-bot> <@unknown>', quotedText: '<@person>', platformBotUserId: null }], currentBotPlatformUserId: null }
     const names = await loadGroupMentionNames({ ...input, ownerId: owner })

@@ -4,7 +4,7 @@ import { buildSourceDocuments } from './index-builder.js'
 import type { RagRebuildSource } from './rebuild-worker.js'
 
 type SessionRow={id:number|string;user_id:string;title:string|null;summary:string|null;source:string|null;bot_id:string|null;chat_id:string|null;chat_type:string|null;updated_at:unknown;baseline_message_seq:number|string|null}
-type MessageRow={id:number|string;session_id:number|string;conversation_seq:number|string;history_anchor_seq:number|string|null;role:string;content:string|null;created_at:unknown;sent_at:unknown}
+type MessageRow={id:number|string;session_id:number|string;message_seq:number|string;history_anchor_seq:number|string|null;role:string;content:string|null;created_at:unknown;sent_at:unknown}
 const iso=(value:unknown):string=>{
  if(value instanceof Date)return value.toISOString().replace(/Z$/u,'+00:00')
  if(typeof value!=='string')return ''
@@ -33,19 +33,19 @@ export function createSessionRagSource(db:Kysely<any>,backend:'postgres'|'sqlite
   if(numericId!==null&&!Number.isSafeInteger(Number(numericId)))throw new Error('RAG 对话来源标识无效')
   let sessions:SessionRow[]
   if(singleSession!==null){
-   const result=await sql<SessionRow>`SELECT id,user_id,title,summary,source,bot_id,chat_id,chat_type,${timestamp(backend,'updated_at')} AS updated_at,baseline_message_seq FROM conversation_sessions WHERE user_id=${ownerKey} AND id=${Number(singleSession)}`.execute(db)
+   const result=await sql<SessionRow>`SELECT id,user_id,title,summary,source,bot_id,chat_id,chat_type,${timestamp(backend,'updated_at')} AS updated_at,baseline_message_seq FROM agent_sessions WHERE user_id=${ownerKey} AND id=${Number(singleSession)}`.execute(db)
    sessions=result.rows
   }else if(sourceId!==null){
-   const result=await sql<SessionRow>`SELECT s.id,s.user_id,s.title,s.summary,s.source,s.bot_id,s.chat_id,s.chat_type,${timestamp(backend,'s.updated_at')} AS updated_at,s.baseline_message_seq FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id WHERE s.user_id=${ownerKey} AND m.id=${Number(sourceId)}`.execute(db)
+   const result=await sql<SessionRow>`SELECT s.id,s.user_id,s.title,s.summary,s.source,s.bot_id,s.chat_id,s.chat_type,${timestamp(backend,'s.updated_at')} AS updated_at,s.baseline_message_seq FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id WHERE s.user_id=${ownerKey} AND m.id=${Number(sourceId)}`.execute(db)
    sessions=result.rows
   }else{
-   const result=await sql<SessionRow>`SELECT id,user_id,title,summary,source,bot_id,chat_id,chat_type,${timestamp(backend,'updated_at')} AS updated_at,baseline_message_seq FROM conversation_sessions WHERE user_id=${ownerKey} ORDER BY updated_at DESC,id DESC`.execute(db)
+   const result=await sql<SessionRow>`SELECT id,user_id,title,summary,source,bot_id,chat_id,chat_type,${timestamp(backend,'updated_at')} AS updated_at,baseline_message_seq FROM agent_sessions WHERE user_id=${ownerKey} ORDER BY updated_at DESC,id DESC`.execute(db)
    sessions=result.rows
   }
   if(!sessions.length)return []
   signal?.throwIfAborted()
   const ids=sessions.map(session=>Number(session.id))
-  const rows=await sql<MessageRow>`SELECT id,session_id,conversation_seq,history_anchor_seq,role,content,${timestamp(backend,'created_at')} AS created_at,${timestamp(backend,'sent_at')} AS sent_at FROM conversation_messages WHERE session_id IN (${sql.join(ids)}) ORDER BY session_id ASC,COALESCE(history_anchor_seq,conversation_seq),CASE WHEN history_anchor_seq IS NOT NULL THEN 0 ELSE 1 END,conversation_seq`.execute(db)
+  const rows=await sql<MessageRow>`SELECT id,session_id,message_seq,history_anchor_seq,role,content,${timestamp(backend,'created_at')} AS created_at,${timestamp(backend,'sent_at')} AS sent_at FROM agent_messages WHERE session_id IN (${sql.join(ids)}) ORDER BY session_id ASC,COALESCE(history_anchor_seq,message_seq),CASE WHEN history_anchor_seq IS NOT NULL THEN 0 ELSE 1 END,message_seq`.execute(db)
   signal?.throwIfAborted()
   const bySession=new Map<string,MessageRow[]>()
   for(const row of rows.rows){const key=String(row.session_id),list=bySession.get(key)||[];list.push(row);bySession.set(key,list)}
@@ -56,7 +56,7 @@ export function createSessionRagSource(db:Kysely<any>,backend:'postgres'|'sqlite
    const sid=String(session.id),scope=sessionScope(session)
    if((sourceId===null||summaryId!==null)&&(session.summary||'').trim())records.push({id:`${sid}:summary`,kind:'summary' as const,session_id:sid,title:session.title||'',summary:session.summary||'',session_source:session.source||'',session_updated_at:iso(session.updated_at),version_parts:[sid,iso(session.updated_at),session.summary||''],updated_at:iso(session.updated_at),scope})
    const baseline=Number(session.baseline_message_seq||0)
-   const eligible=(bySession.get(sid)||[]).filter(row=>Number(row.history_anchor_seq||row.conversation_seq)>baseline&&(row.role==='user'||row.role==='assistant')&&String(row.content||'').trim())
+   const eligible=(bySession.get(sid)||[]).filter(row=>Number(row.history_anchor_seq||row.message_seq)>baseline&&(row.role==='user'||row.role==='assistant')&&String(row.content||'').trim())
    for(let i=0;i<eligible.length;i++){
     const row=eligible[i]!,id=String(row.id)
     if(summaryId!==null||sourceId!==null&&sourceId!==id)continue

@@ -10,8 +10,8 @@ agentQueueContract('隔离 PostgreSQL 待发送队列契约', async () => {
   const admin = new pg.Pool({ connectionString: url })
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}` })
-  await pool.query('CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid); CREATE TABLE conversation_pending_queues(id bigserial PRIMARY KEY,user_id uuid,queue_id text,session_id integer,items jsonb,updated_at timestamptz,UNIQUE(user_id,queue_id))')
-  await pool.query('INSERT INTO conversation_sessions VALUES (1,$1)', [owner])
+  await pool.query('CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid); CREATE TABLE agent_pending_queues(id bigserial PRIMARY KEY,user_id uuid,queue_id text,session_id integer,items jsonb,updated_at timestamptz,UNIQUE(user_id,queue_id))')
+  await pool.query('INSERT INTO agent_sessions VALUES (1,$1)', [owner])
   const db = new Kysely<any>({ dialect: new PostgresDialect({ pool }) })
   return { db, owner, other, async close() { await db.destroy(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() } }
 }, 'postgres')

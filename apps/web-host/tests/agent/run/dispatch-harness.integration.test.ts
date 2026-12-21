@@ -20,8 +20,8 @@ test('持久调度经真实 PG、Redis 与 Harness 按顺序取消首轮并执�
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}`, max: 5 })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,content_json jsonb,files jsonb,references_json jsonb,run_outcome jsonb);
+    await pool.query(`CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,content_json jsonb,files jsonb,references_json jsonb,run_outcome jsonb);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
@@ -33,8 +33,8 @@ test('持久调度经真实 PG、Redis 与 Harness 按顺序取消首轮并执�
       CREATE TABLE agent_interaction_resumes(user_id uuid,session_id integer,run_id text,prompt_id integer,receipt text,completed_at timestamptz,created_at timestamptz,claim_expires_at timestamptz);
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint NOT NULL DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean NOT NULL DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id));
       CREATE UNIQUE INDEX selected ON agent_run_dispatch(user_id,session_id) WHERE state='selected';`)
-    await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES (1,$1)', [owner])
-    await pool.query("INSERT INTO conversation_messages(id,session_id,role) VALUES (1,1,'user'),(2,1,'user')")
+    await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES (1,$1)', [owner])
+    await pool.query("INSERT INTO agent_messages(id,session_id,role) VALUES (1,1,'user'),(2,1,'user')")
     for (const [runId, message] of [['first', 1], ['second', 2]] as const) {
       const identity = { ownerId: owner, sessionId: '1', runId }
       await withPostgresTransaction(pool, async client => { assert.equal(await lockAgentRunSession(client, identity), true); await enqueueAgentRunLocked(client, 'synthetic-secret', identity, { userMessageId: message, locale: null, origin: null, accessVersion: 'a'.repeat(64), v: 2, source: 'web' }, 60) })

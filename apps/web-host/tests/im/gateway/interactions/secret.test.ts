@@ -230,8 +230,8 @@ test('正式PG：激活stage、跨scope隔离、并发重复、取消与回滚',
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 4 })
   try {
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text,platform_user_id text);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,platform_user_id text,chat_type text,content_json jsonb);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text,platform_user_id text);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,platform_user_id text,chat_type text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,platform text,bot_id text,chat_type text,session_id integer,message_id integer,run_id text,state text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean);
       CREATE TABLE user_mcp_servers(id uuid PRIMARY KEY,user_id uuid,scope text,credential_slots jsonb,encrypted_credentials text DEFAULT '',credentials_nonce text DEFAULT '',encrypted_credentials_key text DEFAULT '',credentials_key_version integer DEFAULT 1);
@@ -242,7 +242,7 @@ test('正式PG：激活stage、跨scope隔离、并发重复、取消与回滚',
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,cancel_requested boolean);
       CREATE TABLE mcp_secret_inputs(id serial PRIMARY KEY,prompt_id integer UNIQUE,user_id uuid,server_id uuid,session_id integer,platform text,bot_id text,chat_id text,chat_type text,platform_user_id text,status text,next_field_index integer,consumed_event_ids json,encrypted_payload text,payload_nonce text,encrypted_data_key text,key_version integer,expires_at timestamptz,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE invalidations(owner_id uuid,server_id uuid); CREATE TABLE resumes(prompt_id integer)`)
-    await pool.query("INSERT INTO conversation_sessions VALUES(19,$1,'telegram','4','c2c',NULL,'member-a'),(20,$1,'telegram','4','group','group-a','member-a')", [owner])
+    await pool.query("INSERT INTO agent_sessions VALUES(19,$1,'telegram','4','c2c',NULL,'member-a'),(20,$1,'telegram','4','group','group-a','member-a')", [owner])
     await pool.query("INSERT INTO users VALUES($1,true,'active')", [owner])
     await pool.query("INSERT INTO user_bots VALUES(4,$1,'telegram',true)", [owner])
     await pool.query("INSERT INTO user_mcp_servers(id,user_id,scope,credential_slots) VALUES($1,$2,'user',$3)", [server, owner, JSON.stringify([{ id: 'login', target: 'header' }, { id: 'key', target: 'header' }])])
@@ -270,7 +270,7 @@ test('正式PG：激活stage、跨scope隔离、并发重复、取消与回滚',
     await activator.activate(identity, { ...pending, id: 'expired-interaction' }, signal)
     await pool.query("INSERT INTO interaction_prompts(id,user_id,session_id,kind,schema_json,status,expires_at) VALUES(999,$1,19,'choice','{}','resolved',clock_timestamp()+interval '1 hour')", [owner])
     await pool.query("INSERT INTO agent_interaction_bindings VALUES(999,$1,19,'old-run','old-interaction','old-tool')", [owner])
-    await pool.query("INSERT INTO conversation_messages VALUES(99,19,'user','old-run','member-a','c2c')")
+    await pool.query("INSERT INTO agent_messages VALUES(99,19,'user','old-run','member-a','c2c')")
     await pool.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,'telegram','4','c2c',19,99,'old-run','dispatched')", [owner])
     await pool.query("INSERT INTO interaction_actions(prompt_id,status,consumed_event_id) VALUES(999,'consumed','old-ordinary-event')")
     assert.deepEqual(await input.inspectSecret({ ...scope, eventId: 'old-ordinary-event' }, signal), { status: 'replay' })

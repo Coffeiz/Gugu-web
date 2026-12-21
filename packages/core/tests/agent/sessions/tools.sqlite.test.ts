@@ -15,8 +15,8 @@ test('正式 SQLite schema 读取归属消息、脱敏及数据库侧字符阈�
     const { runtime, ownerId } = await openSqliteRuntime(path)
     try {
       const owner = ownerId.replaceAll('-', '')
-      await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (1,${owner},'会话',0,'','web',1,'2026-01-01 00:00:00.000000','2026-01-01 00:00:00.000000')`.execute(runtime.db)
-      const insert = async (id: number, timeline: string) => sql`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,created_at,display_timeline) VALUES (${id},1,${id},'assistant','','2026-01-01 00:00:00.000000',${timeline})`.execute(runtime.db)
+      await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (1,${owner},'会话',0,'','web',1,'2026-01-01 00:00:00.000000','2026-01-01 00:00:00.000000')`.execute(runtime.db)
+      const insert = async (id: number, timeline: string) => sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at,display_timeline) VALUES (${id},1,${id},'assistant','','2026-01-01 00:00:00.000000',${timeline})`.execute(runtime.db)
       await insert(1, JSON.stringify([{ kind: 'tool', toolInput: { a: 1 }, toolResult: [{ type: 'image', data: 'synthetic' }] }]))
       const read = createSqlAgentToolEventDetails(runtime.db, 'sqlite')
       assert.deepEqual(await read(ownerId, 1, 1, 0), { toolInput: { a: 1 }, toolResult: [{ type: 'text', text: '[图片已查看]' }] })

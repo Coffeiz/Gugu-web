@@ -198,7 +198,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const needsRemoveStage = !afterCancellation && input.includes('删除合成阶段') && !input.includes('synthetic-remove-stage')
     if (needsSearch && input.includes('强制退出用例'))
       await pool.query(`INSERT INTO synthetic_crash_gate(session_id)
-        SELECT session_id FROM conversation_messages WHERE role='user' AND content=$1
+        SELECT session_id FROM agent_messages WHERE role='user' AND content=$1
         ON CONFLICT DO NOTHING`, [crashPrompt])
     if (!needsSearch && input.includes('强制退出用例')) await continueAfterReconnect
     const choice = needsCanvasList
@@ -506,11 +506,11 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
         } }] }, finish_reason: 'tool_calls' }
         : needsSearch
       ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-history', type: 'function', function: {
-        name: 'call_tool', arguments: '{"tool_name":"search_conversations","arguments":{"query":"月球校验"}}',
+        name: 'call_tool', arguments: '{"tool_name":"session_search","arguments":{"query":"月球校验"}}',
       } }] }, finish_reason: 'tool_calls' }
       : needsRead
         ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-read', type: 'function', function: {
-          name: 'call_tool', arguments: '{"tool_name":"read_conversation","arguments":{"session_id":1}}',
+          name: 'call_tool', arguments: '{"tool_name":"session_read","arguments":{"session_id":1}}',
         } }] }, finish_reason: 'tool_calls' }
         : needsTime
           ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-time', type: 'function', function: {
@@ -705,8 +705,8 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
         start_at,channels,enabled,delivery_targets,created_at,updated_at)
       VALUES ($1,NULL,NULL,'合成独立任务','独立任务合成指令','0 9 * * *','cron',NULL,'web',true,NULL,now(),now()),
         ($2,NULL,NULL,'异主独立任务','异主合成指令','0 10 * * *','cron',NULL,'web',true,NULL,now(),now())`, [owner, foreign])
-    await pool.query("INSERT INTO conversation_sessions(user_id,source,title,last_message_seq) VALUES ($1,'web','月球校验报告',1),($2,'web','月球校验报告',1)", [owner, foreign])
-    await pool.query(`INSERT INTO conversation_messages(session_id,role,content,conversation_seq,created_at)
+    await pool.query("INSERT INTO agent_sessions(user_id,source,title,last_message_seq) VALUES ($1,'web','月球校验报告',1),($2,'web','月球校验报告',1)", [owner, foreign])
+    await pool.query(`INSERT INTO agent_messages(session_id,role,content,message_seq,created_at)
       VALUES(1,'user','月球校验：己方合成报告状态已完成。',1,now()),(2,'user','月球校验：异主机密标记。',1,now())`)
     const chat = (message: string, sessionId?: number, attachments?: string[]) => fetch(base + '/api/v1/agent/chat', {
       method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
@@ -783,19 +783,19 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const catalog = await host.app.inject({ url: stateLabelUrl, headers: adminHeaders })
     assert.equal(catalog.statusCode, 200)
     const toolRows = catalog.json().tools
-    assert.deepEqual(toolRows.find((row: { key: string }) => row.key === 'search_conversations'),
-      { key: 'search_conversations', default: '搜历史对话', custom: '', label: '搜历史对话' })
+    assert.deepEqual(toolRows.find((row: { key: string }) => row.key === 'session_search'),
+      { key: 'session_search', default: '搜历史对话', custom: '', label: '搜历史对话' })
     assert.deepEqual(toolRows.find((row: { key: string }) => row.key === 'list_projects'),
       { key: 'list_projects', default: '查询项目列表', custom: '', label: '查询项目列表' })
     const setLabel = await host.app.inject({ method: 'PUT', url: stateLabelUrl, headers: adminHeaders, payload: {
-      overrides: { search_conversations: ' 查找既有报告 | 查找旧会话 ', list_projects: '查询项目列表' },
+      overrides: { session_search: ' 查找既有报告 | 查找旧会话 ', list_projects: '查询项目列表' },
     } })
     assert.equal(setLabel.statusCode, 200)
     assert.deepEqual(setLabel.json(), { ok: true, count: 1 })
     const savedLabels = await host.app.inject({ url: stateLabelUrl, headers: adminHeaders })
     assert.equal(savedLabels.statusCode, 200)
-    assert.deepEqual(savedLabels.json().tools.find((row: { key: string }) => row.key === 'search_conversations'),
-      { key: 'search_conversations', default: '搜历史对话', custom: '查找既有报告 | 查找旧会话', label: '查找既有报告 | 查找旧会话' })
+    assert.deepEqual(savedLabels.json().tools.find((row: { key: string }) => row.key === 'session_search'),
+      { key: 'session_search', default: '搜历史对话', custom: '查找既有报告 | 查找旧会话', label: '查找既有报告 | 查找旧会话' })
     const searchRequestStart = requests.length
     const response = await chat('查找我之前的合成报告。')
     const sse = await response.text()
@@ -808,10 +808,10 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(sessionEvent, sse)
     const responseSessionId = (JSON.parse(sessionEvent.slice('data: '.length)) as { session_id: number }).session_id
     const toolEvents = sse.split('\n').filter(line => line.startsWith('data: ')).map(line => JSON.parse(line.slice(6)))
-      .filter(event => event.type === 'display_event' && event.item.toolName === 'search_conversations')
+      .filter(event => event.type === 'display_event' && event.item.toolName === 'session_search')
     assert.ok(toolEvents.length >= 2)
     const readEvents = sse.split('\n').filter(line => line.startsWith('data: ')).map(line => JSON.parse(line.slice(6)))
-      .filter(event => event.type === 'display_event' && event.item.toolName === 'read_conversation')
+      .filter(event => event.type === 'display_event' && event.item.toolName === 'session_read')
     assert.ok(readEvents.length >= 2, '历史搜索结果应可继续驱动真实历史正文读取工具')
     const label = toolEvents[0].item.toolLabelOverride
     assert.ok(['查找既有报告', '查找旧会话'].includes(label))
@@ -822,7 +822,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const historyBody = history.json()
     assert.ok(Array.isArray(historyBody.timelineEvents), `历史消息响应缺少时间线：${JSON.stringify(historyBody)}`)
     assert.ok(historyBody.timelineEvents.some((item: { toolName?: string; toolLabelOverride?: string }) =>
-      item.toolName === 'search_conversations' && item.toolLabelOverride === label),
+      item.toolName === 'session_search' && item.toolLabelOverride === label),
     `历史时间线缺少工具标签 ${String(label)}：${JSON.stringify(historyBody.timelineEvents)}`)
     assert.doesNotMatch(sse, /"type":"error"|异主机密标记/u)
     assert.equal(searchRequests.length, 3, sse)
@@ -838,7 +838,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(searchRequests.every(body => !body.includes('异主机密标记')))
     assert.deepEqual((await pool.query("SELECT status FROM agent_run_checkpoints WHERE user_id=$1 ORDER BY session_id", [owner])).rows,
       [{ status: 'completed' }, { status: 'completed' }, { status: 'completed' }])
-    assert.deepEqual((await pool.query("SELECT content FROM conversation_messages WHERE session_id=4 AND role='assistant' AND canonical_batch_id IS NULL")).rows,
+    assert.deepEqual((await pool.query("SELECT content FROM agent_messages WHERE session_id=4 AND role='assistant' AND canonical_batch_id IS NULL")).rows,
       [{ content: '找到了合成会话。' }])
     const timeResponse = await chat('读取合成当前时间。', 4)
     const timeSse = await timeResponse.text()
@@ -1841,8 +1841,8 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
       assert.equal(typeof reflection.modelScope, 'string')
       assert.equal('threshold' in reflection, false)
       const anchor = await pool.query<{ content: string }>(
-        `SELECT m.content FROM conversation_messages m
-         JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=$1
+        `SELECT m.content FROM agent_messages m
+         JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=$1
          WHERE s.id=4 AND m.role='user' AND m.run_id=$2 AND m.id=$3`, [owner, reflection.runId, archiveUserMessageId],
       )
       assert.equal(anchor.rows[0]?.content, '归档合成项目。')
@@ -1936,7 +1936,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     // 快进到失效时间，仅操作已经退出的合成 Run。
     await pool.query('UPDATE agent_run_leases SET expires_at=now() WHERE user_id=$1 AND session_id=$2 AND run_id=$3', [owner, crashSessionId, crashedRun])
     await pool.query('UPDATE agent_run_dispatch SET lease_expires_at=now() WHERE user_id=$1 AND session_id=$2 AND run_id=$3', [owner, crashSessionId, crashedRun])
-    await pool.query(`UPDATE conversation_sessions
+    await pool.query(`UPDATE agent_sessions
       SET session_context=jsonb_set(session_context,'{snapshot_context}','"重启后不同的快照"') WHERE id=$2 AND user_id=$1`, [owner, crashSessionId])
     await startChild(`${schema}_second`)
     const resumed = await fetch(base + `/api/v1/agent/sessions/${crashSessionId}/stream`, { headers: auth, signal: AbortSignal.timeout(12_000) })
@@ -1996,7 +1996,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.equal(cancelled.rowCount, 1)
     assert.notEqual(cancelled.rows[0]!.run_id, crashedRun)
     assert.match((await pool.query(
-      "SELECT content FROM conversation_messages WHERE session_id=$2 AND role='assistant' AND run_id=$1 AND canonical_batch_id IS NULL",
+      "SELECT content FROM agent_messages WHERE session_id=$2 AND role='assistant' AND run_id=$1 AND canonical_batch_id IS NULL",
       [cancelled.rows[0]!.run_id, crashSessionId],
     )).rows[0]?.content ?? '', /取消前的合成片段[\s\S]*本轮已中止/u)
     const next = await chat('取消后继续的合成输入', crashSessionId)
@@ -2049,7 +2049,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(requests.slice(resumeProviderCalls).some(input => input.includes('左侧选项') || /option_id.{0,100}left/u.test(input)),
       '恢复后的 Provider 请求必须包含已消费选项的持久结果')
     const resumedAssistant = await pool.query<{ content: string }>(
-      "SELECT m.content FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id WHERE s.user_id=$1 AND m.session_id=$2 AND m.role='assistant' AND m.run_id=$3 AND m.canonical_batch_id IS NULL ORDER BY m.id DESC LIMIT 1",
+      "SELECT m.content FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id WHERE s.user_id=$1 AND m.session_id=$2 AND m.role='assistant' AND m.run_id=$3 AND m.canonical_batch_id IS NULL ORDER BY m.id DESC LIMIT 1",
       [owner, interaction.session_id, resumeRun.rows[0]!.run_id],
     )
     assert.ok(resumedAssistant.rows[0]?.content.trim(), '恢复后的 Provider 轮必须持久化助手回复')

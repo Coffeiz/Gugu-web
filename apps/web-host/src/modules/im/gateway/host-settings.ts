@@ -33,7 +33,7 @@ export async function assertImHostSchema(pool: Pick<Pool, 'query'>): Promise<voi
   try {
     const rows = await pool.query<{ name: string; present: boolean }>('SELECT name,to_regclass(name) IS NOT NULL AS present FROM unnest($1::text[]) AS name', [names])
     if (rows.rows.length !== names.length || rows.rows.some(row => !names.includes(row.name) || row.present !== true)) throw new Error()
-    await pool.query('SELECT s.bot_id,m.im_platform_message_id,m.conversation_seq,m.run_id FROM conversation_sessions s JOIN conversation_messages m ON m.session_id=s.id LIMIT 0')
+    await pool.query('SELECT s.bot_id,m.im_platform_message_id,m.message_seq,m.run_id FROM agent_sessions s JOIN agent_messages m ON m.session_id=s.id LIMIT 0')
     await pool.query('SELECT window_key FROM gugu_im_reflection_jobs LIMIT 0')
     const projection = await pool.query<{ definition: string }>(`SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint
       WHERE conrelid=to_regclass('gugu_im_platform_projection') AND conname='gugu_im_platform_projection_platform_check' AND contype='c' AND convalidated`)

@@ -37,7 +37,7 @@ test('知识删除在文件发布后提交失败仍可恢复，保留历史并�
     const ddl = tablesSql('postgres')
     await pool.query([ddl.ragJobs, ddl.receipts, `
       CREATE TABLE users(id uuid PRIMARY KEY,security_version integer DEFAULT 1,is_active boolean DEFAULT true,account_status text);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
       CREATE TABLE agent_interaction_intents(user_id uuid,session_id integer,run_id text,interaction_id text,tool_call_id text,
@@ -50,7 +50,7 @@ test('知识删除在文件发布后提交失败仍可恢复，保留历史并�
     `].join(';\n'))
     await pool.query('INSERT INTO users(id) VALUES ($1)', [identity.ownerId])
     await applyRagIndexMigration(pool)
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1,$2)', [identity.ownerId, identity.runId])
+    await pool.query('INSERT INTO agent_sessions VALUES (1,$1,$2)', [identity.ownerId, identity.runId])
     await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,1,$2,'selected',$3,1,CURRENT_TIMESTAMP+interval '5 minutes')", [identity.ownerId, identity.runId, lease.token])
     await pool.query("INSERT INTO agent_run_leases VALUES ($1,1,$2,CURRENT_TIMESTAMP+interval '5 minutes')", [identity.ownerId, identity.runId])
     const store = createLocalAgentKnowledgeReadStore(root)

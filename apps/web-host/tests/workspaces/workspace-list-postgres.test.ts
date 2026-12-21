@@ -35,7 +35,7 @@ test('PostgreSQL workspace list returns owner rows, disabled items, per-owner se
       )
     `)
     await pool.query(`
-      CREATE TABLE conversation_sessions (
+      CREATE TABLE agent_sessions (
         id integer PRIMARY KEY,
         user_id uuid NOT NULL,
         workspace_id integer
@@ -51,7 +51,7 @@ test('PostgreSQL workspace list returns owner rows, disabled items, per-owner se
       [ownerId, otherOwnerId, '2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z'],
     )
     await pool.query(
-      `INSERT INTO conversation_sessions (id, user_id, workspace_id)
+      `INSERT INTO agent_sessions (id, user_id, workspace_id)
        VALUES (101, $1, 1), (102, $1, 2), (103, $1, 2), (104, $2, 2)`,
       [ownerId, otherOwnerId],
     )

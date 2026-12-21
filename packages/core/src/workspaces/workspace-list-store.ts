@@ -11,7 +11,7 @@ export interface WorkspaceListTables {
     is_default: boolean | number
     updated_at: string | Date
   }
-  conversation_sessions: { id: number; user_id: string; workspace_id: number | null }
+  agent_sessions: { id: number; user_id: string; workspace_id: number | null }
 }
 
 /** 连接由Host持有；缺表/数据库失败直接传播，不返回伪造的空列表。 */
@@ -41,7 +41,7 @@ export function createKyselyWorkspaceListReader(db: Kysely<WorkspaceListTables>,
       })
     },
     async boundSessionCounts(ownerId, signal) {
-      return read(signal, () => db.selectFrom('conversation_sessions')
+      return read(signal, () => db.selectFrom('agent_sessions')
         .select(['workspace_id', db.fn.count<number | string>('id').as('count')])
         .where('user_id', '=', owner(ownerId)).where('workspace_id', 'is not', null)
         .groupBy('workspace_id').execute() as Promise<Array<{ workspace_id: number; count: number | string }>>)
@@ -61,7 +61,7 @@ export function createKyselyAgentWorkspaceReader(db: Kysely<any>, backend: 'sqli
     try {
       const result = await sql<Record<string, unknown>>`SELECT w.id,w.name,w.kind,w.enabled,w.is_default,w.project_id,w.directory_id,
         p.name AS project_name,d.name AS directory_name${directoryLocation ? sql`,d.directory_name AS directory_segment` : sql``},
-        (SELECT count(*) FROM conversation_sessions s WHERE s.user_id=${owner} AND s.workspace_id=w.id) AS bound_session_count
+        (SELECT count(*) FROM agent_sessions s WHERE s.user_id=${owner} AND s.workspace_id=w.id) AS bound_session_count
         FROM workspaces w LEFT JOIN projects p ON p.id=w.project_id AND p.user_id=w.user_id
         LEFT JOIN workspace_directories d ON d.id=w.directory_id AND d.user_id=w.user_id${directoryLocation ? sql` AND d.deleted_at IS NULL` : sql``}
         WHERE w.user_id=${owner} AND w.kind IN ('project','directory')${filter} ORDER BY w.updated_at DESC,w.id DESC`.execute(db)

@@ -31,7 +31,7 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
       CREATE TABLE files(id int PRIMARY KEY,user_id uuid,deleted_at timestamptz,path text);
       CREATE TABLE user_provider_bindings(user_id uuid,capability text,credential_id integer);
       CREATE TABLE user_bots(id int PRIMARY KEY,user_id uuid,platform text,enabled boolean,owner_platform_user_id text);
-      CREATE TABLE conversation_sessions(id int PRIMARY KEY,user_id uuid,source text,chat_type text,chat_id text,bot_id text);
+      CREATE TABLE agent_sessions(id int PRIMARY KEY,user_id uuid,source text,chat_type text,chat_id text,bot_id text);
       CREATE TABLE filesystem_authorization_grants(id int PRIMARY KEY,user_id uuid,revoked_at timestamptz,updated_at timestamptz);
       CREATE TABLE security_events(user_id uuid,event_type text,resource_type text,resource_fingerprint text,owner_fingerprint text,client_fingerprint text,ip_fingerprint text,user_agent_fingerprint text,action text,reason_code text,metadata_json jsonb,occurred_at timestamptz,expires_at timestamptz);
       CREATE TABLE scheduled_tasks(id serial PRIMARY KEY,user_id uuid,event_id int,workspace_id int,filesystem_authorization_grant_id int,model_id text,name text,payload text,execution_mode text NOT NULL DEFAULT 'instruction',cron text,schedule_kind text,interval_minutes int,start_at timestamptz,end_at timestamptz,channels text,enabled boolean,delivery_targets json,authorized_tools json,email_attachment_file_paths json,reminder_lead_minutes int,last_run_at timestamptz,last_run_failed boolean,created_at timestamptz,updated_at timestamptz);
@@ -42,7 +42,7 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
     await pool.query('INSERT INTO workspaces VALUES (1,$1,TRUE),(2,$2,TRUE)', [owner, other])
     await pool.query("INSERT INTO files VALUES (1,$1,NULL,$3),(2,$2,NULL,$4)", [owner, other, `${owner}/个人文件/报告.txt`, `${other}/个人文件/异主.txt`])
     await pool.query("INSERT INTO user_bots VALUES (10,$1,'qq',TRUE,'owner'),(11,$2,'qq',TRUE,'other')", [owner, other])
-    await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,'qq','group','owned','10'),(2,$2,'qq','group','foreign','11')", [owner, other])
+    await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'qq','group','owned','10'),(2,$2,'qq','group','foreign','11')", [owner, other])
     let reject = false, events = 0
     let revoked = 0
     const external = createPostgresTaskExternal({ secretKey: 'synthetic-secret', async readWechatPrivate() { return null }, async revokeConfirmation() { revoked++ } })
@@ -262,12 +262,12 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
       assert.deepEqual(await deleteRegistry.tools.dispatch(remove, approved), { ...deleted, mutated: false })
       assert.equal(claimed, 1)
 
-      await pool.query(`ALTER TABLE conversation_sessions ADD COLUMN active_run_id text;
+      await pool.query(`ALTER TABLE agent_sessions ADD COLUMN active_run_id text;
         CREATE TABLE users(id uuid PRIMARY KEY,security_version int,is_active bool,account_status text);
         CREATE TABLE agent_run_dispatch(user_id uuid,session_id int,run_id text,token text,fence int,state text,lease_expires_at timestamptz);
         CREATE TABLE agent_run_leases(user_id uuid,session_id int,run_id text,expires_at timestamptz)`)
       await pool.query("INSERT INTO users VALUES ($1,1,true,'active')", [owner])
-      await pool.query("INSERT INTO conversation_sessions(id,user_id,source,active_run_id) VALUES(8,$1,'web',$2)", [owner, identity.runId])
+      await pool.query("INSERT INTO agent_sessions(id,user_id,source,active_run_id) VALUES(8,$1,'web',$2)", [owner, identity.runId])
       await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,8,$2,'synthetic-fence',1,'selected',NOW()+interval '5 minutes')", [owner, identity.runId])
       await pool.query("INSERT INTO agent_run_leases VALUES ($1,8,$2,NOW()+interval '5 minutes')", [owner, identity.runId])
       const version = 'a'.repeat(64)

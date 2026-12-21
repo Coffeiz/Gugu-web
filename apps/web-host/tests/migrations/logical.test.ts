@@ -56,7 +56,7 @@ test('SQLite 共同迁移覆盖建库、旧库升级、结构校验和事务重�
     } finally { triggers.close() }
     const reopened = new Driver(path)
     try {
-      reopened.exec(`DROP INDEX ${index}; CREATE INDEX ${index} ON conversation_messages(role)`)
+      reopened.exec(`DROP INDEX ${index}; CREATE INDEX ${index} ON agent_messages(role)`)
     } finally { reopened.close() }
     await assert.rejects(migrateSqlite(path, 'check'), /结构不兼容/)
 
@@ -90,7 +90,7 @@ test('PostgreSQL 共同迁移保留历史校验，并验证引擎步骤和事务
     assert.equal(await migratePostgres(pool, 'check'), 'pending')
     assert.equal(await migratePostgres(pool, 'apply'), 'applied')
     assert.equal(await migratePostgres(pool, 'apply'), 'unchanged')
-    await pool.query(`DROP INDEX ${index}; CREATE INDEX ${index} ON conversation_messages(role)`)
+    await pool.query(`DROP INDEX ${index}; CREATE INDEX ${index} ON agent_messages(role)`)
     await assert.rejects(migratePostgres(pool, 'check'), /结构不兼容/)
 
     const run = (item: LogicalMigration) => runPostgresMigrations(scratch, 'apply', definePostgresLogicalMigrations([item]))
@@ -106,4 +106,31 @@ test('PostgreSQL 共同迁移保留历史校验，并验证引擎步骤和事务
     await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE; DROP SCHEMA IF EXISTS "${fixture}" CASCADE`)
     await admin.end()
   }
+})
+
+test('SQLite 0079 升级保留消息、置顶与级联关系，冲突完整回滚', async () => {
+  const { initializeSchema } = await import('../../../../packages/database/src/migrations/baseline/sqlite.js')
+  const Driver = await loadSqliteDriver()
+  const db = new Driver(':memory:')
+  try {
+    db.pragma('foreign_keys = ON')
+    initializeSchema(db)
+    migrateSqliteLogical(db, 'apply', logicalMigrations.filter(item => item.id < '0080'))
+    db.exec(`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
+      SELECT 7,lower(replace(value,'-','')),'合成',0,'',1,'2026-01-01','2026-01-01' FROM core_runtime_meta WHERE key='owner_id';
+      INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,created_at)
+        VALUES(42,7,9,'user','样本','2026-01-01');
+      INSERT INTO conversation_pins VALUES('p',42,7,'event','2026-01-01');
+      CREATE TABLE agent_messages(id INTEGER)`)
+    assert.throws(() => migrateSqliteLogical(db, 'apply'))
+    assert.equal(db.prepare('SELECT id FROM conversation_sessions').pluck().get(), 7)
+    db.exec('DROP TABLE agent_messages')
+    assert.equal(migrateSqliteLogical(db, 'apply'), 'applied')
+    assert.equal(migrateSqliteLogical(db, 'apply'), 'unchanged')
+    assert.deepEqual(db.prepare('SELECT message_seq,content FROM agent_messages JOIN agent_session_pins p ON p.message_id=agent_messages.id').get(),
+      { message_seq: 9, content: '样本' })
+    assert.deepEqual(db.pragma('foreign_key_check'), [])
+    db.exec('DELETE FROM agent_sessions WHERE id=7')
+    assert.equal(db.prepare('SELECT count(*) FROM agent_session_pins').pluck().get(), 0)
+  } finally { db.close() }
 })

@@ -79,7 +79,7 @@ export function createImMessageMaterializer(options: {
   async function authorize(signal?: AbortSignal) { signal?.throwIfAborted(); if (!await options.authorize(signal)) throw new ImMessageMaterializationError(); signal?.throwIfAborted() }
   async function media(attachId: string, signal?: AbortSignal): Promise<MediaRow> {
     const result = await options.pool.query<MediaRow>(`SELECT a.attach_id,a.name,a.ext,a.mime,a.kind,a.size,a.storage_key,a.extra,a.message_id,a.duration
-      FROM chat_attachments a JOIN conversation_messages m ON m.id=a.message_id JOIN conversation_sessions s ON s.id=m.session_id
+      FROM chat_attachments a JOIN agent_messages m ON m.id=a.message_id JOIN agent_sessions s ON s.id=m.session_id
       WHERE a.user_id=$1 AND s.user_id=$1 AND s.id=$2 AND a.attach_id=$3 AND a.state='attached'
         AND a.platform=$4 AND a.extra->>'im_ingress_scope'=$5`, [identity.ownerId, identity.sessionId, attachId, scope.platform, scopeKey])
     signal?.throwIfAborted()
@@ -185,7 +185,7 @@ export function createImMessageMaterializer(options: {
       const selected = await options.pool.query<MessageRow>(`SELECT m.id::text,m.content,m.content_json,m.files,m.quoted_text,m.platform_user_id,m.platform_user_name,
         (SELECT b.owner_platform_user_id FROM user_bots b WHERE b.user_id=s.user_id AND b.platform=$5 AND b.id::text=$6) AS owner_platform_user_id,
         COALESCE(m.im_platform_sent_ms,m.im_event_received_ms,(extract(epoch FROM m.created_at)*1000)::bigint)::text AS message_ms
-        FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+        FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
         JOIN gugu_im_inbound_receipts r ON r.message_id=m.id AND r.user_id=s.user_id AND r.session_id=s.id
         WHERE s.user_id=$1 AND s.id=$2 AND m.id=ANY($3::integer[]) AND m.role='user' AND m.run_id=$4
           AND r.run_id=$4 AND r.state='dispatched' AND r.platform=$5 AND r.bot_id=$6 AND r.chat_type=$7

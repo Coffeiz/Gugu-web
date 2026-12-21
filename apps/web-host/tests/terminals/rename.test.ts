@@ -282,8 +282,8 @@ function setup() {
     network_profile TEXT NOT NULL,last_sequence INTEGER NOT NULL,output_chars INTEGER NOT NULL,
     pty_pid INTEGER,pty_sandbox_id TEXT,pty_cols INTEGER,pty_rows INTEGER,
     created_at TEXT NOT NULL,updated_at TEXT NOT NULL,closed_at TEXT
-  ); CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
-  INSERT INTO conversation_sessions VALUES(91,'${owner}');
+  ); CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
+  INSERT INTO agent_sessions VALUES(91,'${owner}');
   INSERT INTO terminal_sessions VALUES('mine','${owner}',91,101,NULL,'原名','user','interactive-pty','idle','sandbox','none',0,0,NULL,NULL,NULL,NULL,'2026-11-17T00:00:00.000Z','2026-11-17T00:00:00.000Z',NULL);
   INSERT INTO terminal_sessions VALUES('foreign','${other}',91,NULL,NULL,'foreign','user','interactive-pty','idle','sandbox','none',0,0,NULL,NULL,NULL,NULL,'2026-11-17T00:00:00.000Z','2026-11-17T00:00:00.000Z',NULL);`)
   const pool = { async query() { return { rows: [{ data_json: { shell_enabled: true } }] } } }

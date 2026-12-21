@@ -171,8 +171,8 @@ export async function migrateLegacyMindFileAnchors(pool: Pick<Pool, 'connect' | 
       }
     }
     const messages = await client.query<LegacyMessageContent>(
-      `SELECT message.id,session.user_id,message.content FROM conversation_messages message
-       JOIN conversation_sessions session ON session.id=message.session_id
+      `SELECT message.id,session.user_id,message.content FROM agent_messages message
+       JOIN agent_sessions session ON session.id=message.session_id
        WHERE message.content ~ '\\[\\[file:[1-9][0-9]{0,9}\\|'
           OR message.content ~ 'gugu://open-object/file/[1-9][0-9]{0,9}'
        ORDER BY session.user_id,message.id FOR UPDATE OF message`,
@@ -180,7 +180,7 @@ export async function migrateLegacyMindFileAnchors(pool: Pick<Pool, 'connect' | 
     for (const row of messages.rows) {
       const next = await rewriteLegacyFileLinks(client, reads, row.user_id, row.content)
       if (next === row.content) continue
-      await client.query('UPDATE conversation_messages SET content=$3 WHERE id=$1 AND session_id IN (SELECT id FROM conversation_sessions WHERE user_id=$2)',
+      await client.query('UPDATE agent_messages SET content=$3 WHERE id=$1 AND session_id IN (SELECT id FROM agent_sessions WHERE user_id=$2)',
         [row.id, row.user_id, next])
       migrated++
     }

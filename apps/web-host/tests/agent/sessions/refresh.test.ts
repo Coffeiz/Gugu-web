@@ -88,7 +88,7 @@ test('PostgreSQL 刷新只递增 epoch 并过期快照，不清空上下文或�
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 2 })
   try {
     await pool.query(`
-      CREATE TABLE conversation_sessions (
+      CREATE TABLE agent_sessions (
         id serial PRIMARY KEY,
         user_id uuid NOT NULL,
         context_epoch integer NOT NULL,
@@ -103,13 +103,13 @@ test('PostgreSQL 刷新只递增 epoch 并过期快照，不清空上下文或�
     const stamp = '2026-11-01T00:00:00Z'
     const context = { snapshot_context: '保留旧快照', system_prompt: '保留系统提示', context_revision: 4 }
     const { rows: ownRows } = await pool.query<{ id: number }>(
-      `INSERT INTO conversation_sessions
+      `INSERT INTO agent_sessions
          (user_id,context_epoch,session_context,snapshot_hash,session_info_hash,snapshot_expires_at,updated_at)
        VALUES ($1,5,$2::jsonb,'own-hash','own-session-info-hash',$3,$4) RETURNING id`,
       [ownerId, JSON.stringify(context), '2026-12-01T00:00:00Z', stamp],
     )
     const { rows: foreignRows } = await pool.query<{ id: number }>(
-      `INSERT INTO conversation_sessions
+      `INSERT INTO agent_sessions
          (user_id,context_epoch,session_context,snapshot_hash,session_info_hash,snapshot_expires_at,updated_at)
        VALUES ($1,3,$2::jsonb,'foreign-hash','foreign-session-info-hash',$3,$4) RETURNING id`,
       [otherOwnerId, JSON.stringify(context), '2026-12-01T00:00:00Z', stamp],
@@ -120,7 +120,7 @@ test('PostgreSQL 刷新只递增 epoch 并过期快照，不清空上下文或�
       sessionInfoHash: string | null; expiresAt: string
     }> = []
     const refresh = createPostgresAgentSessionRefresher(pool, async (event) => {
-      const persisted = await pool.query('SELECT context_epoch FROM conversation_sessions WHERE id = $1', [event.sessionId])
+      const persisted = await pool.query('SELECT context_epoch FROM agent_sessions WHERE id = $1', [event.sessionId])
       assert.equal(persisted.rows[0]?.context_epoch, event.contextEpoch, '旁路事件发生时主写入已提交')
       invalidationEvents.push({
         sessionId: event.sessionId, contextEpoch: event.contextEpoch,
@@ -134,7 +134,7 @@ test('PostgreSQL 刷新只递增 epoch 并过期快照，不清空上下文或�
     const after = Date.now()
     assert.equal(await refresh(ownerId, foreignId), null)
     const { rows } = await pool.query(
-      'SELECT id,user_id,context_epoch,session_context,snapshot_hash,snapshot_expires_at,updated_at FROM conversation_sessions ORDER BY id',
+      'SELECT id,user_id,context_epoch,session_context,snapshot_hash,snapshot_expires_at,updated_at FROM agent_sessions ORDER BY id',
     )
     assert.equal(rows[0]!.context_epoch, 6)
     assert.deepEqual(rows[0]!.session_context, context)

@@ -22,7 +22,7 @@ test('飞书试投递使用当前 owner 的 Bot 和已验证的群地址', async
   const pool = { async query(sql: string, values: unknown[]) {
     if (sql.includes('FROM user_bots')) return { rows: values[0] === owner && !(disableBeforeSend && values[1] === 4)
       ? [{ id: 4, app_id: 'cli_synthetic', app_secret: 'synthetic-envelope', owner_platform_user_id: 'ou_owned' }] : [] }
-    if (sql.includes('FROM conversation_sessions'))
+    if (sql.includes('FROM agent_sessions'))
       return { rows: values[0] === owner && values[1] === 'oc_owned' && values[2] === '4' ? [{ id: 6 }] : [] }
     notifications++
     return { rows: [{ id: 7, title: values[0], content: values[1], color: values[2], bubble: true, persist: true }] }
@@ -262,7 +262,7 @@ test('实际定时正文使用保存的飞书 Bot 和群，并如实报告附件
     queries.push(params)
     if (sql.includes('FROM user_bots')) return { rows: params[1] === 8
       ? [{ id: 8, app_id: 'cli_saved', app_secret: 'sealed-synthetic', owner_platform_user_id: 'ou_saved' }] : [] }
-    if (sql.includes('FROM conversation_sessions')) return { rows: params[2] === '8' ? [{ id: 1 }] : [] }
+    if (sql.includes('FROM agent_sessions')) return { rows: params[2] === '8' ? [{ id: 1 }] : [] }
     if (sql.includes('FROM users')) return { rows: [{ owner_email: 'owner@example.test', smtp_host: null }] }
     return { rows: [{ id: 10, title: params[0], content: params[1], color: params[2], bubble: true, persist: true }] }
   } } as never
@@ -308,7 +308,7 @@ test('QQ 旧群目标仍需 owner 与 Bot 授权，使用固定沙箱消息地�
   let accepted = true
   const pool = { async query(sql: string, params: unknown[]) {
     assert.equal(params[0], ownerId)
-    if (sql.includes('FROM conversation_sessions'))
+    if (sql.includes('FROM agent_sessions'))
       return { rows: params[1] === 'group-owned' && params[2] === '4' ? [{ id: 8 }] : [] }
     return { rows: [bot] }
   } } as never
@@ -432,12 +432,12 @@ test('隔离 PostgreSQL 校验飞书、微信和 QQ 的收件人归属及 Bot �
   try {
     await pool.query(`CREATE TABLE user_bots(id integer PRIMARY KEY, user_id uuid NOT NULL, platform varchar(20), enabled boolean,
       app_id varchar(128), app_secret text, owner_platform_user_id varchar(128));
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY, user_id uuid NOT NULL, source varchar(20),
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY, user_id uuid NOT NULL, source varchar(20),
       chat_type varchar(20), chat_id varchar(128), bot_id varchar(128))`)
     const ownerId = randomUUID(), other = randomUUID(), secretKey = 'synthetic-notify-master-key'
     const envelope = encryptEncryptedString(secretKey, 'synthetic-bot-secret')
     await pool.query("INSERT INTO user_bots VALUES (4,$1,'feishu',TRUE,'cli_synthetic',$3,'ou_owner'), (5,$2,'feishu',TRUE,'cli_other',$3,'ou_other')", [ownerId, other, envelope])
-    await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,'feishu','group','oc_foreign','4'), (2,$2,'feishu','group','oc_wrong_bot','5'), (3,$2,'feishu','group','oc_owned','4')", [other, ownerId])
+    await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'feishu','group','oc_foreign','4'), (2,$2,'feishu','group','oc_wrong_bot','5'), (3,$2,'feishu','group','oc_owned','4')", [other, ownerId])
     const requests: ProviderHttpRequest[] = []
     const prepare = createScheduledTaskFeishuDelivery(pool, {
       enabled: () => true, decrypt: value => decryptEncryptedString(secretKey, value),
@@ -466,11 +466,11 @@ test('隔离 PostgreSQL 校验飞书、微信和 QQ 的收件人归属及 Bot �
     assert.equal(await send(), '发送失败（请检查该平台连接）')
     assert.equal(requests.length, 2)
     await pool.query("INSERT INTO user_bots VALUES (10,$1,'feishu',TRUE,'cli_saved',$2,'ou_saved')", [ownerId, envelope])
-    await pool.query("INSERT INTO conversation_sessions VALUES (6,$1,'feishu','group','oc_saved','10')", [ownerId])
+    await pool.query("INSERT INTO agent_sessions VALUES (6,$1,'feishu','group','oc_saved','10')", [ownerId])
     const sendSaved = await prepare(fixedPlan('oc_saved', '10'))
     assert.equal(await sendSaved(), '已发送')
     assert.deepEqual(requests[2]?.body, { app_id: 'cli_saved', app_secret: 'synthetic-bot-secret' })
-    await pool.query('DELETE FROM conversation_sessions WHERE id=6')
+    await pool.query('DELETE FROM agent_sessions WHERE id=6')
     assert.equal(await sendSaved(), '发送失败（请检查该平台连接）')
     assert.equal(requests.length, 4)
 
@@ -504,7 +504,7 @@ test('隔离 PostgreSQL 校验飞书、微信和 QQ 的收件人归属及 Bot �
     await pool.query('ALTER TABLE user_bots ADD COLUMN sandbox boolean NOT NULL DEFAULT FALSE')
     await pool.query('ALTER TABLE user_bots ADD COLUMN private_message_format text, ADD COLUMN group_message_format text')
     await pool.query("INSERT INTO user_bots VALUES (8,$1,'qq',TRUE,'qq-synthetic',$3,'private-owner',FALSE), (9,$2,'qq',TRUE,'qq-other',$3,'private-other',FALSE)", [ownerId, other, envelope])
-    await pool.query("INSERT INTO conversation_sessions VALUES (4,$1,'qq','group','qq-foreign','8'), (5,$2,'qq','group','qq-owned','8')", [other, ownerId])
+    await pool.query("INSERT INTO agent_sessions VALUES (4,$1,'qq','group','qq-foreign','8'), (5,$2,'qq','group','qq-owned','8')", [other, ownerId])
     const qqRequests: ProviderHttpRequest[] = []
     const qq = createScheduledTaskQqDelivery(pool, {
       enabled: () => true, decrypt: value => decryptEncryptedString(secretKey, value),

@@ -37,7 +37,7 @@ test('正式配置/Access/PG/Harness/checkpoint→独立反思在重启后按权
   const model=await createConfiguredImAgentProviderBinding({pool:f.pool,configPath:f.configPath,versionSecret:f.secretKey,promptRoot:f.promptRoot,
    environment:f.environment,permissionIdentity:'synthetic-member-reflection',})
   async function route(query:Pick<typeof f.pool,'query'>,id:RunIdentity){
-   const rows=(await query.query(`SELECT r.sealed_payload FROM gugu_im_inbound_receipts r JOIN conversation_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
+   const rows=(await query.query(`SELECT r.sealed_payload FROM gugu_im_inbound_receipts r JOIN agent_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
     WHERE r.user_id=$1 AND r.session_id=$2 AND r.run_id=$3 AND r.platform='qq' AND r.bot_id=$4`,[id.ownerId,id.sessionId,id.runId,f.botId])).rows
    if(rows.length!==1)return null
    const binding={ownerId:id.ownerId,botId:f.botId,platform:'qq' as const}
@@ -58,7 +58,7 @@ test('正式配置/Access/PG/Harness/checkpoint→独立反思在重启后按权
   service=createImReflectionService(serviceOptions)
   for(const group of[false,true]){
    const sender='synthetic-member',groupId=group?'synthetic-member-group':null
-   const session=await f.insert('conversation_sessions',{user_id:f.ownerId,source:'qq',bot_id:f.botId,chat_type:group?'group':'c2c',chat_id:groupId,
+   const session=await f.insert('agent_sessions',{user_id:f.ownerId,source:'qq',bot_id:f.botId,chat_type:group?'group':'c2c',chat_id:groupId,
     platform_user_id:sender,execution_state:'idle',last_message_seq:1})
    const identity:RunIdentity={ownerId:f.ownerId,sessionId:String(session.id),runId:randomUUID()}
    const scope={ownerId:f.ownerId,botId:f.botId,platform:'qq' as const,chatType:group?'group' as const:'c2c' as const,chatId:groupId,platformUserId:sender}
@@ -69,7 +69,7 @@ test('正式配置/Access/PG/Harness/checkpoint→独立反思在重启后按权
    const binding={ownerId:f.ownerId,botId:f.botId,platform:'qq' as const},payload={owner_user_id:f.ownerId,platform:'qq',bot_id:f.botId,channel_id:f.botId,
     platform_user_id:sender,chat_type:scope.chatType,chat_id:groupId,message_id:`synthetic-${identity.runId}`,platform_message_id:`synthetic-${identity.runId}`,
     bot_mentioned:group,text:'合成成员本轮原话',_node_stream_event_id:'1791000000000-1'}
-   const anchor=await f.insert('conversation_messages',{session_id:session.id,conversation_seq:1,role:'user',content:payload.text,
+   const anchor=await f.insert('agent_messages',{session_id:session.id,message_seq:1,role:'user',content:payload.text,
     platform_user_id:sender,chat_type:scope.chatType,im_platform_message_id:payload.message_id,run_id:identity.runId})
    const hash=imConversationScopeHash(f.secretKey,binding,payload)
    await f.pool.query(`INSERT INTO gugu_im_inbound_receipts(user_id,session_id,message_id,run_id,state,platform,bot_id,chat_type,scope_hash,event_hash,fingerprint,sealed_payload)

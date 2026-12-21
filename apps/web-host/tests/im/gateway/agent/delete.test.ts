@@ -33,18 +33,18 @@ test('显式Session删除按真实Node事实原子分流；永久去重、持久
  const service=createImSessionDelete(options)
  async function seed(node=true,group=false){
   const chatId=group?`synthetic-delete-group-${randomUUID()}`:null,chatType=group?'group' as const:'c2c' as const
-  const s=await f.insert('conversation_sessions',{user_id:f.ownerId,title:'合成删除目标',source:group?'telegram':'web',bot_id:group?f.botId:null,chat_type:group?'group':null,chat_id:chatId,execution_state:'idle',pending_message_count:0,last_message_seq:1})
-  const m=await f.insert('conversation_messages',{session_id:s.id,conversation_seq:1,role:'user',content:'合成待删消息',platform_user_id:'202',im_platform_message_id:'101',chat_type:chatType})
-  await f.pool.query('UPDATE conversation_messages SET im_platform_message_id=$2 WHERE id=$1',[m.id,String(m.id)])
+  const s=await f.insert('agent_sessions',{user_id:f.ownerId,title:'合成删除目标',source:group?'telegram':'web',bot_id:group?f.botId:null,chat_type:group?'group':null,chat_id:chatId,execution_state:'idle',pending_message_count:0,last_message_seq:1})
+  const m=await f.insert('agent_messages',{session_id:s.id,message_seq:1,role:'user',content:'合成待删消息',platform_user_id:'202',im_platform_message_id:'101',chat_type:chatType})
+  await f.pool.query('UPDATE agent_messages SET im_platform_message_id=$2 WHERE id=$1',[m.id,String(m.id)])
   const run=randomUUID(),payload={platform:'telegram',owner_user_id:f.ownerId,bot_id:f.botId,channel_id:f.botId,chat_type:chatType,chat_id:chatId,platform_user_id:'202',message_id:String(m.id),platform_message_id:String(m.id),text:'合成待删消息',attachments:[]}
-  await f.pool.query('UPDATE conversation_messages SET run_id=$2 WHERE id=$1',[m.id,run])
+  await f.pool.query('UPDATE agent_messages SET run_id=$2 WHERE id=$1',[m.id,run])
   if(node){const scope=imConversationScopeHash(f.secretKey,binding,payload)
    await f.pool.query(`INSERT INTO gugu_im_inbound_receipts(user_id,platform,bot_id,chat_type,scope_hash,event_hash,fingerprint,session_id,message_id,state,run_id,sealed_payload)
     VALUES($1,'telegram',$2,$10,$3,$4,$5,$6,$7,'dispatched',$8,$9)`,[f.ownerId,f.botId,scope,imConversationDigest(f.secretKey,[scope,'202',String(m.id)]),imConversationFingerprint(f.secretKey,scope,payload,[]),s.id,m.id,run,envelope.seal(binding,payload),chatType])}
   return{s,m,run,payload,node,identity:{ownerId:f.ownerId,sessionId:String(s.id),runId:run}}
  }
  async function dispatch(x:Awaited<ReturnType<typeof seed>>,status?:string,web=false){
-  const tx=await f.pool.connect();try{await tx.query('BEGIN');await tx.query('SELECT 1 FROM conversation_sessions WHERE id=$1 FOR UPDATE',[x.s.id]);await enqueueAgentRunLocked(tx,f.secretKey,x.identity,
+  const tx=await f.pool.connect();try{await tx.query('BEGIN');await tx.query('SELECT 1 FROM agent_sessions WHERE id=$1 FOR UPDATE',[x.s.id]);await enqueueAgentRunLocked(tx,f.secretKey,x.identity,
    {v:web?2:3,source:web?'web':'im',userMessageId:x.m.id,locale:null,origin:null,accessVersion:'a'.repeat(64),...(!web?{im:{platform:'telegram',botId:f.botId,chatType:x.payload.chat_type,chatId:x.payload.chat_id,platformUserId:'202'}}:{})} as never,300);await tx.query('COMMIT')}finally{tx.release()}
   if(status)await f.pool.query(`INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,version,sequence,status,phase,nonce,payload,created_at,updated_at)
     VALUES($1,$2,$3,1,1,$4,'idle',$5,$6,now(),now())`,[f.ownerId,x.s.id,x.run,status,Buffer.alloc(12),Buffer.alloc(16)])
@@ -58,7 +58,7 @@ test('显式Session删除按真实Node事实原子分流；永久去重、持久
    await withImReflectionOwnerLock(f.pool,f.ownerId,async()=>{assert.equal(await service.remove(f.ownerId,x.s.id,legacy),true)})
    assert.equal(oldReflection,1);assert.equal(await service.remove(f.ownerId,x.s.id,legacy),false)
    const y=await seed();assert.equal(await service.remove(f.otherOwnerId,y.s.id,legacy),false)
-   assert.equal((await f.pool.query('SELECT 1 FROM conversation_sessions WHERE id=$1',[y.s.id])).rowCount,1)
+   assert.equal((await f.pool.query('SELECT 1 FROM agent_sessions WHERE id=$1',[y.s.id])).rowCount,1)
   })
   await t.test('Node Web绑定会话先墓碑+持久GC，不调用普通会话清理；真实终端来源隔离、GC可重启',async()=>{
    const x=await seed(),key=`${f.ownerId}/.chat_attachments/delete-node.bin`,path=join(f.storageRoot,key)
@@ -75,9 +75,9 @@ test('显式Session删除按真实Node事实原子分流；永久去重、持久
   })
   await t.test('真实加密v3 selected与queued均精确取消，真实终态到达后同次remove完成',async()=>{
    const x=await seed();await dispatch(x,'running')
-   await f.pool.query("UPDATE conversation_sessions SET execution_state='running',active_run_id=$2 WHERE id=$1",[x.s.id,x.run])
+   await f.pool.query("UPDATE agent_sessions SET execution_state='running',active_run_id=$2 WHERE id=$1",[x.s.id,x.run])
    onCancel=async run=>{assert.equal(run,x.run);assert.equal((await f.pool.query('SELECT cancel_requested FROM agent_run_dispatch WHERE run_id=$1',[run])).rows[0].cancel_requested,true)
-    await f.pool.query("UPDATE agent_run_checkpoints SET status='cancelled' WHERE run_id=$1",[run]);await f.pool.query("UPDATE agent_run_dispatch SET state='done' WHERE run_id=$1",[run]);await f.pool.query("UPDATE conversation_sessions SET execution_state='idle',active_run_id=NULL WHERE id=$1",[x.s.id])}
+    await f.pool.query("UPDATE agent_run_checkpoints SET status='cancelled' WHERE run_id=$1",[run]);await f.pool.query("UPDATE agent_run_dispatch SET state='done' WHERE run_id=$1",[run]);await f.pool.query("UPDATE agent_sessions SET execution_state='idle',active_run_id=NULL WHERE id=$1",[x.s.id])}
    assert.equal(await service.remove(f.ownerId,x.s.id,legacy),true);assert.ok(cancelled.includes(x.run));onCancel=null
    const y=await seed();await dispatch(y)
    await f.pool.query("UPDATE agent_run_dispatch SET state='queued' WHERE run_id=$1",[y.run])
@@ -169,13 +169,13 @@ test('显式Session删除按真实Node事实原子分流；永久去重、持久
    await assert.rejects(service.remove(f.ownerId,bad.s.id,legacy),ImSessionDeleteUnavailable);assert.equal(oldReflection,before)
    const x=await seed()
    await f.pool.query(`CREATE FUNCTION reject_synthetic_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic-private-delete-sql'; END $$;
-     CREATE TRIGGER reject_synthetic_delete BEFORE DELETE ON conversation_sessions FOR EACH ROW EXECUTE FUNCTION reject_synthetic_delete()`)
+     CREATE TRIGGER reject_synthetic_delete BEFORE DELETE ON agent_sessions FOR EACH ROW EXECUTE FUNCTION reject_synthetic_delete()`)
    try{
     await assert.rejects(service.remove(f.ownerId,x.s.id,legacy),(error:unknown)=>error instanceof ImSessionDeleteUnavailable&&!String(error).includes('synthetic-private')&&!('cause'in error))
-    assert.equal((await f.pool.query('SELECT 1 FROM conversation_messages WHERE id=$1',[x.m.id])).rowCount,1)
+    assert.equal((await f.pool.query('SELECT 1 FROM agent_messages WHERE id=$1',[x.m.id])).rowCount,1)
     assert.equal(await retired.seen(binding,x.payload),false)
     assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM gugu_im_history_retention_storage')).rows[0].n,0)
-   }finally{await f.pool.query('DROP TRIGGER reject_synthetic_delete ON conversation_sessions;DROP FUNCTION reject_synthetic_delete()')}
+   }finally{await f.pool.query('DROP TRIGGER reject_synthetic_delete ON agent_sessions;DROP FUNCTION reject_synthetic_delete()')}
   })
  }finally{await f.close()}
 })

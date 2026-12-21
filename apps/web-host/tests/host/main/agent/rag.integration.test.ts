@@ -36,7 +36,7 @@ test('生产 Node Agent 经 HTTP/SSE 触发 RAG Worker，隔离历史检索及 L
     if (input.includes('执行合成历史检索') && !searchCallIssued) {
       searchCallIssued = true
       choice = { delta: { tool_calls: [{ index: 0, id: 'synthetic-rag-search', type: 'function', function: {
-        name: 'call_tool', arguments: JSON.stringify({ tool_name: 'search_conversations', arguments: { query: '月球RAG检索词' } }),
+        name: 'call_tool', arguments: JSON.stringify({ tool_name: 'session_search', arguments: { query: '月球RAG检索词' } }),
       } }] }, finish_reason: 'tool_calls' }
     } else if (process.platform === 'linux' && input.includes('执行合成知识保存') && !knowledgeCallIssued) {
       knowledgeCallIssued = true
@@ -126,14 +126,14 @@ test('生产 Node Agent 经 HTTP/SSE 触发 RAG Worker，隔离历史检索及 L
     assert.equal(search.status, 200, searchSse)
     assert.match(searchSse, /"type":"done"/u)
     assert.doesNotMatch(searchSse, /"type":"error"/u)
-    assert.ok(searchSse.includes('search_conversations'), searchSse)
+    assert.ok(searchSse.includes('session_search'), searchSse)
     const continuation = JSON.parse(requests.at(-1)!) as { messages: Array<{ role: string; content: unknown }> }
     const toolMessages = continuation.messages.filter(message => message.role === 'tool')
     assert.equal(toolMessages.length, 1)
     assert.match(JSON.stringify(toolMessages[0]?.content), /owner-private-token/u)
     assert.doesNotMatch(JSON.stringify(toolMessages[0]?.content), /foreign-private-token/u)
     assert.deepEqual((await pool.query<{ user_id: string }>(
-      'SELECT user_id FROM conversation_sessions WHERE id=$1', [sessionId],
+      'SELECT user_id FROM agent_sessions WHERE id=$1', [sessionId],
     )).rows, [{ user_id: ownerId }])
 
     if (process.platform === 'linux') {

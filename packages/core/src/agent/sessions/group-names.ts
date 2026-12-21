@@ -18,7 +18,7 @@ export function createSqlAgentGroupNames(db: Kysely<any>, backend: 'postgres' | 
     const validTime = backend === 'sqlite' ? isCanonicalSqliteTime(sql`created_at`) : sql`TRUE`
     const rows = await sql<{ id: string | null; name: string | null; bad: number | string }>`WITH candidates AS (
       SELECT m.id,m.platform_user_id,m.platform_user_name,m.created_at
-      FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+      FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
       WHERE s.id=${sessionId} AND s.user_id=${owner} AND s.chat_type='group' AND s.source IS NOT NULL AND s.source<>'' AND ${inCandidates}
         AND m.platform_user_name IS NOT NULL AND m.platform_user_name<>''
     ), integrity AS (SELECT COUNT(*) AS bad FROM candidates WHERE NOT (${validTime})),

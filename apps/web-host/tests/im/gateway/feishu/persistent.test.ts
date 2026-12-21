@@ -21,9 +21,9 @@ async function database(work: (pool: Pool) => Promise<void>) {
   const admin = new Pool({ connectionString: url }), pool = new Pool({ connectionString: url, options: `-c search_path=${schema}`, max: 5 })
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`)
-    await pool.query('CREATE TABLE users(id uuid PRIMARY KEY); CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid)')
+    await pool.query('CREATE TABLE users(id uuid PRIMARY KEY); CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid)')
     await pool.query('INSERT INTO users VALUES($1)', [identity.ownerId])
-    await pool.query('INSERT INTO conversation_sessions VALUES(1,$1),(2,$1)', [identity.ownerId])
+    await pool.query('INSERT INTO agent_sessions VALUES(1,$1),(2,$1)', [identity.ownerId])
     await pool.query(imGatewaySql.delivery)
     await work(pool)
   } finally { await pool.end(); await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await admin.end() }

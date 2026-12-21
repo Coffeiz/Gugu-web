@@ -32,6 +32,7 @@ interface PostgresMigrationDefinition {
   readonly downstreamRemovedBy?: string
   readonly downstreamStages?: readonly {
     readonly revision: string
+    readonly renamedTables?: Readonly<Record<string, string>>
     readonly addedFields?: readonly string[]
     readonly removedTables?: readonly string[]
     readonly removedFields?: readonly string[]
@@ -213,7 +214,20 @@ async function transaction<T>(
 
 export function definePostgresMigration(migration: PostgresMigrationDefinition) {
   const { revision, sql } = migration
-  const checkIn = (client: PoolClient, downstreamApplied: boolean | readonly string[] = false) => inspect(client, migration, downstreamApplied)
+  // 只变更历史迁移核验的对象名，不改变 SQL、校验和或执行顺序。
+  const effective = (applied: boolean | readonly string[]) => {
+    if (typeof applied === 'boolean') return migration
+    const names = migration.downstreamStages?.find(stage => stage.renamedTables && applied.includes(stage.revision))?.renamedTables
+    if (!names) return migration
+    const rename = (name: string) => names[name] ?? name
+    return {
+      ...migration, tables: migration.tables.map(rename), prerequisites: migration.prerequisites?.map(rename),
+      downstreamStages: migration.downstreamStages?.map(stage => ({
+        ...stage, addedFields: stage.addedFields?.map(field => field.replace(/^[^.]+/u, rename)),
+      })),
+    }
+  }
+  const checkIn = (client: PoolClient, downstreamApplied: boolean | readonly string[] = false) => inspect(client, effective(downstreamApplied), downstreamApplied)
   async function applyIn(client: PoolClient, downstreamApplied: boolean | readonly string[] = false): Promise<'applied' | 'unchanged'> {
     if (await checkIn(client, downstreamApplied) === 'applied') return 'unchanged'
     try {
@@ -232,7 +246,7 @@ export function definePostgresMigration(migration: PostgresMigrationDefinition) 
         await client.query(sql)
       }
       await client.query(`INSERT INTO ${ledger}(revision,checksum,definition_hash) VALUES ($1,$2,$3)`,
-        [revision, hash(sql), await definitions(client, migration, downstreamApplied)])
+        [revision, hash(sql), await definitions(client, effective(downstreamApplied), downstreamApplied)])
     } catch (cause) {
       throw new PostgresMigrationError('unavailable', revision, cause)
     }
@@ -240,7 +254,7 @@ export function definePostgresMigration(migration: PostgresMigrationDefinition) 
   }
   return {
     revision, downstreamRemovedBy: migration.downstreamRemovedBy, downstreamStages: migration.downstreamStages, checkIn, applyIn,
-    definitionHashIn: (client: PoolClient, downstreamApplied: boolean | readonly string[] = false) => definitions(client, migration, downstreamApplied),
+    definitionHashIn: (client: PoolClient, downstreamApplied: boolean | readonly string[] = false) => definitions(client, effective(downstreamApplied), downstreamApplied),
     check: (pool: Pick<Pool, 'connect'>) => transaction(pool, 'check', checkIn),
     apply: (pool: Pick<Pool, 'connect'>) => transaction(pool, 'apply', applyIn),
   }

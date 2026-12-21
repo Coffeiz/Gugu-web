@@ -41,7 +41,7 @@ export function createScheduledTaskFeishuDelivery(pool: Pick<Pool, 'query'>, opt
     }
   }
   async function ownsGroup(ownerId: string, chatId: string, botId: number): Promise<boolean> {
-    const session = await pool.query(`SELECT id FROM conversation_sessions
+    const session = await pool.query(`SELECT id FROM agent_sessions
       WHERE user_id=$1 AND source='feishu' AND chat_type='group' AND chat_id=$2 AND bot_id=$3 LIMIT 1`,
     [ownerId, chatId, String(botId)])
     return session.rows.length > 0

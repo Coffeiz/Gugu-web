@@ -119,14 +119,14 @@ test('PostgreSQL 队列读取按 owner 和 queue id 联合隔离', {
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 2 })
   try {
     await pool.query(`
-      CREATE TABLE conversation_pending_queues (
+      CREATE TABLE agent_pending_queues (
         user_id uuid NOT NULL, queue_id text NOT NULL, session_id integer,
         items jsonb NOT NULL, UNIQUE (user_id, queue_id)
       )
     `)
     const owner = randomUUID(), other = randomUUID()
     await pool.query(
-      'INSERT INTO conversation_pending_queues VALUES ($1,$3,7,$4),($2,$3,8,$5)',
+      'INSERT INTO agent_pending_queues VALUES ($1,$3,7,$4),($2,$3,8,$5)',
       [owner, other, 'session-7', '[{"key":1,"text":"owner"}]', '[{"key":1,"text":"private"}]'],
     )
     const readQueue = createPostgresAgentPendingQueueReader(pool)
@@ -150,13 +150,13 @@ test('PostgreSQL 导入草稿只读 owner 所有的未绑定 import 队列并按
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 2 })
   try {
     await pool.query(`
-      CREATE TABLE conversation_pending_queues (
+      CREATE TABLE agent_pending_queues (
         user_id uuid NOT NULL, queue_id text NOT NULL, session_id integer,
         items jsonb NOT NULL, updated_at timestamptz NOT NULL, id serial PRIMARY KEY
       )
     `)
     const owner = randomUUID(), other = randomUUID()
-    await pool.query(`INSERT INTO conversation_pending_queues(user_id,queue_id,session_id,items,updated_at) VALUES
+    await pool.query(`INSERT INTO agent_pending_queues(user_id,queue_id,session_id,items,updated_at) VALUES
       ($1,'import-old',NULL,'[{"key":1,"text":"old"}]','2026-11-12T00:00:00Z'),
       ($1,'import-new',NULL,'[{"key":2,"text":"new"}]','2026-11-13T00:00:00Z'),
       ($1,'import-bound',7,'[{"key":3,"text":"bound"}]','2026-11-14T00:00:00Z'),

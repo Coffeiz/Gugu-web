@@ -3,7 +3,7 @@ import type { CanonicalRunPreparationPorts, RunIdentity } from '@gugu/core/agent
 import type { Pool } from 'pg'
 import type { AgentDispatchLease } from '../run/dispatch.js'
 
-const RAG_TOOLS = new Set(['search_conversations', 'search_memory', 'use_skill', 'list_skills'])
+const RAG_TOOLS = new Set(['session_search', 'search_memory', 'use_skill', 'list_skills'])
 const SKILL_WRITE_TOOLS = ['create_skill', 'update_skill'] as const
 const ASK_USER_TOOLS = new Set(['ask_user'])
 const LINK_BUTTON_TOOLS = new Set(['send_link_buttons'])
@@ -17,7 +17,6 @@ const CORE_READ_TOOLS = new Set(['list_contacts', 'list_projects', 'search_tools
 const PROJECT_CREATE_TOOLS = new Set(['create_project'])
 const PROJECT_MUTATION_TOOLS = new Set(['update_project', 'set_color', 'archive_project', 'add_stage', 'remove_stage', 'rename_stage', 'set_stages', 'update_stage'])
 const PROJECT_DETAIL_TOOLS = new Set(['get_project'])
-const CONVERSATION_READ_TOOLS = new Set(['read_conversation'])
 const TIME_TOOLS = new Set(['get_current_time'])
 const KNOWLEDGE_TOOLS = new Set(['read_knowledge'])
 const KNOWLEDGE_WRITE_TOOLS = new Set(['save_knowledge', 'update_knowledge'])
@@ -59,7 +58,7 @@ export type WebCalendarCanvasToolName =
 export function createWebAgentRagRunAuthorization(
   pool: Pick<Pool, 'query'>,
   lease: AgentDispatchLease,
-  options: { enabledPins?: boolean; enabledUnpin?: boolean; enabledShell?: boolean; enabledCalendarCanvasTools?: readonly WebCalendarCanvasToolName[]; enabledSessionHistoryRead?: boolean; enabledSessions?: boolean; enabledSessionSend?: boolean; enabledTime?: boolean; enabledRemember?: boolean; enabledKnowledgeRead?: boolean; enabledKnowledgeWrites?: boolean; enabledKnowledgeDelete?: boolean; enabledGlobalSearch?: boolean; enabledAskUser?: boolean; enabledSkillManagement?: boolean; enabledSkillDelete?: boolean; enabledNoteWrites?: boolean; enabledCallTool?: boolean; enabledMcpManagement?: boolean; enabledScheduledTaskWrites?: boolean; enabledScheduledTaskDelete?: boolean; enabledSendEmail?: boolean; enabledHttpGet?: boolean; enabledWebSearch?: boolean; enabledWebDownload?: boolean; enabledSimilarImageSearch?: boolean; enabledDeepResearch?: boolean; enabledLinkButtons?: boolean; enabledMediaView?: boolean; enabledImageGeneration?: boolean; enabledFilePresent?: boolean; enabledFileDelete?: boolean; enabledSaveAttachment?: boolean; enabledRecentAttachments?: boolean; enabledSendFile?: boolean; enabledCalendarRead?: boolean; enabledUpcoming?: boolean; enabledClientTools?: boolean; enabledClientDelete?: boolean; enabledProjectOverview?: boolean; enabledProjectCreation?: boolean; enabledProjectMutations?: boolean; enabledProjectDelete?: boolean; enabledWorkspaces?: boolean; enabledWorkspaceMutations?: boolean; enabledWorkspaceCreation?: boolean; enabledProjectWorkspaceBinding?: boolean; enabledUndoLastAction?: boolean; enabledScheduledTasks?: boolean; enabledTrashList?: boolean; enabledTrashRestore?: boolean; enabledTrashPurge?: boolean; enabledCanvasReads?: boolean; enabledCanvasPlaceableSearch?: boolean; enabledCanvasCreate?: boolean; enabledCanvasMutations?: boolean; enabledNoteReads?: boolean; enabledNoteLifecycle?: boolean } = {},
+  options: { enabledPins?: boolean; enabledUnpin?: boolean; enabledShell?: boolean; enabledCalendarCanvasTools?: readonly WebCalendarCanvasToolName[]; enabledSessions?: boolean; enabledSessionSend?: boolean; enabledTime?: boolean; enabledRemember?: boolean; enabledKnowledgeRead?: boolean; enabledKnowledgeWrites?: boolean; enabledKnowledgeDelete?: boolean; enabledGlobalSearch?: boolean; enabledAskUser?: boolean; enabledSkillManagement?: boolean; enabledSkillDelete?: boolean; enabledNoteWrites?: boolean; enabledCallTool?: boolean; enabledMcpManagement?: boolean; enabledScheduledTaskWrites?: boolean; enabledScheduledTaskDelete?: boolean; enabledSendEmail?: boolean; enabledHttpGet?: boolean; enabledWebSearch?: boolean; enabledWebDownload?: boolean; enabledSimilarImageSearch?: boolean; enabledDeepResearch?: boolean; enabledLinkButtons?: boolean; enabledMediaView?: boolean; enabledImageGeneration?: boolean; enabledFilePresent?: boolean; enabledFileDelete?: boolean; enabledSaveAttachment?: boolean; enabledRecentAttachments?: boolean; enabledSendFile?: boolean; enabledCalendarRead?: boolean; enabledUpcoming?: boolean; enabledClientTools?: boolean; enabledClientDelete?: boolean; enabledProjectOverview?: boolean; enabledProjectCreation?: boolean; enabledProjectMutations?: boolean; enabledProjectDelete?: boolean; enabledWorkspaces?: boolean; enabledWorkspaceMutations?: boolean; enabledWorkspaceCreation?: boolean; enabledProjectWorkspaceBinding?: boolean; enabledUndoLastAction?: boolean; enabledScheduledTasks?: boolean; enabledTrashList?: boolean; enabledTrashRestore?: boolean; enabledTrashPurge?: boolean; enabledCanvasReads?: boolean; enabledCanvasPlaceableSearch?: boolean; enabledCanvasCreate?: boolean; enabledCanvasMutations?: boolean; enabledNoteReads?: boolean; enabledNoteLifecycle?: boolean } = {},
   registeredTools?: () => readonly string[],
 ): {
   configuration: CanonicalRunPreparationPorts['configuration']
@@ -99,7 +98,6 @@ export function createWebAgentRagRunAuthorization(
     ...(options.enabledSendFile === true ? FILE_SEND_TOOLS : []),
     ...(options.enabledSessions ? ['session_list', 'session_read'] : []),
     ...(options.enabledSessionSend ? ['session_send'] : []),
-    ...(options.enabledSessionHistoryRead === true ? CONVERSATION_READ_TOOLS : []),
     ...(options.enabledTime === true ? TIME_TOOLS : []),
     ...(options.enabledRemember === true ? ['remember'] : []),
     ...(options.enabledKnowledgeRead === true ? KNOWLEDGE_TOOLS : []),
@@ -137,7 +135,7 @@ export function createWebAgentRagRunAuthorization(
   const active = async (identity: RunIdentity, signal: AbortSignal): Promise<boolean> => {
     signal.throwIfAborted()
     if (!same(identity)) return false
-    const result = await pool.query(`SELECT 1 FROM conversation_sessions s
+    const result = await pool.query(`SELECT 1 FROM agent_sessions s
       JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
       WHERE s.user_id=$1 AND s.id=$2 AND s.active_run_id=$3
         AND d.run_id=$3 AND d.state='selected' AND d.token=$4 AND d.fence=$5

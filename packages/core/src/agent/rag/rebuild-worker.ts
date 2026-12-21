@@ -78,7 +78,7 @@ export async function enqueueMissingAgentRagBaselines(db:Kysely<any>,backend:'po
  const owners=backend==='postgres'?sql`SELECT id FROM users`:sql`SELECT user_id AS id FROM projects
   UNION SELECT user_id AS id FROM calendar_events UNION SELECT user_id AS id FROM mind_nodes
   UNION SELECT user_id AS id FROM mind_maps UNION SELECT user_id AS id FROM scheduled_tasks
-  UNION SELECT user_id AS id FROM conversation_sessions UNION SELECT owner_user_id AS id FROM knowledge_index_entries
+  UNION SELECT user_id AS id FROM agent_sessions UNION SELECT owner_user_id AS id FROM knowledge_index_entries
   UNION SELECT user_id AS id FROM rag_index_jobs`
  for(const sourceType of new Set(sourceTypes.filter(value=>typeof value==='string'&&/^[a-z_]{1,32}$/u.test(value)&&value!=='file'))){
   const pending=backend==='postgres'?sql`CAST(${JSON.stringify([])} AS json)`:sql`${JSON.stringify([])}`

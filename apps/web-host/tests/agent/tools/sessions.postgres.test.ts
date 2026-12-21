@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
+import { createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
 import { Pool } from 'pg'
 import { createPostgresRuntime } from '@gugu/core/data'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
-import { createAgentSessionHistoryReadPort,createAgentSessionSearchPort,createCoreAgentSessionSearchPort } from '../../../src/modules/agent/tools/sessions.js'
+import { createAgentSessionSearchPort,createCoreAgentSessionSearchPort } from '../../../src/modules/agent/tools/sessions.js'
 import { createSqlRagSessionSource } from '../../../../../packages/core/src/agent/rag/session-source.js'
 
 const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL
@@ -15,60 +16,60 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
  const pool=new Pool({connectionString:url,options:`-c search_path=${schema}`,max:2})
  const core=await createPostgresRuntime({url:url!,schema})
  try{
-  await pool.query('CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,title text,source text,summary text,updated_at timestamptz); CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,conversation_seq integer,role text,content text,content_json jsonb)')
-  await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,'原对话','web',NULL,'2026-01-02T03:04:00Z'),(2,$2,'他人对话','web',NULL,'2026-01-03T03:04:00Z'),(3,$1,'空对话',NULL,'摘要','2026-01-01T00:00:00Z'),(4,$1,'稍新的对话','web',NULL,'2026-01-02T03:04:00.000001Z')",[owner,other])
-  await pool.query(`INSERT INTO conversation_messages VALUES
+  await pool.query('CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,title text,source text,summary text,updated_at timestamptz); CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,message_seq integer,role text,content text,content_json jsonb,created_at timestamptz,sent_at timestamptz,canonical_batch_id int)')
+  await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'原对话','web',NULL,'2026-01-02T03:04:00Z'),(2,$2,'他人对话','web',NULL,'2026-01-03T03:04:00Z'),(3,$1,'空对话',NULL,'摘要','2026-01-01T00:00:00Z'),(4,$1,'稍新的对话','web',NULL,'2026-01-02T03:04:00.000001Z')",[owner,other])
+  await pool.query(`INSERT INTO agent_messages VALUES
    (1,1,1,'user','最旧',NULL),(2,1,2,'assistant','早先',NULL),(3,1,3,'user','结构化私有', '{"type":"tool"}'),
    (4,1,4,'user','最近用户',NULL),(5,1,5,'assistant',$1,NULL),(6,1,6,'assistant','JSON null 不应出现','null'::jsonb),
    (7,2,1,'user','他人私有',NULL)`,['😀'.repeat(1201)])
   let allowed=true
   const searchPort=createAgentSessionSearchPort(core,{search:async()=>[{message_id:4,text:'最近用户',role:'user'},{message_id:7,text:'他人私有'}]})
-  const registry=createAgentToolRegistry({core,sessionHistory:createAgentSessionHistoryReadPort(pool),sessionSearch:searchPort,authorize:async()=>allowed})
+  const registry=createAgentToolRegistry({core,sessions:createPostgresAgentSessionDirectoryReader(pool),sessionSearch:searchPort,authorize:async()=>allowed})
   const identity={ownerId:owner,sessionId:'99',runId:'run'},scope={identity,roundId:'1',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不可执行')}}
   assert.equal(await searchPort.resolve(identity,{session_id:2,message_id:4},scope.signal),null)
   assert.equal(await searchPort.resolve(identity,{message_id:7,source_id:1},scope.signal),null)
   assert.equal(await searchPort.resolve(identity,{message_id:4,source_id:2},scope.signal),1)
   assert.equal(await searchPort.resolve(identity,{source_id:'４'},scope.signal),4)
-  const call={id:'read',name:'read_conversation',input:{session_id:1,limit:2,owner_id:other}}
+  const call={id:'read',name:'session_read',input:{session_id:1,limit:2}}
   const result=await registry.tools.dispatch(call,scope)
   assert.equal(result.kind,'completed')
   if(result.kind==='completed'){
    const value=result.value as {session_id:number;title:string;messages:Array<{role:string;content:string}>}
    assert.equal(value.session_id,1);assert.equal(value.title,'原对话')
-   assert.deepEqual(value.messages,[{role:'你',content:'最近用户'},{role:'咕咕',content:'😀'.repeat(1200)}])
+   assert.deepEqual(value.messages.map(({role,content})=>({role,content})),[{role:'user',content:'最近用户'},{role:'assistant',content:'😀'.repeat(1200)}])
   }
-  const recent=await registry.tools.dispatch({id:'recent',name:'search_conversations',input:{}},scope)
+  const recent=await registry.tools.dispatch({id:'recent',name:'session_list',input:{}},scope)
   assert.match(JSON.stringify(recent),/原对话/);assert.doesNotMatch(JSON.stringify(recent),/他人对话/)
-  assert.equal(recent.kind,'completed');if(recent.kind==='completed')assert.deepEqual((recent.value as {recent:Array<{session_id:number}>}).recent.map(row=>row.session_id),[4,1,3])
-  const search=await registry.tools.dispatch({id:'search',name:'search_conversations',input:{query:'最近'}},scope)
+  assert.equal(recent.kind,'completed');if(recent.kind==='completed')assert.deepEqual((recent.value as {sessions:Array<{session_id:number}>}).sessions.map(row=>row.session_id),[4,1,3])
+  const search=await registry.tools.dispatch({id:'search',name:'session_search',input:{query:'最近'}},scope)
   assert.match(JSON.stringify(search),/最近用户/);assert.doesNotMatch(JSON.stringify(search),/他人私有/)
-  await pool.query("INSERT INTO conversation_messages VALUES (8,1,7,'assistant','',NULL)")
+  await pool.query("INSERT INTO agent_messages VALUES (8,1,7,'assistant','',NULL)")
   const withEmpty=await registry.tools.dispatch({...call,input:{session_id:1,limit:2}},scope)
   assert.equal(withEmpty.kind,'completed')
-  if(withEmpty.kind==='completed')assert.deepEqual((withEmpty.value as {messages:unknown[]}).messages,[{role:'咕咕',content:'😀'.repeat(1200)}])
+  if(withEmpty.kind==='completed')assert.deepEqual(withEmpty.value,result.kind==='completed' ? result.value : null)
   const foreign=await registry.tools.dispatch({...call,input:{session_id:2}},scope)
-  assert.equal(foreign.kind,'completed');if(foreign.kind==='completed')assert.equal((foreign.value as {error:string}).error,'对话不存在或不属于你')
+  assert.equal(foreign.kind,'completed');if(foreign.kind==='completed')assert.equal((foreign.value as {error:string}).error,'会话不存在或不属于你')
   assert.doesNotMatch(JSON.stringify(foreign),/他人/)
   const empty=await registry.tools.dispatch({...call,input:{session_id:3}},scope)
   assert.match(JSON.stringify(empty),/"messages":\[\]/)
   const invalid=await registry.tools.dispatch({...call,input:{session_id:1,limit:101}},scope)
   assert.equal(invalid.kind==='completed'&&invalid.successful,false)
   allowed=false;assert.match(JSON.stringify(await registry.tools.dispatch(call,scope)),/没有权限/)
-  allowed=true;registry.configure({groups:{conversations:false}});assert.match(JSON.stringify(await registry.tools.dispatch(call,scope)),/未开放/)
-  registry.configure({groups:{conversations:true}});const abort=new AbortController();abort.abort();await assert.rejects(registry.tools.dispatch(call,{...scope,signal:abort.signal}))
-  await pool.query("ALTER TABLE conversation_sessions ADD COLUMN chat_type text; ALTER TABLE conversation_messages ADD COLUMN created_at timestamptz DEFAULT '2026-01-01T00:00:00Z'")
-  await pool.query("INSERT INTO conversation_sessions(id,user_id,title,source,summary,updated_at,chat_type) VALUES(5,$1,'群聊','im','','2026-01-01','group')",[owner])
-  await pool.query("INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content) VALUES(9,5,1,'user','最近 群私有')")
+  allowed=true;registry.configure({groups:{sessions:false}});assert.match(JSON.stringify(await registry.tools.dispatch(call,scope)),/未开放/)
+  registry.configure({groups:{sessions:true}});const abort=new AbortController();abort.abort();await assert.rejects(registry.tools.dispatch(call,{...scope,signal:abort.signal}))
+  await pool.query("ALTER TABLE agent_sessions ADD COLUMN chat_type text; UPDATE agent_messages SET created_at='2026-01-01T00:00:00Z'")
+  await pool.query("INSERT INTO agent_sessions(id,user_id,title,source,summary,updated_at,chat_type) VALUES(5,$1,'群聊','im','','2026-01-01','group')",[owner])
+  await pool.query("INSERT INTO agent_messages(id,session_id,message_seq,role,content) VALUES(9,5,1,'user','最近 群私有')")
   const history=createSqlRagSessionSource(core.db,'postgres')
   const actualPort=createAgentSessionSearchPort(core,{search:(ownerId,queries,mode,limit,signal)=>history(ownerId,{scope_type:'owner'},queries,mode,limit,signal)})
   const actualRegistry=createAgentToolRegistry({core,sessionSearch:actualPort,authorize:async()=>true})
-  const actual=await actualRegistry.tools.dispatch({id:'history',name:'search_conversations',input:{query:'最近'}},scope)
+  const actual=await actualRegistry.tools.dispatch({id:'history',name:'session_search',input:{query:'最近'}},scope)
   assert.match(JSON.stringify(actual),/最近用户/);assert.doesNotMatch(JSON.stringify(actual),/群私有|他人私有/)
   const foreignResults=await history(other,{scope_type:'owner'},['他人'],'OR',10)
   assert.equal(foreignResults[0]?.text,'他人私有')
   const rankedPort=createCoreAgentSessionSearchPort(core,{cut:text=>[text]})
   const rankedRegistry=createAgentToolRegistry({core,sessionSearch:rankedPort,authorize:async()=>true})
-  const rankedResult=await rankedRegistry.tools.dispatch({id:'ranked',name:'search_conversations',input:{query:'最近'}},scope)
+  const rankedResult=await rankedRegistry.tools.dispatch({id:'ranked',name:'session_search',input:{query:'最近'}},scope)
   assert.match(JSON.stringify(rankedResult),/原对话/);assert.match(JSON.stringify(rankedResult),/最近用户/);assert.doesNotMatch(JSON.stringify(rankedResult),/群私有|他人私有/)
  }finally{await core.close();await pool.end();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end()}
 })

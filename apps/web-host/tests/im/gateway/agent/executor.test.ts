@@ -20,12 +20,12 @@ async function fixture(work:(f:Fixture)=>Promise<void>){
   await admin.query(`CREATE SCHEMA "${schema}"`)
   await pool.query(`CREATE TABLE users(id uuid, is_active boolean, account_status text, security_version integer);
    CREATE TABLE user_preferences(user_id uuid, data_json jsonb);
-   CREATE TABLE conversation_sessions(id integer,user_id uuid,workspace_id integer,source text DEFAULT 'qq');
+   CREATE TABLE agent_sessions(id integer,user_id uuid,workspace_id integer,source text DEFAULT 'qq');
    CREATE TABLE filesystem_authorization_grants(user_id uuid,subject_type text,subject_id varchar(64),scope text,permission text,revoked_at timestamptz,expires_at timestamptz);
    CREATE TABLE workspaces(id integer,user_id uuid,name text,kind text,project_id integer,directory_id integer,enabled boolean);
    CREATE TABLE workspace_directories(id integer,user_id uuid,name text,directory_name text,is_default boolean,deleted_at timestamptz);`)
   await pool.query("INSERT INTO users VALUES($1,true,'active',1)",[c.identity.ownerId])
-  await pool.query('INSERT INTO conversation_sessions VALUES(91,$1,1)',[c.identity.ownerId])
+  await pool.query('INSERT INTO agent_sessions VALUES(91,$1,1)',[c.identity.ownerId])
   await pool.query("INSERT INTO workspaces VALUES(1,$1,'合成工作区','directory',NULL,1,true)",[c.identity.ownerId])
   await pool.query("INSERT INTO workspace_directories VALUES(1,$1,'合成工作区','synthetic',true,NULL)",[c.identity.ownerId])
   for(const key of ['workspace/synthetic','个人文件','项目文件'])await mkdir(join(root,c.identity.ownerId,key),{recursive:true})

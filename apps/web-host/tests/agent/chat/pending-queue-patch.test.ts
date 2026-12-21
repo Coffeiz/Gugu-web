@@ -211,8 +211,8 @@ test('PostgreSQL patch 合并时保留 claim lease，删除最后一项则移除
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 3 })
   try {
     await pool.query(`
-      CREATE TABLE conversation_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL);
-      CREATE TABLE conversation_pending_queues (
+      CREATE TABLE agent_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL);
+      CREATE TABLE agent_pending_queues (
         id serial PRIMARY KEY, user_id uuid NOT NULL, queue_id varchar(64) NOT NULL,
         session_id integer, items jsonb NOT NULL, updated_at timestamptz NOT NULL,
         UNIQUE(user_id, queue_id)
@@ -220,14 +220,14 @@ test('PostgreSQL patch 合并时保留 claim lease，删除最后一项则移除
     `)
     const owner = randomUUID()
     const otherOwner = randomUUID()
-    await pool.query('INSERT INTO conversation_sessions VALUES (3,$1),(4,$2)', [owner, otherOwner])
+    await pool.query('INSERT INTO agent_sessions VALUES (3,$1),(4,$2)', [owner, otherOwner])
     const patch = createPostgresAgentPendingQueuePatch(pool)
     await assert.rejects(patch(owner, 'session-4', 4, [{ key: 1, text: '越权' }], []), AgentPendingQueueSessionNotFoundError)
     await assert.rejects(patch(owner, 'wrong-queue', 3, [{ key: 1, text: '错队列' }], []), AgentPendingQueueConflictError)
-    await pool.query("INSERT INTO conversation_pending_queues(user_id,queue_id,session_id,items,updated_at) VALUES ($1,'session-3',3,$2::jsonb,now())", [owner, JSON.stringify([{ key: 4, text: '原正文', _claim_token: 'lease', _claim_until: 500 }])])
+    await pool.query("INSERT INTO agent_pending_queues(user_id,queue_id,session_id,items,updated_at) VALUES ($1,'session-3',3,$2::jsonb,now())", [owner, JSON.stringify([{ key: 4, text: '原正文', _claim_token: 'lease', _claim_until: 500 }])])
     await patch(owner, 'session-3', 3, [{ key: 4, text: '更新正文' }], [])
     const { rows: [row] } = await pool.query<{ items: Array<Record<string, unknown>> }>(
-      'SELECT items FROM conversation_pending_queues WHERE user_id=$1 AND queue_id=$2', [owner, 'session-3'],
+      'SELECT items FROM agent_pending_queues WHERE user_id=$1 AND queue_id=$2', [owner, 'session-3'],
     )
     assert.deepEqual(row!.items, [{ key: 4, text: '更新正文', attachments: [], references: [], _claim_token: 'lease', _claim_until: 500 }])
     await Promise.all([
@@ -235,14 +235,14 @@ test('PostgreSQL patch 合并时保留 claim lease，删除最后一项则移除
       patch(owner, 'session-3', 3, [{ key: 8, text: '并发 B' }], []),
     ])
     const { rows: [concurrent] } = await pool.query<{ items: Array<Record<string, unknown>> }>(
-      'SELECT items FROM conversation_pending_queues WHERE user_id=$1 AND queue_id=$2', [owner, 'session-3'],
+      'SELECT items FROM agent_pending_queues WHERE user_id=$1 AND queue_id=$2', [owner, 'session-3'],
     )
     assert.deepEqual(concurrent!.items.map((item) => item.key), [4, 7, 8])
     await patch(owner, 'session-3', 3, [], [4])
     await patch(owner, 'session-3', 3, [], [7, 8])
-    assert.equal((await pool.query('SELECT 1 FROM conversation_pending_queues WHERE user_id=$1', [owner])).rowCount, 0)
+    assert.equal((await pool.query('SELECT 1 FROM agent_pending_queues WHERE user_id=$1', [owner])).rowCount, 0)
     await patch(owner, 'session-3', 3, [], [])
-    assert.equal((await pool.query('SELECT 1 FROM conversation_pending_queues WHERE user_id=$1', [owner])).rowCount, 0)
+    assert.equal((await pool.query('SELECT 1 FROM agent_pending_queues WHERE user_id=$1', [owner])).rowCount, 0)
   } finally {
     await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`).catch(() => undefined)
@@ -258,7 +258,7 @@ test('PostgreSQL PUT 只改动当前 owner 的草稿并支持空列表删除', {
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 3 })
   try {
-    await pool.query(`CREATE TABLE conversation_pending_queues (
+    await pool.query(`CREATE TABLE agent_pending_queues (
       id serial PRIMARY KEY, user_id uuid NOT NULL, queue_id varchar(64) NOT NULL,
       session_id integer, items jsonb NOT NULL, updated_at timestamptz NOT NULL,
       UNIQUE(user_id, queue_id)
@@ -269,14 +269,14 @@ test('PostgreSQL PUT 只改动当前 owner 的草稿并支持空列表删除', {
     await replace(owner, 'draft-one', [{ key: 2, text: '新内容' }])
     await replace(otherOwner, 'draft-one', [{ key: 3, text: '另一用户' }])
     const result = await pool.query<{ user_id: string; session_id: number | null; items: unknown }>(
-      'SELECT user_id, session_id, items FROM conversation_pending_queues ORDER BY user_id',
+      'SELECT user_id, session_id, items FROM agent_pending_queues ORDER BY user_id',
     )
     assert.equal(result.rowCount, 2)
     assert.ok(result.rows.every((row) => row.session_id === null))
     assert.deepEqual(result.rows.find((row) => row.user_id === owner)?.items, [{ key: 2, text: '新内容', attachments: [], references: [] }])
     await replace(owner, 'draft-one', [])
-    assert.equal((await pool.query('SELECT 1 FROM conversation_pending_queues WHERE user_id=$1', [owner])).rowCount, 0)
-    assert.equal((await pool.query('SELECT 1 FROM conversation_pending_queues WHERE user_id=$1', [otherOwner])).rowCount, 1)
+    assert.equal((await pool.query('SELECT 1 FROM agent_pending_queues WHERE user_id=$1', [owner])).rowCount, 0)
+    assert.equal((await pool.query('SELECT 1 FROM agent_pending_queues WHERE user_id=$1', [otherOwner])).rowCount, 1)
   } finally {
     await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`).catch(() => undefined)

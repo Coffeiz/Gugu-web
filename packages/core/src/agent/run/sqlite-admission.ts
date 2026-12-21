@@ -58,9 +58,9 @@ function sessionScope(ownerId: string, session: number) {
 async function readSession(db: Kysely<Database>, owner: string, session: number) {
   // 旧版可能写入问候却遗漏更新会话序号，入队时以已提交消息补齐序号。
   return (await sql<SessionRow>`SELECT s.active_run_id, s.execution_state, s.session_context, s.chat_type, s.platform_user_id,
-    max(s.last_message_seq, coalesce((SELECT max(m.conversation_seq) FROM conversation_messages m
+    max(s.last_message_seq, coalesce((SELECT max(m.message_seq) FROM agent_messages m
       WHERE m.session_id=s.id), 0)) AS last_message_seq
-    FROM conversation_sessions s WHERE s.user_id=${owner} AND s.id=${session}
+    FROM agent_sessions s WHERE s.user_id=${owner} AND s.id=${session}
       AND (s.source IS NULL OR s.source='web')`.execute(db)).rows[0]
 }
 
@@ -98,11 +98,11 @@ export async function listActiveSqliteAgentRuns(db: Kysely<Database>, ownerId: s
   const filter = source === undefined ? sql`` : sql`AND s.source=${source}`
   const { rows } = await sql<{ session_id: number; run_id: string; source: string | null }>`
     SELECT a.session_id,a.run_id,s.source FROM agent_run_admissions a
-    JOIN conversation_sessions s ON s.id=a.session_id AND s.user_id=a.user_id AND s.active_run_id=a.run_id
+    JOIN agent_sessions s ON s.id=a.session_id AND s.user_id=a.user_id AND s.active_run_id=a.run_id
     WHERE a.user_id=${owner} ${filter}
     UNION
     SELECT c.session_id,c.run_id,s.source FROM agent_run_checkpoints c
-    JOIN conversation_sessions s ON s.id=c.session_id AND s.user_id=c.user_id
+    JOIN agent_sessions s ON s.id=c.session_id AND s.user_id=c.user_id
     WHERE c.user_id=${owner} AND c.status='waiting' ${filter}`.execute(db)
   return rows.map(row => ({ identity: { ownerId, sessionId: String(row.session_id), runId: row.run_id }, source: row.source }))
 }
@@ -113,7 +113,7 @@ export async function registerSqliteAgentRun(tx: Transaction<Database>, identity
   const { owner, session } = sessionScope(identity.ownerId, Number(identity.sessionId))
   await sql`INSERT INTO agent_run_admissions(user_id,session_id,run_id,user_message_id)
     VALUES(${owner},${session},${identity.runId},${userMessageId})`.execute(tx)
-  await sql`UPDATE conversation_sessions SET active_run_id=${identity.runId},execution_state='running',
+  await sql`UPDATE agent_sessions SET active_run_id=${identity.runId},execution_state='running',
     last_message_seq=max(last_message_seq,${sequence}),updated_at=${timestamp} WHERE id=${session} AND user_id=${owner}`.execute(tx)
 }
 
@@ -173,7 +173,7 @@ export function createSqliteAgentAdmission(
             || (sender.name !== undefined && (typeof sender.name !== 'string' || sender.name.length > 256))
             || (sender.botId !== undefined && (typeof sender.botId !== 'string' || !sender.botId || sender.botId.length > 128)))
             throw new CoreError('invalid_request', '群发言人资料无效')
-          const group = await sql`SELECT 1 FROM desktop_im_sessions im JOIN conversation_sessions s
+          const group = await sql`SELECT 1 FROM desktop_im_sessions im JOIN agent_sessions s
             ON s.id=im.session_id AND s.user_id=im.owner_id
             WHERE im.owner_id=${owner} AND im.session_id=${session} AND s.chat_type='group'`.execute(tx)
           if (!group.rows.length) throw new CoreError('invalid_request', '发言人资料仅适用于群会话')
@@ -190,7 +190,7 @@ export function createSqliteAgentAdmission(
         let passiveMessageId: number | undefined
         if (clientId != null) {
           const previous = (await sql<{ run_id: string | null; id: number; content: string; quoted_text: string | null; files: string | null; references_json: string | null; platform_user_id: string | null; platform_user_name: string | null }>`
-            SELECT a.run_id,m.id,m.content,m.quoted_text,m.files,m.references_json,m.platform_user_id,m.platform_user_name FROM conversation_messages m
+            SELECT a.run_id,m.id,m.content,m.quoted_text,m.files,m.references_json,m.platform_user_id,m.platform_user_name FROM agent_messages m
             LEFT JOIN agent_run_admissions a ON a.session_id=m.session_id AND a.user_id=${owner} AND a.user_message_id=m.id
             WHERE m.session_id=${session} AND m.client_message_id=${clientId}`.execute(tx)).rows[0]
           if (previous) {
@@ -203,7 +203,7 @@ export function createSqliteAgentAdmission(
             if (previous.run_id && (sameBody || legacyBody) && JSON.stringify(previousIds) === JSON.stringify(requestedIds)
               && JSON.stringify(previousReferences) === JSON.stringify(input.references ?? []))
               return { identity: { ownerId, sessionId: String(session), runId: previous.run_id }, userMessageId: previous.id, replay: true }
-            const sessionType = (await sql<{ chat_type: string | null }>`SELECT chat_type FROM conversation_sessions
+            const sessionType = (await sql<{ chat_type: string | null }>`SELECT chat_type FROM agent_sessions
               WHERE id=${session} AND user_id=${owner}`.execute(tx)).rows[0]?.chat_type
             if (input.resumePassiveMessage !== true || sessionType !== 'group' || previous.run_id
               || previous.content !== message || previous.quoted_text !== quotedText || previous.platform_user_id !== input.groupSender?.id
@@ -227,15 +227,15 @@ export function createSqliteAgentAdmission(
           throw new CoreError('invalid_request', '选区引用无效')
         const referencedText = await resolveDesktopChatReferences(tx, ownerId, references, message, undefined, false, undefined, options.skillDataRoot)
         const contentJson = referencedText === message ? null : JSON.stringify([{ type: 'text', text: referencedText }])
-        const { rows } = passiveMessageId === undefined ? await sql<{ id: number }>`INSERT INTO conversation_messages
-          (session_id,conversation_seq,role,content,quoted_text,client_message_id,references_json,content_json,created_at,platform_user_id,platform_user_name,platform_bot_user_id,im_mention_facts,im_platform_sent_ms,im_event_received_ms)
+        const { rows } = passiveMessageId === undefined ? await sql<{ id: number }>`INSERT INTO agent_messages
+          (session_id,message_seq,role,content,quoted_text,client_message_id,references_json,content_json,created_at,platform_user_id,platform_user_name,platform_bot_user_id,im_mention_facts,im_platform_sent_ms,im_event_received_ms)
           VALUES(${session},${sequence},'user',${message},${quotedText},${clientId ?? null},${references.length ? JSON.stringify(references) : null},${contentJson},${at},${sender?.id ?? null},${sender?.name ?? null},${sender?.botId ?? null},${mentionFacts},${platformSentMs},${eventReceivedMs}) RETURNING id`.execute(tx) : { rows: [{ id: passiveMessageId }] }
         const userMessageId = rows[0]!.id
         const files = await claimDesktopChatAttachments(tx, ownerId, userMessageId, input.attachments ?? [], session, clientId)
         if (!message && !quotedText && referencedText === message && !files.some(file => file.kind === 'text' || file.kind === 'image'
           || (file.kind === 'voice' && typeof file.transcript === 'string' && file.transcript.trim())))
           throw new CoreError('invalid_request', '此附件暂不能单独发送，请补充文字说明')
-        if (files.length) await sql`UPDATE conversation_messages SET files=${JSON.stringify(files)} WHERE id=${userMessageId} AND session_id=${session}`.execute(tx)
+        if (files.length) await sql`UPDATE agent_messages SET files=${JSON.stringify(files)} WHERE id=${userMessageId} AND session_id=${session}`.execute(tx)
         await registerSqliteAgentRun(tx, identity, userMessageId, sequence, at)
         const context = readAgentSessionContext(current.session_context, 'sqlite')
         const command = parseAgentCommand(message)
@@ -243,7 +243,7 @@ export function createSqliteAgentAdmission(
           && parseAgentGoalArgument(command.argument) === 'create'
           && (current.chat_type !== 'group' || sender?.id === current.platform_user_id)) {
           Object.assign(context, { goal_text: command.argument, goal_mode: true, goal_status: 'active' })
-          await sql`UPDATE conversation_sessions SET session_context=${JSON.stringify(context)}
+          await sql`UPDATE agent_sessions SET session_context=${JSON.stringify(context)}
             WHERE id=${session} AND user_id=${owner}`.execute(tx)
         }
         if (key) await writeAgentChatReceipt(tx, key, { sessionId: session, userMessageId, runId: identity.runId })
@@ -264,7 +264,7 @@ export function createSqliteAgentAdmission(
         // 等待子代理的运行已经归还会话执行位，取消必须仍能命中它；
         // 只有已终态的运行才视为结束。
         const { rows } = await sql`INSERT INTO agent_run_controls(user_id,session_id,run_id,cancel_requested)
-          SELECT user_id,id,${runId},1 FROM conversation_sessions
+          SELECT user_id,id,${runId},1 FROM agent_sessions
           WHERE user_id=${owner} AND id=${session} AND (active_run_id=${runId}
             OR NOT EXISTS(SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=${owner} AND c.session_id=${session}
               AND c.run_id=${runId} AND c.status IN (${sql.join([...terminalRunStates].map(status => sql`${status}`))})))
@@ -276,7 +276,7 @@ export function createSqliteAgentAdmission(
     async active(ownerId: string, sessionId: number, runId?: string) {
       const { owner, session } = sessionScope(ownerId, sessionId)
       const { rows: [current] } = await sql<Pick<SessionRow, 'active_run_id' | 'execution_state'>>`
-        SELECT active_run_id,execution_state FROM conversation_sessions
+        SELECT active_run_id,execution_state FROM agent_sessions
         WHERE user_id=${owner} AND id=${session} AND (source IS NULL OR source='web')`.execute(db)
       if (!current) return null
       if (runId !== undefined) {

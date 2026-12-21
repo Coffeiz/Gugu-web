@@ -64,7 +64,7 @@ test('授权申请、确认、撤销在 owner 隔离的 PostgreSQL 事务中写�
 
   try {
     await pool.query(`
-      CREATE TABLE conversation_sessions (
+      CREATE TABLE agent_sessions (
         id integer PRIMARY KEY, user_id uuid NOT NULL, title varchar(300)
       );
       CREATE TABLE filesystem_authorization_grants (
@@ -90,7 +90,7 @@ test('授权申请、确认、撤销在 owner 隔离的 PostgreSQL 事务中写�
       );
     `)
     await pool.query(
-      `INSERT INTO conversation_sessions (id, user_id, title) VALUES
+      `INSERT INTO agent_sessions (id, user_id, title) VALUES
        (42, $1, '合成授权会话'), (43, $2, '其他用户会话')`, [ownerId, otherOwnerId],
     )
     const operations = createAgentSessionFilesystemAuthorization(pool, confirmationPort(), runtime)
@@ -163,7 +163,7 @@ test('功能关闭时拒绝申请，但仍允许撤销已有会话权限', async
   const ownerId = randomUUID()
   try {
     await pool.query(`
-      CREATE TABLE conversation_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL, title varchar(300));
+      CREATE TABLE agent_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL, title varchar(300));
       CREATE TABLE filesystem_authorization_grants (
         id serial PRIMARY KEY, user_id uuid NOT NULL, subject_type varchar(24) NOT NULL,
         subject_id varchar(64) NOT NULL, scope varchar(32) NOT NULL, permission varchar(32) NOT NULL,
@@ -183,7 +183,7 @@ test('功能关闭时拒绝申请，但仍允许撤销已有会话权限', async
         pty_rows integer, closed_at timestamptz, updated_at timestamptz NOT NULL
       );
     `)
-    await pool.query('INSERT INTO conversation_sessions (id,user_id,title) VALUES (42,$1,\'会话\')', [ownerId])
+    await pool.query('INSERT INTO agent_sessions (id,user_id,title) VALUES (42,$1,\'会话\')', [ownerId])
     const confirmations = confirmationPort()
     const operations = createAgentSessionFilesystemAuthorization(pool, confirmations, {
       enabled: () => false,

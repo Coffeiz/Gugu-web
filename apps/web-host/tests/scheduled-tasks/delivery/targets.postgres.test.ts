@@ -13,9 +13,9 @@ test('投递目标按用户和启用的 Bot 隔离，并优先保留最近群会
   const owner = randomUUID(), other = randomUUID()
   try {
     await pool.query(`CREATE TABLE user_bots(id integer,user_id uuid,platform text,enabled boolean,owner_platform_user_id text);
-      CREATE TABLE conversation_sessions(id integer,user_id uuid,source text,chat_type text,chat_id text,title text,bot_id text)`)
+      CREATE TABLE agent_sessions(id integer,user_id uuid,source text,chat_type text,chat_id text,title text,bot_id text)`)
     await pool.query(`INSERT INTO user_bots VALUES(1,$1,'qq',true,NULL),(2,$1,'feishu',false,'x'),(3,$2,'qq',true,'other')`, [owner, other])
-    await pool.query(`INSERT INTO conversation_sessions VALUES
+    await pool.query(`INSERT INTO agent_sessions VALUES
       (1,$1,'qq','group','a','旧名称','1'),(2,$1,'qq','group','a','新名称','1'),
       (3,$1,'qq','group','b',NULL,'9'),(4,$2,'qq','group','secret','不应出现','3'),
       (5,$1,'qq','c2c','private','私聊','1'),(6,$1,'qq','group',NULL,'空','1')`, [owner, other])

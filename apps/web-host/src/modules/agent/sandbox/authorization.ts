@@ -63,7 +63,7 @@ async function findOwnedSession(
   lock = false,
 ): Promise<SessionRow | null> {
   const result = await queryable.query<SessionRow>(
-    `SELECT id, title FROM conversation_sessions
+    `SELECT id, title FROM agent_sessions
      WHERE id = $1 AND user_id = $2${lock ? ' FOR UPDATE' : ''}`,
     [sessionId, ownerId],
   )

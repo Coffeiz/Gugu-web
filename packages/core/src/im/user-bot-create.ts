@@ -28,7 +28,7 @@ export function insertQqBot<DB>(tx:Kysely<DB>|Transaction<DB>,owner:string,input
 /** 渠道快照失效独立提交，保留旧正文与哈希，下一轮重建。 */
 export async function invalidateOwnerImSnapshots<DB>(db:Kysely<DB>,ownerId:string):Promise<number>{
  const owner=dataContext(ownerId).ownerId
- const result=await sql<{id:number}>`UPDATE conversation_sessions SET snapshot_expires_at=clock_timestamp(),context_epoch=COALESCE(context_epoch,0)+1 WHERE user_id=${owner} AND source IN ('feishu','qq','wechat','telegram') RETURNING id`.execute(db)
+ const result=await sql<{id:number}>`UPDATE agent_sessions SET snapshot_expires_at=clock_timestamp(),context_epoch=COALESCE(context_epoch,0)+1 WHERE user_id=${owner} AND source IN ('feishu','qq','wechat','telegram') RETURNING id`.execute(db)
  return result.rows.length
 }
 /** 创建 QQ 凭据并在提交后失效 owner IM 快照、通知现有 live 消费者。 */

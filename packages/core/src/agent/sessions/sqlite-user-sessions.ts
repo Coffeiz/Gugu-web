@@ -11,8 +11,8 @@ export function sqliteUserSessionFilter(owner: string) {
   AND NOT (
     s.source IS 'web' AND s.title IS '内部搜索任务' AND s.title_locked IS 1
     AND EXISTS (
-      SELECT 1 FROM conversation_messages AS seed
-      WHERE seed.session_id=s.id AND seed.conversation_seq=1
+      SELECT 1 FROM agent_messages AS seed
+      WHERE seed.session_id=s.id AND seed.message_seq=1
         AND seed.role='user' AND seed.content='子 Agent 委派'
     )
     AND COALESCE(s.id IN (

@@ -48,16 +48,16 @@ export function createPostgresAgentImMemoryContextReader(pool: Pick<Pool, 'query
     }
     const result = await pool.query<ImContextRow>(`SELECT s.source AS platform,s.chat_type,s.chat_id,
         b.bot_platform_user_id AS channel_id,b.owner_platform_user_id,m.platform_user_id,m.id::text AS inbound_message_id
-      FROM conversation_sessions s
+      FROM agent_sessions s
       LEFT JOIN LATERAL (
         SELECT bot_platform_user_id,owner_platform_user_id FROM user_bots
         WHERE user_id=s.user_id AND platform=s.source AND id::text=s.bot_id
         ORDER BY id LIMIT 1
       ) b ON TRUE
       LEFT JOIN LATERAL (
-        SELECT id,platform_user_id FROM conversation_messages
+        SELECT id,platform_user_id FROM agent_messages
         WHERE session_id=s.id AND role='user' AND (run_id=$3 OR run_id IS NULL)
-        ORDER BY conversation_seq DESC,id DESC LIMIT 1
+        ORDER BY message_seq DESC,id DESC LIMIT 1
       ) m ON TRUE
       WHERE s.user_id=$1 AND s.id=$2 AND s.active_run_id=$3`, [ownerId, identity.sessionId, identity.runId])
     signal.throwIfAborted()

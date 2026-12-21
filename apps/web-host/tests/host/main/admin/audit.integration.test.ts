@@ -146,7 +146,7 @@ test('生产Host鉴权后执行审计、通知历史、用户设置与引导重�
         assert.deepEqual(summary.json(),{total_scopes:1,groups:1,members:0,total_entries:0,pending_jobs:0,needs_maintenance:1,failed_jobs:0,platforms:[{platform:'qq',scopes:1,groups:1,members:0,entries:0}]})
         assert.doesNotMatch(summary.body,/private-|00000000/)
       }
-      await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES(991,$1),(992,$2)',[userId,foreignPromptOwner])
+      await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES(991,$1),(992,$2)',[userId,foreignPromptOwner])
       const secretServerId=randomUUID()
       await insertTestMcpServer(pool,userId,secretServerId)
       const secretSchema={secret_fields:[{name:'key',type:'secret'}],context:{secret_target:{kind:'mcp_credentials',server_id:secretServerId}}}
@@ -164,7 +164,7 @@ test('生产Host鉴权后执行审计、通知历史、用户设置与引导重�
       assert.deepEqual(waited,{kind:'form',status:'cancelled',prompt_id:991,option_id:'cancel',value:null,text:'已取消凭据输入'})
 
       await pool.query("INSERT INTO user_provider_credentials(user_id,provider,api_format,capability,encrypted_value,nonce,encrypted_data_key,key_version,base_url,model,image,video,audio,image_detail,enabled,created_at,updated_at) VALUES($1,'synthetic','openai','llm','synthetic','synthetic','synthetic',1,'','synthetic',false,false,false,'auto',true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",[userId])
-      await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES(1,$1)',[userId])
+      await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES(1,$1)',[userId])
       await pool.query("INSERT INTO provider_reasoning_states(user_id,session_id,provider,api_format,model_id,reasoning_persistence,config_digest,reasoning_config_digest,source_run_id,state_kind,encrypted_payload,payload_nonce,encrypted_data_key,payload_digest,created_at,last_used_at,expires_at,updated_at) VALUES($1,1,'synthetic','openai','synthetic','continuation','synthetic','synthetic','synthetic','synthetic','synthetic','synthetic','synthetic','synthetic',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+interval '1 hour',CURRENT_TIMESTAMP)",[userId])
       await writeFile(overridePath,JSON.stringify({byok:{enabled:false},ai:{deployment_mode:'cloud'}}))
       const disabledByok = await host.app.inject({method:'DELETE',url:'/api/v1/byok/1',headers:{authorization:`Bearer ${userToken}`}})

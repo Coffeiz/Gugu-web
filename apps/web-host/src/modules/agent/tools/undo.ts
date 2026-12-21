@@ -23,7 +23,7 @@ export function createWebAgentUndoLastActionPort(options: WebAgentUndoLastAction
     core: options.core, identity: expected, undoContextId: undoContext,
     async active(_input, signal) {
       signal.throwIfAborted()
-      const result = await options.pool.query(`SELECT 1 FROM conversation_sessions s
+      const result = await options.pool.query(`SELECT 1 FROM agent_sessions s
         JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
         WHERE s.user_id=$1 AND s.id=$2 AND s.active_run_id=$3 AND d.run_id=$3 AND d.state='selected'
           AND d.token=$4 AND d.fence=$5 AND d.lease_expires_at>clock_timestamp()`,

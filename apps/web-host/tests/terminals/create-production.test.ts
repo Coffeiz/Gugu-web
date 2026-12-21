@@ -20,9 +20,9 @@ test('createApp authenticated POST commits the Core terminal record and publishe
     network_profile TEXT NOT NULL,last_sequence INTEGER NOT NULL,output_chars INTEGER NOT NULL,
     pty_pid INTEGER,pty_sandbox_id TEXT,pty_cols INTEGER,pty_rows INTEGER,
     created_at TEXT NOT NULL,updated_at TEXT NOT NULL,closed_at TEXT
-  ); CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
+  ); CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
   CREATE TABLE workspaces(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL,enabled INTEGER NOT NULL);
-  INSERT INTO conversation_sessions VALUES(71,'${owner}'); INSERT INTO workspaces VALUES(41,'${owner}',1);`)
+  INSERT INTO agent_sessions VALUES(71,'${owner}'); INSERT INTO workspaces VALUES(41,'${owner}',1);`)
   const events: unknown[] = []
   const creator = createPostgresTerminalCreator({
     pool: { async query(_query: string, values: string[]) { assert.equal(values[0], owner); return { rows: [{ data_json: { shell_enabled: true } }] } } } as never,

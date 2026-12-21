@@ -183,12 +183,12 @@ await pool.query(`
     await pool.query(`${tablesSql('postgres').receipts};
       CREATE TABLE project_undo_journals(id uuid PRIMARY KEY,user_id uuid,operation_id varchar(64),before_status varchar(16),
         after_status varchar(16),moves json,created_at timestamptz,UNIQUE(user_id,operation_id));
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz)`)
     const identity = { ownerId, sessionId: '1', runId: 'synthetic-project-delete' }
     const lease = { identity, token: 'synthetic-lease', fence: 1, mode: 'start' as const, cancelRequested: false,
       input: { userMessageId: 1, locale: null, origin: null, accessVersion: 'a'.repeat(64), v: 2 as const, source: 'web' as const } }
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1,$2)', [ownerId, identity.runId])
+    await pool.query('INSERT INTO agent_sessions VALUES (1,$1,$2)', [ownerId, identity.runId])
     await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,1,$2,'selected',$3,1,CURRENT_TIMESTAMP+interval '5 minutes')", [ownerId, identity.runId, lease.token])
     const originalKey = `${ownerId}/项目文件/2026/11/PG 回归项目 #${projectId}/文档/计划.md`
     await mkdir(path.dirname(path.join(root, originalKey)), { recursive: true })

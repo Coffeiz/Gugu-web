@@ -147,7 +147,7 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
       const cleanupAttachments=createPostgresChatAttachmentDraftDeletePorts(options.pool,options.storageRoot,{strictCleanup:true})
       const pendingAskForRetention=async(client:PoolClient,ownerId:string,sessionId:number,signal:AbortSignal):Promise<'clear'|'pending'|'unknown'>=>{
           signal.throwIfAborted()
-          const rows=(await client.query('SELECT source,bot_id,chat_id,chat_type FROM conversation_sessions WHERE user_id=$1 AND id=$2',[ownerId,sessionId])).rows
+          const rows=(await client.query('SELECT source,bot_id,chat_id,chat_type FROM agent_sessions WHERE user_id=$1 AND id=$2',[ownerId,sessionId])).rows
           if(rows.length!==1)return 'unknown'
           const row=rows[0]!
           if(row.chat_type!=='group'&&row.chat_id===null)return 'clear'

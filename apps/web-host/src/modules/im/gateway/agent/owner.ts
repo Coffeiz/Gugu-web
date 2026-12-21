@@ -29,7 +29,7 @@ export function createImOwnerSessions(options:{pool:Pick<Pool,'connect'|'query'>
   async readLocked(client:PoolClient,binding:NodeImBotBinding,payload:Payload):Promise<number|null>{
    const actor=await owner(client,binding,payload)
    if(!actor)return null
-   const rows=(await client.query(`SELECT s.id FROM gugu_im_owner_sessions b JOIN conversation_sessions s ON s.id=b.session_id AND s.user_id=b.user_id
+   const rows=(await client.query(`SELECT s.id FROM gugu_im_owner_sessions b JOIN agent_sessions s ON s.id=b.session_id AND s.user_id=b.user_id
     WHERE b.user_id=$1 AND b.scope_hash=$2 AND b.expires_at>clock_timestamp()
      AND (s.source='web' OR s.source IS NULL) AND s.chat_id IS NULL AND (s.chat_type='c2c' OR s.chat_type IS NULL)`,[actor.ownerId,hash(actor)])).rows
    if(rows.length>1)throw invalid()
@@ -40,7 +40,7 @@ export function createImOwnerSessions(options:{pool:Pick<Pool,'connect'|'query'>
    const actor=await owner(client,binding,payload)
    if(!actor)return
    await client.query(`UPDATE gugu_im_owner_sessions b SET expires_at=clock_timestamp()+interval '12 hours'
-    FROM conversation_sessions s WHERE b.user_id=$1 AND b.scope_hash=$2 AND b.session_id=$3 AND s.id=b.session_id AND s.user_id=b.user_id
+    FROM agent_sessions s WHERE b.user_id=$1 AND b.scope_hash=$2 AND b.session_id=$3 AND s.id=b.session_id AND s.user_id=b.user_id
      AND (s.source='web' OR s.source IS NULL) AND s.chat_id IS NULL AND (s.chat_type='c2c' OR s.chat_type IS NULL)`,[actor.ownerId,hash(actor),sessionId])
   },
   tool(input:{lease:AgentDispatchLease;actor:ImActor;payload:Payload;messageIds:readonly string[];authorize():Promise<boolean>}):ImOwnerSessionBindPort{
@@ -59,7 +59,7 @@ export function createImOwnerSessions(options:{pool:Pick<Pool,'connect'|'query'>
     await client.query(`SELECT b.id FROM user_bots b JOIN users u ON u.id=b.user_id WHERE b.user_id=$1 AND b.id=$2::integer FOR SHARE OF b,u`,[actor.ownerId,actor.botId])
     const current=await owner(client,binding,payload)
     if(!current||hash(current)!==scopeHash)throw invalid()
-    const rows=(await client.query(`SELECT d.nonce,d.payload FROM agent_run_dispatch d JOIN conversation_sessions s ON s.user_id=d.user_id AND s.id=d.session_id
+    const rows=(await client.query(`SELECT d.nonce,d.payload FROM agent_run_dispatch d JOIN agent_sessions s ON s.user_id=d.user_id AND s.id=d.session_id
      WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3 AND s.active_run_id=$3 AND d.state='selected' AND d.cancel_requested IS FALSE
       AND d.token=$4 AND d.fence=$5 AND d.lease_expires_at>clock_timestamp() FOR SHARE OF d,s`,[identity.ownerId,identity.sessionId,identity.runId,lease.token,lease.fence])).rows
     if(rows.length!==1||stableJson(decryptAgentDispatchInput(options.secretKey,identity,rows[0]!.nonce,rows[0]!.payload))!==stableJson(lease.input))throw invalid()
@@ -81,7 +81,7 @@ export function createImOwnerSessions(options:{pool:Pick<Pool,'connect'|'query'>
        // 同一scope串行写；已完成工具调用重放只读收据，不能覆写后来更新的绑定。
        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`im-owner-session:${scopeHash}`])
        const old=await receipt(client,value);if(old)return old
-       const target=await client.query(`SELECT id FROM conversation_sessions WHERE user_id=$1 AND id=$2 AND (source='web' OR source IS NULL)
+       const target=await client.query(`SELECT id FROM agent_sessions WHERE user_id=$1 AND id=$2 AND (source='web' OR source IS NULL)
         AND chat_id IS NULL AND (chat_type='c2c' OR chat_type IS NULL) FOR KEY SHARE`,[actor.ownerId,value.sessionId])
        const status=target.rows.length===1?'bound':'denied'
        if(status==='bound')await client.query(`INSERT INTO gugu_im_owner_sessions(user_id,scope_hash,session_id,expires_at) VALUES($1,$2,$3,clock_timestamp()+interval '12 hours')

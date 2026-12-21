@@ -59,7 +59,7 @@ export const BUILTIN_AGENT_TOOL_STATE_LABELS: Readonly<Record<string, string>> =
   note_search: '搜索思维笔记',
   note_undo: '撤销刚才的咕咕记录',
   note_update: '更新思维笔记',
-  read_conversation: '读历史对话',
+
   read_knowledge: '读取知识',
   remember: '记住',
   remove_stage: '删除阶段',
@@ -67,7 +67,7 @@ export const BUILTIN_AGENT_TOOL_STATE_LABELS: Readonly<Record<string, string>> =
   restore_file: '还原文件',
   restore_folder: '还原文件夹',
   save_knowledge: '保存知识',
-  search_conversations: '搜历史对话',
+  session_search: '搜历史对话',
   session_list: '列出会话',
   session_read: '读取会话消息',
   session_send: '发送咕咕消息',

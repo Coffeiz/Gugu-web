@@ -105,12 +105,12 @@ async function fixture() {
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean,
         group_requires_at boolean,group_read_enabled boolean,group_attention_mode text,group_attention_config_version integer,name text);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,im_event_received_ms bigint,conversation_seq bigint,content_json jsonb);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,im_event_received_ms bigint,message_seq bigint,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,platform text,bot_id varchar(128),chat_type text,session_id integer,message_id integer,sealed_payload jsonb);`)
     await pool.query(`INSERT INTO users VALUES($1,true,'active');`, [scope.ownerId])
     await pool.query(`INSERT INTO user_bots VALUES(42,$1,'qq',true,true,NULL,false,false,'natural',0,'合成咕咕')`, [scope.ownerId])
-    await pool.query(`INSERT INTO conversation_sessions VALUES(1,$1,'qq','42','group',$2),(2,$1,'qq','42','group','other-group')`, [scope.ownerId, scope.groupId])
+    await pool.query(`INSERT INTO agent_sessions VALUES(1,$1,'qq','42','group',$2),(2,$1,'qq','42','group','other-group')`, [scope.ownerId, scope.groupId])
     const keys = nodeImAttentionKeys(binding, scope.groupId)
     // 模拟由真实Node inbox在更早时刻建立的覆盖marker；正文仍经过正式密封/解析。
     await redis.sendCommand(['EVAL', "redis.call('SET',KEYS[1],ARGV[1],'EX',1800); return 1", '1', keys.start, String(now - 700_000)])
@@ -119,7 +119,7 @@ async function fixture() {
     const runtime = createPostgresImAttentionRuntime({ pool, snapshot, pending, now: () => now })
     return { scope, binding, secretKey, envelope, pool, redis, payload, pending, snapshot, runtime, now: () => now, advance: (ms: number) => { now += ms },
       async add(p: Record<string, unknown>, at: number, id = 1, sessionId = 1) {
-        await pool.query('INSERT INTO conversation_messages VALUES($1,$2,\'user\',$3,$4)', [id, sessionId, at, id])
+        await pool.query('INSERT INTO agent_messages VALUES($1,$2,\'user\',$3,$4)', [id, sessionId, at, id])
         await pool.query('INSERT INTO gugu_im_inbound_receipts VALUES($1,$2,$3,\'group\',$4,$5,$6::jsonb)', [scope.ownerId, scope.platform, scope.botId, sessionId, id, JSON.stringify(envelope.seal(binding, p))])
       },
       async stream(p: Record<string, unknown>, eventId: string) {

@@ -56,7 +56,7 @@ async function fixture(ownerPrivate = false, mixed = false, member = false, data
           scope_type: values[3], scope_id: values[3] === 'group' ? group : `${group}:member-a` })))
       }
       assert.deepEqual(values.slice(0, 3), [owner, identity.sessionId, identity.runId])
-      if (statement.startsWith('SELECT 1 FROM conversation_sessions')) {
+      if (statement.startsWith('SELECT 1 FROM agent_sessions')) {
         assert.deepEqual(values.slice(3), ['synthetic-lease', 1]); return result(state.active ? [{}] : [])
       }
       if (statement.startsWith('SELECT active_run_id,context_epoch')) return result(state.active ? [{ active_run_id: identity.runId, context_epoch: 1, session_context: state.snapshot }] : [])
@@ -72,12 +72,12 @@ async function fixture(ownerPrivate = false, mixed = false, member = false, data
         CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,owner_platform_user_id text,
           group_allowed_tools json,group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean,
           group_memory_enabled boolean,member_memory_enabled boolean);
-        CREATE TABLE conversation_sessions(user_id uuid,id integer,active_run_id text,context_epoch integer,session_context jsonb);
+        CREATE TABLE agent_sessions(user_id uuid,id integer,active_run_id text,context_epoch integer,session_context jsonb);
         CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);
         CREATE TABLE memory_reflection_cursors(id serial,owner_user_id uuid,platform text,bot_id text,scope_type text,scope_id text);`)
       await actual.query(`INSERT INTO users VALUES($1,true,'active')`, [owner])
       await actual.query(`INSERT INTO user_bots VALUES(7,$1,'telegram',true,'synthetic-owner','[]',false,true,NULL,true,true)`, [owner])
-      await actual.query(`INSERT INTO conversation_sessions VALUES($1,17,$2,1,$3)`, [owner, identity.runId, JSON.stringify(state.snapshot)])
+      await actual.query(`INSERT INTO agent_sessions VALUES($1,17,$2,1,$3)`, [owner, identity.runId, JSON.stringify(state.snapshot)])
       await actual.query(`INSERT INTO agent_run_dispatch VALUES($1,17,$2,'selected','synthetic-lease',1,clock_timestamp()+interval '1 hour')`, [owner, identity.runId])
       await actual.query(`INSERT INTO memory_reflection_cursors(owner_user_id,platform,bot_id,scope_type,scope_id)
         VALUES($1,'telegram','7','group','group-a'),($1,'telegram','7','group','group-b')`, [owner])
@@ -183,9 +183,9 @@ test('隔离PostgreSQL实际授权/租约/游标/快照与正式Core文件检索
     await f.pool.query(`UPDATE user_bots SET group_memory_enabled=true,group_chat_enabled=false`)
     await assert.rejects(f.port.search(f.identity, query, signal()), /IM 记忆搜索未授权/u)
     await f.pool.query(`UPDATE user_bots SET group_chat_enabled=true`)
-    await f.pool.query(`UPDATE conversation_sessions SET session_context='{"snapshot_context":"缺少版本"}'`)
+    await f.pool.query(`UPDATE agent_sessions SET session_context='{"snapshot_context":"缺少版本"}'`)
     await assert.rejects(f.port.search(f.identity, query, signal()), /IM 记忆搜索未授权/u)
-    await f.pool.query(`UPDATE conversation_sessions SET session_context=$1`, [JSON.stringify(f.state.snapshot)])
+    await f.pool.query(`UPDATE agent_sessions SET session_context=$1`, [JSON.stringify(f.state.snapshot)])
     await f.pool.query(`UPDATE users SET is_active=false`)
     await assert.rejects(f.port.search(f.identity, query, signal()), /IM 记忆搜索未授权/u)
   } finally { await f.close() }

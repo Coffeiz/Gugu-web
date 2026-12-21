@@ -412,8 +412,8 @@ test('真实PG加密projection+真实QQ HTTP适配：重建保持stream/index/se
  const {Pool}=await import('pg'),admin=new Pool({connectionString:url}),schema=`im_qq_stream_${randomUUID().replaceAll('-','')}`
  const pool:Pool=new Pool({connectionString:url,options:`-c search_path=${schema}`}),p=platform();let time=1000
  try{
-  await admin.query(`CREATE SCHEMA "${schema}"`);await pool.query('CREATE TABLE users(id uuid PRIMARY KEY);CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid)')
-  await pool.query('INSERT INTO users VALUES($1)',[identity.ownerId]);await pool.query('INSERT INTO conversation_sessions VALUES(1,$1)',[identity.ownerId])
+  await admin.query(`CREATE SCHEMA "${schema}"`);await pool.query('CREATE TABLE users(id uuid PRIMARY KEY);CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid)')
+  await pool.query('INSERT INTO users VALUES($1)',[identity.ownerId]);await pool.query('INSERT INTO agent_sessions VALUES(1,$1)',[identity.ownerId])
   await pool.query(imGatewaySql.delivery)
   const send=(e:RunEvent)=>withPostgresImDeliveryStore(pool,identity,async receipts=>createPersistentQqProjection({identity,target,policyVersion:'v1',receipts,sender:p.sender,authorize:p.authorize,now:()=>time,
    acceptedEvidence:{scope:{ownerId:identity.ownerId,platform:'qq',botId:'7',chatType:'c2c',chatId:null,platformUserId:target.id},recipient:target.id,async source(){return{sourceEventIds:['100-1'],sourceMessageIds:['inbound'],sourceEventIdsComplete:true}}}}).project({identity,event:e,deliveryId:`d${e.sequence}`}),{secretKey,platform:'qq'})

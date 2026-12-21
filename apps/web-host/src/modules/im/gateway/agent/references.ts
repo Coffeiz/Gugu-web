@@ -71,9 +71,9 @@ export function createImContextReferenceCodec(options: {
       }
       mark('scan_references')
       // 私聊可能绑定Web会话；由正式入站收据证明本Run的Bot/平台/sender，不能只信session.source。
-      const owned = await options.pool.query(`SELECT 1 FROM conversation_sessions s
+      const owned = await options.pool.query(`SELECT 1 FROM agent_sessions s
         WHERE s.user_id=$1 AND s.id=$2 AND EXISTS (
-          SELECT 1 FROM gugu_im_inbound_receipts r JOIN conversation_messages m ON m.id=r.message_id AND m.session_id=s.id
+          SELECT 1 FROM gugu_im_inbound_receipts r JOIN agent_messages m ON m.id=r.message_id AND m.session_id=s.id
           WHERE r.user_id=s.user_id AND r.session_id=s.id AND r.run_id=$3 AND m.run_id=$3 AND r.state='dispatched'
             AND r.platform=$4 AND r.bot_id=$5 AND r.chat_type=$6 AND m.chat_type=$6
             AND ($6='group' AND s.chat_id=$7 AND s.source=$4 AND s.bot_id=$5 AND s.chat_type='group'
@@ -84,7 +84,7 @@ export function createImContextReferenceCodec(options: {
       const ids = [...new Set(refs.map(ref => ref.attach_id as string))]
       if (ids.length) {
         const rows = (await options.pool.query<AttachmentRow>(`SELECT a.attach_id,a.name,a.kind,a.ext,a.mime,a.size,a.storage_key,a.platform,a.state,a.extra
-          FROM chat_attachments a JOIN conversation_messages m ON m.id=a.message_id JOIN conversation_sessions s ON s.id=m.session_id
+          FROM chat_attachments a JOIN agent_messages m ON m.id=a.message_id JOIN agent_sessions s ON s.id=m.session_id
           WHERE a.user_id=$1 AND s.user_id=$1 AND s.id=$2 AND a.attach_id=ANY($3::text[])
             AND a.state='attached' AND a.platform=$4 AND a.extra->>'im_ingress_scope'=$5`,
         [identity.ownerId, identity.sessionId, ids, scope.platform, scopeKey])).rows

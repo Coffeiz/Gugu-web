@@ -44,14 +44,14 @@ export function createSqlImPushWriter<DB>(db: Kysely<DB>, backend: 'postgres' | 
       }
       const boundScope = group ? scope : sql`(${scope}) OR ((source IS NULL OR source='web') AND chat_id IS NULL)`
       const bound = boundSessionId === null ? undefined : (await sql<{ id: number }>`
-        SELECT id FROM conversation_sessions WHERE user_id=${storedOwner} AND id=${boundSessionId}
+        SELECT id FROM agent_sessions WHERE user_id=${storedOwner} AND id=${boundSessionId}
           AND (${boundScope}) ${lockRow}`.execute(tx)).rows[0]
       const existing = bound ?? (await sql<{ id: number }>`
-        SELECT id FROM conversation_sessions WHERE user_id=${storedOwner} AND (${scope})
+        SELECT id FROM agent_sessions WHERE user_id=${storedOwner} AND (${scope})
         ORDER BY updated_at DESC,id DESC LIMIT 1 ${lockRow}`.execute(tx)).rows[0]
       const time = databaseTime(now(), backend)
       const session = existing ?? (await sql<{ id: number }>`
-        INSERT INTO conversation_sessions (user_id,title,title_locked,summary,source,bot_id,chat_id,platform_user_id,
+        INSERT INTO agent_sessions (user_id,title,title_locked,summary,source,bot_id,chat_id,platform_user_id,
           chat_type,context_epoch,baseline_message_seq,last_message_seq,execution_state,pending_message_count,created_at,updated_at)
         VALUES (${storedOwner},${[...title].slice(0, 50).join('') || '主动消息'},FALSE,'',${platform},${botId},
           ${group ? recipient : null},${group ? null : recipient},${chatType},1,0,0,'idle',0,${time},${time})
@@ -59,9 +59,9 @@ export function createSqlImPushWriter<DB>(db: Kysely<DB>, backend: 'postgres' | 
       const sessionId = integer(session?.id)
       // 与普通 Agent 写入使用同一行上的消息序号分配。
       const { rows: [sequence] } = await sql<{ last_message_seq: number | string }>`
-        UPDATE conversation_sessions SET last_message_seq=last_message_seq+1,updated_at=${time}
+        UPDATE agent_sessions SET last_message_seq=last_message_seq+1,updated_at=${time}
         WHERE id=${sessionId} AND user_id=${storedOwner} RETURNING last_message_seq`.execute(tx)
-      await sql`INSERT INTO conversation_messages (session_id,conversation_seq,role,content,created_at,sent_at,files)
+      await sql`INSERT INTO agent_messages (session_id,message_seq,role,content,created_at,sent_at,files)
         VALUES (${sessionId},${integer(sequence?.last_message_seq)},'assistant',${`⏰ ${title}\n\n${text}`},${time},${time},
           ${files.length ? JSON.stringify(files) : null})`.execute(tx)
       return sessionId

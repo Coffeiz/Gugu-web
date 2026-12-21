@@ -510,7 +510,7 @@ describe('持久历史压缩与下一轮恢复', () => {
     expect(saved.summary).not.toMatch(/本轮工具原文|保留的追问|当前消息/)
     const persisted: PersistedHistoryRow[] = [...history,
       { ...row(4, saved.summary, 'current', 1), role: 'summary', coversUntilSeq: saved.baseline },
-    ].map(item => ({ ...identity, ...item, conversationSeq: Number(item.id), historyAnchorSeq: null }))
+    ].map(item => ({ ...identity, ...item, messageSeq: Number(item.id), historyAnchorSeq: null }))
     const next = selectSessionHistory(identity, persisted, 0)
     expect(next.effectiveBaselineSeq).toBe(1)
     expect(next.rows.map(item => item.content)).toEqual([saved.summary, '保留的追问', '当前消息'])

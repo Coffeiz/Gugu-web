@@ -11,8 +11,8 @@ test('真实PG：模型usage加密冻结/并发重放不覆写，冲突/跨scope
  const binding={modelIdentity:'synthetic-provider/model',accessVersion:'a'.repeat(64),usage:{isByok:false,model:'synthetic-model',provider:'synthetic-provider',}}
  try{
   await admin.query(`CREATE SCHEMA "${schema}"`)
-  await pool.query('CREATE TABLE users(id uuid PRIMARY KEY);CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid)')
-  await pool.query('INSERT INTO users VALUES($1),($2)',[owner,other]);await pool.query('INSERT INTO conversation_sessions VALUES(1,$1),(2,$1),(3,$2)',[owner,other])
+  await pool.query('CREATE TABLE users(id uuid PRIMARY KEY);CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid)')
+  await pool.query('INSERT INTO users VALUES($1),($2)',[owner,other]);await pool.query('INSERT INTO agent_sessions VALUES(1,$1),(2,$1),(3,$2)',[owner,other])
   await pool.query(imGatewaySql.production)
   const store=createImRuntimeBindingStore(pool,secret)
   await Promise.all([store.freeze(identity,binding),store.freeze(identity,structuredClone(binding))])
@@ -29,7 +29,7 @@ test('真实PG：模型usage加密冻结/并发重放不覆写，冲突/跨scope
   }
   const client=await pool.connect()
   try{
-   await client.query('BEGIN');await client.query('SELECT id FROM conversation_sessions WHERE id=1 FOR UPDATE')
+   await client.query('BEGIN');await client.query('SELECT id FROM agent_sessions WHERE id=1 FOR UPDATE')
    let timer:ReturnType<typeof setTimeout>|undefined
    try{assert.deepEqual(await Promise.race([store.read(identity,client),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('同client绑定读取被错误池查询阻塞')),1000)})]),{v:1,...binding})}
    finally{if(timer)clearTimeout(timer)}

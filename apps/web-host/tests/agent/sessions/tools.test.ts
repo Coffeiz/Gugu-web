@@ -99,15 +99,15 @@ test('PostgreSQL 工具详情先校验会话 owner，再按 session/message/inde
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 2 })
   try {
     await pool.query(`
-      CREATE TABLE conversation_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL);
-      CREATE TABLE conversation_messages (
-        id integer PRIMARY KEY, session_id integer NOT NULL REFERENCES conversation_sessions(id),
+      CREATE TABLE agent_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL);
+      CREATE TABLE agent_messages (
+        id integer PRIMARY KEY, session_id integer NOT NULL REFERENCES agent_sessions(id),
         display_timeline jsonb
       )
     `)
     const owner = randomUUID(), foreignOwner = randomUUID()
-    await pool.query('INSERT INTO conversation_sessions VALUES (7,$1),(8,$2)', [owner, foreignOwner])
-    await pool.query(`INSERT INTO conversation_messages VALUES
+    await pool.query('INSERT INTO agent_sessions VALUES (7,$1),(8,$2)', [owner, foreignOwner])
+    await pool.query(`INSERT INTO agent_messages VALUES
       (9,7,'[{"kind":"tool","toolInput":{"query":"合成"},"toolResult":[{"type":"image","source":{"type":"base64","data":"secret"}}]}]'::jsonb),
       (10,7,'[{"kind":"assistant","text":"非工具"}]'::jsonb),
       (11,8,'[{"kind":"tool","toolResult":"foreign"}]'::jsonb)`)

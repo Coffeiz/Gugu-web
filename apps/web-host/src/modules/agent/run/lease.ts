@@ -102,7 +102,7 @@ export function createPostgresAgentRunLeasePort(
             AND state='selected' AND token=$4 AND fence=$5 AND lease_expires_at>clock_timestamp()`, [identity.ownerId, sessionId, identity.runId, dispatch.token, dispatch.fence])
           if (valid.rowCount !== 1) return null
         }
-        const session = await client.query<{ execution_state: string }>('SELECT execution_state FROM conversation_sessions WHERE user_id=$1 AND id=$2', [identity.ownerId, sessionId])
+        const session = await client.query<{ execution_state: string }>('SELECT execution_state FROM agent_sessions WHERE user_id=$1 AND id=$2', [identity.ownerId, sessionId])
         if (!session.rows[0] || session.rows[0].execution_state === 'baseline_updating') return null
         const acquired = await client.query<{ fence: number | string }>(
         `INSERT INTO agent_run_leases (
@@ -111,7 +111,7 @@ export function createPostgresAgentRunLeasePort(
          SELECT $1, session.id, $3, $4, 1,
                 clock_timestamp() + ($5 * INTERVAL '1 millisecond'),
                 clock_timestamp(), clock_timestamp()
-         FROM conversation_sessions AS session
+         FROM agent_sessions AS session
          WHERE session.id = $2 AND session.user_id = $1
          ON CONFLICT (user_id, session_id) DO UPDATE SET
            run_id = EXCLUDED.run_id,
@@ -123,7 +123,7 @@ export function createPostgresAgentRunLeasePort(
          RETURNING fence`,
         [identity.ownerId, sessionId, identity.runId, token, leaseTtlMs],
         )
-        if (acquired.rowCount === 1) await client.query("UPDATE conversation_sessions SET execution_state='running',active_run_id=$3 WHERE user_id=$1 AND id=$2", [identity.ownerId, sessionId, identity.runId])
+        if (acquired.rowCount === 1) await client.query("UPDATE agent_sessions SET execution_state='running',active_run_id=$3 WHERE user_id=$1 AND id=$2", [identity.ownerId, sessionId, identity.runId])
         return acquired
       })
       const row = result?.rows[0]
@@ -146,7 +146,7 @@ export function createPostgresAgentRunLeasePort(
       const result = await pool.query(
         `SELECT 1
          FROM agent_run_leases AS lease
-         JOIN conversation_sessions AS session
+         JOIN agent_sessions AS session
            ON session.id = lease.session_id AND session.user_id = lease.user_id
          WHERE lease.user_id = $1 AND lease.session_id = $2 AND lease.run_id = $3
            AND lease.token = $4 AND lease.fence = $5
@@ -173,7 +173,7 @@ export function createPostgresAgentRunLeasePort(
            AND token = $4 AND fence = $5`,
         [identity.ownerId, sessionId, identity.runId, lease.token, lease.fence],
         )
-        if (released.rowCount === 1) await client.query(`UPDATE conversation_sessions
+        if (released.rowCount === 1) await client.query(`UPDATE agent_sessions
           SET execution_state=CASE WHEN execution_state='baseline_updating' THEN execution_state ELSE 'idle' END, active_run_id=NULL
           WHERE user_id=$1 AND id=$2 AND active_run_id=$3`, [identity.ownerId, sessionId, identity.runId])
       })

@@ -41,7 +41,7 @@ export function createAgentShellSnapshotReader<DB>(
           WHERE $3 AND s.source IS NOT NULL AND s.source <> 'web' AND g.user_id=s.user_id AND g.subject_type='session'
             AND g.subject_id=s.id::text AND g.scope='user_sandbox' AND g.permission='read_write'
             AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)) AS full_write
-      FROM conversation_sessions s JOIN users u ON u.id=s.user_id
+      FROM agent_sessions s JOIN users u ON u.id=s.user_id
       LEFT JOIN user_preferences p ON p.user_id=s.user_id
       WHERE s.user_id=$1 AND s.id=$2 AND u.is_active=TRUE AND COALESCE(u.account_status,'active')='active'
     `, [owner, sessionId, runtime.filesystemAuthorizationEnabled])

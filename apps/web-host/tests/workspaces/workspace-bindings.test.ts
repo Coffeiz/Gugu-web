@@ -136,7 +136,7 @@ test('PostgreSQL bind/unbind/current session operations preserve owner and enabl
       )
     `)
     await pool.query(`
-      CREATE TABLE conversation_sessions (
+      CREATE TABLE agent_sessions (
         id integer PRIMARY KEY,
         user_id uuid NOT NULL,
         workspace_id integer
@@ -150,7 +150,7 @@ test('PostgreSQL bind/unbind/current session operations preserve owner and enabl
       [ownerId, otherOwnerId],
     )
     await pool.query(
-      `INSERT INTO conversation_sessions (id, user_id, workspace_id)
+      `INSERT INTO agent_sessions (id, user_id, workspace_id)
        VALUES (101, $1, NULL), (102, $1, 2), (103, $2, 3), (104, $1, 3)`,
       [ownerId, otherOwnerId],
     )
@@ -160,7 +160,7 @@ test('PostgreSQL bind/unbind/current session operations preserve owner and enabl
     const activeWorkspace = { ...workspaceResponse(1), name: 'Active' }
     assert.deepEqual(bound, activeWorkspace)
     const persisted = await pool.query(
-      'SELECT workspace_id FROM conversation_sessions WHERE id = 101 AND user_id = $1',
+      'SELECT workspace_id FROM agent_sessions WHERE id = 101 AND user_id = $1',
       [ownerId],
     )
     assert.equal(persisted.rows[0]!.workspace_id, 1)

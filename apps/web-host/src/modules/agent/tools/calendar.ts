@@ -28,7 +28,7 @@ export function createWebCalendarReminderTargets(options: {
         return { ok: false, error: '只有在 QQ 群聊中才能把定时任务绑定到当前群' }
       const client = await options.pool.connect()
       try {
-        const isActive = () => client.query(`SELECT 1 FROM conversation_sessions s
+        const isActive = () => client.query(`SELECT 1 FROM agent_sessions s
           JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
           WHERE s.user_id=$1 AND s.id=$2 AND s.active_run_id=$3 AND d.run_id=$3
             AND d.state='selected' AND d.token=$4 AND d.fence=$5 AND d.lease_expires_at>clock_timestamp()`,

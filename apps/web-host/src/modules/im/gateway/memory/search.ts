@@ -37,7 +37,7 @@ export function createPostgresImMemorySearch(options: {
   async function authorized(target: RunIdentity, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted()
     if (!same(target, identity) || !imCanUseTool(actor, 'search_memory') || !await options.access.authorizeDelivery(actor, bot)) throw denied()
-    const active = await options.pool.query(`SELECT 1 FROM conversation_sessions s JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
+    const active = await options.pool.query(`SELECT 1 FROM agent_sessions s JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
       WHERE s.user_id=$1 AND s.id=$2 AND s.active_run_id=$3 AND d.run_id=$3 AND d.state='selected'
         AND d.token=$4 AND d.fence=$5 AND d.lease_expires_at>clock_timestamp()`, [identity.ownerId, identity.sessionId, identity.runId, lease.token, lease.fence])
     signal.throwIfAborted()

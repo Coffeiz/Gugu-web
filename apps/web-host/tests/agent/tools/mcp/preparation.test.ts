@@ -8,7 +8,7 @@ test('Web run configuration adds only discovered owner MCP names and preserves t
   const owners: string[] = []
   const preparation = createWebAgentMcpRunPreparation({
     async configuration() {
-      return { identity: { ownerId: 'owner-a', subject: { kind: 'session' as const, id: '12' }, workspaceId: null }, source: 'web', toolNames: ['search_conversations', 'search_memory', 'search_conversations'] }
+      return { identity: { ownerId: 'owner-a', subject: { kind: 'session' as const, id: '12' }, workspaceId: null }, source: 'web', toolNames: ['session_search', 'search_memory', 'session_search'] }
     },
   }, {
     async directory(ownerId: string) {
@@ -23,7 +23,7 @@ test('Web run configuration adds only discovered owner MCP names and preserves t
 
   const result = await preparation(identity, new AbortController().signal)
   assert.deepEqual(owners, ['owner-a'])
-  assert.deepEqual(result.toolNames, ['search_conversations', 'search_memory', 'mcp_places_lookup'])
+  assert.deepEqual(result.toolNames, ['session_search', 'search_memory', 'mcp_places_lookup'])
   assert.equal(result.source, 'web')
   assert.equal(result.identity.ownerId, identity.ownerId)
   assert.deepEqual(result.identity.subject, { kind: 'session', id: identity.sessionId })

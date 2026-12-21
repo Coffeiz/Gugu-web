@@ -68,7 +68,7 @@ export function createImAttentionVoiceSource(options:{
     if(!Array.isArray(facts)||facts.length!==segment.anchors.length)throw invalid()
     const rows=(await options.pool.query(`SELECT m.id,m.content,m.content_json,m.files,m.quoted_text,m.platform_user_id,m.chat_type,m.im_platform_message_id,m.run_id AS message_run_id,
       r.scope_hash,r.event_hash,r.fingerprint,r.sealed_payload,r.state,r.run_id
-      FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=$1
+      FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=$1
       JOIN gugu_im_inbound_receipts r ON r.message_id=m.id AND r.session_id=s.id AND r.user_id=s.user_id
       WHERE s.id=$2 AND s.source=$3 AND s.bot_id=$4 AND s.chat_type='group' AND s.chat_id=$5
        AND m.id=ANY($6::integer[]) AND m.role='user' AND r.platform=$3 AND r.bot_id=$4 AND r.chat_type='group'`,

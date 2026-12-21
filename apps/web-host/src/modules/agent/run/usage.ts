@@ -50,7 +50,7 @@ export async function recordAgentUsage(
     sessionless
       ? 'SELECT 1 FROM users u WHERE u.id = $1 FOR UPDATE OF u'
       : `SELECT 1 FROM users u
-      JOIN conversation_sessions s ON s.user_id = u.id WHERE u.id = $1 AND s.id = $2 FOR UPDATE OF u`,
+      JOIN agent_sessions s ON s.user_id = u.id WHERE u.id = $1 AND s.id = $2 FOR UPDATE OF u`,
     sessionless ? [identity.ownerId] : [identity.ownerId, identity.sessionId],
   )
   if (!owner.rows[0]) throw new Error(sessionless ? '账号不存在' : 'Agent 会话不存在')

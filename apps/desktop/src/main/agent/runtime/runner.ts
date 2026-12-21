@@ -100,7 +100,6 @@ import { createLocalAgentKnowledgeWritePort, createLocalAgentKnowledgeDeletePort
 import { createLocalAgentKnowledgeReadStore } from '#core-source/agent/knowledge/local-store.js'
 import { createOwnerAgentKnowledgeReadPort } from '#core-source/agent/knowledge/read-port.js'
 import { desktopReadPorts } from '#core-source/agent/tools/web/desktop-read.js'
-import { createSqlAgentSessionTextReader } from '#core-source/agent/sessions/data.js'
 import { createCoreAgentSessionSearchPort } from '#core-source/agent/sessions/tool-search.js'
 import { createBuiltinSkillDefinitions, formatBuiltinSkillIndex, type BuiltinSkillDefinition } from '#core-source/agent/skills/builtin.js'
 import { createBundledSkillDocuments } from '../../../../../../packages/core/dist/agent/skills/bundled.js'
@@ -204,8 +203,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const { rows } = await sql<{ attach_id: string; name: string; ext: string; kind: string; size: number; storage_key: string }>`
       SELECT a.attach_id,a.name,a.ext,a.kind,a.size,a.storage_key
       FROM chat_attachments a
-      JOIN conversation_messages m ON m.id=a.message_id
-      JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
+      JOIN agent_messages m ON m.id=a.message_id
+      JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
       WHERE a.user_id=${owner} AND a.attach_id=${attachId} AND a.state='attached'
         ${scope === 'owner' ? sql`` : sql`AND s.id=${session}`}
         ${scope !== 'turn' ? sql`` : sql`AND (m.run_id=${identity.runId} OR EXISTS (
@@ -230,7 +229,6 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   }
 
   const paidSearchTools = bindDesktopPaidSearchTools(hostRequest, resolveOwnedAttachment, digest)
-  const readSessionHistory = createSqlAgentSessionTextReader(db, 'sqlite')
   const knowledgeStore = createLocalAgentKnowledgeReadStore(knowledgeRoot)
   const readKnowledgeOverview = createAgentKnowledgeOverview(knowledgeStore)
   const running = new Map<number, { runId: string; cancel(): Promise<unknown>; done: Promise<void> }>()
@@ -358,7 +356,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const owner = identity.ownerId.replaceAll('-', '').toLowerCase()
     const { rows: [message] } = await sql<{ client_message_id: string | null; origin: string | null }>`
       SELECT m.client_message_id,m.origin FROM agent_run_admissions a
-      JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id
+      JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id
       WHERE a.user_id=${owner} AND a.session_id=${identity.sessionId} AND a.run_id=${identity.runId}
         AND m.role='user' AND m.platform_user_id IS NULL
     `.execute(db)
@@ -367,7 +365,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
 
   async function prepareRunRuntime(sessionId: number | null, config: ProviderConfig | null, embedding?: RagQueryEmbeddingSettings, interactive = false, resumeIdentity?: RunIdentity, modelId?: string, locale = 'zh-CN', desktopChat = false, scheduled?: { identity: RunIdentity; assertCurrent(): Promise<void> }) {
     const imBinding = sessionId === null || desktopChat ? null : (await sql<{ chat_type: string | null; platform: string }>`
-      SELECT s.chat_type,im.platform FROM conversation_sessions s JOIN desktop_im_sessions im
+      SELECT s.chat_type,im.platform FROM agent_sessions s JOIN desktop_im_sessions im
         ON im.session_id=s.id AND im.owner_id=s.user_id
       WHERE s.id=${sessionId} AND s.user_id=${dataContext(ownerId).ownerId.replaceAll('-', '')}
     `.execute(db)).rows[0]
@@ -394,11 +392,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     let shellWorkspaceId: string | undefined
     if (sessionId !== null) {
       const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
-      const { rows: [session] } = await sql<{ session_context: string | null }>`SELECT session_context FROM conversation_sessions
+      const { rows: [session] } = await sql<{ session_context: string | null }>`SELECT session_context FROM agent_sessions
         WHERE user_id=${owner} AND id=${sessionId}
           AND (source IS NULL OR source='web' OR EXISTS (
             SELECT 1 FROM desktop_im_sessions im
-            WHERE im.session_id=conversation_sessions.id AND im.owner_id=conversation_sessions.user_id))`.execute(db)
+            WHERE im.session_id=agent_sessions.id AND im.owner_id=agent_sessions.user_id))`.execute(db)
       const context = readAgentSessionContext(session?.session_context, 'sqlite')
       const stored = context.workspace_binding
       const directoryId = stored && typeof stored === 'object' && !Array.isArray(stored)
@@ -726,7 +724,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       signal.throwIfAborted()
       if (identity.ownerId !== ownerId || identity.sessionId !== String(sessionId)) return false
       const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
-      const { rows } = await sql`SELECT 1 FROM conversation_sessions s JOIN agent_run_leases l
+      const { rows } = await sql`SELECT 1 FROM agent_sessions s JOIN agent_run_leases l
         ON l.user_id=s.user_id AND l.session_id=s.id AND l.run_id=s.active_run_id
         LEFT JOIN agent_run_controls c ON c.user_id=l.user_id AND c.session_id=l.session_id AND c.run_id=l.run_id
         WHERE s.user_id=${owner} AND s.id=${sessionId} AND l.run_id=${identity.runId}
@@ -923,8 +921,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
             FROM chat_attachments WHERE user_id=${owner} AND state='draft' ORDER BY created_at DESC`.execute(db)
           signal.throwIfAborted()
           const attached = await sql<RecentAttachmentRow>`SELECT a.attach_id,a.name,a.ext,a.kind,NULL AS platform,a.size,a.img_width,a.img_height,a.duration,a.created_at
-            FROM chat_attachments a JOIN conversation_messages m ON m.id=a.message_id
-            JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
+            FROM chat_attachments a JOIN agent_messages m ON m.id=a.message_id
+            JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
             WHERE a.user_id=${owner} AND s.id=${Number(identity.sessionId)} AND a.state='attached'
             ORDER BY a.attached_at DESC,a.created_at DESC LIMIT 20`.execute(db)
           signal.throwIfAborted()
@@ -933,7 +931,6 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         },
       },
       sessionSearch: createCoreAgentSessionSearchPort({ db, backend: 'sqlite' }),
-      sessionHistory: { read: (identity, id, limit, signal) => readSessionHistory(identity.ownerId, id, limit, signal) },
       time: agentClock,
       currentTime: agentClock,
       events: createKyselyCalendarReadPort(db, 'sqlite'),
@@ -1284,8 +1281,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           if (!ids.length) return
           const owner = dataContext(state.identity.ownerId).ownerId.replaceAll('-', '')
           await sql`INSERT INTO desktop_im_reflection_triggers(owner_id,session_id,requested_sequence)
-            SELECT ${owner},s.id,MAX(m.conversation_seq) FROM conversation_sessions s
-            JOIN conversation_messages m ON m.session_id=s.id AND m.role='user' AND m.canonical_batch_id IS NULL
+            SELECT ${owner},s.id,MAX(m.message_seq) FROM agent_sessions s
+            JOIN agent_messages m ON m.session_id=s.id AND m.role='user' AND m.canonical_batch_id IS NULL
             WHERE s.user_id=${owner} AND s.id=${Number(state.identity.sessionId)}
               AND m.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
             GROUP BY s.id
@@ -1300,8 +1297,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           if (desktopReply && input.text.trim()) {
             const { rows: [binding] } = await sql<{ platform: string; connection_id: string }>`
               SELECT im.platform,im.connection_id FROM desktop_im_sessions im
-              JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
-              JOIN conversation_session_send_receipts r ON r.target_session_id=s.id
+              JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+              JOIN agent_session_send_receipts r ON r.target_session_id=s.id
               WHERE im.owner_id=${ownerId.replaceAll('-', '')} AND s.id=${sessionId}
                 AND coalesce(s.chat_type,'c2c')='c2c' AND r.target_run_id=${input.identity.runId}
                 AND r.dispatch='started'`.execute(db)

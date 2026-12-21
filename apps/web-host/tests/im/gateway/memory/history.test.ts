@@ -30,19 +30,19 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
   async beforeRemoveLocked(client:PoolClient,owner:string,session:number,ids:readonly number[]){batches.push([...ids]);await retired.markLocked(client,owner,session,ids);if(failure)throw Error('synthetic-private-retention-error')},
   async removeIfUnreferenced(owner:string,key:string){
    const removed=[...new Set(batches.flat())]
-   if(removed.length)assert.equal((await pool.query('SELECT count(*)::int AS n FROM conversation_messages WHERE id=ANY($1::integer[])',[removed])).rows[0].n,0,'FS回收必须在消息delete已提交并对其他连接可见之后')
+   if(removed.length)assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_messages WHERE id=ANY($1::integer[])',[removed])).rows[0].n,0,'FS回收必须在消息delete已提交并对其他连接可见之后')
    if(key===failKey)throw Error('synthetic-private-file-error')
    cleaned.push(key);return storage.removeUnreferenced(owner,key)
   },diagnose:(code:string)=>diagnostics.push(code)}
  const retention=createImHistoryRetention(options)
  const binding={ownerId:f.ownerId,platform:'telegram' as const,botId:f.botId},envelope=createImInboundEnvelope(f.secretKey)
  async function seed(count=2005,cover:number|null=1000,owner=f.ownerId){
-  const s=await f.insert('conversation_sessions',{user_id:owner,title:'合成历史保留目标',source:'telegram',bot_id:f.botId,chat_type:'group',chat_id:`synthetic-group-${randomUUID()}`,
+  const s=await f.insert('agent_sessions',{user_id:owner,title:'合成历史保留目标',source:'telegram',bot_id:f.botId,chat_type:'group',chat_id:`synthetic-group-${randomUUID()}`,
    baseline_message_seq:0,last_message_seq:count+(cover===null?0:1),execution_state:'idle',pending_message_count:0})
-  const rows=(await pool.query<{id:number;conversation_seq:string}>(`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,created_at,sent_at)
-   SELECT $1,n,'user','合成消息'||n,timestamptz '2001-01-01'+n*interval '1 second',timestamptz '2001-01-01'+n*interval '1 second' FROM generate_series(1,$2) n RETURNING id,conversation_seq::text`,[s.id,count])).rows
-  if(cover!==null)await f.insert('conversation_messages',{session_id:s.id,conversation_seq:count+1,role:'summary',content:'合成摘要',covers_until_seq:cover})
-  const bySeq=(seq:number)=>rows.find(row=>Number(row.conversation_seq)===seq)!.id
+  const rows=(await pool.query<{id:number;message_seq:string}>(`INSERT INTO agent_messages(session_id,message_seq,role,content,created_at,sent_at)
+   SELECT $1,n,'user','合成消息'||n,timestamptz '2001-01-01'+n*interval '1 second',timestamptz '2001-01-01'+n*interval '1 second' FROM generate_series(1,$2) n RETURNING id,message_seq::text`,[s.id,count])).rows
+  if(cover!==null)await f.insert('agent_messages',{session_id:s.id,message_seq:count+1,role:'summary',content:'合成摘要',covers_until_seq:cover})
+  const bySeq=(seq:number)=>rows.find(row=>Number(row.message_seq)===seq)!.id
   function payload(seq:number){return{...binding,owner_user_id:owner,bot_id:f.botId,channel_id:f.botId,chat_type:'group',chat_id:s.chat_id,platform_user_id:'202',message_id:String(seq),platform_message_id:String(seq),text:`合成消息${seq}`,attachments:[]}}
   async function receipt(seq:number,runId=`synthetic-history-${seq}`){const p=payload(seq),scope=imConversationScopeHash(f.secretKey,{...binding,ownerId:owner},p)
    await pool.query(`INSERT INTO gugu_im_inbound_receipts(user_id,platform,bot_id,chat_type,scope_hash,event_hash,fingerprint,session_id,message_id,state,run_id,sealed_payload)
@@ -50,7 +50,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
     imConversationFingerprint(f.secretKey,scope,p,[]),s.id,bySeq(seq),runId,envelope.seal({...binding,ownerId:owner},p)])
   }
   await receipt(1);if(count!==1)await receipt(count)
-  return{s,rows,bySeq,payload,receipt,runId:`synthetic-history-${count}`,async count(){return Number((await pool.query('SELECT count(*)::text AS n FROM conversation_messages WHERE session_id=$1',[s.id])).rows[0].n)}}
+  return{s,rows,bySeq,payload,receipt,runId:`synthetic-history-${count}`,async count(){return Number((await pool.query('SELECT count(*)::text AS n FROM agent_messages WHERE session_id=$1',[s.id])).rows[0].n)}}
  }
  async function attachment(session:number,message:number,key:string,id:string,extra:Record<string,unknown>={}){
   await mkdir(dirname(join(f.storageRoot,key)),{recursive:true});await writeFile(join(f.storageRoot,key),'synthetic-bytes')
@@ -74,18 +74,18 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
   await t.test('无summary不删；最新summary为准、0回退session baseline、pending/uncovered/summary保留并按anchor排序',async()=>{
    const missing=await seed(2005,null);await retention.schedule(f.ownerId,missing.s.id);assert.equal((await retention.scan()).messages,0);assert.equal(await missing.count(),2005)
    const target=await seed(2005,1000)
-   await f.insert('conversation_messages',{session_id:target.s.id,conversation_seq:2007,role:'summary',content:'最新零覆盖摘要',covers_until_seq:0})
-   await pool.query('UPDATE conversation_sessions SET baseline_message_seq=3 WHERE id=$1',[target.s.id])
-   await pool.query("UPDATE conversation_messages SET run_id='im-pending:synthetic' WHERE id=$1",[target.bySeq(2)])
-   await pool.query('UPDATE conversation_messages SET history_anchor_seq=1 WHERE id=$1',[target.bySeq(2005)])
+   await f.insert('agent_messages',{session_id:target.s.id,message_seq:2007,role:'summary',content:'最新零覆盖摘要',covers_until_seq:0})
+   await pool.query('UPDATE agent_sessions SET baseline_message_seq=3 WHERE id=$1',[target.s.id])
+   await pool.query("UPDATE agent_messages SET run_id='im-pending:synthetic' WHERE id=$1",[target.bySeq(2)])
+   await pool.query('UPDATE agent_messages SET history_anchor_seq=1 WHERE id=$1',[target.bySeq(2005)])
    await retention.schedule(f.ownerId,target.s.id);assert.equal((await retention.scan()).messages,3)
-   const kept=(await pool.query('SELECT id,role FROM conversation_messages WHERE session_id=$1',[target.s.id])).rows
+   const kept=(await pool.query('SELECT id,role FROM agent_messages WHERE session_id=$1',[target.s.id])).rows
    assert.ok(kept.some(row=>row.id===target.bySeq(2)));assert.ok(kept.some(row=>row.id===target.bySeq(4)))
    assert.ok(!kept.some(row=>row.id===target.bySeq(2005)));assert.equal(kept.filter(row=>row.role==='summary').length,2)
   })
   await t.test('非idle/未来checkpoint/queued/started/prompt/反思/未知投递及pending未知均整session延期',async()=>{
    const cases:Array<[string,(target:Awaited<ReturnType<typeof seed>>)=>Promise<unknown>]>= [
-    ['future-session',x=>pool.query("UPDATE conversation_sessions SET execution_state='future-state' WHERE id=$1",[x.s.id])],
+    ['future-session',x=>pool.query("UPDATE agent_sessions SET execution_state='future-state' WHERE id=$1",[x.s.id])],
     ['future-checkpoint',x=>checkpoint(x.s.id,'synthetic-future','future-status')],
     ['waiting',x=>checkpoint(x.s.id,'synthetic-waiting','waiting')],
     ['queued',x=>pool.query(`INSERT INTO agent_run_dispatch(user_id,session_id,run_id,state,message_id,nonce,payload,request_expires_at)
@@ -102,7 +102,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
    ]
    for(const[label,prepare]of cases){const target=await seed();await prepare(target);await retention.schedule(f.ownerId,target.s.id)
     const result=await retention.scan();assert.equal(result.messages,0,label);assert.equal(result.deferred,1,label);assert.equal(await target.count(),2006,label)
-    pending='clear';await pool.query('DELETE FROM conversation_sessions WHERE id=$1',[target.s.id])}
+    pending='clear';await pool.query('DELETE FROM agent_sessions WHERE id=$1',[target.s.id])}
   })
   await t.test('Node事件以delivery cursor为准，Web/legacy事件以ack为准，不永久误阻塞Node未ack事件',async()=>{
    for(const node of[false,true]){
@@ -124,7 +124,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
   })
   await t.test('reuse源SHARE锁与trim附件锁串行；未claim有效draft及跨Session语音引用保护整批，TTL后恢复裁剪',async()=>{
    const target=await seed(2010),sourceRun='synthetic-draft-source',scope='synthetic-draft-scope'
-   for(const seq of[1,2]){await pool.query('UPDATE conversation_messages SET run_id=$2 WHERE id=$1',[target.bySeq(seq),sourceRun]);await target.receipt(seq,sourceRun)}
+   for(const seq of[1,2]){await pool.query('UPDATE agent_messages SET run_id=$2 WHERE id=$1',[target.bySeq(seq),sourceRun]);await target.receipt(seq,sourceRun)}
    await pool.query('UPDATE gugu_im_inbound_receipts SET run_id=$2 WHERE message_id=ANY($1::integer[])',[[target.bySeq(1),target.bySeq(2)],sourceRun])
    const key=`${f.ownerId}/.chat_attachments/draft-reference.bin`
    await attachment(target.s.id,target.bySeq(1),key,'synthetic-lock-source',{quoted:false,im_ingress_scope:scope})
@@ -145,26 +145,26 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
       FROM chat_attachments WHERE attach_id='synthetic-lock-source'`)
     await reuse.query('COMMIT');await scanning
    }finally{await reuse.query('ROLLBACK');reuse.release()}
-   for(const seq of[1,2])assert.equal((await pool.query('SELECT 1 FROM conversation_messages WHERE id=$1',[target.bySeq(seq)])).rowCount,1)
+   for(const seq of[1,2])assert.equal((await pool.query('SELECT 1 FROM agent_messages WHERE id=$1',[target.bySeq(seq)])).rowCount,1)
    const other=await seed(1,null)
    await pool.query("UPDATE chat_attachments SET state='attached',message_id=$1 WHERE attach_id='synthetic-lock-draft'",[other.bySeq(1)])
    await retention.schedule(f.ownerId,target.s.id);assert.equal((await retention.scan()).messages,0,'另一会话仍引用时保护原完整Run')
    await pool.query("UPDATE chat_attachments SET state='draft',message_id=NULL,created_at=clock_timestamp()-interval '25 hours' WHERE attach_id='synthetic-lock-draft'")
    await retention.schedule(f.ownerId,target.s.id);assert.equal((await retention.scan()).messages,2)
-   await pool.query('DELETE FROM conversation_sessions WHERE id=$1',[other.s.id])
+   await pool.query('DELETE FROM agent_sessions WHERE id=$1',[other.s.id])
   })
   await t.test('引用语音保留区保护原sourceRun全部锚点，和引用自身Run其他锚点；其余covered仍裁剪',async()=>{
    const target=await seed(2010,1000),sourceRun='synthetic-full-source',quoteRun='synthetic-full-quote',scope='synthetic-same-ingress-scope'
-   for(const seq of[1,2]){await pool.query('UPDATE conversation_messages SET run_id=$2 WHERE id=$1',[target.bySeq(seq),sourceRun]);await target.receipt(seq,sourceRun)}
+   for(const seq of[1,2]){await pool.query('UPDATE agent_messages SET run_id=$2 WHERE id=$1',[target.bySeq(seq),sourceRun]);await target.receipt(seq,sourceRun)}
    await pool.query('UPDATE gugu_im_inbound_receipts SET run_id=$2 WHERE message_id=ANY($1::integer[])',[[target.bySeq(1),target.bySeq(2)],sourceRun])
-   await pool.query('UPDATE conversation_messages SET run_id=$2 WHERE id=ANY($1::integer[])',[[target.bySeq(3),target.bySeq(2010)],quoteRun]);await target.receipt(3,quoteRun)
+   await pool.query('UPDATE agent_messages SET run_id=$2 WHERE id=ANY($1::integer[])',[[target.bySeq(3),target.bySeq(2010)],quoteRun]);await target.receipt(3,quoteRun)
    await pool.query('UPDATE gugu_im_inbound_receipts SET run_id=$2 WHERE message_id=$1',[target.bySeq(2010),quoteRun])
    const key=`${f.ownerId}/.chat_attachments/quoted-source.bin`
    await attachment(target.s.id,target.bySeq(1),key,'synthetic-source-voice',{im_ingress_scope:scope,quoted:false})
    await attachment(target.s.id,target.bySeq(2010),key,'synthetic-quoted-voice',{im_ingress_scope:scope,quoted:true})
    await pool.query("UPDATE chat_attachments SET kind='voice' WHERE user_id=$1 AND storage_key=$2",[f.ownerId,key])
    await retention.schedule(f.ownerId,target.s.id);const result=await retention.scan();assert.equal(result.messages,8)
-   const kept=(await pool.query('SELECT id FROM conversation_messages WHERE session_id=$1',[target.s.id])).rows.map(row=>row.id)
+   const kept=(await pool.query('SELECT id FROM agent_messages WHERE session_id=$1',[target.s.id])).rows.map(row=>row.id)
    for(const seq of[1,2,3,2010])assert.ok(kept.includes(target.bySeq(seq)),`完整引用依赖锚点${seq}`)
    assert.ok(!kept.includes(target.bySeq(4)));assert.equal((await readFile(join(f.storageRoot,key))).toString(),'synthetic-bytes')
   })
@@ -172,7 +172,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
    const target=await seed(),ids:number[]=[]
    for(const status of['resolved','expired','cancelled'])ids.push((await f.insert('interaction_prompts',{user_id:f.ownerId,session_id:target.s.id,status,created_at:'2000-01-01T00:00:00Z',expires_at:'2000-01-02T00:00:00Z'})).id)
    const active=await f.insert('interaction_prompts',{user_id:f.ownerId,session_id:target.s.id,status:'active',created_at:'1999-01-01T00:00:00Z',expires_at:'2000-01-01T00:00:00Z'})
-   const boundary=(await pool.query('SELECT created_at FROM conversation_messages WHERE id=$1',[target.bySeq(7)])).rows[0].created_at
+   const boundary=(await pool.query('SELECT created_at FROM agent_messages WHERE id=$1',[target.bySeq(7)])).rows[0].created_at
    const exact=await f.insert('interaction_prompts',{user_id:f.ownerId,session_id:target.s.id,status:'resolved',created_at:boundary,expires_at:boundary})
    await retention.schedule(f.ownerId,target.s.id);assert.equal((await retention.scan()).deferred,1)
    assert.equal((await pool.query('SELECT id FROM interaction_prompts WHERE id=$1',[active.id])).rowCount,1)
@@ -198,7 +198,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
    const target=await seed(1,null),key=`${f.ownerId}/.chat_attachments/after-session.bin`;await mkdir(dirname(join(f.storageRoot,key)),{recursive:true});await writeFile(join(f.storageRoot,key),'synthetic')
    const client=await pool.connect();try{await client.query('BEGIN');await enqueueCleanupLocked(client,f.ownerId,[key]);await client.query('ROLLBACK')
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM gugu_im_history_retention_storage')).rows[0].n,0)
-    await client.query('BEGIN');await enqueueCleanupLocked(client,f.ownerId,[key]);await client.query('DELETE FROM conversation_sessions WHERE id=$1',[target.s.id]);await client.query('COMMIT')
+    await client.query('BEGIN');await enqueueCleanupLocked(client,f.ownerId,[key]);await client.query('DELETE FROM agent_sessions WHERE id=$1',[target.s.id]);await client.query('COMMIT')
    }finally{client.release()}
    assert.equal(await retention.processCleanup(),1);await assert.rejects(readFile(join(f.storageRoot,key)),{code:'ENOENT'})
    await enqueueCleanupLockedForTest(key)

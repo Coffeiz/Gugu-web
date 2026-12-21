@@ -115,8 +115,8 @@ export async function restoreArchiveAttachment(options: {
       ${kind},${size},${duration ?? null},${img_width ?? null},${img_height ?? null},${state},
       ${extra ? JSON.stringify(extra) : null},${created},${state === 'attached' ? attached_at ? databaseTime(attached_at, 'sqlite') : created : null})`.execute(tx)
   if (messageId !== null) {
-    await sql`UPDATE conversation_messages SET files=json_insert(COALESCE(files,'[]'),'$[#]',json(${JSON.stringify(card)}))
-      WHERE id=${messageId} AND session_id IN (SELECT id FROM conversation_sessions WHERE user_id=${owner})`.execute(tx)
+    await sql`UPDATE agent_messages SET files=json_insert(COALESCE(files,'[]'),'$[#]',json(${JSON.stringify(card)}))
+      WHERE id=${messageId} AND session_id IN (SELECT id FROM agent_sessions WHERE user_id=${owner})`.execute(tx)
   }
   return card
 }

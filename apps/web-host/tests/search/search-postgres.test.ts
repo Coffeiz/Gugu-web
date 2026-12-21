@@ -104,8 +104,8 @@ test('认证全局搜索以真实 PostgreSQL 返回归属会话标题和消息�
   })
   try {
     await pool.query(`
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,title text,updated_at timestamptz);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,content text,created_at timestamptz);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,title text,updated_at timestamptz);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,content text,created_at timestamptz);
       CREATE TABLE projects(id integer,user_id uuid,name text,contact_name text,current_stage text,deleted_at timestamptz,updated_at timestamptz);
       CREATE TABLE calendar_events(id integer,user_id uuid,title text,description text,contact_name text,deleted_at timestamptz,date date);
       CREATE TABLE clients(id integer,user_id uuid,name text,contact text,email text,phone text,notes text,created_at timestamptz,address text);
@@ -116,8 +116,8 @@ test('认证全局搜索以真实 PostgreSQL 返回归属会话标题和消息�
       CREATE TABLE mind_canvas_items(id integer,node_id integer,canvas_id integer,user_id uuid,deleted_at timestamptz);
       CREATE TABLE mind_maps(id integer,user_id uuid,deleted_at timestamptz);
     `)
-    await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,'搜索标题',now()),(2,$1,'其他会话',now()),(3,$2,'搜索私密',now())", [owner, foreign])
-    await pool.query("INSERT INTO conversation_messages VALUES (1,1,'搜索标题内正文',now()),(2,2,'一条搜索正文',now()),(3,3,'搜索私密正文',now())")
+    await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'搜索标题',now()),(2,$1,'其他会话',now()),(3,$2,'搜索私密',now())", [owner, foreign])
+    await pool.query("INSERT INTO agent_messages VALUES (1,1,'搜索标题内正文',now()),(2,2,'一条搜索正文',now()),(3,3,'搜索私密正文',now())")
     const url = '/api/v1/search?queries=%E6%90%9C%E7%B4%A2'
     assert.equal((await app.inject({ url })).statusCode, 401)
     const headers = { authorization: `Bearer ${signedUserToken(secret, owner)}` }

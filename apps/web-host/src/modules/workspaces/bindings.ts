@@ -53,7 +53,7 @@ export function createPostgresWorkspaceBindingOperations(pool: Pick<Pool, 'conne
     transaction: work => withPostgresTransaction(pool, client => work({
       async getOwnedSession(ownerId, sessionId) {
         const result = await client.query<SessionRow & Record<string, unknown>>(
-          `SELECT id, workspace_id FROM conversation_sessions
+          `SELECT id, workspace_id FROM agent_sessions
      WHERE id = $1 AND user_id = $2 FOR UPDATE`,
           [sessionId, ownerId],
         )
@@ -64,13 +64,13 @@ export function createPostgresWorkspaceBindingOperations(pool: Pick<Pool, 'conne
       async setWorkspace(ownerId, sessionId, workspaceId) {
         if (workspaceId === null) {
           await client.query(
-            `UPDATE conversation_sessions SET workspace_id = NULL
+            `UPDATE agent_sessions SET workspace_id = NULL
            WHERE id = $1 AND user_id = $2`,
             [sessionId, ownerId],
           )
         } else {
           await client.query(
-            `UPDATE conversation_sessions SET workspace_id = $3
+            `UPDATE agent_sessions SET workspace_id = $3
            WHERE id = $1 AND user_id = $2`,
             [sessionId, ownerId, workspaceId],
           )

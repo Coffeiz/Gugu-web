@@ -197,7 +197,7 @@ test('六个工具经Host runtime、真实共享服务和隔离PG续轮，项目
       CREATE VIEW project_file_counts AS SELECT project_id,count(*)::bigint AS file_count FROM files WHERE deleted_at IS NULL GROUP BY project_id;
       CREATE TABLE workspace_directories(id integer PRIMARY KEY,user_id uuid,name text);
       CREATE TABLE workspaces(id integer PRIMARY KEY,user_id uuid,name text,kind text,enabled boolean,is_default boolean,project_id integer,directory_id integer,updated_at timestamptz);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,workspace_id integer)`)
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,workspace_id integer)`)
     await scheduledTaskMode.apply(pool)
     for (const statement of calendarSync.build(core.db)) await statement.execute()
     const projects = await core.transaction(dataContext(owner), async data => [await data.projects.create({name:'待改名😀',start_date:'2026-11-01'}),await data.projects.create({name:'待换色'}),await data.projects.create({name:'待归档'})])
@@ -207,7 +207,7 @@ test('六个工具经Host runtime、真实共享服务和隔离PG续轮，项目
     await pool.query('INSERT INTO files VALUES(1,$1,$2,$3,NULL),(2,$4,$5,$6,NULL)',[owner,projects[0]!.id,old+'/own.txt',other,foreign.id,'synthetic-other'])
     await pool.query(`INSERT INTO workspace_directories VALUES(7,$1,'自有顶层目录'),(8,$2,'他人顶层目录');`,[owner,other])
     await pool.query(`INSERT INTO workspaces VALUES(1,$1,'项目绑定','project',false,false,$3,NULL,'2026-11-01'),(2,$1,'目录绑定','directory',true,true,NULL,7,'2026-11-01'),(3,$2,'他人绑定','directory',true,true,NULL,8,'2026-11-01')`,[owner,other,projects[0]!.id])
-    await pool.query('INSERT INTO conversation_sessions VALUES(1,$1,2),(2,$1,2),(3,$2,2)',[owner,other])
+    await pool.query('INSERT INTO agent_sessions VALUES(1,$1,2),(2,$1,2),(3,$2,2)',[owner,other])
     await pool.query(`INSERT INTO calendar_events(id,user_id,title,date,time,type,version,created_at) VALUES(1,$1,'自有活动','2026-11-15','09:00','event',1,now()),(2,$2,'他人活动','2026-11-15','09:00','event',1,now())`,[owner,other])
     await pool.query(`INSERT INTO scheduled_tasks(id,user_id,event_id,name,payload,cron,schedule_kind,start_at,channels,enabled,delivery_targets,created_at,updated_at)
       VALUES(1,$1,1,'提醒','不应进入模型的正文','@once:synthetic','once','2026-11-15 00:59:29.999999+00','qq',false,'{"qq":{"chat_type":"group"}}',now(),now())`,[owner])
@@ -358,10 +358,10 @@ test('工作区更新和画布列表经真实Host续轮与隔离PG，目录显�
   for(const table of [ddl.projects,ddl.clients,ddl.receipts,ddl.mindNodes,ddl.mindMaps,ddl.mindItems,ddl.mindRelations])await pool.query(table)
   await pool.query('CREATE TABLE workspace_directories(id integer PRIMARY KEY,user_id uuid,name text,directory_name text,is_system boolean,is_default boolean,deleted_at timestamptz,created_at timestamptz,updated_at timestamptz)')
   await pool.query('CREATE TABLE workspaces(id integer PRIMARY KEY,user_id uuid,name text,kind text,project_id integer,directory_id integer,enabled boolean,is_default boolean,created_at timestamptz,updated_at timestamptz)')
-  await pool.query('CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,workspace_id integer)')
+  await pool.query('CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,workspace_id integer)')
   await pool.query("INSERT INTO workspace_directories VALUES(7,$1,'目录','frozen-segment',false,false,NULL,now(),now())",[owner])
   await pool.query("INSERT INTO workspaces VALUES(1,$1,'目录','directory',NULL,7,true,false,now(),now()),(2,$1,'同目录绑定','directory',NULL,7,true,false,now(),now()),(3,$2,'他人目录','directory',NULL,7,true,false,now(),now())",[owner,other])
-  await pool.query('INSERT INTO conversation_sessions VALUES(1,$1,1),(2,$2,1)',[owner,other])
+  await pool.query('INSERT INTO agent_sessions VALUES(1,$1,1),(2,$2,1)',[owner,other])
   await pool.query("INSERT INTO mind_maps(id,user_id,title,data_json,created_at,updated_at) VALUES(1,$1,'自有画布','{\"x\":false,\"viewport\":{\"width\":800}}',now(),'2026-11-15 00:00:00.000001+00'),(2,$2,'他人画布','{}',now(),now())",[owner,other])
   await pool.query("INSERT INTO mind_nodes(id,user_id,kind,title,content_md,content_plain,origin,version,captured_at,created_at,updated_at) VALUES(1,$1,'canvas_note','检索节点甲','正文甲','检索 甲','gugu',1,now(),now(),now()),(2,$1,'canvas_note','检索节点乙','正文乙','检索 乙','gugu',1,now(),now(),now())",[owner])
   await pool.query("INSERT INTO mind_canvas_items(id,user_id,canvas_id,node_id,x,y,z,collapsed,data_json,created_at,updated_at) VALUES(1,$1,1,1,0,0,1,false,'{}',now(),now()),(2,$1,1,2,600,0,2,false,'{}',now(),now())",[owner])

@@ -232,7 +232,7 @@ test('付费搜索通过持久认领预留额度，结果或未知状态均不�
     const owner = randomUUID(), other = randomUUID()
     const version = 'a'.repeat(64)
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,security_version integer,is_active boolean,account_status text,search_limit_daily integer);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
       CREATE TABLE user_provider_credentials(id integer,user_id uuid,capability text,enabled boolean,provider text,encrypted_value text,nonce text,encrypted_data_key text,key_version integer);
@@ -241,7 +241,7 @@ test('付费搜索通过持久认领预留额度，结果或未知状态均不�
     async function bind(ownerId: string, sessionId: string) {
       const id = { ownerId, sessionId, runId: `synthetic-research-${sessionId}` }
       const token = `synthetic-token-${sessionId}`
-      await pool.query('INSERT INTO conversation_sessions VALUES ($1,$2,$3)', [sessionId, ownerId, id.runId])
+      await pool.query('INSERT INTO agent_sessions VALUES ($1,$2,$3)', [sessionId, ownerId, id.runId])
       await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,$2,$3,'selected',$4,1,clock_timestamp()+interval '5 minutes')", [ownerId, sessionId, id.runId, token])
       await pool.query("INSERT INTO agent_run_leases VALUES ($1,$2,$3,clock_timestamp()+interval '5 minutes')", [ownerId, sessionId, id.runId])
       const lease = { identity: id, token, fence: 1, mode: 'start' as const, cancelRequested: false,

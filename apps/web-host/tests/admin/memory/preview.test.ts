@@ -151,7 +151,7 @@ test('preview worker stores revisions and plans while progress excludes owner an
   const progress: Array<Record<string, unknown>> = []
   const cursor = { owner_user_id: 'synthetic-owner', platform: 'qq', bot_id: 'synthetic-bot', scope_type: 'group' as const, scope_id: 'synthetic-group', first_message_id: 3, last_message_id: 4 }
   const worker = createImMemoryMaintenancePreviewWorker({
-    async messages() { return [{ id: 4, conversation_seq: 4, role: 'user', content: '合成消息', platform_user_id: 'member-1', platform_user_name: '小北', created_at: new Date('2026-01-01T00:00:00.000Z') }] },
+    async messages() { return [{ id: 4, message_seq: 4, role: 'user', content: '合成消息', platform_user_id: 'member-1', platform_user_name: '小北', created_at: new Date('2026-01-01T00:00:00.000Z') }] },
     storage: { async read() { return null } },
     readModelSettings() { return { provider: 'synthetic', model: 'synthetic', context_tokens: 4096, max_tokens: 1000 } },
     async readPrompt() { return '合成提示' },

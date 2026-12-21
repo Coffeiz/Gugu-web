@@ -112,17 +112,17 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
     const time = databaseTime(utc(updatedAt), sessionBackend)
     const locked = sessionBackend === 'postgres' ? sql`true` : sql`1`
     const privateImParent = sessionBackend === 'postgres' ? sql`OR EXISTS (
-      SELECT 1 FROM gugu_im_inbound_receipts r WHERE r.user_id=conversation_sessions.user_id
-        AND r.session_id=conversation_sessions.id AND r.run_id=${parent.runId}
+      SELECT 1 FROM gugu_im_inbound_receipts r WHERE r.user_id=agent_sessions.user_id
+        AND r.session_id=agent_sessions.id AND r.run_id=${parent.runId}
         AND r.chat_type='c2c' AND r.state='dispatched'
     )` : sql``
     const { rows: [session] } = await sql<{ id: number }>`
-      INSERT INTO conversation_sessions (user_id,title,title_locked,summary,source,context_epoch,last_message_seq,created_at,updated_at)
+      INSERT INTO agent_sessions (user_id,title,title_locked,summary,source,context_epoch,last_message_seq,created_at,updated_at)
       SELECT user_id,'内部搜索任务',${locked},'','subagent',1,0,${time},${time}
-      FROM conversation_sessions WHERE id=${parentId} AND user_id=${owner} AND (source IS NULL OR source='web' ${privateImParent})
+      FROM agent_sessions WHERE id=${parentId} AND user_id=${owner} AND (source IS NULL OR source='web' ${privateImParent})
       RETURNING id`.execute(tx)
     if (!session) throw new Error('父运行会话不可用')
-    const inserted = await sql`INSERT INTO agent_subagent_conversations
+    const inserted = await sql`INSERT INTO agent_subagent_bindings
       (owner_id,parent_session_id,child_id,child_session_id,current_run_id)
       VALUES(${parent.ownerId},${parent.sessionId},${childId},${session.id},${runId})
       ON CONFLICT(owner_id,parent_session_id,child_id) DO NOTHING RETURNING child_id`.execute(tx)
@@ -139,14 +139,14 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
       const owner = sessionOwner(parent)
       const timestamp = databaseTime(utc(now()), 'sqlite')
       // 委派正文由加密执行记录保存，消息仅用作普通 Run 的准入锚点。
-      const { rows: [message] } = await sql<{ id: number; conversation_seq: number }>`
-        INSERT INTO conversation_messages (session_id,conversation_seq,role,content,created_at)
+      const { rows: [message] } = await sql<{ id: number; message_seq: number }>`
+        INSERT INTO agent_messages (session_id,message_seq,role,content,created_at)
         SELECT id,last_message_seq+1,'user','子 Agent 委派',${timestamp}
-        FROM conversation_sessions WHERE id=${sessionId} AND user_id=${owner} AND source='subagent'
-          AND active_run_id IS NULL RETURNING id,conversation_seq`.execute(tx)
+        FROM agent_sessions WHERE id=${sessionId} AND user_id=${owner} AND source='subagent'
+          AND active_run_id IS NULL RETURNING id,message_seq`.execute(tx)
       if (!message) throw new Error('子会话无法登记运行')
       await registerSqliteAgentRun(tx, { ownerId: parent.ownerId, sessionId: String(sessionId), runId },
-        message.id, message.conversation_seq, timestamp)
+        message.id, message.message_seq, timestamp)
     }
   }
 
@@ -156,7 +156,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
       const result = await sql`UPDATE agent_subagent_deliveries SET status=${outcome.status},updated_at=${now()},nonce=${nonce},payload=${payload}
         WHERE ${scope(parent)} AND child_run_id=${childRunId} AND status IN ('queued','running') RETURNING child_id`.execute(tx)
       if (result.rows.length && sessionBackend === 'sqlite') await sql`
-        UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle'
+        UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'
         WHERE user_id=${sessionOwner(parent)} AND source='subagent' AND active_run_id=${childRunId}`.execute(tx)
       return result.rows.length === 1
     }
@@ -168,7 +168,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
     if (!sessionBackend) return null
     const { rows: [row] } = await sql<{ parent_run_id: string; child_id: string }>`
       SELECT d.parent_run_id,d.child_id
-      FROM agent_subagent_conversations c
+      FROM agent_subagent_bindings c
       JOIN agent_subagent_deliveries d ON d.child_run_id=c.current_run_id
         AND d.owner_id=c.owner_id AND d.parent_session_id=c.parent_session_id
       WHERE c.owner_id=${caller.ownerId} AND c.parent_session_id=${caller.sessionId}
@@ -225,7 +225,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
       assertRunIdentity(caller)
       const { rows } = await sql<SubagentDeliveryRow & { parent_run_id: string }>`
         SELECT c.child_id,d.child_run_id,d.status,d.updated_at,d.parent_run_id
-        FROM agent_subagent_conversations c
+        FROM agent_subagent_bindings c
         JOIN agent_subagent_deliveries d ON d.child_run_id=c.current_run_id
           AND d.owner_id=c.owner_id AND d.parent_session_id=c.parent_session_id
         WHERE c.owner_id=${caller.ownerId} AND c.parent_session_id=${caller.sessionId}
@@ -243,7 +243,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
       const { rows } = await sql<{ child_session_id: number; child_run_id: string }>`
         SELECT e.child_session_id,e.child_run_id
         FROM agent_subagent_deliveries d JOIN agent_subagent_executions e USING(child_run_id)
-        JOIN conversation_sessions child ON child.id=e.child_session_id
+        JOIN agent_sessions child ON child.id=e.child_session_id
         WHERE d.owner_id=${parent.ownerId} AND d.parent_session_id=${parent.sessionId}
           AND d.parent_run_id=${parent.runId} AND d.status IN ('queued','running')
           AND child.user_id=${sessionOwner(parent)} AND child.source='subagent'`.execute(db)
@@ -266,7 +266,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
         SELECT child.id
         FROM agent_subagent_deliveries
         JOIN agent_subagent_executions USING(child_run_id)
-        JOIN conversation_sessions child ON child.id=child_session_id
+        JOIN agent_sessions child ON child.id=child_session_id
         WHERE ${scope(parent)} AND child_run_id=${runId}
           AND child.user_id=${sessionOwner(parent)} AND child.source='subagent'`.execute(db)
       return row ? { ownerId: parent.ownerId, sessionId: String(row.id), runId } : null
@@ -292,7 +292,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
         .update(JSON.stringify([childId, launch.input.task])).digest('hex')
       return db.transaction().execute(async tx => {
         const { rows: [head] } = await sql<{ current_run_id: string; child_session_id: number }>`
-          SELECT c.current_run_id,c.child_session_id FROM agent_subagent_conversations c
+          SELECT c.current_run_id,c.child_session_id FROM agent_subagent_bindings c
           WHERE c.owner_id=${parent.ownerId} AND c.parent_session_id=${parent.sessionId} AND c.child_id=${childId}
           ${sessionBackend === 'postgres' ? sql`FOR UPDATE` : sql``}`.execute(tx)
         if (!head) return null
@@ -318,7 +318,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
         if (!inserted.rows.length) return null
         await saveExecution(tx, parent, head.child_session_id, runId,
           { ...launch, childId, previousRunId: head.current_run_id })
-        await sql`UPDATE agent_subagent_conversations SET current_run_id=${runId}
+        await sql`UPDATE agent_subagent_bindings SET current_run_id=${runId}
           WHERE owner_id=${parent.ownerId} AND parent_session_id=${parent.sessionId}
             AND child_id=${childId} AND current_run_id=${head.current_run_id}`.execute(tx)
         return { runId, created: true }

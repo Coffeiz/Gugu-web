@@ -68,8 +68,8 @@ test('当前消息只读持久owner/session/run锚点，批次保留业务顺序
     assert.equal(text.includes('不可信调用正文'), false)
     let serial = 0
     const prepared = await prepareContext({ ...identity, ...result, groupChat: true, fixedPrefix: [{ role: 'system', content: '合成系统上下文' }],
-      history: [{ ...identity, id: '9', conversationSeq: 1, role: 'user', content: '真实既有历史' },
-        ...f.messages.map((item, index) => ({ ...identity, id: item.id, conversationSeq: index + 2, role: 'user', content: item.content }))] },
+      history: [{ ...identity, id: '9', messageSeq: 1, role: 'user', content: '真实既有历史' },
+        ...f.messages.map((item, index) => ({ ...identity, id: item.id, messageSeq: index + 2, role: 'user', content: item.content }))] },
     { digest: value => JSON.stringify(value), nextId: () => `entry-${++serial}`, buildRag: async () => ({ tail: [] }) })
     const messages = prepared.area.messages
     assert.equal(JSON.stringify(messages).match(/真实既有历史/g)?.length, 1)
@@ -335,8 +335,8 @@ test('隔离PG+FS：正式stage/claim锚点经真实物化SQL到Canonical与稳�
     pool = new Pool({ connectionString: pgUrl, options: `-c search_path=${schema}`, max: 1 })
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean,owner_platform_user_id text);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,chat_id text,source text,bot_id text,chat_type text);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,content text,content_json jsonb,files jsonb,quoted_text text,
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,chat_id text,source text,bot_id text,chat_type text);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,content text,content_json jsonb,files jsonb,quoted_text text,
         platform_user_id text,platform_user_name text,im_platform_sent_ms bigint,im_event_received_ms bigint,created_at timestamptz,run_id text,chat_type text);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id text,chat_type text);
       CREATE TABLE chat_attachments(attach_id text PRIMARY KEY,user_id uuid,message_id integer,storage_key text,platform text,platform_message_id text,
@@ -344,7 +344,7 @@ test('隔离PG+FS：正式stage/claim锚点经真实物化SQL到Canonical与稳�
         created_at timestamptz,attached_at timestamptz)`)
     await pool.query("INSERT INTO users VALUES($1,true,'active');", [owner])
     await pool.query("INSERT INTO user_bots VALUES(10,$1,'telegram',true,true,NULL)", [owner])
-    await pool.query("INSERT INTO conversation_sessions VALUES(10,$1,$2,'telegram','10','group')", [owner, scope.chatId])
+    await pool.query("INSERT INTO agent_sessions VALUES(10,$1,$2,'telegram','10','group')", [owner, scope.chatId])
     const database = pool
     const storage = createPostgresImAttachmentIngress({ pool: database, storageRoot: root, tempDirectory: root, supportedPlatforms: () => ['telegram'] })
     const staged = await storage.stage({ scope, sourcePlatformMessageId: 'synthetic-pg-message', sourceAttachmentIndex: 0,
@@ -358,7 +358,7 @@ test('隔离PG+FS：正式stage/claim锚点经真实物化SQL到Canonical与稳�
     try {
       await client.query('BEGIN')
       const cards = await attachments.resolve(client, owner, attachmentIds)
-      await client.query(`INSERT INTO conversation_messages VALUES(11,10,'user','数据库里的实际正文',NULL,$1::jsonb,'数据库引用','201','合成小北',1700000000000,NULL,clock_timestamp(),$2,'group')`,
+      await client.query(`INSERT INTO agent_messages VALUES(11,10,'user','数据库里的实际正文',NULL,$1::jsonb,'数据库引用','201','合成小北',1700000000000,NULL,clock_timestamp(),$2,'group')`,
       [JSON.stringify(cards), identity.runId])
       await attachments.claim(client, owner, 11, attachmentIds)
       await client.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,10,11,$2,'dispatched','telegram','10','group')", [owner, identity.runId])
@@ -376,13 +376,13 @@ test('隔离PG+FS：正式stage/claim锚点经真实物化SQL到Canonical与稳�
     await assert.rejects(createImMessageMaterializer({ ...options, scope: { ...scope, chatId: 'other-group' } }).materialize(identity, current()), ImMessageMaterializationError)
     await assert.rejects(createImMessageMaterializer({ ...options, identity: { ...identity, runId: 'other-run' } }).materialize({ ...identity, runId: 'other-run' }, current()), ImMessageMaterializationError)
     for (const update of ["bot_id='11'", "source='qq'", "chat_type='c2c'"]) {
-      await database.query(`UPDATE conversation_sessions SET ${update}`)
+      await database.query(`UPDATE agent_sessions SET ${update}`)
       await assert.rejects(materializer.materialize(identity, current()), ImMessageMaterializationError)
-      await database.query("UPDATE conversation_sessions SET bot_id='10',source='telegram',chat_type='group'")
+      await database.query("UPDATE agent_sessions SET bot_id='10',source='telegram',chat_type='group'")
     }
     const privateScope = { ...scope, chatType: 'c2c' as const, chatId: null }
-    await database.query("UPDATE conversation_sessions SET source='web',bot_id=NULL,chat_type=NULL,chat_id=NULL")
-    await database.query("UPDATE conversation_messages SET chat_type='c2c',platform_user_id=$1", [scope.platformUserId])
+    await database.query("UPDATE agent_sessions SET source='web',bot_id=NULL,chat_type=NULL,chat_id=NULL")
+    await database.query("UPDATE agent_messages SET chat_type='c2c',platform_user_id=$1", [scope.platformUserId])
     await database.query("UPDATE gugu_im_inbound_receipts SET chat_type='c2c'")
     await database.query('UPDATE chat_attachments SET extra=$1', [{ im_ingress_scope: imAttachmentScopeKey(privateScope) }])
     const privateMaterializer = createImMessageMaterializer({ ...options, scope: privateScope })

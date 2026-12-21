@@ -73,7 +73,7 @@ test('MCP 创建限定 owner、仅保存信封密文并失效旧工具快照', {
 
     await pool.query(`${tablesSql('postgres').receipts};
       CREATE TABLE users(id uuid PRIMARY KEY,security_version integer,is_active boolean,account_status text);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text,source text DEFAULT 'web',bot_id text,chat_type text,chat_id text,platform_user_id text);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text,source text DEFAULT 'web',bot_id text,chat_type text,chat_id text,platform_user_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
       CREATE TABLE agent_interaction_intents(user_id uuid,session_id integer,run_id text,interaction_id text,tool_call_id text,
@@ -91,7 +91,7 @@ test('MCP 创建限定 owner、仅保存信封密文并失效旧工具快照', {
     const lease = { identity, token: 'synthetic-lease', fence: 1, mode: 'start' as const, cancelRequested: false,
       input: { v: 2 as const, source: 'web' as const, userMessageId: 1, locale: null, origin: null, accessVersion: version } }
     await pool.query("INSERT INTO users VALUES ($1,1,true,'active')", [owner])
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1,$2)', [owner, identity.runId])
+    await pool.query('INSERT INTO agent_sessions VALUES (1,$1,$2)', [owner, identity.runId])
     await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,1,$2,'selected',$3,1,CURRENT_TIMESTAMP+interval '5 minutes')", [owner, identity.runId, lease.token])
     await pool.query("INSERT INTO agent_run_leases VALUES ($1,1,$2,CURRENT_TIMESTAMP+interval '5 minutes')", [owner, identity.runId])
     const authority = createWebAgentConfirmationAuthorization({ pool, lease, async accessVersion() { return version } })

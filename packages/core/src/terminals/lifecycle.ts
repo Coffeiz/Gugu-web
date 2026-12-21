@@ -11,7 +11,7 @@ function ownerFor(rawOwner: string, dialect: 'postgres' | 'sqlite'): string {
 
 async function ensureOwnedSession<DB>(tx: Kysely<DB>, owner: string, row: { session_id: number | null }): Promise<void> {
   if (row.session_id === null) return
-  const session = (await sql`SELECT id FROM conversation_sessions WHERE id=${row.session_id} AND user_id=${owner}`.execute(tx)).rows[0]
+  const session = (await sql`SELECT id FROM agent_sessions WHERE id=${row.session_id} AND user_id=${owner}`.execute(tx)).rows[0]
   if (!session) throw Object.assign(new Error('终端会话不存在'), { statusCode: 403 })
 }
 

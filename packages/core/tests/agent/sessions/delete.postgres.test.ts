@@ -15,17 +15,17 @@ test('会话删除在 PostgreSQL 同事务清理正文、关闭终端、撤下�
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
     await pool.query(`
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer NOT NULL REFERENCES conversation_sessions(id));
-      CREATE TABLE chat_attachments(id integer PRIMARY KEY,user_id uuid NOT NULL,message_id integer NOT NULL REFERENCES conversation_messages(id),storage_key text NOT NULL);
-      CREATE TABLE terminal_sessions(id text PRIMARY KEY,owner_id uuid NOT NULL,session_id integer REFERENCES conversation_sessions(id) ON DELETE SET NULL,source text NOT NULL,status text NOT NULL,closed_at timestamptz,updated_at timestamptz NOT NULL);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer NOT NULL REFERENCES agent_sessions(id));
+      CREATE TABLE chat_attachments(id integer PRIMARY KEY,user_id uuid NOT NULL,message_id integer NOT NULL REFERENCES agent_messages(id),storage_key text NOT NULL);
+      CREATE TABLE terminal_sessions(id text PRIMARY KEY,owner_id uuid NOT NULL,session_id integer REFERENCES agent_sessions(id) ON DELETE SET NULL,source text NOT NULL,status text NOT NULL,closed_at timestamptz,updated_at timestamptz NOT NULL);
     `)
     const { ragJobs, ragIndexEntries } = tablesSql('postgres')
     await pool.query(ragJobs)
     await pool.query(ragIndexEntries)
     const owner = randomUUID(), foreignOwner = randomUUID()
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1),(2,$2),(3,$1)', [owner, foreignOwner])
-    await pool.query('INSERT INTO conversation_messages VALUES (11,1),(22,2)')
+    await pool.query('INSERT INTO agent_sessions VALUES (1,$1),(2,$2),(3,$1)', [owner, foreignOwner])
+    await pool.query('INSERT INTO agent_messages VALUES (11,1),(22,2)')
     await pool.query("INSERT INTO chat_attachments VALUES (1,$1,11,'shared'),(2,$1,11,'orphan')", [owner])
     await pool.query("INSERT INTO terminal_sessions VALUES ('agent-1',$1,1,'agent','running',NULL,now()),('manual-1',$1,1,'user','running',NULL,now())", [owner])
     await pool.query(`INSERT INTO knowledge_index_entries
@@ -59,8 +59,8 @@ test('会话删除在 PostgreSQL 同事务清理正文、关闭终端、撤下�
       await stale
     }
     assert.equal(await stale, 'superseded')
-    assert.equal((await pool.query('SELECT id FROM conversation_sessions WHERE id=1')).rowCount, 0)
-    assert.equal((await pool.query('SELECT id FROM conversation_messages WHERE session_id=1')).rowCount, 0)
+    assert.equal((await pool.query('SELECT id FROM agent_sessions WHERE id=1')).rowCount, 0)
+    assert.equal((await pool.query('SELECT id FROM agent_messages WHERE session_id=1')).rowCount, 0)
     assert.equal((await pool.query('SELECT id FROM chat_attachments WHERE message_id=11')).rowCount, 0)
     const terminals = await pool.query<{ id: string; status: string; closed_at: Date | null; session_id: number | null }>('SELECT id,status,closed_at,session_id FROM terminal_sessions ORDER BY id')
     assert.deepEqual(terminals.rows.map(row => [row.id,row.status,row.closed_at !== null,row.session_id]), [
@@ -83,12 +83,12 @@ test('会话删除在 PostgreSQL 同事务清理正文、关闭终端、撤下�
 
     await pool.query("ALTER TABLE rag_index_jobs ADD CONSTRAINT synthetic_reject_rebuild CHECK (source_type <> 'conversation') NOT VALID")
     await assert.rejects(repository.delete(owner, 3), { code: '23514' })
-    assert.equal((await pool.query('SELECT 1 FROM conversation_sessions WHERE id=3')).rowCount, 1)
+    assert.equal((await pool.query('SELECT 1 FROM agent_sessions WHERE id=3')).rowCount, 1)
     assert.equal((await pool.query("SELECT 1 FROM knowledge_index_entries WHERE document_id='kept-session' AND deleted_at IS NULL")).rowCount, 1)
 
     await pool.query('ALTER TABLE rag_index_jobs DROP CONSTRAINT synthetic_reject_rebuild')
     await pool.query('DROP TABLE terminal_sessions,knowledge_index_entries')
     assert.deepEqual(await repository.delete(foreignOwner, 2), { storageKeys: [] })
-    assert.equal((await pool.query('SELECT 1 FROM conversation_sessions WHERE id=2')).rowCount, 0)
+    assert.equal((await pool.query('SELECT 1 FROM agent_sessions WHERE id=2')).rowCount, 0)
   } finally { await pool.end(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() }
 })

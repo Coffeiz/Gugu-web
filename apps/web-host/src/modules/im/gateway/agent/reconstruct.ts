@@ -158,7 +158,7 @@ export function createImAgentReconstructor(options: ImAgentReconstructorOptions)
     const subject = groupAutoReply ? (Array.isArray(route.payload._batch_messages) ? route.payload._batch_messages : [route.payload])
       .find(message => (message as Record<string, unknown>)._node_stream_event_id === lease.input.im.attention!.subjectEventId) as Record<string, unknown> : null
     const replyGate = groupAutoReply ? createImGroupReplyGate({ identity: id, input, authorizeTool }) : null
-    const anchor = await options.pool.query(`SELECT 1 FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+    const anchor = await options.pool.query(`SELECT 1 FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
       WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3 AND m.role='user'`, [id.ownerId, id.sessionId, lease.input.userMessageId])
     if (anchor.rowCount !== 1) throw new Error('IM 运行消息锚点不存在')
     const checkpoint = await store.read(id)
@@ -273,7 +273,7 @@ export function createImAgentReconstructor(options: ImAgentReconstructorOptions)
         resume: instance.harness.resume,
         async *start(identity: RunIdentity, startOptions?: Parameters<typeof instance.harness.start>[1]) {
           const { rows: [session] } = await options.pool.query<{ session_context: unknown }>(
-            'SELECT session_context FROM conversation_sessions WHERE user_id=$1 AND id=$2', [identity.ownerId, identity.sessionId])
+            'SELECT session_context FROM agent_sessions WHERE user_id=$1 AND id=$2', [identity.ownerId, identity.sessionId])
           const goalMode = actor.role === 'owner' && projectAgentSessionGoal(readAgentSessionContext(session?.session_context, 'postgres')).goalActive
           return yield* instance.harness.start(identity, { ...startOptions, goalMode })
         },

@@ -47,7 +47,7 @@ test('跨会话来源和发送回执只投影导航字段', () => {
 test('消息正文只返回展示正文，时间线过大时保留正文并标记省略', () => {
   const base = {
     role: 'assistant', content: '已完成', files: null, run_id: 'run-x', round_id: 'round-x',
-    created_at: new Date('2026-11-12T00:00:00Z'), conversation_seq: '1',
+    created_at: new Date('2026-11-12T00:00:00Z'), message_seq: '1',
   }
   const rows = projectMessageBodies([
     { ...base, id: 1, is_display_body: true, has_display_timeline: false, display_timeline: null },
@@ -65,7 +65,7 @@ test('QQ 历史仅移除匹配同条附件的占位符并保留不匹配的用�
   const createdAt = new Date('2026-11-12T00:00:00Z')
   const row = {
     role: 'user', is_display_body: true, has_display_timeline: false,
-    display_timeline: null, run_id: null, round_id: null, conversation_seq: '1', created_at: createdAt,
+    display_timeline: null, run_id: null, round_id: null, message_seq: '1', created_at: createdAt,
   }
   const marker = '<attachmentType="image/jpeg",attachmentIndex=0,description="opaque">'
   const projected = projectMessageBodies([
@@ -138,19 +138,19 @@ test('消息历史按会话来源应用 QQ 附件占位符投影', async () => {
   const marker = '<attachmentType="image/jpeg",attachmentIndex=0,description="opaque">'
   const pool = {
     async query(sql: string) {
-      if (sql.includes('FROM conversation_sessions'))
+      if (sql.includes('FROM agent_sessions'))
         return { rows: [{ id: 3, source: 'qq' }], rowCount: 1 }
       if (sql.includes('pg_column_size')) return {
         rows: [{
           id: 9, role: 'user', content: marker, is_display_body: true,
           display_timeline: null, has_display_timeline: false,
-          files: [{ mime: 'image/jpeg', quoted: false }], conversation_seq: '1',
+          files: [{ mime: 'image/jpeg', quoted: false }], message_seq: '1',
           run_id: null, round_id: null, created_at: new Date('2026-11-12T00:00:00Z'),
         }],
         rowCount: 1,
       }
-      if (sql.includes('SELECT 1 FROM conversation_messages')) return { rows: [], rowCount: 0 }
-      if (sql.includes('FROM conversation_messages')) return { rows: [{ time_key: '1794441600000' }], rowCount: 1 }
+      if (sql.includes('SELECT 1 FROM agent_messages')) return { rows: [], rowCount: 0 }
+      if (sql.includes('FROM agent_messages')) return { rows: [{ time_key: '1794441600000' }], rowCount: 1 }
       return { rows: [], rowCount: 0 }
     },
   }
@@ -164,7 +164,7 @@ test('through_id 缺少同会话游标时生成空页，不回退为按 ID 截�
   const pool = {
     async query(sql: string) {
       statements.push(sql)
-      if (sql.includes('FROM conversation_sessions')) return { rows: [{ id: 3 }], rowCount: 1 }
+      if (sql.includes('FROM agent_sessions')) return { rows: [{ id: 3 }], rowCount: 1 }
       if (sql.includes('SELECT COALESCE')) return { rows: [], rowCount: 0 }
       if (sql.includes('pg_column_size')) return { rows: [], rowCount: 0 }
       return { rows: [], rowCount: 0 }
@@ -192,50 +192,50 @@ test('消息历史按可见行分页、旧到新返回，并排除摘要与纯 c
   try {
     await pool.query(`
       CREATE TABLE users (id uuid PRIMARY KEY);
-      CREATE TABLE conversation_sessions (
+      CREATE TABLE agent_sessions (
         id serial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), source text,
         title text, title_locked boolean, chat_type text, workspace_id integer, session_context jsonb,
         execution_state text, pending_message_count integer, bot_id text
       );
       CREATE TABLE workspaces (id serial PRIMARY KEY, name text, user_id uuid NOT NULL, enabled boolean NOT NULL DEFAULT true);
-      CREATE TABLE conversation_pending_queues (user_id uuid, queue_id text, items jsonb);
+      CREATE TABLE agent_pending_queues (user_id uuid, queue_id text, items jsonb);
       CREATE TABLE interaction_prompts (id integer PRIMARY KEY,user_id uuid,session_id integer,kind text,title text,body text,schema_json jsonb,status text,expires_at timestamptz,created_at timestamptz);
       CREATE TABLE interaction_actions (id integer PRIMARY KEY,prompt_id integer,token_hash text,option_id text,status text,expires_at timestamptz);
-      CREATE TABLE conversation_messages (
-        id serial PRIMARY KEY, session_id integer NOT NULL REFERENCES conversation_sessions(id),
+      CREATE TABLE agent_messages (
+        id serial PRIMARY KEY, session_id integer NOT NULL REFERENCES agent_sessions(id),
         role text NOT NULL, content text NOT NULL, content_json jsonb, display_timeline jsonb,
         client_message_id text, quoted_text text, references_json jsonb,
         platform_user_id text, platform_user_name text, platform_bot_user_id text, run_outcome jsonb,
-        files jsonb, conversation_seq bigint NOT NULL, run_id text, round_id text,
+        files jsonb, message_seq bigint NOT NULL, run_id text, round_id text,
         im_platform_sent_ms bigint, im_event_received_ms bigint, created_at timestamptz NOT NULL
       );
     `)
     const owner = randomUUID(), other = randomUUID()
     await pool.query('INSERT INTO users (id) VALUES ($1), ($2)', [owner, other])
     const { rows: [session] } = await pool.query<{ id: number }>(
-      'INSERT INTO conversation_sessions (user_id) VALUES ($1) RETURNING id', [owner],
+      'INSERT INTO agent_sessions (user_id) VALUES ($1) RETURNING id', [owner],
     )
     const { rows: [foreign] } = await pool.query<{ id: number }>(
-      'INSERT INTO conversation_sessions (user_id) VALUES ($1) RETURNING id', [other],
+      'INSERT INTO agent_sessions (user_id) VALUES ($1) RETURNING id', [other],
     )
     const workspaces = await pool.query<{ id: number }>(
       "INSERT INTO workspaces(name,user_id) VALUES ('本人的工作区',$1),('他人的工作区',$2) RETURNING id", [owner, other],
     )
-    await pool.query('UPDATE conversation_sessions SET workspace_id=$1 WHERE id=$2', [workspaces.rows[1]!.id, session.id])
+    await pool.query('UPDATE agent_sessions SET workspace_id=$1 WHERE id=$2', [workspaces.rows[1]!.id, session.id])
     const securedHistory = createAgentMessageHistory(pool, { workspaceShellSupported: () => true })
     assert.equal((await securedHistory.list(owner, session.id, {})).session.workspaceName, null)
-    await pool.query('UPDATE conversation_sessions SET workspace_id=$1 WHERE id=$2', [workspaces.rows[0]!.id, session.id])
+    await pool.query('UPDATE agent_sessions SET workspace_id=$1 WHERE id=$2', [workspaces.rows[0]!.id, session.id])
     assert.equal((await securedHistory.list(owner, session.id, {})).session.workspaceName, '本人的工作区')
     const created = new Date('2026-11-12T00:00:00Z')
     for (let index = 0; index < 4; index++) {
       await pool.query(
-        `INSERT INTO conversation_messages (session_id,role,content,conversation_seq,created_at)
+        `INSERT INTO agent_messages (session_id,role,content,message_seq,created_at)
          VALUES ($1,$2,$3,$4,$5)`,
         [session.id, index % 2 === 0 ? 'user' : 'assistant', `m${index}`, index + 1, new Date(created.getTime() + index * 1000)],
       )
     }
     await pool.query(
-      `INSERT INTO conversation_messages (session_id,role,content,content_json,display_timeline,conversation_seq,created_at)
+      `INSERT INTO agent_messages (session_id,role,content,content_json,display_timeline,message_seq,created_at)
        VALUES ($1,'summary','摘要',NULL,NULL,5,$2),
               ($1,'assistant','工具中间行','[{"type":"tool_use"}]',NULL,6,$3),
               ($1,'assistant','不应作为正文','[{"type":"tool_use"}]','null',7,$4),
@@ -287,12 +287,12 @@ test('消息历史按可见行分页、旧到新返回，并排除摘要与纯 c
     assert.equal((await runningHistory.list(owner, session.id, { beforeId: 3, restoreInteractions: true }))
       .timelineEvents.some(item => item.eventId === 'active-display'), false)
     // 旧版 PostgreSQL 保留 json 列，读取和分页应与 jsonb 一致。
-    await pool.query('ALTER TABLE conversation_messages ALTER COLUMN display_timeline TYPE json USING display_timeline::json')
+    await pool.query('ALTER TABLE agent_messages ALTER COLUMN display_timeline TYPE json USING display_timeline::json')
     assert.deepEqual(await history.list(owner, session.id, { limit: 2 }), first)
     assert.deepEqual(await history.list(owner, session.id, { limit: 10, beforeId: 3 }), older)
     assert.deepEqual(await history.list(owner, session.id, { limit: 20 }), all)
     const negative = await pool.query<{ id: number }>(
-      `INSERT INTO conversation_messages (session_id,role,content,conversation_seq,im_platform_sent_ms,created_at)
+      `INSERT INTO agent_messages (session_id,role,content,message_seq,im_platform_sent_ms,created_at)
        VALUES ($1,'user','负时间',9,-1,$2) RETURNING id`, [session.id, created],
     )
     const windows: Array<{ endBeforeMs?: string }> = []
@@ -305,7 +305,7 @@ test('消息历史按可见行分页、旧到新返回，并排除摘要与纯 c
       [11, '1969-12-31T23:59:59.998500Z', '-1.499'],
     ] as const) {
       const cursor = await pool.query<{ id: number }>(
-        "INSERT INTO conversation_messages (session_id,role,content,conversation_seq,created_at) VALUES ($1,'user','边界',$2,$3::timestamptz) RETURNING id",
+        "INSERT INTO agent_messages (session_id,role,content,message_seq,created_at) VALUES ($1,'user','边界',$2,$3::timestamptz) RETURNING id",
         [session.id, sequence, timestamp],
       )
       await windowHistory.list(owner, session.id, { throughId: cursor.rows[0]!.id })
@@ -315,11 +315,11 @@ test('消息历史按可见行分页、旧到新返回，并排除摘要与纯 c
       (21,$1,$2,'choice','边界内','','{}','resolved','1970-01-01','1969-12-31T23:59:59.998500Z'),
       (22,$1,$2,'choice','边界外','','{}','resolved','1970-01-01','1969-12-31T23:59:59.998501Z')`, [owner, session.id])
     const actual = createAgentMessageHistory(pool, { listInteractions: createPostgresAgentInteractionHistory(pool) })
-    const cursorId = (await pool.query<{ id: number }>('SELECT id FROM conversation_messages WHERE session_id=$1 AND conversation_seq=11', [session.id])).rows[0]!.id
+    const cursorId = (await pool.query<{ id: number }>('SELECT id FROM agent_messages WHERE session_id=$1 AND message_seq=11', [session.id])).rows[0]!.id
     const actualPage = await actual.list(owner, session.id, { throughId: cursorId })
     assert.deepEqual(actualPage.interactions.map((item: unknown) => (item as { id: number }).id), [21])
-    const inserted = await pool.query<{ id: number }>(`INSERT INTO conversation_messages
-      (session_id,role,content,content_json,conversation_seq,created_at)
+    const inserted = await pool.query<{ id: number }>(`INSERT INTO agent_messages
+      (session_id,role,content,content_json,message_seq,created_at)
       VALUES ($1,'user','接收资料','[{"type":"agent-message","from_session_id":99,"from_session_title":"来源","from_message_id":6},{"type":"text","text":"接收资料"}]',50,now()) RETURNING id`, [session.id])
     const forwarded = await history.list(owner, session.id, { limit: 1 })
     assert.equal(forwarded.messages[0]?.id, inserted.rows[0]?.id)

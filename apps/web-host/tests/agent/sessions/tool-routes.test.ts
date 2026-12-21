@@ -52,15 +52,15 @@ test('PostgreSQL route 只给 prompt 所属 owner 返回 tool 详情，并沿用
   const app = Fastify()
   try {
     await pool.query(`
-      CREATE TABLE conversation_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL);
-      CREATE TABLE conversation_messages (
-        id integer PRIMARY KEY, session_id integer NOT NULL REFERENCES conversation_sessions(id),
+      CREATE TABLE agent_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL);
+      CREATE TABLE agent_messages (
+        id integer PRIMARY KEY, session_id integer NOT NULL REFERENCES agent_sessions(id),
         display_timeline jsonb
       )
     `)
     const owner = randomUUID(), otherOwner = randomUUID()
-    await pool.query('INSERT INTO conversation_sessions VALUES (7,$1),(8,$2)', [owner, otherOwner])
-    await pool.query(`INSERT INTO conversation_messages VALUES
+    await pool.query('INSERT INTO agent_sessions VALUES (7,$1),(8,$2)', [owner, otherOwner])
+    await pool.query(`INSERT INTO agent_messages VALUES
       (9,7,'[{"kind":"tool","toolInput":{"query":"合成查询"},"toolResult":[{"type":"video","source":{"type":"base64","data":"private-media"}}]}]'::jsonb),
       (10,7,'[{"kind":"assistant","text":"不是工具"}]'::jsonb),
       (11,8,'[{"kind":"tool","toolResult":"other owner"}]'::jsonb)`)

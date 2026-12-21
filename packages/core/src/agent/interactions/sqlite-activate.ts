@@ -39,7 +39,7 @@ export function createSqliteInteractionActivator(
       const binding = request.kind === 'credential'
         ? (await sql<{ platform: string; connection_id: string; session_id: number; run_id: string }>`
           SELECT i.platform,i.connection_id,i.session_id,i.run_id FROM desktop_im_inbox i
-          JOIN conversation_sessions s ON s.id=i.session_id AND s.user_id=i.owner_id
+          JOIN agent_sessions s ON s.id=i.session_id AND s.user_id=i.owner_id
           WHERE i.owner_id=${owner} AND i.state='running'
             AND COALESCE(s.chat_type,'c2c')='c2c'
             AND ((i.session_id=${identity.sessionId} AND i.run_id=${identity.runId})

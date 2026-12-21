@@ -42,9 +42,9 @@ export function createPostgresImRagContextBuilder(options: {
     const policy = imContextPolicy(actor, currentBot, selection.contextPolicy.memoryEnabled)
     if (policy.loadOwnerContext !== selection.contextPolicy.loadOwnerContext
       || policy.groupOwnerMemoryEnabled !== Boolean(selection.contextPolicy.groupOwnerMemoryEnabled)) throw invalid()
-    const result = await options.pool.query(`SELECT m.id,m.conversation_seq,m.created_at,m.platform_user_id,b.group_memory_enabled,b.member_memory_enabled
-      FROM conversation_sessions s JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
-      JOIN conversation_messages m ON m.session_id=s.id AND m.run_id=d.run_id
+    const result = await options.pool.query(`SELECT m.id,m.message_seq,m.created_at,m.platform_user_id,b.group_memory_enabled,b.member_memory_enabled
+      FROM agent_sessions s JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
+      JOIN agent_messages m ON m.session_id=s.id AND m.run_id=d.run_id
       JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=s.id AND r.message_id=m.id AND r.run_id=d.run_id
       JOIN user_bots b ON b.user_id=s.user_id AND b.id=$6 AND b.platform=$7 AND b.enabled IS TRUE
       WHERE s.user_id=$1 AND s.id=$2 AND s.active_run_id=$3 AND d.run_id=$3 AND d.state='selected'
@@ -53,12 +53,12 @@ export function createPostgresImRagContextBuilder(options: {
         AND r.platform=$7 AND r.bot_id=$6::text AND r.chat_type=$9
         AND (($9='group' AND s.chat_type='group' AND s.source=$7 AND s.bot_id=$6::text AND s.chat_id=$10)
           OR ($9='c2c' AND s.chat_type IS DISTINCT FROM 'group' AND m.platform_user_id=$11))
-      ORDER BY m.conversation_seq,m.id`, [identity.ownerId, identity.sessionId, identity.runId, lease.token, lease.fence, actor.botId, actor.platform, anchorIds, actor.chatType, actor.chatId, actor.platformUserId])
+      ORDER BY m.message_seq,m.id`, [identity.ownerId, identity.sessionId, identity.runId, lease.token, lease.fence, actor.botId, actor.platform, anchorIds, actor.chatType, actor.chatId, actor.platformUserId])
     signal?.throwIfAborted()
     const speakers = new Set(actor.speakerRoles?.map(item => item.platformUserId) ?? [actor.platformUserId])
     if (result.rows.length !== anchorIds.length || new Set(result.rows.map(row => Number(row.id))).size !== anchorIds.length
       || result.rows.some(row => !anchorIds.includes(Number(row.id)) || !speakers.has(String(row.platform_user_id)) || typeof row.group_memory_enabled !== 'boolean' || typeof row.member_memory_enabled !== 'boolean')) throw invalid()
-    const first = result.rows[0]!, before = Number(first.id), sequence = Number(first.conversation_seq)
+    const first = result.rows[0]!, before = Number(first.id), sequence = Number(first.message_seq)
     if (!Number.isSafeInteger(before) || !Number.isSafeInteger(sequence) || sequence < 1) throw invalid()
     const scopes: Scope[] = [], base = { ownerId: identity.ownerId, platform: actor.platform, botId: actor.botId }
     if (actor.chatType === 'group') {
@@ -96,13 +96,13 @@ export function createPostgresImRagContextBuilder(options: {
     // 同一事实只读取一次；SQL先限定当前群或显式owner私人会话，避免逐chunk读全文或跨群候选探测。
     const facts = requests.size ? await options.pool.query(`SELECT s.id,wanted.message_id AS requested_message_id,s.title,s.summary,s.baseline_message_seq,s.source,s.bot_id,s.chat_type,s.chat_id,
       m.id AS message_id,m.role,m.content,
-      (COALESCE(m.sent_at,m.created_at)<=watermark.created_at AND (s.id<>watermark.session_id OR COALESCE(m.history_anchor_seq,m.conversation_seq)<watermark.conversation_seq)) AS message_before,
+      (COALESCE(m.sent_at,m.created_at)<=watermark.created_at AND (s.id<>watermark.session_id OR COALESCE(m.history_anchor_seq,m.message_seq)<watermark.message_seq)) AS message_before,
       (s.updated_at<=watermark.created_at) AS title_before,
-      (s.updated_at<=watermark.created_at AND s.baseline_message_seq>0 AND ((s.id=watermark.session_id AND s.baseline_message_seq<watermark.conversation_seq) OR s.id<>watermark.session_id)) AS summary_before
+      (s.updated_at<=watermark.created_at AND s.baseline_message_seq>0 AND ((s.id=watermark.session_id AND s.baseline_message_seq<watermark.message_seq) OR s.id<>watermark.session_id)) AS summary_before
       FROM unnest($2::integer[],$3::integer[]) wanted(session_id,message_id)
-      JOIN conversation_sessions s ON s.id=wanted.session_id
-      LEFT JOIN conversation_messages m ON m.session_id=s.id AND m.id=wanted.message_id
-      JOIN conversation_messages watermark ON watermark.id=$4 AND watermark.session_id=$5 AND watermark.run_id=$6
+      JOIN agent_sessions s ON s.id=wanted.session_id
+      LEFT JOIN agent_messages m ON m.session_id=s.id AND m.id=wanted.message_id
+      JOIN agent_messages watermark ON watermark.id=$4 AND watermark.session_id=$5 AND watermark.run_id=$6
       WHERE s.user_id=$1 AND ((s.chat_type='group' AND s.source=$7 AND s.bot_id=$8::text AND s.chat_id=$9)
         OR (s.chat_type IS DISTINCT FROM 'group' AND $10::boolean))`, [identity.ownerId, [...requests.values()].map(item => item.sid), [...requests.values()].map(item => item.mid),
       active.before, identity.sessionId, identity.runId, actor.platform, actor.botId, actor.chatId, active.scopes.some(item => item.scope.scope_type === 'owner')]) : { rows: [] }

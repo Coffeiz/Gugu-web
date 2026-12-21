@@ -22,7 +22,7 @@ it('桌面交互提示绑定到运行，重复激活复用原选项且隔离其�
     try {
       const owner = ownerId.replaceAll('-', ''), date = new Date().toISOString()
       const identity = { ownerId, sessionId: '1', runId: 'synthetic-run' }
-      await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
+      await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
         VALUES (1,${owner},'合成会话',0,'','web',1,${date},${date})`.execute(runtime.db)
       await sql`INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
         VALUES (${owner},1,${identity.runId},0,0,'running','tools',X'00',X'00')`.execute(runtime.db)
@@ -132,7 +132,7 @@ it('MCP 密钥输入不返回选项令牌、不轮换哈希且不泄漏目标密
     try {
       const owner = ownerId.replaceAll('-', ''), date = '2026-01-01 00:00:00.000000'
       const schema = JSON.stringify({ secret_fields: [{ name: 'api_key' }], context: { secret_target: { kind: 'mcp_credentials', credential_value: 'synthetic-private' } } })
-      await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (1,${owner},'对话',0,'','web',1,${date},${date})`.execute(runtime.db)
+      await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (1,${owner},'对话',0,'','web',1,${date},${date})`.execute(runtime.db)
       await sql`INSERT INTO interaction_prompts(id,user_id,session_id,kind,title,body,schema_json,status,expires_at,created_at) VALUES (1,${owner},1,'form','凭据','',${schema},'active','2027-01-01 00:00:00',${date})`.execute(runtime.db)
       await sql`INSERT INTO interaction_actions(id,prompt_id,token_hash,action_type,option_id,context_json,status,expires_at,created_at) VALUES (1,1,'original-hash','mcp_secret_input','input_credentials','{}','pending','2027-01-01 00:00:00',${date})`.execute(runtime.db)
       const rows = await createSqlAgentInteractionHistory(runtime.db, 'sqlite', () => new Date('2026-01-02T00:00:00Z'))(ownerId, 1, { restoreActive: true })
@@ -151,7 +151,7 @@ it('正式 SQLite 交互历史校验并归一时间，在事务提交后返回�
     const { runtime, ownerId } = await openSqliteRuntime(path)
     try {
       const owner = ownerId.replaceAll('-', ''), date = '2026-01-01 00:00:00.000000'
-      await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (1,${owner},'对话',0,'','web',1,${date},${date})`.execute(runtime.db)
+      await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (1,${owner},'对话',0,'','web',1,${date},${date})`.execute(runtime.db)
       const active = JSON.stringify({ options: [{ id: 5, label: '' }], secret_fields: {}, context: { tool_call_id: 77, secret_target: { kind: 'mcp_credentials' } } })
       const legacy = JSON.stringify(JSON.stringify({ context: { tool_call_id: 'old' } }))
       await sql`INSERT INTO interaction_prompts(id,user_id,session_id,kind,title,body,schema_json,status,expires_at,created_at) VALUES

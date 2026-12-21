@@ -60,7 +60,7 @@ export function createTrustedPromptDescriptions(ports: TrustedPromptPorts) {
       if (!ports.filesystemAuthorizationEnabled()) throw new Error('完整用户沙箱授权功能当前未开启')
       const sessionId = Number(identity.sessionId)
       if (!Number.isSafeInteger(sessionId) || sessionId <= 0) throw new Error('会话授权目标无效')
-      const session = await client.query('SELECT id FROM conversation_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE', [sessionId, identity.ownerId])
+      const session = await client.query('SELECT id FROM agent_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE', [sessionId, identity.ownerId])
       if (!session.rows[0]) throw new Error('会话不存在')
       const grant = await readActiveSessionFilesystemGrant(client, identity.ownerId, sessionId, new Date(), true)
       if (grant) throw new Error('当前会话已获得完整用户沙箱权限')

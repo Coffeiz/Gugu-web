@@ -30,7 +30,7 @@ export function createPostgresPreferencesStore(
       ? {} : { personalityPreferenceAvailable: options.personalityPreferenceAvailable }),
     async invalidatePersonalitySnapshots(ownerId) {
       await pool.query(
-        'UPDATE conversation_sessions SET snapshot_expires_at = CURRENT_TIMESTAMP WHERE user_id = $1',
+        'UPDATE agent_sessions SET snapshot_expires_at = CURRENT_TIMESTAMP WHERE user_id = $1',
         [ownerId],
       )
     },

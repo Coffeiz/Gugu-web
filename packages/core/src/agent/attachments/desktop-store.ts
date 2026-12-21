@@ -72,8 +72,8 @@ export function createDesktopChatAttachmentStore(db: Kysely<Database>) {
       if (!/^[0-9a-f]{32}$/.test(attachId)) throw new CoreError('invalid_request', '附件标识无效')
       const owner = ownerKey(ownerId)
       const { rows } = await sql<DesktopChatAttachmentStorage>`SELECT a.storage_key AS storageKey,a.name,a.ext,a.mime,a.size
-        FROM chat_attachments a LEFT JOIN conversation_messages m ON m.id=a.message_id
-        LEFT JOIN conversation_sessions s ON s.id=m.session_id
+        FROM chat_attachments a LEFT JOIN agent_messages m ON m.id=a.message_id
+        LEFT JOIN agent_sessions s ON s.id=m.session_id
         WHERE a.user_id=${owner} AND a.attach_id=${attachId}
           AND ((a.state='attached' AND s.user_id=${owner})
             OR (${includeLocalDraft ? 1 : 0}=1 AND a.state='draft' AND a.message_id IS NULL
@@ -87,8 +87,8 @@ export function createDesktopChatAttachmentStore(db: Kysely<Database>) {
     async forSession(ownerId: string, sessionId: number): Promise<string[]> {
       const owner = ownerKey(ownerId)
       const { rows } = await sql<{ attach_id: string }>`SELECT a.attach_id FROM chat_attachments a
-        JOIN conversation_messages m ON m.id=a.message_id
-        JOIN conversation_sessions s ON s.id=m.session_id
+        JOIN agent_messages m ON m.id=a.message_id
+        JOIN agent_sessions s ON s.id=m.session_id
         WHERE a.user_id=${owner} AND s.user_id=${owner} AND s.id=${sessionId} AND a.state='attached'`.execute(db)
       return rows.map(row => row.attach_id)
     },

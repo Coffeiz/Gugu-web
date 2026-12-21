@@ -19,16 +19,16 @@ async function fixture(work:(f:{pool:import('pg').Pool;root:string;c:ReturnType<
   try{
    await admin.query(`CREATE SCHEMA "${schema}"`)
    await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY);
-    CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
-    CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text,content_json jsonb);
+    CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
+    CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,run_id text,role text,chat_type text,platform_user_id text,message_seq integer,im_platform_message_id text,content_json jsonb);
     CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id varchar(128),chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb);
     CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,state text,platform text,extra jsonb,storage_key text,name text,ext text,mime text,size bigint,kind text DEFAULT 'file');
     CREATE TABLE projects(id integer,user_id uuid,name text,color text);
     CREATE TABLE files(id integer,user_id uuid,display_name text,ext text,space text,workspace_directory_id integer,storage_key text,project_id integer,stage_name text,mind_map_id integer,size text,size_bytes bigint,mime_type text,created_at timestamptz,deleted_at timestamptz,img_width integer,img_height integer,version integer,storage_backend text);`)
    await pool.query(imGatewaySql.fileTools)
-   await pool.query('INSERT INTO users VALUES($1)',[owner]);await pool.query("INSERT INTO conversation_sessions VALUES(91,$1,'web',NULL,NULL,NULL)",[owner])
+   await pool.query('INSERT INTO users VALUES($1)',[owner]);await pool.query("INSERT INTO agent_sessions VALUES(91,$1,'web',NULL,NULL,NULL)",[owner])
    const r=receipt(c)
-   await pool.query("INSERT INTO conversation_messages VALUES(11,91,$1,'user','c2c',$2,3,'31')",[c.identity.runId,c.scope.platformUserId])
+   await pool.query("INSERT INTO agent_messages VALUES(11,91,$1,'user','c2c',$2,3,'31')",[c.identity.runId,c.scope.platformUserId])
    await pool.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,91,11,$2,'dispatched',$7,'91','c2c',$3,$4,$5,$6)",[owner,c.identity.runId,r.scope_hash,r.event_hash,r.fingerprint,r.sealed_payload,channel])
    await pool.query("INSERT INTO chat_attachments VALUES('attachment',$1,11,'attached',$5,$2,$3,'合成报告','txt','text/plain',$4)",[owner,{im_ingress_scope:imAttachmentScopeKey(c.scope)},stored,data.length,channel])
    await pool.query("INSERT INTO files(id,user_id,display_name,ext,storage_key,size_bytes,mime_type,created_at,version,storage_backend) VALUES(1,$1,'合成文本','txt',$2,$3,'text/plain',clock_timestamp(),1,'local')",[owner,stored,data.length])
@@ -40,7 +40,7 @@ test('QQ 私聊下一轮可保存历史附件，拒绝跨会话、不同机器�
  const current = { ...c, identity: { ...c.identity, runId: 'next-run' },
    payload: { ...c.payload, message_id: '32', platform_message_id: '32' } }
  const r = receipt(current)
- await pool.query("INSERT INTO conversation_messages VALUES(12,91,$1,'user','c2c',$2,4,'32')",[current.identity.runId,c.scope.platformUserId])
+ await pool.query("INSERT INTO agent_messages VALUES(12,91,$1,'user','c2c',$2,4,'32')",[current.identity.runId,c.scope.platformUserId])
  await pool.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,91,12,$2,'dispatched','qq','91','c2c',$3,$4,$5,$6)",
    [owner,current.identity.runId,r.scope_hash,r.event_hash,r.fingerprint,r.sealed_payload])
  const tool = createImSaveAttachmentTool({ ...current, pool, storageRoot:root, messageIds:['12'], authorize:async()=>true })
@@ -53,9 +53,9 @@ test('QQ 私聊下一轮可保存历史附件，拒绝跨会话、不同机器�
  assert.equal(path,`/personal/download/${name}`)
  assert.deepEqual(await readFile(join(root,personalFileRootPath(owner),'download',name)),data)
  for (const [id,change,restore] of [
-   ['another-chat',"UPDATE conversation_messages SET session_id=92 WHERE id=11","UPDATE conversation_messages SET session_id=91 WHERE id=11"],
+   ['another-chat',"UPDATE agent_messages SET session_id=92 WHERE id=11","UPDATE agent_messages SET session_id=91 WHERE id=11"],
    ['another-bot',"UPDATE gugu_im_inbound_receipts SET bot_id='92' WHERE message_id=11","UPDATE gugu_im_inbound_receipts SET bot_id='91' WHERE message_id=11"],
-   ['future',"UPDATE conversation_messages SET conversation_seq=5 WHERE id=11","UPDATE conversation_messages SET conversation_seq=3 WHERE id=11"],
+   ['future',"UPDATE agent_messages SET message_seq=5 WHERE id=11","UPDATE agent_messages SET message_seq=3 WHERE id=11"],
    ['expired',"UPDATE chat_attachments SET state='draft' WHERE attach_id='attachment'","UPDATE chat_attachments SET state='attached' WHERE attach_id='attachment'"],
  ]) {
    await pool.query(change!)
@@ -63,7 +63,7 @@ test('QQ 私聊下一轮可保存历史附件，拒绝跨会话、不同机器�
    assert.ok(result.kind==='completed' && !result.successful && !result.mutated,id)
    await pool.query(restore!)
  }
- await pool.query('UPDATE conversation_messages SET session_id=92 WHERE id=11')
+ await pool.query('UPDATE agent_messages SET session_id=92 WHERE id=11')
  let lookups = 0
  const ownerAttachment = {
   ...tool,

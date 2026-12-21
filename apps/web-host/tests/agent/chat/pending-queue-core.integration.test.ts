@@ -21,15 +21,15 @@ for (const dialect of ['sqlite', 'postgres'] as const) test(`${dialect} 共享�
     if (dialect === 'sqlite') {
       const connection = new SQLite(join(tmp, 'queue.db'))
       connection.pragma('busy_timeout=5000')
-      connection.exec('CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT); CREATE TABLE conversation_pending_queues(id INTEGER PRIMARY KEY,user_id TEXT,queue_id TEXT,session_id INTEGER,items TEXT,updated_at TEXT, UNIQUE(user_id,queue_id));')
-      connection.prepare('INSERT INTO conversation_sessions VALUES (?,?)').run(1, owner.replaceAll('-', ''))
+      connection.exec('CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT); CREATE TABLE agent_pending_queues(id INTEGER PRIMARY KEY,user_id TEXT,queue_id TEXT,session_id INTEGER,items TEXT,updated_at TEXT, UNIQUE(user_id,queue_id));')
+      connection.prepare('INSERT INTO agent_sessions VALUES (?,?)').run(1, owner.replaceAll('-', ''))
       db = new Kysely({ dialect: new SqliteDialect({ database: connection }) })
     } else {
       admin = new Pool({ connectionString: url }); schema = `queue_${randomUUID().replaceAll('-', '')}`
       await admin.query(`CREATE SCHEMA "${schema}"`)
       const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
-      await pool.query('CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid); CREATE TABLE conversation_pending_queues(id bigserial PRIMARY KEY,user_id uuid,queue_id text,session_id integer,items jsonb,updated_at timestamptz, UNIQUE(user_id,queue_id))')
-      await pool.query('INSERT INTO conversation_sessions VALUES (1,$1)', [owner])
+      await pool.query('CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid); CREATE TABLE agent_pending_queues(id bigserial PRIMARY KEY,user_id uuid,queue_id text,session_id integer,items jsonb,updated_at timestamptz, UNIQUE(user_id,queue_id))')
+      await pool.query('INSERT INTO agent_sessions VALUES (1,$1)', [owner])
       db = new Kysely({ dialect: new PostgresDialect({ pool }) })
     }
     let time = 100, serial = 0, active = false, clock = '2026-01-01T12:00:00.100Z'

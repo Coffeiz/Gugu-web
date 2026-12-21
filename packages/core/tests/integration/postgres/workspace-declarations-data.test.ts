@@ -22,7 +22,7 @@ async function contract(db: Kysely<WorkspaceDeclarationDatabase>, backend: 'sqli
     'CREATE UNIQUE INDEX workspace_segments ON workspace_directories(user_id,directory_name) WHERE deleted_at IS NULL',
     `CREATE TABLE workspaces (id ${id}, user_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, project_id INTEGER, directory_id INTEGER, enabled ${boolean} NOT NULL, is_default ${boolean} NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
     `CREATE TABLE projects (id ${id}, user_id TEXT NOT NULL, deleted_at TEXT)`,
-    `CREATE TABLE conversation_sessions (id ${id}, user_id TEXT NOT NULL, workspace_id INTEGER)`,
+    `CREATE TABLE agent_sessions (id ${id}, user_id TEXT NOT NULL, workspace_id INTEGER)`,
   ]
   for (const statement of statements) await sql.raw(statement).execute(db)
   const owner = randomUUID(), other = randomUUID(), user = backend === 'sqlite' ? owner.replaceAll('-', '') : owner
@@ -36,7 +36,7 @@ async function contract(db: Kysely<WorkspaceDeclarationDatabase>, backend: 'sqli
   const a = await create(owner, { name: '原名称', kind: 'directory', directoryId: 1 })
   const b = await create(owner, { name: '原名称', kind: 'directory', directoryId: 1 })
   await create(owner, { name: '回收项目', kind: 'project', projectId: 1 })
-  await db.insertInto('conversation_sessions').values([{ user_id: user, workspace_id: a.id }, { user_id: other, workspace_id: a.id }]).execute()
+  await db.insertInto('agent_sessions').values([{ user_id: user, workspace_id: a.id }, { user_id: other, workspace_id: a.id }]).execute()
   const changed = await update(owner, a.id, { name: '新名称', enabled: false })
   assert.equal(changed.boundSessionCount, 1)
   assert.equal(changed.enabled, false)

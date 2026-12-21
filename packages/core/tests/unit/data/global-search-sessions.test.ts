@@ -21,12 +21,12 @@ it('正式 SQLite 会话搜索隔离 owner、保留各角色消息并在排序�
       const owner = ownerId.replaceAll('-', ''), other = randomUUID(), stamp = '2026-01-01 00:00:00.000000'
       for (let id = 1; id <= 10; id++) {
         const user = owner, title = id === 1 ? '目标标题' : `会话${id}`
-        await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
+        await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
           VALUES (${id},${user},${title},0,'','web',1,${stamp},${stamp})`.execute(runtime.db)
       }
       for (let id = 1; id <= 10; id++) {
         const date = `2026-01-01 00:00:00.${String(id).padStart(6, '0')}`
-        await sql`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,created_at)
+        await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at)
           VALUES (${id},${id},1,${id === 10 ? 'tool' : 'assistant'},'目标 正文',${date})`.execute(runtime.db)
       }
       const source = createSqliteSessionSearch(runtime.db), query = parseGlobalSearchQuery({ q: '目标', types: ['conversation'], per_type: '20' })
@@ -40,10 +40,10 @@ it('正式 SQLite 会话搜索隔离 owner、保留各角色消息并在排序�
       expect((await source.search(ownerId, parseGlobalSearchQuery({ q: '目_ 正%', per_type: '1' }))).map(row => row.id)).toEqual([10])
       const aborted = new AbortController(); aborted.abort()
       await expect(source.search(ownerId, query, aborted.signal)).rejects.toThrow()
-      await sql`UPDATE conversation_messages SET created_at='损坏' WHERE id=2`.execute(runtime.db)
+      await sql`UPDATE agent_messages SET created_at='损坏' WHERE id=2`.execute(runtime.db)
       await expect(source.search(ownerId, query)).rejects.toMatchObject({ code: 'storage_error', message: '搜索时间格式无效' })
-      await sql`UPDATE conversation_messages SET created_at=${stamp} WHERE id=2`.execute(runtime.db)
-      await sql`UPDATE conversation_sessions SET updated_at='2026-02-30 00:00:00.000000' WHERE id=2`.execute(runtime.db)
+      await sql`UPDATE agent_messages SET created_at=${stamp} WHERE id=2`.execute(runtime.db)
+      await sql`UPDATE agent_sessions SET updated_at='2026-02-30 00:00:00.000000' WHERE id=2`.execute(runtime.db)
       await expect(source.search(ownerId, query)).rejects.toMatchObject({ code: 'storage_error', message: '搜索时间格式无效' })
     } finally { await runtime.close() }
   } finally { await rm(dir, { recursive: true, force: true }) }
@@ -64,9 +64,9 @@ async function withConversations(work: (context: { runtime: SqlDataRuntime; owne
     const opened = await openSqliteRuntime(path, { exclusive }); runtime = opened.runtime
     const owner = opened.ownerId.replaceAll('-', '')
     for (const [id, title] of [[1, '目标标题'], [2, '正文会话']] as const) {
-      await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
+      await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
         VALUES (${id},${owner},${title},0,'','web',1,${stamp},${stamp})`.execute(runtime.db)
-      await sql`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,created_at)
+      await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at)
         VALUES (${id},${id},1,${id === 1 ? 'user' : 'tool'},${id === 1 ? '目标旧正文' : '目标工具'},${stamp})`.execute(runtime.db)
     }
     await work({ runtime, ownerId: opened.ownerId, path })
@@ -97,16 +97,16 @@ it.each(['UTF-8', 'UTF-16le', 'UTF-16be'])('规范时间校验在%s引擎中保�
 it('正式单owner约束拒绝foreign行，自身未命中坏时间仍失败且读取不改写原值', async () => {
   await withConversations(async ({ runtime, ownerId }) => {
     const otherId = randomUUID(), other = otherId.replaceAll('-', '')
-    await expect(sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
+    await expect(sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
       VALUES (3,${other},'其他账号',0,'','web',1,${stamp},'坏时间')`.execute(runtime.db)).rejects.toThrow('owner 不匹配')
-    expect((await sql`SELECT id FROM conversation_sessions WHERE id=3`.execute(runtime.db)).rows).toEqual([])
+    expect((await sql`SELECT id FROM agent_sessions WHERE id=3`.execute(runtime.db)).rows).toEqual([])
     const source = createSqliteSessionSearch(runtime.db)
     expect((await source.search(ownerId, query())).map(row => row.id)).toEqual([1, 2])
     expect(await source.search(otherId, query())).toEqual([])
-    await sql`UPDATE conversation_messages SET content='完全无关',created_at='坏时间' WHERE id=2`.execute(runtime.db)
-    const before = (await sql`SELECT id,content,created_at FROM conversation_messages ORDER BY id`.execute(runtime.db)).rows
+    await sql`UPDATE agent_messages SET content='完全无关',created_at='坏时间' WHERE id=2`.execute(runtime.db)
+    const before = (await sql`SELECT id,content,created_at FROM agent_messages ORDER BY id`.execute(runtime.db)).rows
     await expect(source.search(ownerId, query())).rejects.toMatchObject({ code: 'storage_error', message: '搜索时间格式无效' })
-    expect((await sql`SELECT id,content,created_at FROM conversation_messages ORDER BY id`.execute(runtime.db)).rows).toEqual(before)
+    expect((await sql`SELECT id,content,created_at FROM agent_messages ORDER BY id`.execute(runtime.db)).rows).toEqual(before)
   })
 })
 
@@ -116,7 +116,7 @@ it('独立写者持保留锁时搜索可读已提交快照，不申请BEGIN IMME
     const writer = new SQLite(path)
     try {
       writer.exec('BEGIN IMMEDIATE')
-      writer.prepare('UPDATE conversation_sessions SET title=? WHERE id=1').run('目标新标题')
+      writer.prepare('UPDATE agent_sessions SET title=? WHERE id=1').run('目标新标题')
       const source = createSqliteSessionSearch(runtime.db)
       expect((await source.search(ownerId, query()))[0]!.title).toBe('目标标题')
       writer.exec('COMMIT')
@@ -138,8 +138,8 @@ it('查询结果处理期间并发提交不混合前后快照，下一次读取�
     const writer = new SQLite(path)
     try {
       writer.exec('BEGIN IMMEDIATE')
-      writer.prepare('UPDATE conversation_sessions SET title=? WHERE id=1').run('目标新标题')
-      writer.prepare('UPDATE conversation_messages SET content=? WHERE id=2').run('目标新正文')
+      writer.prepare('UPDATE agent_sessions SET title=? WHERE id=1').run('目标新标题')
+      writer.prepare('UPDATE agent_messages SET content=? WHERE id=2').run('目标新正文')
       writer.exec('COMMIT')
     } finally { if (writer.inTransaction) writer.exec('ROLLBACK'); writer.close(); release.resolve() }
     const original = await pending
@@ -171,13 +171,13 @@ it('运行中取消等真实结果处理清理后传播原原因，连接仍可�
 it('已绑定事务句柄可直接查询而不重开事务，root连接查询等待回滚后再执行', async () => {
   await withConversations(async ({ runtime, ownerId }) => {
     await runtime.db.transaction().execute(async tx => {
-      await sql`UPDATE conversation_sessions SET title='目标事务内标题' WHERE id=1`.execute(tx)
+      await sql`UPDATE agent_sessions SET title='目标事务内标题' WHERE id=1`.execute(tx)
       expect((await createSqliteSessionSearch<Database>(tx).search(ownerId, query()))[0]!.title).toBe('目标事务内标题')
     })
     const entered = deferred(), release = deferred(), rollback = new Error('合成事务回滚')
     let pending!: ReturnType<ReturnType<typeof createSqliteSessionSearch>['search']>, settled = false
     const transaction = runtime.db.transaction().execute(async tx => {
-      await sql`UPDATE conversation_sessions SET title='目标未提交标题' WHERE id=1`.execute(tx)
+      await sql`UPDATE agent_sessions SET title='目标未提交标题' WHERE id=1`.execute(tx)
       pending = createSqliteSessionSearch(runtime.db).search(ownerId, query()).finally(() => { settled = true })
       entered.resolve(); await release.promise; throw rollback
     }).catch(error => error)
@@ -192,15 +192,17 @@ it('桌面独占句柄内查询复用同一连接，不另开数据库句柄', a
     const other = new SQLite(path)
     other.pragma('busy_timeout=20')
     try {
-      expect(() => other.prepare('SELECT title FROM conversation_sessions').all()).toThrow()
+      expect(() => other.prepare('SELECT title FROM agent_sessions').all()).toThrow()
       expect((await createSqliteSessionSearch(runtime.db).search(ownerId, query()))[0]!.title).toBe('目标标题')
     } finally { other.close() }
   }, true)
 })
 
 it('共享历史正文工具使用正式 SQLite，按 owner 和最近顺序读取且不暴露结构化消息',async()=>{
- const {createSqlAgentSessionTextReader,createSqlAgentSessionSearchSources}=await import('../../../src/agent/sessions/data.js')
- const {createSessionHistoryReadTool,createSessionSearchTool}=await import('../../../src/agent/tools/sessions/index.js')
+ const {createSqlAgentSessionSearchSources}=await import('../../../src/agent/sessions/data.js')
+ const {createSessionReadTool,createSessionListTool}=await import('../../../src/agent/tools/sessions/directory.js')
+ const {createSqlAgentSessionDirectoryReader}=await import('../../../src/agent/sessions/session-tools.js')
+ const {createSessionSearchTool}=await import('../../../src/agent/tools/sessions/index.js')
  const {createToolRegistry}=await import('../../../src/agent/tools/registry.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-conversation-read-')),path=join(dir,'core.db')
  try{
@@ -208,26 +210,26 @@ it('共享历史正文工具使用正式 SQLite，按 owner 和最近顺序读�
   const {runtime,ownerId}=await openSqliteRuntime(path)
   try{
    const owner=ownerId.replaceAll('-',''),stamp='2026-01-01 00:00:00.000000',other=randomUUID()
-   await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (1,${owner},'原对话',0,'','web',1,${stamp},${stamp})`.execute(runtime.db)
-   await sql`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,content_json,created_at) VALUES
+   await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (1,${owner},'原对话',0,'','web',1,${stamp},${stamp})`.execute(runtime.db)
+   await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,content_json,created_at) VALUES
     (1,1,1,'user','最旧',NULL,${stamp}),(2,1,2,'assistant','早先',NULL,${stamp}),
     (3,1,3,'assistant','私有结构化','null',${stamp}),(4,1,4,'user','最近',NULL,${stamp}),
     (5,1,5,'assistant',${'😀'.repeat(1201)},NULL,${stamp})`.execute(runtime.db)
-   const read=createSqlAgentSessionTextReader(runtime.db,'sqlite')
-   const registry=createToolRegistry({tools:[createSessionHistoryReadTool({read:(identity,id,limit,signal)=>read(identity.ownerId,id,limit,signal)})],authorize:async()=>true})
+   const directory=createSqlAgentSessionDirectoryReader(runtime.db,'sqlite')
+   const registry=createToolRegistry({tools:[createSessionReadTool(directory),createSessionListTool(directory)],authorize:async()=>true})
    const identity={ownerId,sessionId:'9',runId:'run'},scope={identity,roundId:'1',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不可执行')}}
-   const call={id:'read',name:'read_conversation',input:{session_id:1,limit:2}}
+   const call={id:'read',name:'session_read',input:{session_id:1,limit:2}}
    const result=await registry.tools.dispatch(call,scope)
-   expect(result).toMatchObject({successful:true,value:{session_id:1,title:'原对话',messages:[{role:'你',content:'最近'},{role:'咕咕',content:'😀'.repeat(1200)}]}})
-   await sql`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,content_json,created_at) VALUES (6,1,6,'assistant','',NULL,${stamp})`.execute(runtime.db)
+   expect(result).toMatchObject({successful:true,value:{session_id:1,title:'原对话',messages:[{role:'user',content:'最近'},{role:'assistant',content:'😀'.repeat(1200)}]}})
+   await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,content_json,created_at) VALUES (6,1,6,'assistant','',NULL,${stamp})`.execute(runtime.db)
    const withEmpty=await registry.tools.dispatch(call,scope)
-   expect(withEmpty).toMatchObject({successful:true,value:{messages:[{role:'咕咕',content:'😀'.repeat(1200)}]}})
+   expect(withEmpty).toMatchObject({successful:true,value:{messages:[{role:'user',content:'最近'},{role:'assistant',content:'😀'.repeat(1200)}]}})
    const normalized=await registry.tools.dispatch({...call,input:{session_id:'#１',limit:'2'}},scope)
-   expect(normalized).toMatchObject({successful:true,value:{session_id:1,messages:[{role:'咕咕',content:'😀'.repeat(1200)}],input_adaptations:['session_id:string_to_integer','limit:string_to_integer']}})
+   expect(normalized).toMatchObject({successful:true,value:{session_id:1,messages:[{role:'user',content:'最近'},{role:'assistant',content:'😀'.repeat(1200)}],input_adaptations:['session_id:string_to_integer','limit:string_to_integer']}})
    const larger=await registry.tools.dispatch({...call,input:{session_id:1,limit:4}},scope)
-   expect(larger).toMatchObject({successful:true,value:{messages:[{role:'咕咕',content:'早先'},{role:'你',content:'最近'},{role:'咕咕',content:'😀'.repeat(1200)}]}})
+   expect(larger).toMatchObject({successful:true,value:{messages:[{role:'user',content:'最旧'},{role:'assistant',content:'早先'},{role:'user',content:'最近'},{role:'assistant',content:'😀'.repeat(1200)}]}})
    const foreign=await registry.tools.dispatch(call,{...scope,identity:{...identity,ownerId:other}})
-   expect(foreign).toMatchObject({successful:false,value:{error:'对话不存在或不属于你'}})
+   expect(foreign).toMatchObject({successful:false,value:{error:'会话不存在或不属于你'}})
    expect(JSON.stringify(foreign)).not.toContain('私有结构化')
    const source=createSqlAgentSessionSearchSources(runtime.db,'sqlite')
    expect(await source.resolve(ownerId,{session_id:1,message_id:999})).toBe(1)
@@ -236,15 +238,15 @@ it('共享历史正文工具使用正式 SQLite，按 owner 和最近顺序读�
    expect(await source.resolve(ownerId,{source_id:1})).toBe(1)
    expect(await source.resolve(ownerId,{source_id:'４'})).toBe(1)
    expect(await source.resolve(ownerId,{session_id:999,message_id:4})).toBeNull()
-   const search=createToolRegistry({tools:[createSessionSearchTool({recent:(who,limit,signal)=>source.recent(who.ownerId,limit,signal),resolve:(who,hit,signal)=>source.resolve(who.ownerId,hit,signal),search:async()=>[{message_id:4,source_id:'4',text:'最近',role:'user'},{session_id:999,text:'不应显示'}]})],authorize:async()=>true})
-   expect(await search.tools.dispatch({id:'recent',name:'search_conversations',input:{}},scope)).toMatchObject({successful:true,value:{recent:[{session_id:1,title:'原对话'}]}})
-   await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (2,${owner},'更新对话',0,'','web',1,${stamp},'2026-01-01 00:00:00.000001')`.execute(runtime.db)
-   expect((await source.recent(ownerId,2)).map(row=>row.session_id)).toEqual([2,1])
-   expect(await search.tools.dispatch({id:'search',name:'search_conversations',input:{query:'最近'}},scope)).toMatchObject({successful:true,value:{matches:[{session_id:1,match:{role:'你',snippet:'最近'}}]}})
-   const notOwned=await search.tools.dispatch({id:'search-other',name:'search_conversations',input:{query:'最近'}},{...scope,identity:{...identity,ownerId:other}})
+   const search=createToolRegistry({tools:[createSessionSearchTool({resolve:(who,hit,signal)=>source.resolve(who.ownerId,hit,signal),search:async()=>[{message_id:4,source_id:'4',text:'最近',role:'user'},{session_id:999,text:'不应显示'}]})],authorize:async()=>true})
+   expect(await registry.tools.dispatch({id:'recent',name:'session_list',input:{}},scope)).toMatchObject({successful:true,value:{sessions:[{session_id:1,title:'原对话'}]}})
+   await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (2,${owner},'更新对话',0,'','web',1,${stamp},'2026-01-01 00:00:00.000001')`.execute(runtime.db)
+   expect((await directory.list(identity,{limit:2},scope.signal)).map(row=>row.session_id)).toEqual([2,1])
+   expect(await search.tools.dispatch({id:'search',name:'session_search',input:{query:'最近'}},scope)).toMatchObject({successful:true,value:{matches:[{session_id:1,match:{role:'你',snippet:'最近'}}]}})
+   const notOwned=await search.tools.dispatch({id:'search-other',name:'session_search',input:{query:'最近'}},{...scope,identity:{...identity,ownerId:other}})
    expect(notOwned).toMatchObject({successful:false,value:{matches:[]}})
    expect(JSON.stringify(notOwned)).not.toContain('不应显示')
-   const cancelled=new AbortController();cancelled.abort();await expect(read(ownerId,1,2,cancelled.signal)).rejects.toThrow()
+   const cancelled=new AbortController();cancelled.abort();await expect(directory.read(identity,{session_id:1,limit:2},cancelled.signal)).rejects.toThrow()
   }finally{await runtime.close()}
  }finally{await rm(dir,{recursive:true,force:true})}
 })
@@ -256,13 +258,13 @@ it('历史搜索经可信端口保留旧版分词、会话去重与无法定位�
  let hits:Array<import('../../../src/agent/tools/sessions/index.js').SessionSearchHit>=[
   {session_id:'1',title:'合成会话',role:'user',text:'内容一',session_updated_at:'2026-01-02T03:04:00+08:00'},
   {session_id:'1',title:'重复',text:'内容二'},{message_id:8,source_id:'8',role:'assistant',text:'历史片段'},{session_id:'99',text:'不应显示的片段'}]
- const port={recent:async()=>[{session_id:1,title:'合成',summary:'',source:'web',updated_at:'2026-01-02 03:04'}],
+ const port={
   search:async(_identity:typeof identity,queries:string[],mode:'OR'|'AND',limit:number)=>{observed.queries=queries;observed.mode=mode;observed.limit=limit;return hits},
   resolve:async(_identity:typeof identity,hit:typeof hits[number])=>hit.session_id==='1'?1:hit.message_id===8?2:null}
  let allowed=true
  const registry=createToolRegistry({tools:[createSessionSearchTool(port)],authorize:async()=>allowed})
  const scope={identity,roundId:'1',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不可执行')}}
- const call={id:'search',name:'search_conversations',input:{queries:['部署 上线','部署'],mode:'AND',limit:2}}
+ const call={id:'search',name:'session_search',input:{queries:['部署 上线','部署'],mode:'AND',limit:2}}
  const result=await registry.tools.dispatch(call,scope)
  expect(observed).toEqual({queries:['部署','上线'],mode:'AND',limit:8})
  expect(result).toMatchObject({successful:true,value:{matches:[{session_id:1,match:{role:'你',snippet:'内容一'}},{session_id:2,match:{role:'咕咕',snippet:'历史片段'}}]}})
@@ -279,7 +281,7 @@ it('历史搜索经可信端口保留旧版分词、会话去重与无法定位�
  expect(unresolved).toMatchObject({successful:false,value:{matches:[],error:'找到历史消息片段，但无法定位所属会话，不能安全读取正文；请重试历史对话搜索。'}})
  expect(JSON.stringify(unresolved)).not.toContain('私有内容')
  const recent=await registry.tools.dispatch({...call,input:{}},scope)
- expect(recent).toMatchObject({successful:true,value:{recent:[{session_id:1}]}})
+ expect(recent).toMatchObject({successful:false})
  expect(await registry.tools.dispatch({...call,input:{query:'甲',keyword:'乙'}},scope)).toMatchObject({successful:false})
  allowed=false;expect(await registry.tools.dispatch(call,scope)).toMatchObject({successful:false,executed:false})
 })
@@ -802,22 +804,22 @@ it('历史对话来源经过真实工具链搜索 baseline 前消息并隔离群
   try{
    const owner=ownerId.replaceAll('-',''),other=randomUUID()
    for(const [id,user,type] of [[1,owner,'private'],[2,owner,'group'],[4,owner,'private']] as const)
-    await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,chat_type,context_epoch,baseline_message_seq,created_at,updated_at) VALUES (${id},${user},'合成对话',0,'','web',${type},1,5,${stamp},${stamp})`.execute(runtime.db)
-   await sql`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,created_at) VALUES
+    await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,chat_type,context_epoch,baseline_message_seq,created_at,updated_at) VALUES (${id},${user},'合成对话',0,'','web',${type},1,5,${stamp},${stamp})`.execute(runtime.db)
+   await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at) VALUES
     (1,1,1,'user','旧消息 包含 100%_完成',${stamp}),(2,1,2,'assistant','新消息',${stamp}),
     (3,2,1,'user','群聊 100%_完成',${stamp}),(5,1,3,'tool','工具 100%_完成',${stamp}),
     (6,4,1,'assistant','旧消息 和额外',${stamp})`.execute(runtime.db)
    const history=createSqlRagSessionSource(runtime.db,'sqlite'),sources=createSqlAgentSessionSearchSources(runtime.db,'sqlite')
-   const registry=createToolRegistry({tools:[createSessionSearchTool({recent:(who,limit,signal)=>sources.recent(who.ownerId,limit,signal),resolve:(who,hit,signal)=>sources.resolve(who.ownerId,hit,signal),search:(who,queries,mode,limit,signal)=>history(who.ownerId,{scope_type:'owner'},queries,mode,limit,signal)})],authorize:async()=>true})
+   const registry=createToolRegistry({tools:[createSessionSearchTool({resolve:(who,hit,signal)=>sources.resolve(who.ownerId,hit,signal),search:(who,queries,mode,limit,signal)=>history(who.ownerId,{scope_type:'owner'},queries,mode,limit,signal)})],authorize:async()=>true})
    const identity={ownerId,sessionId:'1',runId:'run'},scope={identity,roundId:'1',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不可执行')}}
-   const found=await registry.tools.dispatch({id:'search',name:'search_conversations',input:{query:'100%_完成'}},scope)
+   const found=await registry.tools.dispatch({id:'search',name:'session_search',input:{query:'100%_完成'}},scope)
    expect(found).toMatchObject({successful:true,value:{matches:[{session_id:1,match:{role:'你',snippet:'旧消息 包含 100%_完成'}}]}})
    expect(JSON.stringify(found)).not.toContain('群聊');expect(JSON.stringify(found)).not.toContain('他人')
    expect(await history(ownerId,{scope_type:'owner'},['100XX完成'],'OR',20)).toEqual([])
    expect((await history(ownerId,{scope_type:'owner'},['旧消息','额外'],'AND',20)).map(x=>x.session_id)).toEqual([4])
    const ranked=createSqlRagSessionSearch(runtime.db,'sqlite')
-   const rankedRegistry=createToolRegistry({tools:[createSessionSearchTool({recent:(who,limit,signal)=>sources.recent(who.ownerId,limit,signal),resolve:(who,hit,signal)=>sources.resolve(who.ownerId,hit,signal),search:(who,queries,mode,limit,signal)=>ranked(who.ownerId,queries,mode,limit,signal)})],authorize:async()=>true})
-   const rankedResult=await rankedRegistry.tools.dispatch({id:'ranked',name:'search_conversations',input:{query:'100%_完成'}},scope)
+   const rankedRegistry=createToolRegistry({tools:[createSessionSearchTool({resolve:(who,hit,signal)=>sources.resolve(who.ownerId,hit,signal),search:(who,queries,mode,limit,signal)=>ranked(who.ownerId,queries,mode,limit,signal)})],authorize:async()=>true})
+   const rankedResult=await rankedRegistry.tools.dispatch({id:'ranked',name:'session_search',input:{query:'100%_完成'}},scope)
    expect(rankedResult).toMatchObject({successful:true,value:{matches:[{session_id:1,match:{role:'你',snippet:'合成对话\n旧消息 包含 100%_完成'}}]}})
    await expect(history(ownerId,{scope_type:'group'},['旧消息'],'OR',20)).rejects.toThrow('范围无效')
    expect(await history(other,{scope_type:'owner'},['100%_完成'],'OR',20)).toEqual([])
@@ -833,10 +835,10 @@ it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 W
   await initializeSqlite(path);const {runtime,ownerId}=await openSqliteRuntime(path)
   try{
    const owner=ownerId.replaceAll('-',''),stamp='2026-01-01 00:00:00.123456'
-   await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,bot_id,chat_id,chat_type,context_epoch,baseline_message_seq,created_at,updated_at)
+   await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,bot_id,chat_id,chat_type,context_epoch,baseline_message_seq,created_at,updated_at)
     VALUES (31,${owner},'私聊标题',0,'摘要','web',NULL,NULL,'private',1,1,${stamp},${stamp}),
     (32,${owner},'群聊标题',0,'群摘要','qq','bot-7','group-9','group',1,0,${stamp},${stamp})`.execute(runtime.db)
-   await sql`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,created_at,sent_at) VALUES
+   await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at,sent_at) VALUES
     (301,31,1,'user','baseline 不能索引',${stamp},${stamp}),(302,31,2,'user','前序消息',${stamp},${stamp}),
     (303,31,3,'assistant','当前答案 😀',${stamp},${stamp}),(304,31,4,'tool','工具内容不入索引',${stamp},${stamp}),
     (321,32,1,'user','群内问题',${stamp},${stamp}),(322,32,2,'assistant','群内回答',${stamp},${stamp})`.execute(runtime.db)

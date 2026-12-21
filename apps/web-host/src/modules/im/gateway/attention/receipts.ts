@@ -59,7 +59,7 @@ export function createPostgresImShortcut(options: {
     const ids = im.batch?.messageIds ?? [input.userMessageId]
     const rows = (await client.query(`SELECT m.id,m.platform_user_id,m.chat_type,
         m.created_at<=$4::timestamptz AS admitted,r.platform,r.bot_id,r.chat_type AS receipt_chat_type,r.state,r.scope_hash,r.event_hash
-      FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=$1
+      FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=$1
       LEFT JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=m.session_id AND r.message_id=m.id AND r.run_id=m.run_id
       WHERE m.session_id=$2 AND m.run_id=$3 AND m.role='user' ORDER BY m.id`,
     [scope.ownerId,target.session_id,target.run_id,scope.admissionCutoff])).rows
@@ -78,7 +78,7 @@ export function createPostgresImShortcut(options: {
         (EXISTS (SELECT 1 FROM agent_inbox_waits w WHERE w.owner_id=d.user_id::text AND w.session_id=d.session_id::text AND w.run_id=d.run_id)
           OR EXISTS (SELECT 1 FROM agent_subagent_waits w WHERE w.owner_id=d.user_id::text AND w.parent_session_id=d.session_id::text AND w.parent_run_id=d.run_id)) AS agent_wait,
         a.created_at<=$5::timestamptz AS admitted
-      FROM agent_run_dispatch d JOIN conversation_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
+      FROM agent_run_dispatch d JOIN agent_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
       JOIN agent_run_startups a ON a.user_id=d.user_id AND a.session_id=d.session_id AND a.run_id=d.run_id AND a.status<>'failed'
       LEFT JOIN agent_run_checkpoints c ON c.user_id=d.user_id AND c.session_id=d.session_id AND c.run_id=d.run_id
       WHERE d.user_id=$1 AND ($2::integer IS NULL OR d.session_id=$2) AND ($3::text IS NULL OR d.run_id=$3)
@@ -143,7 +143,7 @@ export function createPostgresImShortcut(options: {
             token=CASE WHEN d.state='done' THEN NULL ELSE d.token END,lease_expires_at=CASE WHEN d.state='done' THEN NULL ELSE d.lease_expires_at END
             WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3 AND d.sequence=$4`,[scope.ownerId,receipt.session_id,receipt.run_id,receipt.dispatch_sequence])
           if (changed.rowCount !== 1) throw fail()
-          await client.query(`UPDATE conversation_sessions SET pending_message_count=(SELECT count(*) FROM agent_run_dispatch WHERE user_id=$1 AND session_id=$2 AND state='queued') WHERE user_id=$1 AND id=$2`,[scope.ownerId,receipt.session_id])
+          await client.query(`UPDATE agent_sessions SET pending_message_count=(SELECT count(*) FROM agent_run_dispatch WHERE user_id=$1 AND session_id=$2 AND state='queued') WHERE user_id=$1 AND id=$2`,[scope.ownerId,receipt.session_id])
           await client.query(`UPDATE gugu_im_shortcut_controls SET state='requested',notification_pending=true WHERE user_id=$1 AND event_hash=$2`,[scope.ownerId,eventHash])
           return identity
         },fail)

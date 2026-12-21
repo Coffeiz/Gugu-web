@@ -7,7 +7,7 @@ import { initializeTestDatabase } from './postgres.js'
 export async function initializeImDatabase(pool: Pool, owner: string, other: string) {
   await initializeTestDatabase(pool, owner, other)
   for (const [index, source] of ['web', 'qq', 'feishu', 'telegram', 'wechat', 'qq'].entries()) {
-    await pool.query(`INSERT INTO conversation_sessions
+    await pool.query(`INSERT INTO agent_sessions
       (id,user_id,source,context_epoch,snapshot_hash,session_info_hash,snapshot_expires_at)
       VALUES ($1,$2,$3,4,'synthetic-snapshot','synthetic-session',now() + interval '1 day')`,
     [index === 5 ? 9 : index + 1, index === 5 ? other : owner, source])

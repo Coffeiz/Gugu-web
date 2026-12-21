@@ -15,7 +15,7 @@ test('隔离 PG 新会话和问候先于用户消息提交，附件或队列失�
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
     assert.equal(await migratePostgres(pool, 'apply'), 'applied')
-    await pool.query('CREATE TABLE claims (message_id integer REFERENCES conversation_messages(id))')
+    await pool.query('CREATE TABLE claims (message_id integer REFERENCES agent_messages(id))')
     let fail = ''
     const ports: AgentChatPreparationPorts = {
       createSession: createPostgresWebChatSession,
@@ -39,17 +39,17 @@ test('隔离 PG 新会话和问候先于用户消息提交，附件或队列失�
     assert.ok(result)
     assert.deepEqual(attempts.find(attempt => !attempt.isNew), { ...result, isNew: false, replay: true })
     await assert.rejects(prepare(owner, { message: '冲突', client_message_id: 'client-1' }, 'conflict', { mode: 'direct' }), { code: 'conflict' })
-    const session = (await pool.query('SELECT * FROM conversation_sessions WHERE id = $1', [result.sessionId])).rows[0]
+    const session = (await pool.query('SELECT * FROM agent_sessions WHERE id = $1', [result.sessionId])).rows[0]
     assert.equal(session.title, '测试'); assert.equal(session.source, 'web'); assert.equal(session.context_epoch, 1); assert.equal(Number(session.last_message_seq), 2)
-    const messages = (await pool.query('SELECT id, role, content, conversation_seq, client_message_id FROM conversation_messages ORDER BY conversation_seq')).rows
-    assert.deepEqual(messages.map(row => [row.role, row.content, Number(row.conversation_seq)]), [['assistant', '欢迎', 1], ['user', '测试', 2]])
+    const messages = (await pool.query('SELECT id, role, content, message_seq, client_message_id FROM agent_messages ORDER BY message_seq')).rows
+    assert.deepEqual(messages.map(row => [row.role, row.content, Number(row.message_seq)]), [['assistant', '欢迎', 1], ['user', '测试', 2]])
     assert.equal(messages[1].id, result.userMessageId); assert.equal(messages[1].client_message_id, 'client-1')
     const firstJob = (await pool.query(`SELECT source_id,operation,status,generation,pending_source_ids FROM rag_index_jobs WHERE user_id=$1 AND source_type='conversation'`, [owner])).rows[0]
     assert.deepEqual(firstJob, { source_id: '', operation: 'refresh', status: 'queued', generation: 1, pending_source_ids: [] })
     for (fail of ['attachment', 'queue']) {
       await assert.rejects(prepare(owner, { message: '回滚' }, `run-${fail}`, { mode: 'direct' }))
-      assert.equal(Number((await pool.query('SELECT count(*) FROM conversation_sessions')).rows[0].count), 1)
-      assert.equal(Number((await pool.query('SELECT count(*) FROM conversation_messages')).rows[0].count), 2)
+      assert.equal(Number((await pool.query('SELECT count(*) FROM agent_sessions')).rows[0].count), 1)
+      assert.equal(Number((await pool.query('SELECT count(*) FROM agent_messages')).rows[0].count), 2)
       assert.equal(Number((await pool.query('SELECT count(*) FROM claims')).rows[0].count), 1)
       assert.equal(Number((await pool.query('SELECT count(*) FROM agent_run_startups')).rows[0].count), 1)
       assert.equal(Number((await pool.query(`SELECT generation FROM rag_index_jobs WHERE user_id=$1 AND source_type='conversation'`, [owner])).rows[0].generation), 1)
@@ -58,12 +58,12 @@ test('隔离 PG 新会话和问候先于用户消息提交，附件或队列失�
     const send = () => prepare(owner, { session_id: result.sessionId, message: '并发' }, 'same-run', { mode: 'direct' })
     const outcomes = await Promise.allSettled([send(), send()])
     assert.equal(outcomes.filter(value => value.status === 'fulfilled').length, 1)
-    assert.equal(Number((await pool.query('SELECT count(*) FROM conversation_messages')).rows[0].count), 3)
+    assert.equal(Number((await pool.query('SELECT count(*) FROM agent_messages')).rows[0].count), 3)
     assert.equal(Number((await pool.query('SELECT count(*) FROM agent_run_startups')).rows[0].count), 2)
     assert.equal(Number((await pool.query(`SELECT generation FROM rag_index_jobs WHERE user_id=$1 AND source_type='conversation'`, [owner])).rows[0].generation), 2)
     fail = 'dispatch'
     await assert.rejects(prepare(owner, { session_id: result.sessionId, message: '事务失败', client_message_id: 'retry-after-rollback' }, 'dispatch-failure', { mode: 'dispatch', origin: null, accessVersion: 'a'.repeat(64), ttlSeconds: 60 }))
-    assert.equal(Number((await pool.query('SELECT count(*) FROM conversation_messages')).rows[0].count), 3)
+    assert.equal(Number((await pool.query('SELECT count(*) FROM agent_messages')).rows[0].count), 3)
     assert.equal(Number((await pool.query('SELECT count(*) FROM agent_run_dispatch')).rows[0].count), 0)
     assert.equal((await pool.query("SELECT 1 FROM agent_chat_receipts WHERE client_id='retry-after-rollback'")).rowCount, 0)
     fail = ''

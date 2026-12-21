@@ -92,7 +92,7 @@ test('正式Anthropic私有续接：真实工具轮/成功跨进程与跨Run，�
    const event=codec.decryptEvent({ownerId:row.user_id,sessionId:String(row.session_id),runId:row.run_id},row.event_id,Number(row.sequence),row.nonce,row.payload)
    assert.equal(JSON.stringify(event).includes(privateMarker),false)
   }
-  assert.equal(JSON.stringify((await f.pool.query('SELECT content,content_json FROM conversation_messages')).rows).includes(privateMarker),false)
+  assert.equal(JSON.stringify((await f.pool.query('SELECT content,content_json FROM agent_messages')).rows).includes(privateMarker),false)
   assert.equal(JSON.stringify(delivered).includes(privateMarker),false);assert.equal(JSON.stringify(diagnostics).includes(privateMarker),false)
  }finally{try{await runtime?.stop()}finally{
   if(baseline){const keys=await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-anthropic-cleanup']) as string[]
@@ -154,7 +154,7 @@ for(const protocol of ['openai','ollama'] as const)test(`正式${protocol}私有
   const codec=createAgentRunCodec(f.secretKey)
   for(const row of(await f.pool.query('SELECT * FROM agent_run_checkpoints')).rows)assert.equal(JSON.stringify(await f.readCheckpoint(row)).includes(marker),false)
   for(const row of(await f.pool.query('SELECT * FROM agent_run_events')).rows)assert.equal(JSON.stringify(codec.decryptEvent({ownerId:row.user_id,sessionId:String(row.session_id),runId:row.run_id},row.event_id,Number(row.sequence),row.nonce,row.payload)).includes(marker),false)
-  assert.equal(JSON.stringify((await f.pool.query('SELECT content,content_json FROM conversation_messages')).rows).includes(marker),false)
+  assert.equal(JSON.stringify((await f.pool.query('SELECT content,content_json FROM agent_messages')).rows).includes(marker),false)
   assert.equal(JSON.stringify(delivered).includes(marker),false);assert.equal(JSON.stringify(diagnostics).includes(marker),false)
  }finally{try{await runtime?.stop()}finally{
   if(baseline){const keys=await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-private-cleanup']) as string[]

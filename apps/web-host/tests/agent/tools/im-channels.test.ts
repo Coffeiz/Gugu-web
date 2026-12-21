@@ -12,9 +12,9 @@ test('渠道使用 owner 的已启用 Bot、当前与旧版可达记录及全局
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query('CREATE TABLE conversation_sessions(id int,user_id uuid); CREATE TABLE user_bots(user_id uuid,platform text,enabled bool)')
+    await pool.query('CREATE TABLE agent_sessions(id int,user_id uuid); CREATE TABLE user_bots(user_id uuid,platform text,enabled bool)')
     const owner = randomUUID(), other = randomUUID()
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1),(2,$2)', [owner, other])
+    await pool.query('INSERT INTO agent_sessions VALUES (1,$1),(2,$2)', [owner, other])
     await pool.query("INSERT INTO user_bots VALUES ($1,'qq',true),($1,'wechat',false),($2,'telegram',true),($1,'feishu',true)", [owner, other])
     const values = new Map([[`imreach:${owner}:wechat`, JSON.stringify({ platform: 'wechat', context_token: 'secret' })], [`imreach:${owner}`, JSON.stringify({ platform: 'telegram', chat_id: 'private' })]])
     const load = createAgentImChannelLoader({ pool, redis: { get: async key => values.get(key) ?? null }, enabled: platform => platform !== 'feishu' })

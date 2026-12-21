@@ -36,7 +36,7 @@ export async function createPostgresWebChatSession(client: PoolClient, ownerId: 
   const owner = await client.query('SELECT id FROM users WHERE id=$1::uuid FOR NO KEY UPDATE NOWAIT', [ownerId])
   if (owner.rows.length !== 1) throw new Error('会话创建身份无效')
   const result = await client.query<{ id: number }>(
-    `INSERT INTO conversation_sessions (user_id, title, title_locked, summary, source, context_epoch,
+    `INSERT INTO agent_sessions (user_id, title, title_locked, summary, source, context_epoch,
        baseline_message_seq, last_message_seq, execution_state, pending_message_count, created_at, updated_at)
      VALUES ($1, $2, false, '', 'web', 1, 0, 0, 'idle', 0, clock_timestamp(), clock_timestamp()) RETURNING id`,
     [ownerId, title],
@@ -73,13 +73,13 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
     let sessionId = input.session_id ?? null
     let isNew = false
     if (sessionId) {
-      const owned = await client.query('SELECT id FROM conversation_sessions WHERE id = $1 AND user_id = $2 FOR UPDATE', [sessionId, ownerId])
+      const owned = await client.query('SELECT id FROM agent_sessions WHERE id = $1 AND user_id = $2 FOR UPDATE', [sessionId, ownerId])
       if (!owned.rowCount) sessionId = null
     }
     if (!sessionId) {
       sessionId = await ports.createSession(client, ownerId, Array.from(input.message).slice(0, 50).join(''))
       isNew = true
-      const owned = await client.query('SELECT id FROM conversation_sessions WHERE id = $1 AND user_id = $2 FOR UPDATE', [sessionId, ownerId])
+      const owned = await client.query('SELECT id FROM agent_sessions WHERE id = $1 AND user_id = $2 FOR UPDATE', [sessionId, ownerId])
       if (!owned.rowCount) throw new Error('会话创建身份无效')
     }
     if (!await ports.registerStartup(client, { ownerId, sessionId: String(sessionId), runId }))
@@ -98,11 +98,11 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
     const attachments = await ports.resolveAttachments(client, ownerId, input)
     const referenceContent = await ports.resolveReferences(client, ownerId, input)
     const count = greeting ? 2 : 1
-    const allocation = await client.query<{ last_message_seq: string | number }>('UPDATE conversation_sessions SET last_message_seq = last_message_seq + $3 WHERE id = $1 AND user_id = $2 RETURNING last_message_seq', [sessionId, ownerId, count])
+    const allocation = await client.query<{ last_message_seq: string | number }>('UPDATE agent_sessions SET last_message_seq = last_message_seq + $3 WHERE id = $1 AND user_id = $2 RETURNING last_message_seq', [sessionId, ownerId, count])
     const end = Number(allocation.rows[0]?.last_message_seq)
     if (!Number.isSafeInteger(end) || end < count) throw new Error('会话消息序号分配失败')
-    if (greeting) await client.query("INSERT INTO conversation_messages (session_id, conversation_seq, role, content, created_at, sent_at) VALUES ($1,$2,'assistant',$3,clock_timestamp(),clock_timestamp())", [sessionId, end - 1, greeting])
-    const inserted = await client.query<{ id: string | number }>("INSERT INTO conversation_messages (session_id, conversation_seq, role, content, client_message_id, files, references_json, content_json, created_at, sent_at) VALUES ($1,$2,'user',$3,$4,$5::json,$6::json,$7::json,clock_timestamp(),clock_timestamp()) RETURNING id", [sessionId, end, input.message, input.client_message_id ?? null, attachments.cards.length ? JSON.stringify(attachments.cards) : null, input.references?.length ? JSON.stringify(input.references) : null, referenceContent === null ? null : JSON.stringify(referenceContent)])
+    if (greeting) await client.query("INSERT INTO agent_messages (session_id, message_seq, role, content, created_at, sent_at) VALUES ($1,$2,'assistant',$3,clock_timestamp(),clock_timestamp())", [sessionId, end - 1, greeting])
+    const inserted = await client.query<{ id: string | number }>("INSERT INTO agent_messages (session_id, message_seq, role, content, client_message_id, files, references_json, content_json, created_at, sent_at) VALUES ($1,$2,'user',$3,$4,$5::json,$6::json,$7::json,clock_timestamp(),clock_timestamp()) RETURNING id", [sessionId, end, input.message, input.client_message_id ?? null, attachments.cards.length ? JSON.stringify(attachments.cards) : null, input.references?.length ? JSON.stringify(input.references) : null, referenceContent === null ? null : JSON.stringify(referenceContent)])
     const messageId = Number(inserted.rows[0]?.id)
     if (!Number.isSafeInteger(messageId) || messageId < 1) throw new Error('用户消息创建失败')
     await enqueuePostgresAgentRagRebuild(client, ownerId, 'conversation')
@@ -116,14 +116,14 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
       const dispatchStartedAt = Date.now()
       const identity = { ownerId, sessionId: String(sessionId), runId }
       const storedModel = input.credential_id !== undefined ? undefined : (await client.query<{ model_id: string | null }>(
-        'SELECT model_id FROM conversation_sessions WHERE id=$1 AND user_id=$2', [sessionId, ownerId],
+        'SELECT model_id FROM agent_sessions WHERE id=$1 AND user_id=$2', [sessionId, ownerId],
       )).rows[0]?.model_id
       const credential = input.credential_id !== undefined ? input.credential_id
         : storedModel === 'platform' ? null : storedModel == null ? undefined : Number(storedModel)
       const pin = await scheduling.pin?.(identity, credential, input.reasoning_effort)
       if (credential !== undefined && !pin) throw new Error('指定凭据无法绑定到运行')
       if (isNew && input.credential_id !== undefined) await client.query(
-        'UPDATE conversation_sessions SET model_id=$3 WHERE id=$1 AND user_id=$2',
+        'UPDATE agent_sessions SET model_id=$3 WHERE id=$1 AND user_id=$2',
         [sessionId, ownerId, input.credential_id === null ? 'platform' : String(input.credential_id)],
       )
       const accessVersion = pin?.accessVersion ?? (typeof scheduling.accessVersion === 'function'

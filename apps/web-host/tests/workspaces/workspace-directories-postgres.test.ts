@@ -39,7 +39,7 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
         directory_id integer, enabled boolean NOT NULL, is_default boolean NOT NULL DEFAULT false,
         created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
       );
-      CREATE TABLE conversation_sessions (id serial PRIMARY KEY, user_id uuid NOT NULL, workspace_id integer);
+      CREATE TABLE agent_sessions (id serial PRIMARY KEY, user_id uuid NOT NULL, workspace_id integer);
       CREATE TABLE scheduled_tasks (id serial PRIMARY KEY, user_id uuid, workspace_id integer, enabled boolean NOT NULL);
       CREATE TABLE terminal_sessions (
         id varchar(80) PRIMARY KEY, owner_id uuid NOT NULL, workspace_id integer,
@@ -78,7 +78,7 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
     await mkdir(join(physicalRoot, '子目录', '空目录'), { recursive: true })
     await writeFile(join(physicalRoot, '根文件.txt'), '根文件')
     await writeFile(join(physicalRoot, '子目录', '文件.txt'), '子目录文件')
-    await pool.query('INSERT INTO conversation_sessions(user_id,workspace_id) VALUES ($1,$2)', [userId, bindingId])
+    await pool.query('INSERT INTO agent_sessions(user_id,workspace_id) VALUES ($1,$2)', [userId, bindingId])
     await pool.query('INSERT INTO scheduled_tasks(user_id,workspace_id,enabled) VALUES ($1,$2,true)', [userId, bindingId])
     await pool.query('INSERT INTO terminal_sessions(id,owner_id,workspace_id,status) VALUES (\'pty-1\',$1,$2,\'running\')', [userId, bindingId])
 
@@ -110,7 +110,7 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
     failTermination = true
     await assert.rejects(operations.delete(userId, created.id), /PTY termination failed/)
     assert.equal((await pool.query('SELECT deleted_at FROM workspace_directories WHERE id=$1', [created.id])).rows[0]!.deleted_at, null)
-    assert.equal((await pool.query('SELECT workspace_id FROM conversation_sessions')).rows[0]!.workspace_id, bindingId)
+    assert.equal((await pool.query('SELECT workspace_id FROM agent_sessions')).rows[0]!.workspace_id, bindingId)
     assert.equal((await pool.query('SELECT enabled FROM scheduled_tasks')).rows[0]!.enabled, true)
     assert.equal((await pool.query('SELECT closed_at FROM terminal_sessions WHERE id=\'pty-1\'')).rows[0]!.closed_at, null)
     assert.ok(await stat(physicalRoot))
@@ -120,7 +120,7 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
     assert.deepEqual(deleted, { ok: true, workspaceDirectoryId: created.id })
     assert.deepEqual(terminated, ['pty-1', 'pty-1'])
     assert.ok((await pool.query('SELECT deleted_at FROM workspace_directories WHERE id=$1', [created.id])).rows[0]!.deleted_at)
-    assert.equal((await pool.query('SELECT workspace_id FROM conversation_sessions')).rows[0]!.workspace_id, null)
+    assert.equal((await pool.query('SELECT workspace_id FROM agent_sessions')).rows[0]!.workspace_id, null)
     assert.deepEqual((await pool.query('SELECT workspace_id, enabled FROM scheduled_tasks')).rows[0], { workspace_id: null, enabled: false })
     assert.deepEqual((await pool.query('SELECT status, closed_at FROM terminal_sessions WHERE id=\'pty-1\'')).rows[0], {
       status: 'terminated', closed_at: new Date('2026-11-13T12:00:00.000Z'),

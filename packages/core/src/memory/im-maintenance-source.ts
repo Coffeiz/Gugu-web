@@ -12,7 +12,7 @@ export interface ImMaintenanceCursor {
 
 export interface ImMaintenanceMessage {
   id: number
-  conversation_seq: number
+  message_seq: number
   role: string
   content: string
   platform_user_id: string | null
@@ -75,14 +75,14 @@ export function createImMaintenanceSource<DB>(db: Kysely<DB>) {
           ? sql`AND m.platform_user_id = ${memberId} AND s.chat_type = 'group' AND s.chat_id = ${groupId}`
           : sql`AND m.platform_user_id = ${memberId} AND s.chat_type != 'group'`
       const rows = (await sql<ImMaintenanceMessage>`
-        SELECT m.id,m.conversation_seq,m.role,m.content,m.platform_user_id,m.platform_user_name,m.created_at
-        FROM conversation_messages AS m
-        JOIN conversation_sessions AS s ON s.id = m.session_id
+        SELECT m.id,m.message_seq,m.role,m.content,m.platform_user_id,m.platform_user_name,m.created_at
+        FROM agent_messages AS m
+        JOIN agent_sessions AS s ON s.id = m.session_id
         WHERE s.user_id = ${ownerId} AND s.source = ${platform} AND s.bot_id = ${botId}
           AND m.id >= ${fromId} AND m.id <= ${toId}
           AND m.role = 'user' AND m.platform_user_id IS NOT NULL
           ${scopeFilter}
-        ORDER BY m.conversation_seq
+        ORDER BY m.message_seq
       `.execute(db)).rows
       return rows
     },

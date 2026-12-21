@@ -81,13 +81,13 @@ test('真实PG started整段/草稿来源与安全文件读取，跨speaker篡�
   await assert.rejects(source.read(changed,signal),/语音来源不可用/)
   const reversed=structuredClone(input);reversed.candidates.reverse()
   await assert.rejects(source.read(reversed,signal),/语音来源不可用/)
-  await f.pool.query(`UPDATE conversation_messages SET platform_user_id='999' WHERE id=$1`,[segment.anchors[0]!.messageId])
+  await f.pool.query(`UPDATE agent_messages SET platform_user_id='999' WHERE id=$1`,[segment.anchors[0]!.messageId])
   await assert.rejects(source.read(input,signal),/语音来源不可用/)
-  await f.pool.query(`UPDATE conversation_messages SET platform_user_id='201' WHERE id=$1`,[segment.anchors[0]!.messageId])
-  const originalRun=(await f.pool.query('SELECT run_id FROM conversation_messages WHERE id=$1',[segment.anchors[0]!.messageId])).rows[0]!.run_id
-  await f.pool.query(`UPDATE conversation_messages SET run_id='unrelated-run' WHERE id=$1`,[segment.anchors[0]!.messageId])
+  await f.pool.query(`UPDATE agent_messages SET platform_user_id='201' WHERE id=$1`,[segment.anchors[0]!.messageId])
+  const originalRun=(await f.pool.query('SELECT run_id FROM agent_messages WHERE id=$1',[segment.anchors[0]!.messageId])).rows[0]!.run_id
+  await f.pool.query(`UPDATE agent_messages SET run_id='unrelated-run' WHERE id=$1`,[segment.anchors[0]!.messageId])
   await assert.rejects(source.read(input,signal),/语音来源不可用/)
-  await f.pool.query('UPDATE conversation_messages SET run_id=$2 WHERE id=$1',[segment.anchors[0]!.messageId,originalRun])
+  await f.pool.query('UPDATE agent_messages SET run_id=$2 WHERE id=$1',[segment.anchors[0]!.messageId,originalRun])
   const before=(await f.pool.query('SELECT extra FROM chat_attachments WHERE attach_id=$1',[media.attachId])).rows[0]!.extra
   await f.pool.query(`UPDATE chat_attachments SET extra=jsonb_set(extra::jsonb,'{im_ingress_source}',to_jsonb($2::text)) WHERE attach_id=$1`,[media.attachId,'a'.repeat(64)])
   await assert.rejects(result[0]!.assertCurrent(signal),/语音来源不可用/)
@@ -165,7 +165,7 @@ test('引用语音真实同群原消息/副本双证：attention转写→同事�
   const user=result.currentUser??result.currentUsers?.[0];assert.ok(user);assert.equal(user.rawText,'这段引用说了什么')
   const envelope=user.message._history_envelope as {quote?:{text?:string}}|undefined
   assert.match(envelope?.quote?.text??'',/被引用语音的合成转写/);assert.equal(persisted,0);assert.equal(calls,1)
-  const files=(await f.pool.query('SELECT files FROM conversation_messages WHERE id=$1',[proof.messageIds[0]])).rows[0]!.files
+  const files=(await f.pool.query('SELECT files FROM agent_messages WHERE id=$1',[proof.messageIds[0]])).rows[0]!.files
   assert.equal(files[0].quoted,true);assert.equal(files[0].transcript,undefined)
   const oldProof=proof,oldMessageId=proof.messageIds[0]!
   assert.equal(oldProof.messageIds.length,2,'旧Run确为两个发起者的完整批次，目标引用语音并非最后锚点')
@@ -178,7 +178,7 @@ test('引用语音真实同群原消息/副本双证：attention转写→同事�
   let resolves=0
   async function historicalProof(messageId:string,attachId:string):Promise<ImVoiceRunProof>{
    resolves++;assert.equal(messageId,oldMessageId);assert.equal(attachId,quoted!.attachId)
-   const stored=(await f.pool.query(`SELECT m.run_id FROM conversation_messages m JOIN gugu_im_inbound_receipts r
+   const stored=(await f.pool.query(`SELECT m.run_id FROM agent_messages m JOIN gugu_im_inbound_receipts r
      ON r.message_id=m.id AND r.session_id=m.session_id AND r.user_id=$1 WHERE m.id=$2 AND m.session_id=$3
        AND r.state='dispatched' AND r.run_id=m.run_id`,[f.ownerId,messageId,currentProof.identity.sessionId])).rows
    assert.equal(stored.length,1)
@@ -207,10 +207,10 @@ test('引用语音真实同群原消息/副本双证：attention转写→同事�
   await f.pool.query("UPDATE gugu_im_inbound_receipts SET fingerprint='tampered' WHERE message_id=$1",[otherAnchor])
   await assert.rejects(historical.assert(target,signal),/引用语音来源不可用/)
   await f.pool.query('UPDATE gugu_im_inbound_receipts SET fingerprint=$2 WHERE message_id=$1',[otherAnchor,otherFp])
-  const oldSeq=(await f.pool.query('SELECT conversation_seq FROM conversation_messages WHERE id=$1',[oldMessageId])).rows[0]!.conversation_seq
-  await f.pool.query('UPDATE conversation_messages SET conversation_seq=conversation_seq+1000 WHERE id=$1',[oldMessageId])
+  const oldSeq=(await f.pool.query('SELECT message_seq FROM agent_messages WHERE id=$1',[oldMessageId])).rows[0]!.message_seq
+  await f.pool.query('UPDATE agent_messages SET message_seq=message_seq+1000 WHERE id=$1',[oldMessageId])
   await assert.rejects(createImQuotedVoiceProof({pool:f.pool,secretKey:f.secretKey,proof:currentProof,historicalProof:async()=>oldProof}).assert(target,signal),/引用语音来源不可用/)
-  await f.pool.query('UPDATE conversation_messages SET conversation_seq=$2 WHERE id=$1',[oldMessageId,oldSeq])
+  await f.pool.query('UPDATE agent_messages SET message_seq=$2 WHERE id=$1',[oldMessageId,oldSeq])
   await f.pool.query("UPDATE chat_attachments SET state='draft',message_id=NULL WHERE attach_id=$1",[original.attachId])
   await assert.rejects(cache.readForRun(oldProof,sources[0]!.input,selected,signal),/语音识别收据暂不可用/)
   await assert.rejects(historical.assert(target,signal),/引用语音来源不可用/)

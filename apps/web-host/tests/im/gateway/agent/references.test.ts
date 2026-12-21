@@ -33,7 +33,7 @@ function fixture() {
   const pool = { async query(sql: string, args: unknown[] = []) {
     calls.push({ sql, args })
     let selected: unknown[]
-    if (sql.startsWith('SELECT 1 FROM conversation_sessions')) selected = session ? [{}] : []
+    if (sql.startsWith('SELECT 1 FROM agent_sessions')) selected = session ? [{}] : []
     else if (sql.includes('FROM gugu_im_inbound_receipts') || sql.includes('JOIN gugu_im_inbound_receipts')) selected = [{ id: '11', content: '合成正文', content_json: null,
       files: [ref()], quoted_text: null, platform_user_id: scope.platformUserId, platform_user_name: '合成成员', message_ms: '1700000000000' }]
     else if (sql.includes('FROM chat_attachments WHERE')) selected = rows
@@ -123,12 +123,12 @@ test('隔离PG正式SQL：当前Run、群和Bot收据与附件scope同时成立�
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`)
     pool = new Pool({ connectionString: pgUrl, options: `-c search_path=${schema}`, max: 1 })
-    await pool.query(`CREATE TABLE conversation_sessions(id integer,user_id uuid,chat_id text,source text,bot_id text,chat_type text);
-      CREATE TABLE conversation_messages(id integer,session_id integer,run_id text,chat_type text,platform_user_id text,content_json jsonb);
+    await pool.query(`CREATE TABLE agent_sessions(id integer,user_id uuid,chat_id text,source text,bot_id text,chat_type text);
+      CREATE TABLE agent_messages(id integer,session_id integer,run_id text,chat_type text,platform_user_id text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id text,chat_type text);
       CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,name text,kind text,ext text,mime text,size bigint,storage_key text,platform text,state text,extra jsonb)`)
-    await pool.query("INSERT INTO conversation_sessions VALUES(91,$1,$2,'telegram','91','group')", [owner, scope.chatId])
-    await pool.query("INSERT INTO conversation_messages VALUES(11,91,$1,'group',$2)", [identity.runId, scope.platformUserId])
+    await pool.query("INSERT INTO agent_sessions VALUES(91,$1,$2,'telegram','91','group')", [owner, scope.chatId])
+    await pool.query("INSERT INTO agent_messages VALUES(11,91,$1,'group',$2)", [identity.runId, scope.platformUserId])
     await pool.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,91,11,$2,'dispatched','telegram','91','group')", [owner, identity.runId])
     const a = attachment()
     await pool.query('INSERT INTO chat_attachments VALUES($1,$2,11,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
@@ -140,9 +140,9 @@ test('隔离PG正式SQL：当前Run、群和Bot收据与附件scope同时成立�
       await assert.rejects(create(patch).hydrate(message, identity), failure)
     // 即使旧收据存在，后来被错误改绑的会话也不能借旧Run读回群内容。
     for (const update of ["bot_id='92'", "source='qq'", "chat_type='c2c'"]) {
-      await pool.query(`UPDATE conversation_sessions SET ${update}`)
+      await pool.query(`UPDATE agent_sessions SET ${update}`)
       await assert.rejects(create().hydrate(message, identity), failure)
-      await pool.query("UPDATE conversation_sessions SET bot_id='91',source='telegram',chat_type='group'")
+      await pool.query("UPDATE agent_sessions SET bot_id='91',source='telegram',chat_type='group'")
     }
     assert.deepEqual(await create().dehydrateBatch!([message, message], identity), [message.message, message.message])
     let reads = 0
@@ -154,8 +154,8 @@ test('隔离PG正式SQL：当前Run、群和Bot收据与附件scope同时成立�
     await pool.query("UPDATE gugu_im_inbound_receipts SET run_id='another-run'")
     await assert.rejects(create().hydrate(message, identity), failure)
     const privateScope = { ...scope, chatType: 'c2c' as const, chatId: null }
-    await pool.query("UPDATE conversation_sessions SET source='web',bot_id=NULL,chat_type=NULL,chat_id=NULL")
-    await pool.query("UPDATE conversation_messages SET chat_type='c2c'")
+    await pool.query("UPDATE agent_sessions SET source='web',bot_id=NULL,chat_type=NULL,chat_id=NULL")
+    await pool.query("UPDATE agent_messages SET chat_type='c2c'")
     await pool.query("UPDATE gugu_im_inbound_receipts SET run_id=$1,chat_type='c2c'", [identity.runId])
     await pool.query('UPDATE chat_attachments SET extra=$1', [{ im_ingress_scope: imAttachmentScopeKey(privateScope) }])
     assert.deepEqual(await create({ chatType: 'c2c', chatId: null }).hydrate(message, identity), message.message)

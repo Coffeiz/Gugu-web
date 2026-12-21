@@ -142,7 +142,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     ])
     const privateTarget = { platform: 'qq', chatType: 'c2c', botId: 'synthetic-bot', boundUserId: 'synthetic-owner', recipient: 'synthetic-owner' } as const
     const connectionId = desktopScheduleImConnection(privateTarget)
-    await sql`UPDATE conversation_sessions SET chat_type='c2c' WHERE id=${target.id}`.execute(runtime.db)
+    await sql`UPDATE agent_sessions SET chat_type='c2c' WHERE id=${target.id}`.execute(runtime.db)
     await sql`INSERT INTO desktop_im_sessions(owner_id,platform,connection_id,session_id)
       VALUES(${ownerId.replaceAll('-', '')},'qq',${connectionId},${target.id})`.execute(runtime.db)
     const outbound: unknown[] = []
@@ -189,7 +189,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       await expect.poll(async () => {
         const history = await readDesktopAgentHistoryPage(runtime.db, ownerId, target.id)
         if (history.messages.some(message => message.text === '已处理合成消息' || message.assistantTimeline?.some(event => event.text === '已处理合成消息'))) return 'ok'
-        const state = await sql`SELECT dispatch,target_run_id FROM conversation_session_send_receipts`.execute(runtime.db)
+        const state = await sql`SELECT dispatch,target_run_id FROM agent_session_send_receipts`.execute(runtime.db)
         return JSON.stringify({ history, state: state.rows, received: Boolean(received), debug: debug.slice(-12) })
       }, { timeout: 8_000 }).toBe('ok')
       // 发送不再产生确认提示，两次调用都由回执去重成一条消息。
@@ -197,10 +197,10 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       await expect.poll(() => sourceRounds).toBeGreaterThanOrEqual(4)
       await expect.poll(() => outbound).toEqual([{ target: { platform: 'qq', chatType: 'c2c' },
         connectionId, text: '已处理合成消息' }])
-      await expect.poll(async () => (await sql<{ dispatch: string }>`SELECT dispatch FROM conversation_session_send_receipts
+      await expect.poll(async () => (await sql<{ dispatch: string }>`SELECT dispatch FROM agent_session_send_receipts
         WHERE session_id=${source.id} AND target_session_id=${target.id}`.execute(runtime.db)).rows.map(row => row.dispatch).sort())
         .toEqual(['replayed', 'started'])
-      const stored = await sql<{ content_json: string }>`SELECT content_json FROM conversation_messages
+      const stored = await sql<{ content_json: string }>`SELECT content_json FROM agent_messages
         WHERE session_id=${target.id} AND origin='agent'`.execute(runtime.db)
       expect(stored.rows).toHaveLength(1)
       expect(JSON.parse(stored.rows[0]!.content_json)).toEqual([
@@ -596,7 +596,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const retried = await send('合成记忆写入', 'synthetic-remember-run')
     expect(retried.run_id).toBe(first.run_id)
     expect(retried.user_message_id).toBe(first.user_message_id)
-    const messages = await sql`SELECT id FROM conversation_messages
+    const messages = await sql`SELECT id FROM agent_messages
       WHERE session_id=${session.id} AND role='user' AND client_message_id='synthetic-remember-run'`.execute(runtime.db)
     expect(messages.rows).toEqual([{ id: first.user_message_id }])
     expect(requests).toHaveLength(2)
@@ -611,7 +611,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     expect(JSON.stringify(next.messages.slice(0, previous.messages.length))).toBe(JSON.stringify(previous.messages))
     expect(JSON.stringify(prefix(2))).not.toContain(rememberText)
 
-    await sql`UPDATE conversation_sessions SET snapshot_expires_at='1970-01-01T00:00:00.000Z' WHERE id=${session.id}`.execute(runtime.db)
+    await sql`UPDATE agent_sessions SET snapshot_expires_at='1970-01-01T00:00:00.000Z' WHERE id=${session.id}`.execute(runtime.db)
     await send('合成记忆快照重建', 'synthetic-rebuild-run')
     expect(JSON.stringify(prefix(3))).toContain(rememberText)
   })
@@ -792,12 +792,12 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     expect(discovery?.content).toContain('shell')
     expect(await runtime.transaction(dataContext(ownerId), data => data.clients.list()))
       .toEqual([expect.objectContaining({ name: '合成定时联系人' })])
-    expect((await sql`SELECT id FROM conversation_sessions`.execute(runtime.db)).rows).toEqual([])
+    expect((await sql`SELECT id FROM agent_sessions`.execute(runtime.db)).rows).toEqual([])
 
     const group: DesktopScheduleImTarget = { platform: 'qq', botId: 'synthetic-bot',
       boundUserId: 'synthetic-owner', chatType: 'group', recipient: 'synthetic-group' }
     const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成群聊'))
-    await sql`UPDATE conversation_sessions SET chat_type='group' WHERE id=${session.id}`.execute(runtime.db)
+    await sql`UPDATE agent_sessions SET chat_type='group' WHERE id=${session.id}`.execute(runtime.db)
     await sql`INSERT INTO desktop_im_sessions(owner_id,platform,connection_id,session_id)
       VALUES(${ownerKey},'qq',${desktopScheduleImConnection(group)},${session.id})`.execute(runtime.db)
     await disk.writeImScope({ owner_user_id: ownerId, platform: 'qq', bot_id: group.botId,
@@ -1162,7 +1162,7 @@ data: [DONE]
     expect(spans.some(span => ['llm', 'provider'].includes(span.kind) && JSON.stringify(span.input).includes('测试群消息'))).toBe(true)
     expect(spans.flatMap(span => span.attributes.request_timings ?? [])
       .some(timing => Number.isFinite(timing.firstVisibleTokenMs))).toBe(true)
-    const { rows: speakers } = await sql`SELECT platform_user_id,platform_user_name FROM conversation_messages
+    const { rows: speakers } = await sql`SELECT platform_user_id,platform_user_name FROM agent_messages
       WHERE session_id=${session.id} AND client_message_id=${turn.clientId}`.execute(runtime.db)
     expect(speakers).toEqual([{ platform_user_id: 'synthetic-member', platform_user_name: '小北' }])
     expect(requests.length).toBeGreaterThan(0)
@@ -1314,7 +1314,7 @@ data: [DONE]
       expect(memberRequests()[0]!.split(`合成被动证据-${n}:结束`)).toHaveLength(2)
     failDaily = false
     runs.resumeReflections()
-    const last = (await sql`SELECT MAX(conversation_seq) AS last_sequence FROM conversation_messages
+    const last = (await sql`SELECT MAX(message_seq) AS last_sequence FROM agent_messages
       WHERE platform_user_id='passive-member'`.execute(runtime.db)).rows
     await expect.poll(async () => (await memberPosition.execute(runtime.db)).rows).toEqual(last)
     expect(memberRequests()).toHaveLength(1)
@@ -1447,22 +1447,22 @@ data: [DONE]
       runId, status: 'completed', executionState: 'idle', cursor: page.cursor, hasMore: false, events: [],
     })
     expect(requests[0].includes('我长期偏好用中文沟通，请用一句话确认连接')).toBe(true)
-    const message = await runtime.db.selectFrom('conversation_messages').select('content')
+    const message = await runtime.db.selectFrom('agent_messages').select('content')
       .where('session_id', '=', session.id).where('role', '=', 'assistant').executeTakeFirst()
     expect(message?.content).toContain('本机 Provider 已接通')
-    await expect.poll(async () => (await runtime.db.selectFrom('conversation_sessions').select('title')
+    await expect.poll(async () => (await runtime.db.selectFrom('agent_sessions').select('title')
       .where('id', '=', session.id).executeTakeFirst())?.title).toBe('中文沟通偏好')
-    const anchor = await runtime.db.selectFrom('conversation_messages').select('id')
+    const anchor = await runtime.db.selectFrom('agent_messages').select('id')
       .where('session_id', '=', session.id).where('role', '=', 'user').executeTakeFirstOrThrow()
     await expect(createFirstTurnTitleWriter(runtime.db, 'sqlite')({
       identity: { ownerId, sessionId: String(session.id), runId },
       anchorMessageId: String(anchor.id), reply: '本机 Provider 已接通',
       async complete() {
-        await sql`UPDATE conversation_sessions SET title='手动标题',title_locked=1 WHERE id=${session.id}`.execute(runtime.db)
+        await sql`UPDATE agent_sessions SET title='手动标题',title_locked=1 WHERE id=${session.id}`.execute(runtime.db)
         return '迟到的自动标题'
       },
     })).resolves.toBe(false)
-    expect((await runtime.db.selectFrom('conversation_sessions').select('title')
+    expect((await runtime.db.selectFrom('agent_sessions').select('title')
       .where('id', '=', session.id).executeTakeFirst())?.title).toBe('手动标题')
     expect(page.events.some(event => event.type === 'display_event')).toBe(true)
     const deliveryPage = await readEvents(session.id, runId, 0, false, true)
@@ -1625,7 +1625,7 @@ it.each(['无模型', 'Anthropic', 'Responses'] as const)('桌面私有续接按
         await continuation.store.save(scope, reference, value, 300_000)
         expect(await continuation.store.read(scope, reference)).toBeNull()
         const checkpoint = { ...initial, version: 1,
-          context: { ...scope, continuationRef: reference } as CanonicalRunContext }
+          context: { ...scope, continuationRef: reference, prepared: { area: { entries: [] } } } as CanonicalRunContext }
         await store.commit({ identity, lease, expectedVersion: 0, checkpoint, events: [], interactionReceipt: null, history: null })
         await continuation.store.save(scope, 'provider:uncommitted', { ...value, round: 3 }, 300_000)
         expect(await continuation.store.read(scope, reference)).toEqual(value)
@@ -1820,7 +1820,7 @@ it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主
           block = { type: 'text', text: '合成子任务已经完成' }
         }
       } else if (messages.includes('父会话专属追问')) {
-        const { rows: [row] } = await sql<{ child_id: string }>`SELECT child_id FROM agent_subagent_conversations`.execute(runtime.db)
+        const { rows: [row] } = await sql<{ child_id: string }>`SELECT child_id FROM agent_subagent_bindings`.execute(runtime.db)
         if (messages.includes('子 Agent 沿用自己的历史完成了续聊')) {
           followupReplies++
           block = { type: 'text', text: '父 Agent 收到续聊结果' }
@@ -1928,7 +1928,7 @@ process.stdin.resume()
       const session = await createDesktopAgentSession(tx, ownerId, '合成委派会话')
       if (privateIm) {
         const owner = ownerId.replaceAll('-', '')
-        await sql`UPDATE conversation_sessions SET chat_type='c2c' WHERE id=${session.id} AND user_id=${owner}`.execute(tx)
+        await sql`UPDATE agent_sessions SET chat_type='c2c' WHERE id=${session.id} AND user_id=${owner}`.execute(tx)
         await sql`INSERT INTO desktop_im_sessions (owner_id,platform,connection_id,session_id)
           VALUES (${owner},'qq',${createHash('sha256').update(JSON.stringify(['synthetic-bot', 'synthetic-owner'])).digest('hex')},${session.id})`.execute(tx)
       }
@@ -1955,7 +1955,7 @@ process.stdin.resume()
       await runtime.close()
       runtime = (await openSqliteRuntime(path, { exclusive: true })).runtime
       const restored = await sql`SELECT a.run_id FROM agent_run_admissions a
-        JOIN conversation_sessions s ON s.id=a.session_id AND s.user_id=a.user_id AND s.active_run_id=a.run_id
+        JOIN agent_sessions s ON s.id=a.session_id AND s.user_id=a.user_id AND s.active_run_id=a.run_id
         WHERE a.run_id=${before.child_run_id} AND s.source='subagent'`.execute(runtime.db)
       expect(restored.rows).toEqual([{ run_id: before.child_run_id }])
       runs = openRuns()
@@ -2016,7 +2016,7 @@ process.stdin.resume()
       const next = await runs.start(session.id, '合成后续提问', randomUUID(), config, undefined, true)
       await expect.poll(async () => (await read(session.id, next.run_id, 0)).status).toBe('completed')
       if (timed) {
-        await expect.poll(async () => (await sql`SELECT 1 FROM conversation_messages
+        await expect.poll(async () => (await sql`SELECT 1 FROM agent_messages
           WHERE session_id=${session.id} AND role='assistant' AND canonical_batch_id IS NULL
             AND content='合成等待已超时，子任务继续运行'`.execute(runtime.db)).rows.length, { timeout: 8000 }).toBe(1)
         expect((await sql`SELECT status FROM agent_subagent_deliveries`.execute(runtime.db)).rows)
@@ -2033,11 +2033,11 @@ process.stdin.resume()
         await expect.poll(() => childShellResult, { timeout: 5000 }).toBeDefined()
         expect(childShellResult).toContain('合成本机证据正文')
       }
-      await expect.poll(async () => (await sql`SELECT 1 FROM conversation_messages
+      await expect.poll(async () => (await sql`SELECT 1 FROM agent_messages
         WHERE session_id=${session.id} AND role='assistant' AND content='合成主回复已汇总子任务'`.execute(runtime.db)).rows.length,
       { timeout: 8000 }).toBe(1)
-      expect((await sql`SELECT content FROM conversation_messages WHERE session_id=${session.id} AND role='user'
-        AND canonical_batch_id IS NULL ORDER BY conversation_seq`.execute(runtime.db)).rows).toEqual([{ content: '合成研究' }, { content: '合成后续提问' }])
+      expect((await sql`SELECT content FROM agent_messages WHERE session_id=${session.id} AND role='user'
+        AND canonical_batch_id IS NULL ORDER BY message_seq`.execute(runtime.db)).rows).toEqual([{ content: '合成研究' }, { content: '合成后续提问' }])
       return
     }
     await expect.poll(async () => (await sql`SELECT 1 FROM agent_inbox_waits WHERE run_id=${runId}`.execute(runtime.db)).rows.length, { timeout: 8_000 }).toBe(1)
@@ -2088,8 +2088,8 @@ process.stdin.resume()
       expect(followupRequests).toBe(0)
       const admission = await sql`
         SELECT a.run_id FROM agent_run_admissions a
-        JOIN conversation_sessions s ON s.user_id=a.user_id AND s.id=a.session_id
-        JOIN conversation_messages m ON m.session_id=s.id AND m.id=a.user_message_id
+        JOIN agent_sessions s ON s.user_id=a.user_id AND s.id=a.session_id
+        JOIN agent_messages m ON m.session_id=s.id AND m.id=a.user_message_id
         WHERE a.run_id=${followup.child_run_id} AND s.active_run_id=a.run_id AND m.role='user'`.execute(runtime.db)
       expect(admission.rows).toEqual([{ run_id: followup.child_run_id }])
       const [beforeRestart] = (await sql<{ fence: number }>`

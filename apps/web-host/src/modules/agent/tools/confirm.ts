@@ -68,7 +68,7 @@ export function createWebAgentConfirmationAuthorization(options: {
   }
   const select = `SELECT u.security_version,u.is_active,u.account_status
     FROM users u
-    JOIN conversation_sessions s ON s.user_id=u.id AND s.id=$2 AND s.active_run_id=$3
+    JOIN agent_sessions s ON s.user_id=u.id AND s.id=$2 AND s.active_run_id=$3
     JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id AND d.run_id=s.active_run_id
       AND d.state='selected' AND d.token=$4 AND d.fence=$5 AND d.lease_expires_at>clock_timestamp()
     WHERE u.id=$1 AND EXISTS (SELECT 1 FROM agent_run_leases l
@@ -88,7 +88,7 @@ export function createWebAgentConfirmationAuthorization(options: {
       if (!authorized(binding)) return null
       const result = await sql<ConfirmationAuthorityRow>`SELECT u.security_version,u.is_active,u.account_status
         FROM users u
-        JOIN conversation_sessions s ON s.user_id=u.id AND s.id=${identity.sessionId} AND s.active_run_id=${identity.runId}
+        JOIN agent_sessions s ON s.user_id=u.id AND s.id=${identity.sessionId} AND s.active_run_id=${identity.runId}
         JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id AND d.run_id=s.active_run_id
           AND d.state='selected' AND d.token=${options.lease.token} AND d.fence=${options.lease.fence} AND d.lease_expires_at>clock_timestamp()
         WHERE u.id=${identity.ownerId} AND EXISTS (SELECT 1 FROM agent_run_leases l

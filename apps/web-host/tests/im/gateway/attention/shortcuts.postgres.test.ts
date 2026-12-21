@@ -41,8 +41,8 @@ test('隔离PostgreSQL：冻结原Run、完整批次发起者、实时撤权与�
     await admin.query(`CREATE SCHEMA "${schema}"`)
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),platform text,enabled boolean,owner_platform_user_id text,group_allowed_tools json,group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id integer,chat_id text,execution_state text DEFAULT 'idle',active_run_id text,pending_message_count integer DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer REFERENCES conversation_sessions(id),role text,run_id text,platform_user_id text,chat_type text,created_at timestamptz,content_json jsonb);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id integer,chat_id text,execution_state text DEFAULT 'idle',active_run_id text,pending_message_count integer DEFAULT 0);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer REFERENCES agent_sessions(id),role text,run_id text,platform_user_id text,chat_type text,created_at timestamptz,content_json jsonb);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,version bigint,sequence bigint,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
@@ -60,15 +60,15 @@ test('隔离PostgreSQL：冻结原Run、完整批次发起者、实时撤权与�
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,platform text,bot_id text,chat_type text,state text,scope_hash text,event_hash text);`)
     await pool.query(imGatewaySql.shortcut)
     async function reset() {
-      await pool.query(`TRUNCATE gugu_im_shortcut_controls,gugu_im_inbound_receipts,agent_run_checkpoints,agent_run_leases,agent_run_events,agent_run_interaction_receipts,agent_run_startups,agent_run_dispatch,conversation_messages,conversation_sessions,user_bots,users CASCADE`)
+      await pool.query(`TRUNCATE gugu_im_shortcut_controls,gugu_im_inbound_receipts,agent_run_checkpoints,agent_run_leases,agent_run_events,agent_run_interaction_receipts,agent_run_startups,agent_run_dispatch,agent_messages,agent_sessions,user_bots,users CASCADE`)
       await pool.query(`INSERT INTO users VALUES($1,true,'active');`,[owner])
       await pool.query(`INSERT INTO user_bots VALUES(71,$1,'qq',true,'synthetic-owner','[]',false,true,NULL)`,[owner])
-      await pool.query(`INSERT INTO conversation_sessions(id,user_id,source,bot_id,chat_id) VALUES(1,$1,'web',NULL,NULL)`,[owner])
+      await pool.query(`INSERT INTO agent_sessions(id,user_id,source,bot_id,chat_id) VALUES(1,$1,'web',NULL,NULL)`,[owner])
       notifications.length=0; diagnostics.length=0;failNotify=false
     }
     async function run(runId:string, ids:number[], speakers:string[], s=scope, web=false) {
       for (const [i,id] of ids.entries()) {
-        await pool.query(`INSERT INTO conversation_messages VALUES($1,1,'user',$2,$3,$4,'2020-01-01Z')`,[id,runId,speakers[i],s.chatType])
+        await pool.query(`INSERT INTO agent_messages VALUES($1,1,'user',$2,$3,$4,'2020-01-01Z')`,[id,runId,speakers[i],s.chatType])
         await pool.query(`INSERT INTO gugu_im_inbound_receipts VALUES($1,1,$2,$3,$4,$5,$6,'dispatched',$7,$8)`,[owner,id,runId,s.platform,s.botId,s.chatType,scopeHash(s),String(id)])
       }
       await pool.query(`INSERT INTO agent_run_startups VALUES($1,1,$2,'pending','2020-01-01Z')`,[owner,runId])
@@ -120,13 +120,13 @@ test('隔离PostgreSQL：冻结原Run、完整批次发起者、实时撤权与�
       assert.equal(await service.cancel(scope,read.cancelReference!),true)
       assert.deepEqual((await pool.query('SELECT run_id,state,cancel_requested FROM agent_run_dispatch ORDER BY sequence')).rows,[
         {run_id:'waiting',state:'queued',cancel_requested:true},{run_id:'new-selected',state:'selected',cancel_requested:false},{run_id:'new-queued',state:'queued',cancel_requested:false}])
-      assert.equal((await pool.query('SELECT pending_message_count FROM conversation_sessions')).rows[0].pending_message_count,2)
+      assert.equal((await pool.query('SELECT pending_message_count FROM agent_sessions')).rows[0].pending_message_count,2)
     })
     await t.test('精确微秒cutoff阻止首次准入后新Run，原消息时间也必须可证明',async()=>{
       await reset();await run('first',[1],['synthetic-member'])
       await pool.query(`UPDATE agent_run_startups SET created_at='2030-01-01 00:00:00.000002+00'`)
       await assert.rejects(service.read({...scope,admissionCutoff:'2030-01-01 00:00:00.000001+00'}))
-      await pool.query(`UPDATE agent_run_startups SET created_at='2020-01-01Z';UPDATE conversation_messages SET created_at='2030-01-01 00:00:00.000002+00'`)
+      await pool.query(`UPDATE agent_run_startups SET created_at='2020-01-01Z';UPDATE agent_messages SET created_at='2030-01-01 00:00:00.000002+00'`)
       await assert.rejects(service.read({...scope,admissionCutoff:'2030-01-01 00:00:00.000001+00'}))
     })
     await t.test('PG取消已提交而Redis/wake失败仍true并持久pending，重复只通知同一Run',async()=>{

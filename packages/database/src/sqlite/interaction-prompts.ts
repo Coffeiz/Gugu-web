@@ -33,12 +33,13 @@ BEGIN SELECT RAISE(ABORT, 'owner 不匹配'); END;
 `
 
 /** 比较完整 SQL 对象并验证行归属和 FK；绝不创建或修复用户数据库。 */
-export function validateSqliteInteractionPrompts(db: SQLite.Database): void {
+export function validateSqliteInteractionPrompts(db: SQLite.Database, renamed = false): void {
   const Driver = db.constructor as typeof SQLite
   const expected = new Driver(':memory:')
   try {
     expected.exec('CREATE TABLE core_runtime_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL,UNIQUE(id,user_id))')
     expected.exec(SQLITE_INTERACTION_PROMPTS_SCHEMA)
+    if (renamed) expected.exec('ALTER TABLE "conversation_sessions" RENAME TO "agent_sessions"')
     const objects = expected.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND (name='interaction_prompts' OR name LIKE 'ix_interaction_prompts_%' OR name LIKE 'validate_interaction_prompts_owner_%') ORDER BY type,name").all() as { type: string; name: string; sql: string }[]
     const lookup = db.prepare('SELECT sql FROM sqlite_master WHERE type=? AND name=?')
     for (const object of objects) {

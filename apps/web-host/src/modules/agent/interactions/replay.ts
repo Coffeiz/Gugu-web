@@ -5,8 +5,8 @@ import type { ImPreflightScope } from '@gugu/gateway'
 export const imInteractionScopeSql = `FROM interaction_prompts p JOIN agent_interaction_bindings b
   ON b.prompt_id=p.id AND b.user_id=p.user_id AND b.session_id=p.session_id
   JOIN gugu_im_inbound_receipts r ON r.user_id=b.user_id AND r.session_id=b.session_id AND r.run_id=b.run_id AND r.state='dispatched'
-  JOIN conversation_messages m ON m.id=r.message_id AND m.session_id=r.session_id AND m.run_id=b.run_id AND m.role='user'
-  JOIN conversation_sessions s ON s.id=p.session_id AND s.user_id=p.user_id
+  JOIN agent_messages m ON m.id=r.message_id AND m.session_id=r.session_id AND m.run_id=b.run_id AND m.role='user'
+  JOIN agent_sessions s ON s.id=p.session_id AND s.user_id=p.user_id
   JOIN user_bots bot ON bot.id::text=r.bot_id AND bot.user_id=r.user_id AND bot.platform=r.platform AND bot.enabled IS TRUE
   JOIN users u ON u.id=p.user_id AND u.is_active IS TRUE AND COALESCE(u.account_status,'active')='active'
   WHERE p.user_id=$1 AND r.platform=$2 AND r.bot_id=$3 AND r.chat_type=$4 AND m.chat_type=$4 AND m.platform_user_id=$5

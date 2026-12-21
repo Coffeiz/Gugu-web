@@ -15,7 +15,7 @@ const platforms = new Set(['qq', 'feishu', 'telegram'])
 export function createScheduledTaskDeliveryTargets(pool: Pick<Pool, 'query'>) {
   async function groups(owner: string, platform: string, botId: string | null) {
     const rows = await pool.query<GroupRow>(
-      `SELECT chat_id,title FROM conversation_sessions
+      `SELECT chat_id,title FROM agent_sessions
        WHERE user_id=$1 AND source=$2 AND chat_type='group' AND chat_id IS NOT NULL
          AND ($3::text IS NULL OR bot_id=$3) ORDER BY id DESC`, [owner, platform, botId],
     )

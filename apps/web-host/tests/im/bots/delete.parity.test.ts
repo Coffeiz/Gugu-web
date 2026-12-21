@@ -21,13 +21,13 @@ test('Bot删除真实PG/Redis保护owner、清平台与匹配最近reach，提�
   await initializeImDatabase(pool,owner,other)
   const create=createQqBotCreator(runtime.db,{encrypt:v=>encryptEncryptedString(secret,v),decrypt:v=>decryptEncryptedString(secret,v),platforms:()=>['qq'],publishChanged:async()=>{}})
   const first=await create(owner,{app_id:'synthetic-app',app_secret:'synthetic-secret'}),second=await create(other,{app_id:'other-app',app_secret:'other-secret'})
-  await pool.query("UPDATE conversation_sessions SET context_epoch=4,snapshot_expires_at=clock_timestamp()+interval '1 day'")
+  await pool.query("UPDATE agent_sessions SET context_epoch=4,snapshot_expires_at=clock_timestamp()+interval '1 day'")
   for(const id of [owner,other]){await commands.eval("return redis.call('SET',KEYS[1],ARGV[1])",1,`imreach:${id}:qq`,JSON.stringify({platform:'qq',puid:'synthetic-private-id'}));await commands.eval("return redis.call('SET',KEYS[1],ARGV[1])",1,`imreach:${id}`,JSON.stringify({platform:id===owner?'qq':'telegram',puid:'synthetic-private-id'}))}
   const published:string[]=[]
   const remove=createUserBotDeleter(runtime.db,{clearReach:clean,publishChanged:async who=>{assert.equal((await pool.query('SELECT count(*)::int AS n FROM user_bots WHERE user_id=$1',[who])).rows[0].n,0);published.push(who)}})
   await assert.rejects(()=>remove(other,first.id as number),/机器人不存在/);assert.ok(await read(`imreach:${owner}`));assert.equal(published.length,0)
   await remove(owner,first.id as number);assert.equal(await read(`imreach:${owner}:qq`),null);assert.equal(await read(`imreach:${owner}`),null);assert.ok(await read(`imreach:${other}`));assert.deepEqual(published,[owner])
-  const snapshots=(await pool.query('SELECT source,context_epoch,snapshot_hash,session_info_hash,snapshot_expires_at<clock_timestamp() AS expired FROM conversation_sessions WHERE user_id=$1 ORDER BY source',[owner])).rows
+  const snapshots=(await pool.query('SELECT source,context_epoch,snapshot_hash,session_info_hash,snapshot_expires_at<clock_timestamp() AS expired FROM agent_sessions WHERE user_id=$1 ORDER BY source',[owner])).rows
   for(const row of snapshots){assert.equal(row.context_epoch,row.source==='web'?4:5);assert.equal(row.expired,row.source!=='web');assert.equal(row.snapshot_hash,'synthetic-snapshot');assert.equal(row.session_info_hash,'synthetic-session')}
   await assert.rejects(()=>remove(owner,first.id as number),/机器人不存在/);assert.deepEqual(published,[owner])
   await remove(other,second.id as number);assert.equal(await read(`imreach:${other}:qq`),null);assert.equal(JSON.parse((await read(`imreach:${other}`))!).platform,'telegram')

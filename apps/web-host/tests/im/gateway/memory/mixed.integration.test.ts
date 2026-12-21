@@ -117,13 +117,13 @@ test('真实混合owner/member批次的被动反思：owner不误入成员记忆
    IF OLD.active_run_id IS NOT NULL AND NEW.active_run_id IS NULL THEN
     PERFORM pg_advisory_xact_lock(TG_ARGV[0]::integer,TG_ARGV[1]::integer);
    END IF; RETURN NEW; END $$;
-   CREATE TRIGGER synthetic_hold_session_idle BEFORE UPDATE ON conversation_sessions FOR EACH ROW
+   CREATE TRIGGER synthetic_hold_session_idle BEFORE UPDATE ON agent_sessions FOR EACH ROW
     EXECUTE FUNCTION synthetic_hold_session_idle('${gateKeys[0]}','${gateKeys[1]}')`)
   gateInstalled=true
   wave=[packet(53,202,'owner')];wake?.()
   await until(async()=>mainCalls===2&&(await f.pool.query("SELECT 1 FROM agent_run_checkpoints WHERE status='completed'")).rowCount===2
    &&Number((await f.pool.query('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))',[gatePid])).rowCount)>0,detail)
-  const held=(await f.pool.query('SELECT active_run_id,execution_state FROM conversation_sessions WHERE id=$1',[first[0].session_id])).rows[0]
+  const held=(await f.pool.query('SELECT active_run_id,execution_state FROM agent_sessions WHERE id=$1',[first[0].session_id])).rows[0]
   assert.ok(held.active_run_id);assert.equal(held.execution_state,'running','真实Run尚未提交lease释放，反思窗口必须看到busy')
   // 模拟已执行的群窗口丢失完成标记，复查实际会话释放前的短延期和游标去重。
   await f.pool.query("UPDATE gugu_im_reflection_trigger_windows SET status='pending',completed_at=NULL,next_attempt_at=clock_timestamp() WHERE reason='threshold'")
@@ -133,7 +133,7 @@ test('真实混合owner/member批次的被动反思：owner不误入成员记忆
    FROM gugu_im_reflection_trigger_windows WHERE status='pending'`)).rows[0]
   assert.ok(Number(postponed.seconds)<=5,'临时Session忙只能短重试，不能误用缺少快照的240秒延期')
   await openReleaseGate()
-  await f.pool.query('DROP TRIGGER synthetic_hold_session_idle ON conversation_sessions;DROP FUNCTION synthetic_hold_session_idle()');gateInstalled=false
+  await f.pool.query('DROP TRIGGER synthetic_hold_session_idle ON agent_sessions;DROP FUNCTION synthetic_hold_session_idle()');gateInstalled=false
   assert.doesNotMatch(mainWires[1]!,new RegExp(privateMarker),'群聊中的主人只按授权检索记忆，不将个人档案直接注入系统前缀')
   await until(async()=>sent===2&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_trigger_windows WHERE status='pending'")).rowCount===0,detail)
   await forceDue()
@@ -147,7 +147,7 @@ test('真实混合owner/member批次的被动反思：owner不误入成员记忆
   assert.equal(sent,2,'反思只能更新文件，不产生额外群回复')
  }finally{try{
   await openReleaseGate()
-  if(gateInstalled)await f.pool.query('DROP TRIGGER synthetic_hold_session_idle ON conversation_sessions;DROP FUNCTION synthetic_hold_session_idle()')
+  if(gateInstalled)await f.pool.query('DROP TRIGGER synthetic_hold_session_idle ON agent_sessions;DROP FUNCTION synthetic_hold_session_idle()')
   await runtime?.stop()
  }finally{
   if(baseline)for(const key of(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-mixed-reflection-cleanup']) as string[]).filter(key=>!baseline!.has(key)))await redis.sendCommand(['EVAL','return redis.call("DEL",KEYS[1])','1',key])

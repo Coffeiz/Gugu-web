@@ -22,7 +22,7 @@ function fixture() {
         events.push('history'); return {
           baselineSeq: 0, rows: [1, 2, 3].map(index => ({
             ownerId: scope.ownerId, sessionId: scope.sessionId,
-            id: String(index), conversationSeq: index, role: 'user', content: `消息${index}`
+            id: String(index), messageSeq: index, role: 'user', content: `消息${index}`
           }))
         }
       }

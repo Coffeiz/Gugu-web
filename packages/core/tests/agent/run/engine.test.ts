@@ -1089,15 +1089,15 @@ describe('Harness Run生命周期与持久化边界', () => {
 })
 
 it('历史对话工具的实际结果进入 Agent 后续轮次',async()=>{
- const {createSessionHistoryReadTool}=await import('../../../src/agent/tools/sessions/index.js')
+ const {createSessionReadTool}=await import('../../../src/agent/tools/sessions/directory.js')
  const {createToolRegistry}=await import('../../../src/agent/tools/registry.js')
- const call={id:'read-history',name:'read_conversation',input:{session_id:7}}
+ const call={id:'read-history',name:'session_read',input:{session_id:7}}
  const f=fixture([[{type:'complete',text:'',calls:[call]}],[{type:'complete',text:'完成',calls:[]}]])
- const read=vi.fn(async()=>({session_id:7,title:'合成历史',source:'web',messages:[{role:'你',content:'合成正文'}]}))
- f.ports.tools=createToolRegistry({tools:[createSessionHistoryReadTool({read})],authorize:async()=>true}).tools
+ const read=vi.fn(async()=>({session_id:7,title:'合成历史',source:'web',execution_phase:'idle' as const,has_more:false,messages:[{role:'user' as const,content:'合成正文',message_id:1,seq:1,created_at:''}]}))
+ f.ports.tools=createToolRegistry({tools:[createSessionReadTool({read,async list(){return []}})],authorize:async()=>true}).tools
  f.ports.context.afterTool=async(context,_call,result)=>[...context,result.kind==='completed'?JSON.stringify(result.value):'unknown']
  const {state}=await collect(f.harness.start(identity))
  expect(state.status).toBe('completed')
- expect(read).toHaveBeenCalledWith(identity,7,40,expect.any(AbortSignal))
+ expect(read).toHaveBeenCalledWith(identity,expect.objectContaining({session_id:7,limit:20}),expect.any(AbortSignal))
  expect(vi.mocked(f.ports.provider.stream).mock.calls[1]![0].context.join('\n')).toContain('合成正文')
 })

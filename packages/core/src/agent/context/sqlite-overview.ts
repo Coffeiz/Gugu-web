@@ -22,7 +22,7 @@ export async function readSqliteAgentStylePreferences(db: Kysely<Database>, iden
   signal.throwIfAborted()
   const { owner, session, run } = sqliteAgentRunScope(identity)
   const { rows } = await sql<{ data_json: string | null }>`
-    SELECT p.data_json FROM conversation_sessions s
+    SELECT p.data_json FROM agent_sessions s
     LEFT JOIN user_preferences p ON p.user_id=s.user_id
     WHERE s.id=${session} AND s.user_id=${owner} AND s.active_run_id=${run}
       AND (s.source IS NULL OR s.source='web')`.execute(db)
@@ -72,7 +72,7 @@ export async function readSqliteAgentOverviewData(db: Kysely<Database>, identity
   const { owner, session, run } = sqliteAgentRunScope(identity)
   const now = new Date()
   return db.transaction().execute(async tx => {
-    const allowed = await sql`SELECT 1 FROM conversation_sessions
+    const allowed = await sql`SELECT 1 FROM agent_sessions
       WHERE id=${session} AND user_id=${owner} AND active_run_id=${run} AND (source IS NULL OR source='web')`.execute(tx)
     if (!allowed.rows.length) throw new Error('本机会话上下文不存在')
     const projects = await sql<{

@@ -119,7 +119,7 @@ export interface HistoryIdentity {
 
 export interface PersistedHistoryRow extends HistoryIdentity {
   id: string
-  conversationSeq: number
+  messageSeq: number
   historyAnchorSeq?: number | null
   role: string
   content: Json

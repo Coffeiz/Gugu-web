@@ -129,7 +129,7 @@ export function createWebAgentRagResources(options: {
       enabledPins: Boolean(ragOptions.sessionPins), enabledUnpin: Boolean(toolPorts.unpinMessage),
       enabledSessions: Boolean(toolPorts.sessions),
       enabledSessionSend: Boolean(toolPorts.sessions && toolPorts.sessionSend),
-      enabledSessionHistoryRead: Boolean(toolPorts.sessionHistory), enabledTime: Boolean(toolPorts.time),
+      enabledTime: Boolean(toolPorts.time),
       enabledCalendarRead: Boolean(toolPorts.calendar), enabledUpcoming: Boolean(toolPorts.events && toolPorts.time),
       enabledCalendarCanvasTools,
       enabledWorkspaces: Boolean(toolPorts.workspaces),
@@ -234,7 +234,7 @@ export function createWebAgentReconstructor(options: WebAgentReconstructorOption
   return createAgentRunReconstructor<AgentDispatchLease, WebAgentBinding, WebAgentReconstructionResources>({
     acceptsInput: acceptsWebAgentDispatchInput,
     async hasAnchor(identity, userMessageId) {
-      const anchor = await options.pool.query(`SELECT 1 FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+      const anchor = await options.pool.query(`SELECT 1 FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
         WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3
           AND (m.role='user' OR (m.role='system' AND m.run_id=$4 AND m.content_json->>'kind'=$5))`,
       [identity.ownerId, identity.sessionId, userMessageId, identity.runId, backgroundWaitAnchorKind])
@@ -329,7 +329,7 @@ export function createWebAgentReconstructor(options: WebAgentReconstructorOption
           async publish(event, signal) {
             await resources.runtime.publish(event, signal)
             if (!options.publishBackgroundRun || (event.type !== 'run_started' && event.type !== 'final')) return
-            const anchor = await options.pool.query(`SELECT 1 FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+            const anchor = await options.pool.query(`SELECT 1 FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
               WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3 AND m.run_id=$4
                 AND m.role='system' AND m.content_json->>'kind'=$5`,
             [id.ownerId, id.sessionId, lease.input.userMessageId, id.runId, backgroundWaitAnchorKind])

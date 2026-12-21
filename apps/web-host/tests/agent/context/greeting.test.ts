@@ -22,7 +22,7 @@ test('问候上下文只读取当前 owner 的项目、消息和安全记忆文�
     const pool = { async query(sql: string, values: unknown[]) {
       queries.push({ sql, values })
       if (sql.includes('SELECT timezone')) return { rows: [{ timezone: 'Asia/Tokyo' }] }
-      if (sql.includes('conversation_messages')) return { rows: [{ created_at: new Date('2026-11-16T07:00:00Z') }] }
+      if (sql.includes('agent_messages')) return { rows: [{ created_at: new Date('2026-11-16T07:00:00Z') }] }
       if (sql.includes('FROM projects')) return { rows: [{ id: 7, name: '周末烘焙', status: 'active', progress: 30, priority: 'high', start_date: null, deadline: '2026-11-20' }] }
       throw new Error('unexpected query')
     } }

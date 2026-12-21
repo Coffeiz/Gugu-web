@@ -83,12 +83,12 @@ export async function createImRunSender(options: ArtifactOptions & {
           const members = scope.chatType === 'group' && /[@＠]/u.test(text)
             ? await options.pool.query<{ id: string; name: string | null }>(`SELECT id,name FROM (
                 SELECT DISTINCT ON (m.platform_user_id) m.platform_user_id AS id,
-                  NULLIF(btrim(m.platform_user_name),'') AS name,m.conversation_seq
-                FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+                  NULLIF(btrim(m.platform_user_name),'') AS name,m.message_seq
+                FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
                 WHERE s.id=$1 AND s.user_id=$2 AND s.source='qq' AND s.bot_id=$3 AND s.chat_id=$4 AND s.chat_type='group'
                   AND m.role='user' AND m.platform_user_id IS NOT NULL AND m.im_sender_is_bot IS NOT TRUE
-                ORDER BY m.platform_user_id,m.conversation_seq DESC
-              ) members ORDER BY conversation_seq DESC LIMIT 256`,
+                ORDER BY m.platform_user_id,m.message_seq DESC
+              ) members ORDER BY message_seq DESC LIMIT 256`,
               [identity.sessionId, identity.ownerId, scope.botId, scope.chatId]).then(result => result.rows, () => [])
             : []
           const name = members.find(member => member.id === actor.platformUserId)?.name

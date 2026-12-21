@@ -25,8 +25,8 @@ function fixture() {
       modelIdentity: 'synthetic-model', contextWindow: 100, accessScopeHash,
       input: {
         ...identity, history: [
-          { ...identity, id: 'history-1', conversationSeq: 1, role: 'user', content: '以前的问题' },
-          { ...identity, id: 'history-2', conversationSeq: 2, role: 'assistant', content: '以前的回答' },
+          { ...identity, id: 'history-1', messageSeq: 1, role: 'user', content: '以前的问题' },
+          { ...identity, id: 'history-2', messageSeq: 2, role: 'assistant', content: '以前的回答' },
         ], fixedPrefix: prefix, currentUser: { persistedMessageId: 'current-3', message: { role: 'user', content: '本轮问题' } }
       }
     }),

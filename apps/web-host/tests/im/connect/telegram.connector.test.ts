@@ -29,7 +29,7 @@ function setup() {
       private_message_format TEXT NOT NULL DEFAULT 'markdown', private_streaming_enabled INTEGER NOT NULL DEFAULT 0,
       owner_platform_user_id TEXT, owner_bound_at TEXT, bot_platform_user_id TEXT, created_at TEXT NOT NULL
     );
-    CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY, user_id TEXT NOT NULL, source TEXT NOT NULL,
+    CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY, user_id TEXT NOT NULL, source TEXT NOT NULL,
       snapshot_expires_at TEXT, context_epoch INTEGER DEFAULT 0);
   `)
   const changed: string[] = []

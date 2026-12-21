@@ -6,12 +6,12 @@ describe('Core 能力目录', () => {
 it('只投影注册工具和内置 Skill 元数据，不回传 schema 或正文', () => {
   const skill = {
       id: 'S13', name: '联网搜索', description_short: '用户要查资料或核对官网事实时使用。',
-      category: 'search', related_tools: ['search_conversations'], source: 'builtin', enabled: true,
+      category: 'search', related_tools: ['session_search'], source: 'builtin', enabled: true,
       body: '不应进入 Admin 目录',
     }
   const result = createCapabilityCatalog({
     tools: [{
-      name: 'search_conversations',
+      name: 'session_search',
       description: '搜索历史对话；不传关键词时列出最近对话。参数只供工具执行使用。',
       category: '历史对话',
       enabled: true,
@@ -20,12 +20,12 @@ it('只投影注册工具和内置 Skill 元数据，不回传 schema 或正文'
   })
 
   expect(result.tools).toEqual([{
-    name: 'search_conversations', description_short: '搜索历史对话；不传关键词时列出最近对话。',
+    name: 'session_search', description_short: '搜索历史对话；不传关键词时列出最近对话。',
     category: '历史对话', permissions: [], platforms: [], related_skills: ['S13'], source: 'builtin', enabled: true,
   }])
   expect(result.skills).toEqual([{
     name: 'S13', description_short: '用户要查资料或核对官网事实时使用。', category: 'search',
-    permissions: [], platforms: [], related_tools: ['search_conversations'], related_skills: [], source: 'builtin', enabled: true,
+    permissions: [], platforms: [], related_tools: ['session_search'], related_skills: [], source: 'builtin', enabled: true,
   }])
   expect(result.generation).toBe(1)
   expect(result.diagnostics).toEqual([])

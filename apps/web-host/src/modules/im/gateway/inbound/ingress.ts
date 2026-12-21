@@ -108,7 +108,7 @@ export function createPostgresImIngress(options: {
     const identity = { ownerId: binding.ownerId, sessionId: String(anchor.sessionId), runId: randomUUID() }
     const goal = actor.role === 'owner' && imGoalCreation(binding, payload)
     if (goal) {
-      await client.query(`UPDATE conversation_sessions SET session_context=COALESCE(session_context,'{}'::jsonb)
+      await client.query(`UPDATE agent_sessions SET session_context=COALESCE(session_context,'{}'::jsonb)
         || jsonb_build_object('goal_text',$3::text,'goal_mode',true,'goal_status','active')
         WHERE user_id=$1 AND id=$2`, [binding.ownerId, anchor.sessionId, goal])
     }

@@ -46,18 +46,18 @@ it('定时推送在正式 SQLite 会话中分离群与私聊，写入失败回�
   const groupSession = await write({ ...payload, peer: group })
   const privateSession = await write({ ...payload, boundSessionId: groupSession, peer: { ...group, chatType: 'c2c' } })
   expect(privateSession).not.toBe(groupSession)
-  await sql`CREATE TRIGGER deny_failed_push BEFORE INSERT ON conversation_messages
+  await sql`CREATE TRIGGER deny_failed_push BEFORE INSERT ON agent_messages
     WHEN NEW.content LIKE '%合成写入失败%' BEGIN SELECT RAISE(ABORT,'合成写入失败'); END`.execute(runtime.db)
   await expect(write({ ...payload, peer: group, text: '合成写入失败' })).rejects.toThrow()
   expect(await write({ ...payload, peer: group, boundSessionId: privateSession })).toBe(groupSession)
   const { rows } = await sql`
-    SELECT s.chat_type,s.last_message_seq,m.conversation_seq,m.content
-    FROM conversation_sessions s JOIN conversation_messages m ON m.session_id=s.id
-    ORDER BY s.id,m.conversation_seq`.execute(runtime.db)
+    SELECT s.chat_type,s.last_message_seq,m.message_seq,m.content
+    FROM agent_sessions s JOIN agent_messages m ON m.session_id=s.id
+    ORDER BY s.id,m.message_seq`.execute(runtime.db)
   expect(rows).toEqual([
-    { chat_type: 'group', last_message_seq: 2, conversation_seq: 1, content: '⏰ 合成提醒\n\n测试正文' },
-    { chat_type: 'group', last_message_seq: 2, conversation_seq: 2, content: '⏰ 合成提醒\n\n测试正文' },
-    { chat_type: 'c2c', last_message_seq: 1, conversation_seq: 1, content: '⏰ 合成提醒\n\n测试正文' },
+    { chat_type: 'group', last_message_seq: 2, message_seq: 1, content: '⏰ 合成提醒\n\n测试正文' },
+    { chat_type: 'group', last_message_seq: 2, message_seq: 2, content: '⏰ 合成提醒\n\n测试正文' },
+    { chat_type: 'c2c', last_message_seq: 1, message_seq: 1, content: '⏰ 合成提醒\n\n测试正文' },
   ])
 })
 
@@ -67,29 +67,29 @@ it('裁剪按摘要水位和锚点顺序保留最新消息，并跳过异主、�
     peer: { platform: 'wechat', botId: '7', chatType: 'c2c', recipient: 'synthetic-peer' } })
   const trim = createSqlSessionHistoryTrimmer(runtime.db, 'sqlite')
   const count = async () => (await sql<{ count: number }>`SELECT count(*) AS count
-    FROM conversation_messages WHERE session_id=${id}`.execute(runtime.db)).rows[0]!.count
+    FROM agent_messages WHERE session_id=${id}`.execute(runtime.db)).rows[0]!.count
   const timestamp = '2026-01-01 00:00:00.000000'
-  await sql`INSERT INTO conversation_messages (session_id,conversation_seq,role,content,created_at)
+  await sql`INSERT INTO agent_messages (session_id,message_seq,role,content,created_at)
     WITH RECURSIVE series(seq) AS (SELECT 2 UNION ALL SELECT seq+1 FROM series WHERE seq<2004)
     SELECT ${id},seq,'user','合成历史',${timestamp} FROM series`.execute(runtime.db)
-  await sql`UPDATE conversation_messages SET run_id='im-pending:synthetic' WHERE session_id=${id} AND conversation_seq=1`.execute(runtime.db)
-  await sql`UPDATE conversation_messages SET history_anchor_seq=CASE WHEN conversation_seq=2 THEN 2500 ELSE 1 END
-    WHERE session_id=${id} AND conversation_seq IN (2,4)`.execute(runtime.db)
-  await sql`UPDATE conversation_sessions SET baseline_message_seq=100 WHERE id=${id}`.execute(runtime.db)
+  await sql`UPDATE agent_messages SET run_id='im-pending:synthetic' WHERE session_id=${id} AND message_seq=1`.execute(runtime.db)
+  await sql`UPDATE agent_messages SET history_anchor_seq=CASE WHEN message_seq=2 THEN 2500 ELSE 1 END
+    WHERE session_id=${id} AND message_seq IN (2,4)`.execute(runtime.db)
+  await sql`UPDATE agent_sessions SET baseline_message_seq=100 WHERE id=${id}`.execute(runtime.db)
   await trim(owner, id)
   expect(await count()).toBe(2004)
-  await sql`UPDATE conversation_messages SET role='summary',covers_until_seq=3 WHERE session_id=${id} AND conversation_seq=2004`.execute(runtime.db)
+  await sql`UPDATE agent_messages SET role='summary',covers_until_seq=3 WHERE session_id=${id} AND message_seq=2004`.execute(runtime.db)
   await trim(other, id)
   expect(await count()).toBe(2004)
-  await sql`UPDATE conversation_sessions SET execution_state='running' WHERE id=${id}`.execute(runtime.db)
+  await sql`UPDATE agent_sessions SET execution_state='running' WHERE id=${id}`.execute(runtime.db)
   await trim(owner, id)
   expect(await count()).toBe(2004)
-  await sql`UPDATE conversation_sessions SET execution_state='idle' WHERE id=${id}`.execute(runtime.db)
+  await sql`UPDATE agent_sessions SET execution_state='idle' WHERE id=${id}`.execute(runtime.db)
   await trim(owner, id)
   await trim(owner, id)
-  const remaining = (await sql<{ conversation_seq: number }>`SELECT conversation_seq FROM conversation_messages WHERE session_id=${id}
-    AND (conversation_seq<=5 OR role='summary') ORDER BY conversation_seq`.execute(runtime.db)).rows
-  expect(remaining.map(row => row.conversation_seq)).toEqual([1, 2, 5, 2004])
+  const remaining = (await sql<{ message_seq: number }>`SELECT message_seq FROM agent_messages WHERE session_id=${id}
+    AND (message_seq<=5 OR role='summary') ORDER BY message_seq`.execute(runtime.db)).rows
+  expect(remaining.map(row => row.message_seq)).toEqual([1, 2, 5, 2004])
   expect(await count()).toBe(2002)
 })
 

@@ -17,8 +17,8 @@ function database() {
     network_profile TEXT NOT NULL,last_sequence INTEGER NOT NULL,output_chars INTEGER NOT NULL,
     pty_pid INTEGER,pty_sandbox_id TEXT,pty_cols INTEGER,pty_rows INTEGER,
     created_at TEXT NOT NULL,updated_at TEXT NOT NULL,closed_at TEXT
-  ); CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);`)
-  native.prepare('INSERT INTO conversation_sessions VALUES(?,?)').run(51, owner.replaceAll('-', ''))
+  ); CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);`)
+  native.prepare('INSERT INTO agent_sessions VALUES(?,?)').run(51, owner.replaceAll('-', ''))
   native.prepare('INSERT INTO terminal_sessions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
     'term-owned', owner.replaceAll('-', ''), 51, 77, 'run-1', '终端详情', 'user', 'interactive-pty', 'running',
     'sandbox', 'none', 3, 12, 4321, 'sandbox-1', 100, 30,
@@ -57,7 +57,7 @@ test('Shell 页面拒绝详情，已删除关联会话返回 403', async () => {
     const read = createTerminalDetailReader(state.db, 'sqlite')
     await assert.rejects(read(owner, 'term-owned', { ...input, preferences: { shell_enabled: false } }),
       (error: unknown) => (error as Error).message === '用户未开启 Shell' && (error as { statusCode?: number }).statusCode === 403)
-    state.native.prepare('DELETE FROM conversation_sessions WHERE id=?').run(51)
+    state.native.prepare('DELETE FROM agent_sessions WHERE id=?').run(51)
     const noSession = createTerminalDetailReader(state.db, 'sqlite')
     await assert.rejects(noSession(owner, 'term-owned', input),
       (error: unknown) => (error as Error).message === '终端会话不存在' && (error as { statusCode?: number }).statusCode === 403)

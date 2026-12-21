@@ -38,13 +38,13 @@ export function createImSaveAttachmentTool(options: Parameters<typeof createImRu
       const { watermark } = await proof.read()
       const { rows: [row] } = await options.pool.query<{ storage_key: string; name: string; ext: string }>(
         `SELECT a.storage_key,a.name,a.ext FROM chat_attachments a
-         JOIN conversation_messages m ON m.id=a.message_id AND m.session_id=$3
+         JOIN agent_messages m ON m.id=a.message_id AND m.session_id=$3
          JOIN gugu_im_inbound_receipts r ON r.message_id=m.id AND r.session_id=m.session_id
            AND r.user_id=a.user_id AND r.run_id=m.run_id AND r.platform=a.platform
          WHERE a.user_id=$1 AND a.attach_id=$2 AND a.platform=$4 AND a.state='attached'
            AND a.extra->>'im_ingress_scope'=$5 AND r.scope_hash=$6
            AND r.state='dispatched' AND r.chat_type='c2c' AND r.bot_id=$7
-           AND m.role='user' AND m.chat_type='c2c' AND m.conversation_seq<=$8`,
+           AND m.role='user' AND m.chat_type='c2c' AND m.message_seq<=$8`,
         [identity.ownerId, (input as z.infer<typeof schema>).attach_id, identity.sessionId, proof.scope.platform,
           attachmentScope, scopeHash, proof.scope.botId, watermark],
       )

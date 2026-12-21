@@ -29,10 +29,10 @@ export function createSqliteSessionSearch<DB>(db: Kysely<DB>): GlobalSearchSourc
       try {
         const result = await sql<{ invalid_count: unknown; titles: unknown; messages: unknown }>`
           WITH owner_sessions AS MATERIALIZED (
-            SELECT s.id,s.title,s.updated_at FROM conversation_sessions AS s WHERE s.user_id=${owner} AND ${sqliteUserSessionFilter(owner)}
+            SELECT s.id,s.title,s.updated_at FROM agent_sessions AS s WHERE s.user_id=${owner} AND ${sqliteUserSessionFilter(owner)}
           ), time_values(value) AS (
             SELECT updated_at FROM owner_sessions UNION ALL
-            SELECT m.created_at FROM conversation_messages m JOIN owner_sessions s ON s.id=m.session_id
+            SELECT m.created_at FROM agent_messages m JOIN owner_sessions s ON s.id=m.session_id
           ), validation AS (
             SELECT COALESCE(SUM(CASE WHEN ${isCanonicalSqliteTime(sql`value`)}
               THEN 0 ELSE 1 END),0) AS invalid_count FROM time_values
@@ -42,7 +42,7 @@ export function createSqliteSessionSearch<DB>(db: Kysely<DB>): GlobalSearchSourc
               CASE WHEN lower(title)=lower(${terms[0]}) THEN 0 WHEN lower(title) LIKE lower(${terms[0]}) || '%' ESCAPE ${'\\'} THEN 1 ELSE 2 END,
               updated_at DESC LIMIT ${perType}
           ), ranked_messages AS MATERIALIZED (
-            SELECT m.id,m.session_id,s.title,m.content,${messageHits} AS hits FROM conversation_messages m
+            SELECT m.id,m.session_id,s.title,m.content,${messageHits} AS hits FROM agent_messages m
             JOIN owner_sessions s ON s.id=m.session_id
             WHERE ${match(messageHits)} ORDER BY hits DESC,m.created_at DESC LIMIT 8
           )

@@ -18,10 +18,10 @@ export function createFirstTurnTitleWriter(db: Kysely<Database>, backend: 'sqlit
     const session = Number(identity.sessionId)
     const eligible = sql`s.id=${session} AND s.user_id=${owner} AND s.source='web' AND NOT s.title_locked
       AND m.id=${Number(anchorMessageId)} AND m.session_id=s.id AND m.role='user'
-      AND NOT EXISTS (SELECT 1 FROM conversation_messages older WHERE older.session_id=s.id
+      AND NOT EXISTS (SELECT 1 FROM agent_messages older WHERE older.session_id=s.id
         AND older.role='user' AND older.id<m.id)`
     const { rows: [first] } = await sql<{ content: string; title: string; context_epoch: number }>`
-      SELECT m.content,s.title,s.context_epoch FROM conversation_sessions s,conversation_messages m WHERE ${eligible}`.execute(db)
+      SELECT m.content,s.title,s.context_epoch FROM agent_sessions s,agent_messages m WHERE ${eligible}`.execute(db)
     if (!first) return false
 
     const languages: Readonly<Record<string, string>> = { 'zh-CN': '简体中文', 'ja-JP': '日本語', 'en-US': 'English' }
@@ -38,9 +38,9 @@ export function createFirstTurnTitleWriter(db: Kysely<Database>, backend: 'sqlit
     const title = (await input.complete(prompt)).split(/\r?\n/u)[0]!.trim().replace(/^["'「『“]+|["'」』”]+$/gu, '').trim()
     if (!title || title === first.title) return false
 
-    const { rows } = await sql`UPDATE conversation_sessions AS s SET title=${title}
+    const { rows } = await sql`UPDATE agent_sessions AS s SET title=${title}
       WHERE s.title=${first.title} AND s.context_epoch=${first.context_epoch}
-        AND EXISTS (SELECT 1 FROM conversation_messages m WHERE ${eligible})
+        AND EXISTS (SELECT 1 FROM agent_messages m WHERE ${eligible})
       RETURNING id`.execute(db)
     return rows.length === 1
   }

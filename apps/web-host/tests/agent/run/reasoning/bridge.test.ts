@@ -48,13 +48,13 @@ test('隔离 PostgreSQL 上 Responses 桥接与历史事务回滚、版本冲突
     transport: { request: async () => { throw new Error('不发模型请求') } } })
   const first = runtime(), second = runtime()
   try {
-    await pool.query(`CREATE TABLE conversation_sessions (id integer PRIMARY KEY,user_id uuid);
+    await pool.query(`CREATE TABLE agent_sessions (id integer PRIMARY KEY,user_id uuid);
       CREATE TABLE provider_reasoning_states (user_id uuid,session_id integer UNIQUE,version integer,state_version integer,status text,
         provider text,api_format text,model_id text,reasoning_persistence text,config_digest text,reasoning_config_digest text,
         source_run_id text,source_round_id text,sequence integer,state_kind text,encrypted_payload text,payload_nonce text,
         encrypted_data_key text,key_version integer,payload_digest text,payload_size integer,state_summary jsonb,
         invalidated_reason text,invalidated_at timestamptz,created_at timestamptz,last_used_at timestamptz,expires_at timestamptz,updated_at timestamptz)`)
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1)', [ownerId])
+    await pool.query('INSERT INTO agent_sessions VALUES (1,$1)', [ownerId])
     const ref = await first.stageContinuation({ identity: run, modelIdentity: 'selection', accessScopeHash: 'scope', areaDigest: 'digest', round: 1,
       value: { state_kind: 'openai_responses_reasoning', reasoning_items: [{ type: 'reasoning', id: 'synthetic-private' }] } })
     const active = { ...context, identity: run, continuationRef: ref }

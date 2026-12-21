@@ -13,8 +13,8 @@ export function withAgentHistoryReferences(pool: Pick<Pool, 'query'>, history: H
         Array.isArray(row.contentJson) && row.contentJson.some(block => block !== null && typeof block === 'object' && !Array.isArray(block)
           && block.type === 'knowledge-context' && block.scope === 'explicit-reference')))
       if (!candidates.length) return [...rows]
-      const query = await pool.query<{ id: string; references_json: unknown }>(`SELECT m.id::text,m.references_json FROM conversation_messages m
-        JOIN conversation_sessions s ON s.id=m.session_id WHERE s.user_id=$1 AND s.id=$2 AND m.role='user' AND m.id=ANY($3::int[])`,
+      const query = await pool.query<{ id: string; references_json: unknown }>(`SELECT m.id::text,m.references_json FROM agent_messages m
+        JOIN agent_sessions s ON s.id=m.session_id WHERE s.user_id=$1 AND s.id=$2 AND m.role='user' AND m.id=ANY($3::int[])`,
       [identity.ownerId, identity.sessionId, candidates.map(row => row.id)])
       signal?.throwIfAborted()
       const refs = new Map(query.rows.map(row => [row.id, row.references_json]))

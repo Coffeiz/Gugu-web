@@ -26,7 +26,7 @@ export function createPostgresRedisImAttentionSnapshot(options: {
       || !scope.groupId || !Number.isSafeInteger(sessionId) || sessionId < 1) throw invalid()
     const rows = await options.pool.query(`SELECT 1 FROM user_bots b
       JOIN users u ON u.id=b.user_id
-      JOIN conversation_sessions s ON s.user_id=b.user_id AND s.source=b.platform AND s.bot_id=b.id::text
+      JOIN agent_sessions s ON s.user_id=b.user_id AND s.source=b.platform AND s.bot_id=b.id::text
       WHERE b.user_id=$1 AND b.id=$2::integer AND b.platform=$3 AND b.enabled IS TRUE
         AND u.is_active IS TRUE AND COALESCE(u.account_status,'active')='active'
         AND (CASE WHEN b.platform='feishu' THEN COALESCE(b.feishu_group_chat_enabled,true) ELSE b.group_chat_enabled END) IS TRUE
@@ -59,10 +59,10 @@ export function createPostgresRedisImAttentionSnapshot(options: {
       try {
         // 查询边界是真实会话和用户消息收据，不从模型提供的session/group读取历史。
         const rows = await options.pool.query<InboundRow>(`SELECT m.id,m.im_event_received_ms::text AS event_ms,r.sealed_payload
-          FROM conversation_messages m JOIN gugu_im_inbound_receipts r ON r.message_id=m.id AND r.session_id=m.session_id
+          FROM agent_messages m JOIN gugu_im_inbound_receipts r ON r.message_id=m.id AND r.session_id=m.session_id
           WHERE r.user_id=$1 AND r.platform=$2 AND r.bot_id=$3 AND r.chat_type='group' AND r.session_id=$4
             AND m.role='user' AND m.im_event_received_ms >= $5 AND m.im_event_received_ms <= $6
-          ORDER BY m.im_event_received_ms,m.conversation_seq,m.id LIMIT 10001`, [scope.ownerId, scope.platform, scope.botId, sessionId, cutoff, watermarkMs])
+          ORDER BY m.im_event_received_ms,m.message_seq,m.id LIMIT 10001`, [scope.ownerId, scope.platform, scope.botId, sessionId, cutoff, watermarkMs])
         if (rows.rows.length > maxRows) { complete = false; windowTruncated = true }
         for (const row of rows.rows.slice(0, maxRows)) {
           if (!object(row.sealed_payload)) throw invalid()

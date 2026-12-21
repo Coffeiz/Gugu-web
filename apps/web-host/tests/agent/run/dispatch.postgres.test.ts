@@ -1,4 +1,3 @@
-import { conversationMessageOrigin } from '../../../../../packages/database/src/migrations/0079_conversation_message_origin.js'
 import { Kysely, PostgresDialect } from 'kysely'
 import type { Database } from "@gugu/core/data"
 import { createPostgresSessionDelivery } from '../../../src/modules/agent/tools/session-delivery.js'
@@ -61,10 +60,10 @@ test('重建可读取已选中的租约，执行须等待会话活跃且仍复�
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer,user_id uuid,active_run_id text);
+    await pool.query(`CREATE TABLE agent_sessions(id integer,user_id uuid,active_run_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz)`)
     const ownerId = randomUUID()
-    await pool.query('INSERT INTO conversation_sessions VALUES (4,$1,NULL)', [ownerId])
+    await pool.query('INSERT INTO agent_sessions VALUES (4,$1,NULL)', [ownerId])
     await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,4,'run-a','selected','lease-token',7,clock_timestamp()+interval '1 minute')", [ownerId])
     const lease = { identity: { ownerId, sessionId: '4', runId: 'run-a' }, token: 'lease-token', fence: 7, mode: 'start', cancelRequested: false,
       input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) } } as const
@@ -72,7 +71,7 @@ test('重建可读取已选中的租约，执行须等待会话活跃且仍复�
     assert.equal(await dispatch.isCurrent(lease, { requireActiveRun: false }), true)
     assert.equal(await dispatch.isCurrent(lease), false)
     assert.equal(await dispatch.isCurrent({ ...lease, fence: 6 }, { requireActiveRun: false }), false)
-    await pool.query("UPDATE conversation_sessions SET active_run_id='run-a'")
+    await pool.query("UPDATE agent_sessions SET active_run_id='run-a'")
     assert.equal(await dispatch.isCurrent(lease), true)
     await pool.query("UPDATE agent_run_dispatch SET state='done'")
     assert.equal(await dispatch.isCurrent(lease, { requireActiveRun: false }), false)
@@ -94,14 +93,14 @@ test('刷新时的活跃状态与 SSE 运行定位一致，并隔离 owner', { s
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
+    await pool.query(`CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz,sequence bigint DEFAULT 6,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
       CREATE TABLE agent_interaction_resumes(user_id uuid,session_id integer,run_id text,completed_at timestamptz)`)
     const owner = randomUUID(), other = randomUUID(), dispatch = createPostgresAgentDispatch(pool, 'synthetic-key')
     const readActiveStatuses = createPostgresAgentActiveStatusReader(pool)
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1,NULL),(2,$2,NULL)', [owner, other])
+    await pool.query('INSERT INTO agent_sessions VALUES (1,$1,NULL),(2,$2,NULL)', [owner, other])
     assert.deepEqual(await readActiveStatuses([1, 2, 3], owner), new Map([[1, false]]))
     assert.equal(await dispatch.active(other, 1), null)
     assert.deepEqual(await dispatch.active(owner, 1), { identity: null })
@@ -115,7 +114,7 @@ test('刷新时的活跃状态与 SSE 运行定位一致，并隔离 owner', { s
     await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,1,'selected','selected')", [owner])
     assert.equal((await dispatch.active(owner, 1))?.identity?.runId, 'selected')
     assert.equal((await readActiveStatuses([1], owner)).get(1), true)
-    await pool.query("UPDATE conversation_sessions SET active_run_id='running' WHERE id=1")
+    await pool.query("UPDATE agent_sessions SET active_run_id='running' WHERE id=1")
     assert.equal((await dispatch.active(owner, 1))?.identity?.runId, 'running')
     await pool.query("UPDATE agent_run_checkpoints SET status='completed' WHERE run_id='waiting'")
     assert.deepEqual(await dispatch.readStreamCheckpoint(waiting), { status: 'completed', sequence: 6 })
@@ -139,8 +138,8 @@ test('调度租约并发仅一人选中，过期只接管原 run，密文绑定 
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
+    await pool.query(`CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,phase text DEFAULT 'idle',PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
@@ -149,8 +148,8 @@ test('调度租约并发仅一人选中，过期只接管原 run，密文绑定 
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint NOT NULL DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean NOT NULL DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id));
       CREATE UNIQUE INDEX uq_selected ON agent_run_dispatch(user_id,session_id) WHERE state='selected'`)
     const owner = randomUUID(), other = randomUUID(), identity = { ownerId: owner, sessionId: '1', runId: 'run-one' }
-    await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES (1,$1),(2,$2)', [owner, other])
-    await pool.query("INSERT INTO conversation_messages(id,session_id,role) VALUES (9,1,'user'),(10,1,'user'),(11,2,'user')")
+    await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES (1,$1),(2,$2)', [owner, other])
+    await pool.query("INSERT INTO agent_messages(id,session_id,role) VALUES (9,1,'user'),(10,1,'user'),(11,2,'user')")
     const add = (runId: string, userMessageId: number) => withPostgresTransaction(pool, async client => {
       const id = { ...identity, runId }; assert.equal(await lockAgentRunSession(client, id), true)
       await enqueueAgentRunLocked(client, 'synthetic-key', id, { userMessageId, locale: 'zh-CN', origin: 'client-opaque', accessVersion: 'a'.repeat(64), v: 2, source: 'web' }, 60)
@@ -162,7 +161,7 @@ test('调度租约并发仅一人选中，过期只接管原 run，密文绑定 
     const stored = await pool.query('SELECT state,payload FROM agent_run_dispatch ORDER BY sequence')
     assert.deepEqual(stored.rows.map(row => row.state), ['selected', 'queued'])
     assert.equal(stored.rows[0].payload.includes(Buffer.from('client-opaque')), false)
-    assert.equal((await pool.query('SELECT pending_message_count FROM conversation_sessions WHERE id=1')).rows[0].pending_message_count, 1)
+    assert.equal((await pool.query('SELECT pending_message_count FROM agent_sessions WHERE id=1')).rows[0].pending_message_count, 1)
     await pool.query(subagentDeliverySchema('bytea'))
     await pool.query(subagentWaitSchema)
     await pool.query('ALTER TABLE agent_subagent_waits ADD COLUMN deadline_ms bigint')
@@ -247,8 +246,8 @@ test('调度租约并发仅一人选中，过期只接管原 run，密文绑定 
     const im = { ownerId: owner, sessionId: '5', runId: 'im-waiting' }
     const imDispatch = createPostgresAgentDispatch(pool, 'synthetic-key', 1000, ['im'], { subagentWaits: true })
     await pool.query('CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,run_id text,state text)')
-    await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES (5,$1)', [owner])
-    await pool.query("INSERT INTO conversation_messages(id,session_id,role) VALUES (15,5,'user')")
+    await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES (5,$1)', [owner])
+    await pool.query("INSERT INTO agent_messages(id,session_id,role) VALUES (15,5,'user')")
     await withPostgresTransaction(pool, async client => {
       assert.equal(await lockAgentRunSession(client, im), true)
       await enqueueAgentRunLocked(client, 'synthetic-key', im, { v: 3, source: 'im', userMessageId: 15,
@@ -298,7 +297,7 @@ test('调度租约并发仅一人选中，过期只接管原 run，密文绑定 
     assert.equal(await service.finish(resumed!), false)
     assert.equal(await service.finish(settled), true)
     assert.equal((await pool.query("SELECT state FROM agent_run_dispatch WHERE run_id='run-two'")).rows[0].state, 'selected')
-    assert.equal((await pool.query('SELECT pending_message_count FROM conversation_sessions WHERE id=1')).rows[0].pending_message_count, 0)
+    assert.equal((await pool.query('SELECT pending_message_count FROM agent_sessions WHERE id=1')).rows[0].pending_message_count, 0)
     const second = await service.claim(owner, '1')
     assert.equal(second?.identity.runId, 'run-two')
     await pool.query("INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,status) VALUES ($1,1,'run-two','waiting')", [owner])
@@ -314,10 +313,10 @@ test('调度租约并发仅一人选中，过期只接管原 run，密文绑定 
     const retained = await pool.query("SELECT run_id,octet_length(payload) AS size FROM agent_run_dispatch WHERE run_id IN ('run-one','run-two') ORDER BY run_id")
     assert.equal(retained.rows[0].size, 0)
     assert.ok(retained.rows[1].size > 0) // waiting 仍需恢复材料。
-    assert.equal((await pool.query('SELECT count(*)::int AS count FROM conversation_messages WHERE id IN (9,10)')).rows[0].count, 2)
-    await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES (3,$1)', [owner])
-    await pool.query("INSERT INTO conversation_messages(id,session_id,role) VALUES (12,3,'user'),(13,3,'user')")
-    await pool.query(`UPDATE conversation_messages SET role='system',run_id='expired',
+    assert.equal((await pool.query('SELECT count(*)::int AS count FROM agent_messages WHERE id IN (9,10)')).rows[0].count, 2)
+    await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES (3,$1)', [owner])
+    await pool.query("INSERT INTO agent_messages(id,session_id,role) VALUES (12,3,'user'),(13,3,'user')")
+    await pool.query(`UPDATE agent_messages SET role='system',run_id='expired',
       content_json='{"kind":"subagent_background_wake"}'::jsonb WHERE id=12`)
     const readWake = createPostgresCurrentTurnReader(pool, '12', async () => {
       throw new Error('内部唤醒不能经过用户消息解析')
@@ -335,14 +334,14 @@ test('调度租约并发仅一人选中，过期只接管原 run，密文绑定 
     await pool.query("UPDATE agent_run_dispatch SET request_expires_at=clock_timestamp()-interval '1 second' WHERE run_id='expired'")
     const expiry = await Promise.all([service.settleExpired(owner, '3'), service.settleExpired(owner, '3')])
     assert.equal(expiry.filter(Boolean).length, 1)
-    const outcome = (await pool.query('SELECT run_outcome FROM conversation_messages WHERE id=12')).rows[0].run_outcome
+    const outcome = (await pool.query('SELECT run_outcome FROM agent_messages WHERE id=12')).rows[0].run_outcome
     assert.equal(outcome.status, 'failed'); assert.equal(outcome.runId, 'expired'); assert.equal(outcome.errorCode, 'dispatch_expired')
     const expiredRow = (await pool.query("SELECT state,octet_length(payload) AS size FROM agent_run_dispatch WHERE run_id='expired'")).rows[0]
     assert.deepEqual(expiredRow, { state: 'done', size: 0 })
     assert.equal((await pool.query("SELECT status FROM agent_run_startups WHERE run_id='expired'")).rows[0].status, 'failed')
     assert.equal((await pool.query("SELECT state FROM agent_run_dispatch WHERE run_id='after-expired'")).rows[0].state, 'selected')
-    await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES (4,$1)', [owner])
-    await pool.query("INSERT INTO conversation_messages(id,session_id,role) VALUES (14,4,'user')")
+    await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES (4,$1)', [owner])
+    await pool.query("INSERT INTO agent_messages(id,session_id,role) VALUES (14,4,'user')")
     const blockedId = { ownerId: owner, sessionId: '4', runId: 'blocked' }
     await withPostgresTransaction(pool, async client => { assert.equal(await lockAgentRunSession(client, blockedId), true); await enqueueAgentRunLocked(client, 'synthetic-key', blockedId, { userMessageId: 14, locale: null, origin: null, accessVersion: 'a'.repeat(64), v: 2, source: 'web' }, 60) })
     await pool.query("INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,status) VALUES ($1,4,'blocked','running')", [owner])
@@ -370,8 +369,8 @@ test('旧调度载荷在 Harness 活跃时不标记，释放后阻塞且保留�
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',pending_message_count integer NOT NULL DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
+    await pool.query(`CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',pending_message_count integer NOT NULL DEFAULT 0);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
@@ -379,8 +378,8 @@ test('旧调度载荷在 Harness 活跃时不标记，释放后阻塞且保留�
       ${interactionTables}
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint NOT NULL DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean NOT NULL DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id))`)
     const owner = randomUUID(), id = { ownerId: owner, sessionId: '1', runId: 'legacy' }
-    await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES (1,$1)', [owner])
-    await pool.query("INSERT INTO conversation_messages(id,session_id,role) VALUES (9,1,'user')")
+    await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES (1,$1)', [owner])
+    await pool.query("INSERT INTO agent_messages(id,session_id,role) VALUES (9,1,'user')")
     await withPostgresTransaction(pool, async client => { assert.equal(await lockAgentRunSession(client, id), true); await enqueueAgentRunLocked(client, 'synthetic-key', id, { userMessageId: 9, locale: null, origin: null, accessVersion: 'a'.repeat(64) }, 60) })
     await pool.query("INSERT INTO agent_run_leases VALUES ($1,1,'legacy',clock_timestamp()+interval '1 minute')", [owner])
     const dispatch = createPostgresAgentDispatch(pool, 'synthetic-key', 1000)
@@ -390,7 +389,7 @@ test('旧调度载荷在 Harness 活跃时不标记，释放后阻塞且保留�
     assert.equal(await dispatch.claim(owner, '1'), null)
     const row = (await pool.query('SELECT state,blocked_reason,octet_length(payload) AS bytes FROM agent_run_dispatch')).rows[0]
     assert.equal(row.state, 'selected'); assert.equal(row.blocked_reason, 'version_conflict'); assert.ok(row.bytes > 0)
-    assert.equal((await pool.query('SELECT count(*)::int AS n FROM conversation_messages')).rows[0].n, 1)
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_messages')).rows[0].n, 1)
     assert.deepEqual(await dispatch.listReady(), [])
   } finally { await pool.end(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() }
 })
@@ -404,8 +403,8 @@ for (const prompt of [
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
+    await pool.query(`CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz DEFAULT clock_timestamp(),PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
@@ -414,8 +413,8 @@ for (const prompt of [
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint NOT NULL DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean NOT NULL DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id));
       CREATE UNIQUE INDEX uq_selected ON agent_run_dispatch(user_id,session_id) WHERE state='selected'`)
     const owner = randomUUID(), other = randomUUID(), identity = { ownerId: owner, sessionId: '1', runId: 'waiting-run' }
-    await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES (1,$1)', [owner])
-    await pool.query("INSERT INTO conversation_messages(id,session_id,role) VALUES (9,1,'user'),(10,1,'user')")
+    await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES (1,$1)', [owner])
+    await pool.query("INSERT INTO agent_messages(id,session_id,role) VALUES (9,1,'user'),(10,1,'user')")
     const add = (runId: string, userMessageId: number) => withPostgresTransaction(pool, async client => {
       const target = { ...identity, runId }
       assert.equal(await lockAgentRunSession(client, target), true)
@@ -455,13 +454,13 @@ for (const prompt of [
     assert.equal((await pool.query("SELECT status FROM agent_run_checkpoints WHERE run_id='waiting-run'")).rows[0].status, 'waiting')
     // 终态已提交，进程在释放租约前退出。恢复时不得让旧运行一直占用会话。
     await pool.query("UPDATE agent_run_checkpoints SET status='completed' WHERE run_id='waiting-run'")
-    await pool.query("UPDATE conversation_sessions SET execution_state='running',active_run_id='waiting-run' WHERE id=1")
+    await pool.query("UPDATE agent_sessions SET execution_state='running',active_run_id='waiting-run' WHERE id=1")
     await pool.query("INSERT INTO agent_run_leases VALUES ($1,1,'waiting-run',clock_timestamp()+interval '1 minute')", [owner])
     assert.equal(await dispatch.settleExpired(owner, '1'), false)
-    assert.equal((await pool.query('SELECT active_run_id FROM conversation_sessions WHERE id=1')).rows[0].active_run_id, 'waiting-run')
+    assert.equal((await pool.query('SELECT active_run_id FROM agent_sessions WHERE id=1')).rows[0].active_run_id, 'waiting-run')
     await pool.query("UPDATE agent_run_leases SET expires_at=clock_timestamp()-interval '1 second'")
     assert.equal(await dispatch.settleExpired(owner, '1'), true)
-    assert.deepEqual((await pool.query('SELECT execution_state,active_run_id FROM conversation_sessions WHERE id=1')).rows,
+    assert.deepEqual((await pool.query('SELECT execution_state,active_run_id FROM agent_sessions WHERE id=1')).rows,
       [{ execution_state: 'idle', active_run_id: null }])
     assert.equal((await pool.query("SELECT state FROM agent_run_dispatch WHERE run_id='queued-run'")).rows[0].state, 'selected')
     if (prompt.kind === 'confirm') {
@@ -474,7 +473,7 @@ for (const prompt of [
         round: 1, version: 0, sequence: 0, context: null, displayTimeline: [] } as unknown as RunCheckpoint<unknown>)
       await pool.query(`INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,status,version,sequence,phase,nonce,payload)
         VALUES ($1,1,'queued-run','waiting',0,0,'idle',$2,$3)`, [owner, encrypted.nonce, encrypted.payload])
-      await pool.query("UPDATE conversation_sessions SET active_run_id='queued-run',execution_state='running'")
+      await pool.query("UPDATE agent_sessions SET active_run_id='queued-run',execution_state='running'")
       await pool.query("UPDATE agent_interaction_resumes SET run_id='queued-run',completed_at=NULL,created_at=clock_timestamp()-interval '3 minutes'")
       await pool.query("UPDATE agent_run_dispatch SET blocked_reason='version_conflict' WHERE run_id='queued-run'")
       await pool.query("INSERT INTO agent_run_leases VALUES ($1,1,'queued-run',clock_timestamp()+interval '1 minute')", [owner])
@@ -485,7 +484,7 @@ for (const prompt of [
       assert.equal(await dispatch.settleExpired(owner, '1'), false)
       const { rows: [event] } = await pool.query('SELECT event_id,sequence,nonce,payload FROM agent_run_events')
       assert.equal(codec.decryptEvent(target, event.event_id, Number(event.sequence), event.nonce, event.payload).payload.status, 'unknown')
-      assert.equal((await pool.query('SELECT active_run_id FROM conversation_sessions')).rows[0].active_run_id, null)
+      assert.equal((await pool.query('SELECT active_run_id FROM agent_sessions')).rows[0].active_run_id, null)
     }
   } finally { await pool.end(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() }
 })
@@ -496,16 +495,16 @@ test('跨会话读取通过 PostgreSQL 真实阶段和 owner 校验', { skip: !u
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer, user_id uuid, active_run_id text, title text, source text, summary text, updated_at timestamptz);
-      CREATE TABLE conversation_messages(id integer, session_id integer, conversation_seq integer, role text, content text, content_json jsonb, created_at timestamptz, sent_at timestamptz, canonical_batch_id text);
+    await pool.query(`CREATE TABLE agent_sessions(id integer, user_id uuid, active_run_id text, title text, source text, summary text, updated_at timestamptz);
+      CREATE TABLE agent_messages(id integer, session_id integer, message_seq integer, role text, content text, content_json jsonb, created_at timestamptz, sent_at timestamptz, canonical_batch_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);
       ${interactionTables}`)
     const ownerId = randomUUID()
-    await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,'synthetic','本人','web',NULL,now()),(2,$2,NULL,'他人','web',NULL,now()),(3,$1,NULL,'子会话','subagent',NULL,now())", [ownerId, randomUUID()])
+    await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'synthetic','本人','web',NULL,now()),(2,$2,NULL,'他人','web',NULL,now()),(3,$1,NULL,'子会话','subagent',NULL,now())", [ownerId, randomUUID()])
     await pool.query("INSERT INTO interaction_prompts (id,user_id,session_id,status,expires_at) VALUES (1,$1,1,'active',now()+interval '1 hour')", [ownerId])
     await pool.query("INSERT INTO agent_interaction_bindings VALUES ($1,1,'synthetic',1)", [ownerId])
-    await pool.query("INSERT INTO conversation_messages VALUES (1,1,1,'user','其他正文',NULL,now(),NULL,NULL),(2,1,2,'user','目标正文',NULL,now(),NULL,NULL)")
+    await pool.query("INSERT INTO agent_messages VALUES (1,1,1,'user','其他正文',NULL,now(),NULL,NULL),(2,1,2,'user','目标正文',NULL,now(),NULL,NULL)")
     const reader = createPostgresAgentSessionDirectoryReader(pool, createPostgresAgentExecutionPhaseReader(pool))
     const identity = { ownerId, sessionId: '1', runId: 'synthetic' }
     const signal = new AbortController().signal
@@ -531,21 +530,20 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer,user_id uuid,title text,source text,last_message_seq bigint,updated_at timestamptz,execution_state text,pending_message_count integer);
-      CREATE TABLE conversation_messages(id serial,session_id integer,conversation_seq bigint,role text,content text,content_json jsonb,run_id text,created_at timestamptz,sent_at timestamptz);
+    await pool.query(`CREATE TABLE agent_sessions(id integer,user_id uuid,title text,source text,last_message_seq bigint,updated_at timestamptz,execution_state text,pending_message_count integer);
+      CREATE TABLE agent_messages(id serial,origin text,session_id integer,message_seq bigint,role text,content text,content_json jsonb,run_id text,created_at timestamptz,sent_at timestamptz);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,nonce bytea,payload bytea,request_expires_at timestamptz,message_id integer,UNIQUE(user_id,session_id,run_id));
-      CREATE TABLE conversation_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text,PRIMARY KEY(session_id,run_id,round_id,tool_call_id))`)
-    for (const migration of conversationMessageOrigin.build(db)) await db.executeQuery(migration.compile())
+      CREATE TABLE agent_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text,PRIMARY KEY(session_id,run_id,round_id,tool_call_id))`)
     const ownerId = randomUUID(), sender = { ownerId, sessionId: '1', runId: 'synthetic', roundId: 'round' }
-    await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,'来源','web',0,now(),'running',0),(2,$1,'目标','web',0,now(),'idle',0)", [ownerId])
+    await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'来源','web',0,now(),'running',0),(2,$1,'目标','web',0,now(),'idle',0)", [ownerId])
     let notifications = 0
     const delivery = createPostgresSessionDelivery({
       db, pool, dispatchSecret: 'synthetic', dispatchTtlSeconds: 3600,
       pin: async () => ({ accessVersion: 'a'.repeat(64), modelIdentity: 'gugu-model-v1.a.b', accessScopeHash: 'b'.repeat(64) }),
       async notify() {
         notifications++
-        assert.equal((await pool.query('SELECT id FROM conversation_messages WHERE session_id=2')).rowCount, notifications)
+        assert.equal((await pool.query('SELECT id FROM agent_messages WHERE session_id=2')).rowCount, notifications)
       },
     })
     const input = { session_id: 2, message: '合成正文' }
@@ -553,7 +551,7 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     const request = (toolCallId: string) => ({ toolCallId })
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('call'), signal)), /"dispatch":"started"/)
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('call'), signal)), /"dispatch":"replayed"/)
-    const { rows } = await pool.query('SELECT content_json,origin FROM conversation_messages WHERE session_id=2')
+    const { rows } = await pool.query('SELECT content_json,origin FROM agent_messages WHERE session_id=2')
     assert.equal(rows.length, 1)
     assert.equal(rows[0]?.origin, 'agent')
     assert.equal(rows[0]?.content_json[0].from_session_id, 1)
@@ -568,9 +566,9 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     assert.equal(notifications, 1)
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('second'), signal)), /"dispatch":"replayed"/)
     assert.equal(notifications, 1)
-    await pool.query("UPDATE conversation_messages SET created_at=now()-interval '11 minutes'")
+    await pool.query("UPDATE agent_messages SET created_at=now()-interval '11 minutes'")
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('third'), signal)), /"dispatch":"queued"/)
-    assert.equal((await pool.query('SELECT id FROM conversation_messages WHERE session_id=2')).rowCount, 2)
+    assert.equal((await pool.query('SELECT id FROM agent_messages WHERE session_id=2')).rowCount, 2)
     assert.equal(notifications, 2)
   } finally {
     await db.destroy()

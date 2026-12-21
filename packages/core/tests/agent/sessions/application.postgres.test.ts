@@ -23,11 +23,11 @@ test('PostgreSQL 与 SQLite 共享会话及消息用例', async () => {
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query('CREATE TABLE conversation_sessions(id integer primary key,user_id uuid,title text,title_locked boolean); CREATE TABLE conversation_messages(id integer primary key,session_id integer,role text,content_json jsonb)')
+    await pool.query('CREATE TABLE agent_sessions(id integer primary key,user_id uuid,title text,title_locked boolean); CREATE TABLE agent_messages(id integer primary key,session_id integer,role text,content_json jsonb)')
     const app = createAgentSessionApplication(createPostgresAgentSessionRepository(pool))
     await contract(app, async (owner, other) => {
-      await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,'旧',false),(2,$2,'其他',false)", [owner, other])
-      await pool.query("INSERT INTO conversation_messages VALUES (1,1,'user',NULL),(2,1,'assistant','[]'),(3,1,'summary',NULL),(4,2,'user',NULL),(5,1,'assistant','null')")
+      await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'旧',false),(2,$2,'其他',false)", [owner, other])
+      await pool.query("INSERT INTO agent_messages VALUES (1,1,'user',NULL),(2,1,'assistant','[]'),(3,1,'summary',NULL),(4,2,'user',NULL),(5,1,'assistant','null')")
     })
   } finally { await pool.end(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() }
 })

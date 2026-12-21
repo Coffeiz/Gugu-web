@@ -32,9 +32,9 @@ function createImRunSourceProofUnchecked(options: { pool: Pick<Pool, 'query'>; s
     || scope.chatType === 'group' && (facts.at(-1) as Record<string, unknown>).chat_id !== payload.chat_id) throw new ImRunScopeError()
   return { identity, scope, ids, payload, binding, async read(): Promise<{ watermark: number; sourceEventIds: string[]; sourceMessageIds: string[]; sourceEventIdsComplete: boolean }> {
     try {
-      const rows = (await options.pool.query<Record<string, unknown>>(`SELECT m.id::text,m.conversation_seq::text,m.platform_user_id,m.im_platform_message_id,
+      const rows = (await options.pool.query<Record<string, unknown>>(`SELECT m.id::text,m.message_seq::text,m.platform_user_id,m.im_platform_message_id,
         r.scope_hash,r.event_hash,r.fingerprint,r.sealed_payload
-        FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=$1
+        FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=$1
         JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=s.id AND r.message_id=m.id
         WHERE s.id=$2 AND m.id=ANY($3::integer[]) AND m.run_id=$4 AND m.role='user'
           AND r.run_id=$4 AND r.state='dispatched' AND r.platform=$5 AND r.bot_id=$6 AND r.chat_type=$7 AND m.chat_type=$7
@@ -47,7 +47,7 @@ function createImRunSourceProofUnchecked(options: { pool: Pick<Pool, 'query'>; s
       const sourceEventIds: string[] = []
       for (const [index, id] of ids.entries()) {
         const row = byId.get(id), fact = facts[index] as Record<string, unknown>
-        if (!row || !object(row.sealed_payload) || !Number.isSafeInteger(Number(row.conversation_seq)) || Number(row.conversation_seq) < 1) throw new ImRunScopeError()
+        if (!row || !object(row.sealed_payload) || !Number.isSafeInteger(Number(row.message_seq)) || Number(row.message_seq) < 1) throw new ImRunScopeError()
         const stored = envelope.open(binding, row.sealed_payload)
         if (typeof stored._node_stream_event_id === 'string' && /^\d+-\d+$/.test(stored._node_stream_event_id)) sourceEventIds.push(stored._node_stream_event_id)
         const scopeHash = imConversationScopeHash(options.secretKey, binding, stored)
@@ -60,13 +60,13 @@ function createImRunSourceProofUnchecked(options: { pool: Pick<Pool, 'query'>; s
           || stored.text !== fact.text || (stored.quoted_text ?? null) !== (fact.quoted_text ?? null)
           || stored.chat_type !== scope.chatType || scope.chatType === 'group' && stored.chat_id !== scope.chatId
           || fact._early_message_id !== undefined && String(fact._early_message_id) !== id
-          || fact.conversation_seq !== undefined && Number(fact.conversation_seq) !== Number(row.conversation_seq)) throw new ImRunScopeError()
+          || fact.message_seq !== undefined && Number(fact.message_seq) !== Number(row.message_seq)) throw new ImRunScopeError()
         if (scope.platform === 'wechat') {
           if (row.im_platform_message_id !== null || stored.message_id !== stored.context_token) throw new ImRunScopeError()
         } else if (typeof native(stored) !== 'string' || !native(stored) || row.im_platform_message_id !== native(stored)
           || scope.platform === 'telegram' && !/^[1-9]\d*$/.test(String(native(stored)))) throw new ImRunScopeError()
       }
-      return { watermark: Math.max(...rows.map(row => Number(row.conversation_seq))),
+      return { watermark: Math.max(...rows.map(row => Number(row.message_seq))),
         sourceEventIds, sourceEventIdsComplete: sourceEventIds.length === ids.length,
         sourceMessageIds: scope.platform === 'wechat' ? [] : ids.map(id => String(byId.get(id)!.im_platform_message_id)) }
     } catch { throw new ImRunScopeError() }

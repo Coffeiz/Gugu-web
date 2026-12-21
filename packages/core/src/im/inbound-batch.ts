@@ -66,7 +66,7 @@ export function partitionImInboundBatch<T extends ImBatchMessage>(batch: readonl
 export interface ImBatchPayloadItem {
   readonly eventId: string
   readonly payload: Readonly<Record<string, unknown>>
-  readonly anchor: { readonly messageId: number; readonly conversationSeq: number }
+  readonly anchor: { readonly messageId: number; readonly messageSeq: number }
 }
 
 /** 单段聚合保留逐条正文/引用/附件和 speaker 事实；原生回复路由始终取最后一条。 */
@@ -85,14 +85,14 @@ export function aggregateImInboundPayloads(items: readonly ImBatchPayloadItem[])
     if (typeof p.text !== 'string' || !Number.isSafeInteger(item.anchor.messageId) || item.anchor.messageId < 1)
       throw new TypeError('IM 消息段锚点无效')
     return { ...structuredClone(p), event_id: item.eventId, early_id: item.anchor.messageId,
-      _early_message_id: item.anchor.messageId, conversation_seq: item.anchor.conversationSeq }
+      _early_message_id: item.anchor.messageId, message_seq: item.anchor.messageSeq }
   })
   const segments = source.map(p => ({ event_id: p.event_id, platform: p.platform, bot_id: p.bot_id ?? p.channel_id,
     channel_id: p.channel_id, chat_id: p.chat_id ?? null, chat_type: p.chat_type, platform_user_id: p.platform_user_id,
     platform_user_name: p.platform_user_name ?? '', text: hasFace && p.qq_face_marker === true && p.text === '[QQ表情]' ? '' : String(p.text).trim(),
     attention_raw_text: p.attention_raw_text ?? p.text, bot_mentioned: p.bot_mentioned === true,
     mentions_other_bot: p.mentions_other_bot === true, platform_message_id: p.platform_message_id ?? p.message_id,
-    early_id: p.early_id, conversation_seq: p.conversation_seq, attachments: p.attachments ?? [], quoted_text: p.quoted_text ?? null }))
+    early_id: p.early_id, message_seq: p.message_seq, attachments: p.attachments ?? [], quoted_text: p.quoted_text ?? null }))
   const speakers = new Map<string, { platform_user_id: string; platform_user_name: string }>()
   for (const p of source) {
     if (typeof p.platform_user_id !== 'string' || !p.platform_user_id) throw new TypeError('IM 批次发言人无效')

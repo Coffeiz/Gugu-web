@@ -8,7 +8,7 @@ function fixture(failure?: string) {
   const client = { async query(sql: string) {
     calls.push(sql)
     if (sql.startsWith('SELECT id')) return { rowCount: 1, rows: [{ id: 7 }] }
-    if (sql.startsWith('UPDATE conversation_sessions')) return { rowCount: 1, rows: [{ last_message_seq: '8' }] }
+    if (sql.startsWith('UPDATE agent_sessions')) return { rowCount: 1, rows: [{ last_message_seq: '8' }] }
     if (sql.includes('RETURNING id')) return { rowCount: 1, rows: [{ id: 21 }] }
     return { rowCount: 1, rows: [] }
   }, release() { calls.push('release') } } as unknown as PoolClient

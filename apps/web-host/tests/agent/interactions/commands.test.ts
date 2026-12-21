@@ -9,7 +9,7 @@ function clientFixture() {
   const calls: Array<{ text: string; values?: unknown[] }> = []
   const client = { async query(text: string, values?: unknown[]) {
     calls.push({ text, values })
-    if (text.includes('FROM conversation_sessions') && text.includes('FOR UPDATE')) return values?.[1] === ownerId ? { rows: [{ id: 7, title: '测试会话' }], rowCount: 1 } : { rows: [], rowCount: 0 }
+    if (text.includes('FROM agent_sessions') && text.includes('FOR UPDATE')) return values?.[1] === ownerId ? { rows: [{ id: 7, title: '测试会话' }], rowCount: 1 } : { rows: [], rowCount: 0 }
     if (text.includes('FROM filesystem_authorization_grants') && text.includes('FOR UPDATE')) return { rows: [], rowCount: 0 }
     if (text.includes('INSERT INTO filesystem_authorization_grants')) return { rows: [{ id: 21 }], rowCount: 1 }
     if (text.includes('SELECT id,name FROM workspaces')) return values?.[1] === ownerId ? { rows: [{ id: 31, name: '测试工作区' }], rowCount: 1 } : { rows: [], rowCount: 0 }
@@ -59,5 +59,5 @@ test('删除工作区复用同一事务并保留项目与文件', async () => {
     actionType: 'choice', context: { workspace_id: 31 }, toolName: 'ask_user',
   }), { status: 'confirmed', text: '已删除工作区「测试工作区」（ID 31），项目和文件未受影响。' })
   assert.equal(calls.some(call => call.text.includes('DELETE FROM workspaces') && call.values?.includes(ownerId)), true)
-  assert.equal(calls.some(call => call.text.includes('UPDATE conversation_sessions SET workspace_id = NULL')), true)
+  assert.equal(calls.some(call => call.text.includes('UPDATE agent_sessions SET workspace_id = NULL')), true)
 })

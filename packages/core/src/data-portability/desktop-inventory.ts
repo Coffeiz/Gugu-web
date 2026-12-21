@@ -33,11 +33,11 @@ export async function readDesktopDataInventory(db: Kysely<Database>, ownerId: st
       counts[category] = (counts[category] ?? 0) + Number(rows[0]!.count)
     }
     const { rows: [conversation] } = await sql<{ sessions: number; messages: number; batches: number; attachments: number }>`
-      WITH sessions AS (SELECT s.id FROM conversation_sessions s WHERE s.user_id = ${owner} AND ${sqliteUserSessionFilter(owner)})
+      WITH sessions AS (SELECT s.id FROM agent_sessions s WHERE s.user_id = ${owner} AND ${sqliteUserSessionFilter(owner)})
       SELECT (SELECT COUNT(*) FROM sessions) AS sessions,
-             (SELECT COUNT(*) FROM conversation_messages m JOIN sessions s ON s.id = m.session_id) AS messages,
-             (SELECT COUNT(*) FROM conversation_batches b JOIN sessions s ON s.id = b.session_id) AS batches,
-             (SELECT COUNT(*) FROM chat_attachments a JOIN conversation_messages m ON m.id = a.message_id
+             (SELECT COUNT(*) FROM agent_messages m JOIN sessions s ON s.id = m.session_id) AS messages,
+             (SELECT COUNT(*) FROM agent_message_batches b JOIN sessions s ON s.id = b.session_id) AS batches,
+             (SELECT COUNT(*) FROM chat_attachments a JOIN agent_messages m ON m.id = a.message_id
               JOIN sessions s ON s.id = m.session_id WHERE a.user_id = ${owner}
               AND a.state = 'attached') AS attachments
     `.execute(trx)

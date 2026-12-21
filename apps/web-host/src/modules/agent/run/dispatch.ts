@@ -127,7 +127,7 @@ interface AgentDispatchQuery {
 }
 
 async function updatePending(client: AgentDispatchQuery, identity: RunIdentity) {
-  await client.query(`UPDATE conversation_sessions SET pending_message_count=(SELECT count(*) FROM agent_run_dispatch d WHERE d.user_id=$1 AND d.session_id=$2 AND d.state='queued') WHERE user_id=$1 AND id=$2`, [identity.ownerId, identity.sessionId])
+  await client.query(`UPDATE agent_sessions SET pending_message_count=(SELECT count(*) FROM agent_run_dispatch d WHERE d.user_id=$1 AND d.session_id=$2 AND d.state='queued') WHERE user_id=$1 AND id=$2`, [identity.ownerId, identity.sessionId])
 }
 async function promoteNext(client: PoolClient, identity: RunIdentity) {
   await client.query(`UPDATE agent_run_dispatch SET state='selected' WHERE sequence=(SELECT sequence FROM agent_run_dispatch WHERE user_id=$1 AND session_id=$2 AND state='queued' ORDER BY sequence LIMIT 1)`, [identity.ownerId, identity.sessionId])
@@ -140,7 +140,7 @@ export { decrypt as decryptAgentDispatchInput }
 export async function enqueueAgentRunLocked(client: AgentDispatchQuery, secret: string, identity: RunIdentity, input: AgentDispatchInput, ttlSeconds: number): Promise<void> {
   if (!identity.ownerId || !identity.runId || identity.runId.length > 128 || !/^[1-9]\d*$/.test(identity.sessionId)) throw new TypeError('运行身份无效')
   if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > 604800) throw new RangeError('调度保存期限无效')
-  const owned = await client.query(`SELECT 1 FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+  const owned = await client.query(`SELECT 1 FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
     WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3
       AND (m.role='user' OR (m.role='system' AND m.run_id=$4 AND m.content_json->>'kind'=$5))`,
   [identity.ownerId, identity.sessionId, input.userMessageId, identity.runId, backgroundWaitAnchorKind])
@@ -148,7 +148,7 @@ export async function enqueueAgentRunLocked(client: AgentDispatchQuery, secret: 
   const encrypted = encrypt(secret, identity, input)
   const inserted = await client.query(`INSERT INTO agent_run_dispatch(user_id,session_id,run_id,state,nonce,payload,request_expires_at,message_id)
     VALUES ($1,$2,$3,CASE WHEN EXISTS (SELECT 1 FROM agent_run_dispatch WHERE user_id=$1 AND session_id=$2 AND state='selected')
-      OR EXISTS (SELECT 1 FROM conversation_sessions WHERE user_id=$1 AND id=$2 AND execution_state IN ('running','baseline_updating'))
+      OR EXISTS (SELECT 1 FROM agent_sessions WHERE user_id=$1 AND id=$2 AND execution_state IN ('running','baseline_updating'))
       THEN 'queued' ELSE 'selected' END,$4,$5,clock_timestamp()+($6*interval '1 second'),$7) ON CONFLICT (user_id,session_id,run_id) DO NOTHING`, [identity.ownerId, identity.sessionId, identity.runId, encrypted.nonce, encrypted.payload, ttlSeconds, input.userMessageId])
   if (inserted.rowCount !== 1) {
     const existing = await client.query<{ nonce: Buffer; payload: Buffer; expired: boolean }>(`SELECT nonce,payload,request_expires_at<=clock_timestamp() AS expired FROM agent_run_dispatch WHERE user_id=$1 AND session_id=$2 AND run_id=$3`, [identity.ownerId, identity.sessionId, identity.runId])
@@ -179,7 +179,7 @@ export function createPostgresAgentActiveStatusReader(pool: Pick<Pool, 'query'>,
     if (!sessionIds.length) return new Map()
     const { rows } = await pool.query<{ id: number; active: boolean }>(
       `SELECT s.id, (selected.run_id IS NOT NULL ${waiting}) AS active
-       FROM conversation_sessions s CROSS JOIN LATERAL (SELECT ${currentRunId} AS run_id) selected
+       FROM agent_sessions s CROSS JOIN LATERAL (SELECT ${currentRunId} AS run_id) selected
        WHERE s.user_id=$1 AND s.id=ANY($2::integer[])`,
       [ownerId, sessionIds],
     )
@@ -199,7 +199,7 @@ export function createPostgresAgentExecutionPhaseReader(pool: Pick<Pool, 'query'
            WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=selected.run_id
              AND p.status='active' AND p.expires_at > clock_timestamp()) THEN 'waiting_confirmation'
          WHEN selected.run_id IS NOT NULL THEN 'running' ELSE 'idle' END AS phase
-       FROM conversation_sessions s CROSS JOIN LATERAL (SELECT ${currentRunId} AS run_id) selected
+       FROM agent_sessions s CROSS JOIN LATERAL (SELECT ${currentRunId} AS run_id) selected
        WHERE s.user_id=$1 AND s.id=ANY($2::integer[])`,
       [ownerId, sessionIds],
     )
@@ -248,12 +248,12 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
       if (requestedRunId !== undefined) {
         // 确认后可按原 Run 重放 outbox，即使该 Run 已在浏览器重连前结束。
         const result = await pool.query(`SELECT 1 FROM agent_run_checkpoints c
-          JOIN conversation_sessions s ON s.id=c.session_id AND s.user_id=c.user_id
+          JOIN agent_sessions s ON s.id=c.session_id AND s.user_id=c.user_id
           WHERE c.user_id=$1 AND c.session_id=$2 AND c.run_id=$3`, [ownerId, sessionId, requestedRunId])
         return result.rowCount === 1 ? { identity: { ownerId, sessionId: String(sessionId), runId: requestedRunId } } : null
       }
       const result = await pool.query<{ run_id: string | null }>(`SELECT ${currentRunId} AS run_id
-        FROM conversation_sessions s WHERE s.user_id=$1 AND s.id=$2`, [ownerId, sessionId])
+        FROM agent_sessions s WHERE s.user_id=$1 AND s.id=$2`, [ownerId, sessionId])
       if (!result.rows.length) return null
       const runId = result.rows[0]!.run_id
       if (runId !== null && (typeof runId !== 'string' || !runId || runId.length > 128)) throw new Error('Agent 运行身份无效')
@@ -263,7 +263,7 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
     async listReady(limit = 100): Promise<Array<{ ownerId: string; sessionId: string }>> {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw new RangeError('调度扫描数量无效')
       const result = await pool.query<{ user_id: string; session_id: string }>(`SELECT d.user_id::text,d.session_id::text,min(d.sequence) AS first_sequence
-        FROM agent_run_dispatch d JOIN conversation_sessions s ON s.user_id=d.user_id AND s.id=d.session_id
+        FROM agent_run_dispatch d JOIN agent_sessions s ON s.user_id=d.user_id AND s.id=d.session_id
         WHERE s.execution_state <> 'baseline_updating'
           AND NOT EXISTS (SELECT 1 FROM agent_run_leases l WHERE l.user_id=d.user_id AND l.session_id=d.session_id AND l.expires_at>clock_timestamp())
           AND ((d.state='selected' AND d.blocked_reason IS DISTINCT FROM 'version_conflict' AND (d.lease_expires_at IS NULL OR d.lease_expires_at<=clock_timestamp())
@@ -290,7 +290,7 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
       const scope = { ownerId, sessionId, runId: 'scope' }
       return withPostgresTransaction(pool, async client => {
         if (!await lockAgentRunSession(client, scope)) return null
-        const state = await client.query<{ execution_state: string }>('SELECT execution_state FROM conversation_sessions WHERE user_id=$1 AND id=$2', [ownerId, sessionId])
+        const state = await client.query<{ execution_state: string }>('SELECT execution_state FROM agent_sessions WHERE user_id=$1 AND id=$2', [ownerId, sessionId])
         if (state.rows[0]?.execution_state === 'baseline_updating') return null
         const selected = await client.query<{ run_id: string; nonce: Buffer; payload: Buffer; expired: boolean; leased: boolean; cancel_requested: boolean; blocked_reason: string | null }>(`SELECT run_id,nonce,payload,cancel_requested,blocked_reason,request_expires_at<=clock_timestamp() AS expired,lease_expires_at>clock_timestamp() AS leased
           FROM agent_run_dispatch WHERE user_id=$1 AND session_id=$2 AND state='selected' FOR UPDATE`, [ownerId, sessionId])
@@ -379,7 +379,7 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
       const { ownerId, sessionId, runId } = lease.identity
       if (!ownerId || !/^[1-9]\d*$/.test(sessionId) || !runId || runId.length > 128
         || !lease.token || !Number.isSafeInteger(lease.fence) || lease.fence < 1) return false
-      const result = await pool.query(`SELECT 1 FROM conversation_sessions s
+      const result = await pool.query(`SELECT 1 FROM agent_sessions s
         JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
         WHERE s.user_id=$1 AND s.id=$2 AND (NOT $6::boolean OR s.active_run_id=$3)
           AND d.run_id=$3 AND d.state='selected' AND d.token=$4 AND d.fence=$5
@@ -512,7 +512,7 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
           RETURNING d.run_id`, [ownerId,sessionId])
         if (result.rowCount === 1) {
           // 终态提交和释放会话之间进程可能退出。只清理本次结算的运行，避免阻塞后台回执唤醒。
-          await client.query(`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle'
+          await client.query(`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'
             WHERE user_id=$1 AND id=$2 AND active_run_id=$3 AND execution_state='running'`,
           [ownerId, sessionId, result.rows[0]!.run_id])
           await promoteNext(client, scope)
@@ -520,7 +520,7 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
         }
         const active = await client.query('SELECT 1 FROM agent_run_leases WHERE user_id=$1 AND session_id=$2 AND expires_at>clock_timestamp()', [ownerId, sessionId])
         if (active.rowCount) return false
-        const session = await client.query<{ execution_state: string }>('SELECT execution_state FROM conversation_sessions WHERE user_id=$1 AND id=$2', [ownerId, sessionId])
+        const session = await client.query<{ execution_state: string }>('SELECT execution_state FROM agent_sessions WHERE user_id=$1 AND id=$2', [ownerId, sessionId])
         if (session.rows[0]?.execution_state === 'baseline_updating') return false
         const { rows: [stalled] } = await client.query<{ run_id: string; message_id: number; nonce: Buffer; payload: Buffer }>(`SELECT d.run_id,d.message_id,d.nonce,d.payload FROM agent_run_dispatch d
           WHERE d.user_id=$1 AND d.session_id=$2 AND d.state='selected'
@@ -558,9 +558,9 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
           return false
         }
         const outcome = { status: 'failed', runId: row.run_id, completedAt: new Date().toISOString(), errorCode: 'dispatch_expired' }
-        const message = await client.query(`UPDATE conversation_messages m SET run_outcome=$4::jsonb WHERE m.id=$3 AND m.session_id=$2 AND m.run_outcome IS NULL
+        const message = await client.query(`UPDATE agent_messages m SET run_outcome=$4::jsonb WHERE m.id=$3 AND m.session_id=$2 AND m.run_outcome IS NULL
           AND (m.role='user' OR (m.role='system' AND m.run_id=$5 AND m.content_json->>'kind'=$6))
-          AND EXISTS (SELECT 1 FROM conversation_sessions s WHERE s.id=m.session_id AND s.user_id=$1)`,
+          AND EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id=m.session_id AND s.user_id=$1)`,
         [ownerId, sessionId, row.message_id, JSON.stringify(outcome), row.run_id, backgroundWaitAnchorKind])
         if (message.rowCount !== 1) throw new Error('调度消息终态无法保存')
         const startup = await client.query("UPDATE agent_run_startups SET status='failed',updated_at=clock_timestamp() WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND status='pending'", [ownerId, sessionId, row.run_id])

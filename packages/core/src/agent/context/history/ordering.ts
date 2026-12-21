@@ -6,7 +6,7 @@ import { blocks,copy,formatAgentMessageText,normalizeHistoryMessage } from './ca
 
 export function validSeq(value: number): boolean { return Number.isSafeInteger(value) && value >= 0 }
 
-export function effectiveSeq(row: PersistedHistoryRow): number { return row.historyAnchorSeq ?? row.conversationSeq }
+export function effectiveSeq(row: PersistedHistoryRow): number { return row.historyAnchorSeq ?? row.messageSeq }
 
 export function epochMicros(value: string | null | undefined): bigint {
   if (!value)
@@ -29,7 +29,7 @@ export function historyOrderKey(row: PersistedHistoryRow): readonly [
   const platform = row.platformSentMs, received = row.eventReceivedMs
   const timestamp = typeof platform === 'number' && platform > 0 ? BigInt(Math.trunc(platform * 1000))
     : typeof received === 'number' && received > 0 ? BigInt(Math.trunc(received * 1000)) : epochMicros(row.createdAt || row.sentAt)
-  return [timestamp, received ?? 0, effectiveSeq(row), row.historyAnchorSeq != null ? 0 : 1, row.conversationSeq]
+  return [timestamp, received ?? 0, effectiveSeq(row), row.historyAnchorSeq != null ? 0 : 1, row.messageSeq]
 }
 
 export function compare(a: PersistedHistoryRow, b: PersistedHistoryRow): number {
@@ -47,12 +47,12 @@ export function validateHistoryRows(identity: HistoryIdentity, rows: readonly Pe
   for (const row of rows) {
     if (row.ownerId !== identity.ownerId || row.sessionId !== identity.sessionId)
       throw new Error('历史归属不匹配')
-    if (!validSeq(row.conversationSeq) || !validSeq(effectiveSeq(row)) || ids.has(row.id) || sequences.has(row.conversationSeq))
+    if (!validSeq(row.messageSeq) || !validSeq(effectiveSeq(row)) || ids.has(row.id) || sequences.has(row.messageSeq))
       throw new Error('历史身份或序号无效')
     if (row.coversUntilSeq != null && !validSeq(row.coversUntilSeq))
       throw new Error('摘要覆盖水位无效')
     ids.add(row.id)
-    sequences.add(row.conversationSeq)
+    sequences.add(row.messageSeq)
   }
 }
 
@@ -64,7 +64,7 @@ export function selectSessionHistory(identity: HistoryIdentity, rows: readonly P
     throw new Error('历史 baseline 无效')
   validateHistoryRows(identity, rows)
   const summaries = rows.filter(row => row.role === 'summary').sort((a, b) => effectiveSeq(b) - effectiveSeq(a)
-    || Number(b.historyAnchorSeq == null) - Number(a.historyAnchorSeq == null) || b.conversationSeq - a.conversationSeq)
+    || Number(b.historyAnchorSeq == null) - Number(a.historyAnchorSeq == null) || b.messageSeq - a.messageSeq)
   const summary = summaries[0]
   const effectiveBaselineSeq = Math.max(baselineSeq, summary?.coversUntilSeq ?? 0)
   const history = rows.filter(row => row.role !== 'summary' && !row.runId?.startsWith('im-pending:')
@@ -129,7 +129,7 @@ export async function loadSessionHistory(identity: HistoryIdentity, port: Histor
     const hydrated = await port.hydrateReferences(identity, copy(selected.rows), signal)
     signal?.throwIfAborted()
     validateHistoryRows(identity, hydrated)
-    if (hydrated.length !== selected.rows.length || hydrated.some((row, index) => row.id !== selected.rows[index]!.id || row.conversationSeq !== selected.rows[index]!.conversationSeq))
+    if (hydrated.length !== selected.rows.length || hydrated.some((row, index) => row.id !== selected.rows[index]!.id || row.messageSeq !== selected.rows[index]!.messageSeq))
       throw new Error('引用恢复改变了历史边界')
     for (const row of hydrated) {
       delete row.providerImageContent

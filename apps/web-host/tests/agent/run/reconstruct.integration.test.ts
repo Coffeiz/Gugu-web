@@ -42,9 +42,9 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,security_version integer NOT NULL DEFAULT 1,is_active boolean NOT NULL DEFAULT true,account_status text NOT NULL DEFAULT 'active');
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,owner_platform_user_id text);
       CREATE TABLE data_import_jobs(id uuid PRIMARY KEY,user_id uuid NOT NULL,mode text NOT NULL,status text NOT NULL,updated_at timestamptz NOT NULL);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,source text NOT NULL,title text,summary text,bot_id text,chat_id text,chat_type text,updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0,context_epoch integer NOT NULL DEFAULT 0,session_context jsonb,snapshot_hash text,session_info_hash text,snapshot_expires_at timestamptz,baseline_message_seq bigint NOT NULL DEFAULT 0,baseline_message_hash text);
-      CREATE TABLE conversation_pending_queues(user_id uuid,queue_id text,session_id integer,items jsonb NOT NULL DEFAULT '[]'::jsonb,updated_at timestamptz,PRIMARY KEY(user_id,queue_id));
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,content text,content_json jsonb,files jsonb,references_json jsonb,conversation_seq bigint,history_anchor_seq bigint,covers_until_seq bigint,run_id text,round_id text,canonical_batch_id bigint,im_platform_sent_ms bigint,im_event_received_ms bigint,created_at timestamptz,sent_at timestamptz,quoted_text text,platform_user_id text,platform_user_name text,chat_type text);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,source text NOT NULL,title text,summary text,bot_id text,chat_id text,chat_type text,updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0,context_epoch integer NOT NULL DEFAULT 0,session_context jsonb,snapshot_hash text,session_info_hash text,snapshot_expires_at timestamptz,baseline_message_seq bigint NOT NULL DEFAULT 0,baseline_message_hash text);
+      CREATE TABLE agent_pending_queues(user_id uuid,queue_id text,session_id integer,items jsonb NOT NULL DEFAULT '[]'::jsonb,updated_at timestamptz,PRIMARY KEY(user_id,queue_id));
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,content text,content_json jsonb,files jsonb,references_json jsonb,message_seq bigint,history_anchor_seq bigint,covers_until_seq bigint,run_id text,round_id text,canonical_batch_id bigint,im_platform_sent_ms bigint,im_event_received_ms bigint,created_at timestamptz,sent_at timestamptz,quoted_text text,platform_user_id text,platform_user_name text,chat_type text);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
@@ -61,10 +61,10 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     await pool.query(tablesSql('postgres').receipts)
     await pool.query('INSERT INTO users(id) VALUES ($1), ($2)', [owner, otherOwner])
     assert.equal(await applyRagIndexMigration(pool), 'applied')
-    await pool.query(`INSERT INTO conversation_sessions(id,user_id,source,title,updated_at) VALUES
+    await pool.query(`INSERT INTO agent_sessions(id,user_id,source,title,updated_at) VALUES
       (41,$1,'web','历史回归记录','2026-01-01T00:00:00.123456Z'),
       (42,$2,'web','异主历史回归记录','2026-01-01T00:00:00Z')`, [owner, otherOwner])
-    await pool.query(`INSERT INTO conversation_messages(id,session_id,role,content,conversation_seq,created_at) VALUES
+    await pool.query(`INSERT INTO agent_messages(id,session_id,role,content,message_seq,created_at) VALUES
       (5,41,'user','持久合成问题。历史回归记录：已确认旧索引归属并验证取消行为。',1,'2026-01-01T00:00:00.654321Z'),
       (6,42,'user','持久合成问题。历史回归记录：异主内容不可见。',1,'2026-01-01T00:00:00Z')`)
     const rebuild = createSqlRagRebuildWorker(db, 'postgres', { conversation: createSessionRagSource(db, 'postgres') })
@@ -74,10 +74,10 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     assert.equal(await rebuild(), 'idle')
     const indexed = await pool.query('SELECT source_id, owner_user_id FROM knowledge_index_entries ORDER BY source_id')
     assert.deepEqual(indexed.rows, [{ source_id: '5', owner_user_id: owner }, { source_id: '6', owner_user_id: otherOwner }])
-    await pool.query(`INSERT INTO conversation_sessions(id,user_id,source,bot_id,chat_id,chat_type)
+    await pool.query(`INSERT INTO agent_sessions(id,user_id,source,bot_id,chat_id,chat_type)
       VALUES (1,$1,'qq','73','synthetic-group','group')`, [owner])
     await pool.query("INSERT INTO user_bots VALUES (73,$1,'qq',true,'synthetic-owner')", [owner])
-    await pool.query("INSERT INTO conversation_messages(id,session_id,role,content,conversation_seq) VALUES (9,1,'user','持久合成问题',1)")
+    await pool.query("INSERT INTO agent_messages(id,session_id,role,content,message_seq) VALUES (9,1,'user','持久合成问题',1)")
     const identity = { ownerId: owner, sessionId: '1', runId: 'run' }, accessVersion = 'a'.repeat(64)
     await withPostgresTransaction(pool, async client => { assert.equal(await lockAgentRunSession(client, identity), true); await enqueueAgentRunLocked(client, 'synthetic-key', identity, { userMessageId: 9, locale: 'zh-CN', origin: null, accessVersion, v: 2, source: 'web' }, 60) })
     const dispatch = createPostgresAgentDispatch(pool, 'synthetic-key', 1000)
@@ -116,7 +116,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
           } },
           context: { digest, nextId: randomUUID, preparation: { buildRag: async () => ({ tail: [] }) }, prepareRequest: async () => { throw new Error('应使用实际准备结果或恢复持久前缀') }, references: { dehydrate: async entry => entry.message, hydrate: async entry => entry.message }, compaction: { summarize: async () => { throw new Error('意外摘要') } }, finalization: { complete: async () => {} }, currentRequest: () => null, stageContinuation: async () => { throw new Error('意外续接') }, releaseContinuations: async () => {}, diagnoseCompactionFailure() {} },
           ragContext: async (input, signal) => { ragQueries++; return ragRun.ragContext(input, signal) },
-          preparation: { configuration: ragRun.configuration, capabilities: { workspaceSupported: false, filterConfigured: async values => values.filter(value => ['call_tool', 'search_conversations', 'search_memory', 'remember'].includes(value)), shellPolicy: async () => ({ allowed: false, needsConfirmation: false }), shellState: async () => null, appendShellProtocol: value => value, catalog: async () => null }, formatPrefix: ({ original }) => original.fixedPrefix },
+          preparation: { configuration: ragRun.configuration, capabilities: { workspaceSupported: false, filterConfigured: async values => values.filter(value => ['call_tool', 'session_search', 'search_memory', 'remember'].includes(value)), shellPolicy: async () => ({ allowed: false, needsConfirmation: false }), shellState: async () => null, appendShellProtocol: value => value, catalog: async () => null }, formatPrefix: ({ original }) => original.fixedPrefix },
           toolRegistry: ragRun.toolRegistry,
           materialize: async (_id, message) => ({ currentUser: { persistedMessageId: message.id, message: { role: 'user', content: message.content } } }),
           executor: { authorize: async () => { throw new Error('不应执行') }, executor: { execute: async () => { throw new Error('不应执行') } } },
@@ -126,7 +126,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
               assert.match(JSON.stringify(request.body), /"name":"call_tool"/u)
               const toolCalls = [{
                 index: 0, id: 'search-history', type: 'function',
-                function: { name: 'call_tool', arguments: JSON.stringify({ tool_name: 'call_tool', arguments: { name: ' search_conversations ', arguments: { query: '历史回归' } } }) },
+                function: { name: 'call_tool', arguments: JSON.stringify({ tool_name: 'call_tool', arguments: { name: ' session_search ', arguments: { query: '历史回归' } } }) },
               }, {
                 index: 1, id: 'hidden-tool', type: 'function',
                 function: { name: 'call_tool', arguments: JSON.stringify({ tool_name: 'list_contacts', arguments: {} }) },
@@ -149,7 +149,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
               assert.doesNotMatch(body, /重启后的其他快照|变化的合成前缀/u)
               if (!body.includes('resumable-history')) {
                 const delta = { choices: [{ delta: { tool_calls: [{ index: 0, id: 'resumable-history', type: 'function',
-                  function: { name: 'call_tool', arguments: '{"tool_name":"search_conversations","arguments":{"query":"历史回归"}}' },
+                  function: { name: 'call_tool', arguments: '{"tool_name":"session_search","arguments":{"query":"历史回归"}}' },
                 }] }, finish_reason: 'tool_calls' }] }
                 return { status: 200, headers: {}, body: (async function* () {
                   yield new TextEncoder().encode(`data: ${JSON.stringify(delta)}\n\ndata: [DONE]\n\n`)
@@ -179,8 +179,8 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     })
     const worker = createAgentDispatchWorker({ dispatch, reconstruct, async failStart() { return false } })
     await t.test('系统锚点触发模型续跑并发布运行通知', async () => {
-      await pool.query("INSERT INTO conversation_sessions(id,user_id,source) VALUES (30,$1,'web')", [owner])
-      await pool.query(`INSERT INTO conversation_messages(id,session_id,role,content,content_json,conversation_seq,run_id)
+      await pool.query("INSERT INTO agent_sessions(id,user_id,source) VALUES (30,$1,'web')", [owner])
+      await pool.query(`INSERT INTO agent_messages(id,session_id,role,content,content_json,message_seq,run_id)
         VALUES (110,30,'user','持久合成问题',NULL,1,NULL),
           (111,30,'system','','{"kind":"subagent_background_wake"}',2,'synthetic-wake')`)
       const wake = { ownerId: owner, sessionId: '30', runId: 'synthetic-wake' }
@@ -223,8 +223,8 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
       assert.deepEqual(profile.map((row: { text: string }) => row.text), ['偏好使用简短标题'])
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM core_operation_receipts WHERE owner_id=$1", [owner])).rows[0].n, 2)
     }
-    await pool.query("INSERT INTO conversation_sessions(id,user_id,source) VALUES (2,$1,'web')", [owner])
-    await pool.query("INSERT INTO conversation_messages(id,session_id,role,content,conversation_seq) VALUES (10,2,'user','持久合成问题',1)")
+    await pool.query("INSERT INTO agent_sessions(id,user_id,source) VALUES (2,$1,'web')", [owner])
+    await pool.query("INSERT INTO agent_messages(id,session_id,role,content,message_seq) VALUES (10,2,'user','持久合成问题',1)")
     const second = { ownerId: owner, sessionId: '2', runId: 'resume-run' }
     await withPostgresTransaction(pool, async client => { assert.equal(await lockAgentRunSession(client, second), true); await enqueueAgentRunLocked(client, 'synthetic-key', second, { userMessageId: 10, locale: 'zh-CN', origin: null, accessVersion, v: 2, source: 'web' }, 60) })
     const initialLease = await dispatch.claim(owner, '2'); assert.ok(initialLease)
@@ -249,8 +249,8 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     // 中断发生在 provider 阶段边界；没有可验证的 Provider 恢复点时必须 unknown，不能重发请求。
     assert.equal((await pool.query("SELECT status FROM agent_run_checkpoints WHERE run_id='resume-run'")).rows[0].status, 'unknown')
     assert.equal(calls, 3)
-    await pool.query("INSERT INTO conversation_sessions(id,user_id,source) VALUES (3,$1,'web')", [owner])
-    await pool.query("INSERT INTO conversation_messages(id,session_id,role,content,conversation_seq) VALUES (11,3,'user','持久合成问题',1)")
+    await pool.query("INSERT INTO agent_sessions(id,user_id,source) VALUES (3,$1,'web')", [owner])
+    await pool.query("INSERT INTO agent_messages(id,session_id,role,content,message_seq) VALUES (11,3,'user','持久合成问题',1)")
     const third = { ownerId: owner, sessionId: '3', runId: 'prepare-resume' }
     await withPostgresTransaction(pool, async client => { assert.equal(await lockAgentRunSession(client, third), true); await enqueueAgentRunLocked(client, 'synthetic-key', third, { userMessageId: 11, locale: 'zh-CN', origin: null, accessVersion, v: 2, source: 'web' }, 60) })
     const preparedLease = await dispatch.claim(owner, '3'); assert.ok(preparedLease)
@@ -265,8 +265,8 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     assert.equal(await worker.runOnce(owner, '3'), 'settled')
     assert.equal((await pool.query("SELECT status FROM agent_run_checkpoints WHERE run_id='prepare-resume'")).rows[0].status, 'completed')
     assert.equal(calls, 4)
-    await pool.query("INSERT INTO conversation_sessions(id,user_id,source) VALUES (4,$1,'web')", [owner])
-    await pool.query("INSERT INTO conversation_messages(id,session_id,role,content,conversation_seq) VALUES (12,4,'user','持久合成问题',1)")
+    await pool.query("INSERT INTO agent_sessions(id,user_id,source) VALUES (4,$1,'web')", [owner])
+    await pool.query("INSERT INTO agent_messages(id,session_id,role,content,message_seq) VALUES (12,4,'user','持久合成问题',1)")
     const fourth = { ownerId: owner, sessionId: '4', runId: 'resume-tools' }
     await withPostgresTransaction(pool, async client => {
       assert.equal(await lockAgentRunSession(client, fourth), true)
@@ -285,7 +285,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     await run.return(undefined as never)
     await firstWorker.close()
     assert.equal(calls, 5)
-    await pool.query("UPDATE conversation_sessions SET session_context=jsonb_set(session_context,'{snapshot_context}','\"重启后的其他快照\"') WHERE id=4")
+    await pool.query("UPDATE agent_sessions SET session_context=jsonb_set(session_context,'{snapshot_context}','\"重启后的其他快照\"') WHERE id=4")
     await pool.query("UPDATE agent_run_dispatch SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE run_id='resume-tools'")
     changedPrefix = true
     assert.equal(await worker.runOnce(owner, '4'), 'unavailable')
@@ -322,7 +322,7 @@ test('Web 重建器分别校验队列 contextScopeKey 与 Core checkpoint access
   let resourceCalls = 0, providerBindingCalls = 0, bindingReleases = 0, failProviderBinding = false
   const pool = { async query(sql: string) {
     queries.push(sql)
-    return sql.includes('conversation_messages') ? { rowCount: 1, rows: [{}] } : { rowCount: 0, rows: [] }
+    return sql.includes('agent_messages') ? { rowCount: 1, rows: [{}] } : { rowCount: 0, rows: [] }
   } }
   const lease = { identity, token: 'lease-token', fence: 1, mode: 'start' as const, cancelRequested: false,
     input: { userMessageId: 7, locale: 'zh-CN' as const, origin: null, accessVersion: contextScopeKey, v: 2 as const, source: 'web' as const } }
@@ -370,7 +370,7 @@ test('Web 重建器分别校验队列 contextScopeKey 与 Core checkpoint access
   const instance = await reconstruct(lease)
   assert.ok(instance)
   assert.equal(providerBindingCalls, 1)
-  assert.ok(queries.some(sql => sql.includes('conversation_messages')))
+  assert.ok(queries.some(sql => sql.includes('agent_messages')))
   await instance.close()
   failProviderBinding = true
   await assert.rejects(reconstruct(lease), /合成 Provider 资源绑定失败/)

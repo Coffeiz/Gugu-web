@@ -12,7 +12,7 @@ const canRead = (state: SessionState) => state.execution_state === 'idle'
 export async function authorizeOwnerReflectionWrite(tx: Transaction<Database>, batch: OwnerReflectionBatch, signal: AbortSignal) {
   signal.throwIfAborted()
   const { rows } = await sql<SessionState>`SELECT s.execution_state,s.pending_message_count,s.active_run_id
-    FROM conversation_sessions s JOIN users u ON u.id=s.user_id
+    FROM agent_sessions s JOIN users u ON u.id=s.user_id
     WHERE s.id=${batch.sessionId} AND s.user_id=${batch.ownerId} AND s.source='web'
       AND (s.chat_type IS NULL OR s.chat_type='private')
       AND u.is_active IS TRUE AND coalesce(u.account_status,'active')='active'
@@ -40,15 +40,15 @@ export function createPostgresOwnerReflectionSource(pool: Pick<Pool, 'query'>) {
         CASE WHEN char_length(m.content)<=64000 THEN m.content END AS user_message,
         CASE WHEN char_length(a.content)<=64000 THEN a.content END AS assistant_reply,
         m.created_at AS happened_at
-      FROM conversation_sessions s JOIN users u ON u.id=s.user_id
+      FROM agent_sessions s JOIN users u ON u.id=s.user_id
       CROSS JOIN unnest($3::bigint[], $4::text[]) WITH ORDINALITY AS selected(message_id,run_id,ord)
-      LEFT JOIN conversation_messages m ON m.session_id=s.id AND m.id=selected.message_id
+      LEFT JOIN agent_messages m ON m.session_id=s.id AND m.id=selected.message_id
         AND m.run_id=selected.run_id AND m.role='user'
       LEFT JOIN LATERAL (
-        SELECT reply.content FROM conversation_messages reply
+        SELECT reply.content FROM agent_messages reply
         WHERE reply.session_id=s.id AND reply.run_id=selected.run_id AND reply.role='assistant'
-          AND reply.canonical_batch_id IS NULL AND reply.conversation_seq>m.conversation_seq
-        ORDER BY reply.conversation_seq DESC LIMIT 1
+          AND reply.canonical_batch_id IS NULL AND reply.message_seq>m.message_seq
+        ORDER BY reply.message_seq DESC LIMIT 1
       ) a ON TRUE
       WHERE s.id=$2 AND s.user_id=$1 AND s.source='web'
         AND (s.chat_type IS NULL OR s.chat_type='private')

@@ -164,7 +164,7 @@ Prefix Diff 是 LoopScope 用来解释 cache 变化的核心功能。它不比�
 ```json
 {
   "cache_supported": true,
-  "conversation_messages": 18,
+  "agent_messages": 18,
   "cache_anchor_count": 1,
   "cache_anchor_last_index": 4,
   "cache_anchor_tokens_estimate": 3200,

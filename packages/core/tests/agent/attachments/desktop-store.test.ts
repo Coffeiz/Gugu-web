@@ -33,7 +33,7 @@ it('本机附件暂存后随消息原子认领、历史可重读且重复消息�
         WHERE user_id=${ownerId.replaceAll('-', '')} AND attach_id=${attachId}`.execute(runtime.db)
       expect(attachmentRow.rows).toEqual([{ state: 'attached', message_id: first.userMessageId }])
       const message = await sql<{ files: string; references_json: string | null }>`SELECT files,references_json
-        FROM conversation_messages WHERE id=${first.userMessageId}`.execute(runtime.db)
+        FROM agent_messages WHERE id=${first.userMessageId}`.execute(runtime.db)
       expect(JSON.parse(message.rows[0]!.files)).toMatchObject([{ attach_id: attachId, name: '设计稿', size_bytes: 14 }])
       expect(message.rows[0]!.references_json).toBeNull()
       expect(await readDesktopAgentMessages(runtime.db, ownerId, session.id)).toMatchObject([
@@ -132,8 +132,8 @@ it('升级旧附件表保留记录和字节，拒绝再写旧路径', async () =
       old.exec('DROP TRIGGER IF EXISTS desktop_contact_delete')
       old.exec('DROP TABLE IF EXISTS desktop_contact_clock')
       old.exec('DROP TABLE IF EXISTS desktop_contact_sync')
-      old.exec('DROP TABLE IF EXISTS conversation_session_send_receipts')
-      old.exec('ALTER TABLE conversation_messages DROP COLUMN origin')
+      old.exec('DROP TABLE IF EXISTS agent_session_send_receipts')
+      old.exec('ALTER TABLE agent_messages DROP COLUMN origin')
       old.exec('ALTER TABLE projects DROP COLUMN contact_id')
       old.exec('ALTER TABLE calendar_events DROP COLUMN contact_id')
       old.prepare(`INSERT INTO chat_attachments(attach_id,user_id,storage_key,name,ext,kind,size,state,created_at)
@@ -145,7 +145,7 @@ it('升级旧附件表保留记录和字节，拒绝再写旧路径', async () =
     try {
       expect((await sql`SELECT storage_key FROM chat_attachments`.execute(upgraded.runtime.db)).rows).toEqual([{ storage_key: `.chat_attachments/${id}` }])
       expect(await readFile(join(directory, '.chat_attachments', id), 'utf8')).toBe('')
-      expect((await sql`SELECT id FROM conversation_sessions WHERE id=${session.id}`.execute(upgraded.runtime.db)).rows).toHaveLength(1)
+      expect((await sql`SELECT id FROM agent_sessions WHERE id=${session.id}`.execute(upgraded.runtime.db)).rows).toHaveLength(1)
       await expect(sql`INSERT INTO chat_attachments(attach_id,user_id,storage_key,name,ext,kind,size,state,created_at)
         VALUES (${id},${owner},${'agent-attachments/' + id},'旧附件','txt','text',0,'draft','2026-01-01')`.execute(upgraded.runtime.db)).rejects.toThrow()
       const store = createDesktopChatAttachmentStore(upgraded.runtime.db)

@@ -8,7 +8,7 @@ export async function readDesktopScheduledGroups<DB>(db: Kysely<DB>, ownerId: st
   const { rows } = await sql<{ connection_id: string; event_key: string; sealed_event: Buffer; title: string }>`
     SELECT im.connection_id, i.event_key, i.sealed_event, s.title
     FROM desktop_im_sessions im
-    JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
+    JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
     JOIN desktop_im_inbox i ON i.rowid=(SELECT candidate.rowid FROM desktop_im_inbox candidate
       WHERE candidate.owner_id=im.owner_id AND candidate.platform=im.platform AND candidate.connection_id=im.connection_id
       ORDER BY candidate.received_at DESC, candidate.rowid DESC LIMIT 1)

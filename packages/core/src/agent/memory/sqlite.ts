@@ -322,7 +322,7 @@ export function createSqliteMemorySearch(db: Kysely<Database>, authorize: (ident
 export async function clearSqliteAgentMemory(db: Kysely<Database>, ownerId: string, disk?: DesktopMemoryFiles) {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
   const failure = await db.transaction().execute(async tx => {
-    const active = await sql`SELECT 1 FROM conversation_sessions WHERE user_id=${owner}
+    const active = await sql`SELECT 1 FROM agent_sessions WHERE user_id=${owner}
       AND execution_state IN ('running','waiting','baseline_updating') LIMIT 1`.execute(tx)
     if (active.rows.length) throw new CoreError('busy', '请先结束正在运行的会话')
     await invalidateAgentMemoryRagInTransaction(tx, 'sqlite', ownerId)
@@ -332,7 +332,7 @@ export async function clearSqliteAgentMemory(db: Kysely<Database>, ownerId: stri
     await sql`DELETE FROM desktop_agent_memory_documents WHERE user_id=${owner}`.execute(tx)
     await sql`DELETE FROM desktop_agent_memory_receipts WHERE user_id=${owner}`.execute(tx)
     await sql`DELETE FROM desktop_agent_reflection_jobs WHERE user_id=${owner}`.execute(tx)
-    await sql`UPDATE conversation_sessions SET context_epoch=context_epoch+1,snapshot_expires_at='1970-01-01T00:00:00.000Z'
+    await sql`UPDATE agent_sessions SET context_epoch=context_epoch+1,snapshot_expires_at='1970-01-01T00:00:00.000Z'
       WHERE user_id=${owner}`.execute(tx)
     return null
   })
@@ -359,7 +359,7 @@ export async function forgetSqliteAgentMemory(db: Kysely<Database>, ownerId: str
         await sql`INSERT INTO desktop_agent_memory(user_id,target,body) VALUES(${owner},${target},${JSON.stringify(rows)})
           ON CONFLICT(user_id,target) DO UPDATE SET body=excluded.body`.execute(tx)
       await enqueueAgentRagRebuildInTransaction(tx, 'sqlite', ownerId, 'memory')
-      await sql`UPDATE conversation_sessions SET context_epoch=context_epoch+1,snapshot_expires_at='1970-01-01T00:00:00.000Z'
+      await sql`UPDATE agent_sessions SET context_epoch=context_epoch+1,snapshot_expires_at='1970-01-01T00:00:00.000Z'
         WHERE user_id=${owner}`.execute(tx)
     }
     return { count, revision: currentRevision }
@@ -387,7 +387,7 @@ export function createSqliteRememberMemory(db: Kysely<Database>, disk?: DesktopM
       const commit = () => db.transaction().execute<ToolResult>(async tx => {
         const { owner, session, run, fingerprint, row } = await receipt(tx, identity, input)
         if (row) return row.fingerprint === fingerprint ? JSON.parse(row.result) as ToolResult : { kind: 'unknown' }
-        const authorized = await sql`SELECT 1 FROM conversation_sessions s
+        const authorized = await sql`SELECT 1 FROM agent_sessions s
           JOIN agent_run_leases l ON l.user_id=s.user_id AND l.session_id=s.id AND l.run_id=s.active_run_id
           LEFT JOIN agent_run_controls c ON c.user_id=l.user_id AND c.session_id=l.session_id AND c.run_id=l.run_id
           WHERE s.user_id=${owner} AND s.id=${session} AND s.active_run_id=${run}

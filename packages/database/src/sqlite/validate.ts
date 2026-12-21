@@ -1,3 +1,4 @@
+import { sessionRevision, sessionTables, sessionRenames, sequenceColumnRename } from '../migrations/0080_agent_sessions.js'
 import { conversationMessageOrigin } from '../migrations/0079_conversation_message_origin.js'
 import { contactLinks } from '../migrations/0076_contact_links.js'
 import type SQLite from 'better-sqlite3'
@@ -71,7 +72,7 @@ function indexColumns(db: SQLite.Database, name: string, expected: string[]): bo
     .map(column => column.name)
   return JSON.stringify(actual) === JSON.stringify(expected)
 }
-function validateAgentSchema(db: SQLite.Database, hasScheduledTaskModel: boolean, hasMessageOrigin: boolean): void {
+function validateAgentSchema(db: SQLite.Database, hasScheduledTaskModel: boolean, hasMessageOrigin: boolean, renamed: boolean): void {
   const Driver = db.constructor as typeof SQLite
   const expected = new Driver(':memory:')
   try {
@@ -81,6 +82,12 @@ function validateAgentSchema(db: SQLite.Database, hasScheduledTaskModel: boolean
       expected.exec('ALTER TABLE "conversation_sessions" ADD COLUMN "model_id" text')
     if (hasMessageOrigin)
       expected.exec('ALTER TABLE "conversation_messages" ADD COLUMN "origin" text')
+    if (renamed) {
+      for (const { from, ddl } of sessionRenames)
+        if (expected.prepare("SELECT 1 FROM sqlite_schema WHERE name=?").get(from)) expected.exec(ddl)
+      expected.exec(sequenceColumnRename)
+    }
+    const physical = (name: string) => renamed ? sessionTables[name] ?? name : name
     const objects = expected.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name <> 'core_runtime_meta' ORDER BY type,name").all() as { type: string; name: string; sql: string }[]
     const lookup = db.prepare('SELECT sql FROM sqlite_master WHERE type=? AND name=?')
     for (const object of objects) {
@@ -88,11 +95,11 @@ function validateAgentSchema(db: SQLite.Database, hasScheduledTaskModel: boolean
       if (!actual || actual.sql !== object.sql) throw new DatabaseError('storage_error', 'Agent 本地表结构不兼容，已拒绝自动修复')
     }
     for (const table of ['conversation_sessions', 'conversation_pending_queues']) {
-      const invalid = db.prepare(`SELECT 1 FROM ${table} WHERE user_id IS NOT (SELECT lower(replace(value,'-','')) FROM core_runtime_meta WHERE key='owner_id') LIMIT 1`).get()
+      const invalid = db.prepare(`SELECT 1 FROM ${physical(table)} WHERE user_id IS NOT (SELECT lower(replace(value,'-','')) FROM core_runtime_meta WHERE key='owner_id') LIMIT 1`).get()
       if (invalid) throw new DatabaseError('storage_error', 'Agent 本地数据身份不匹配')
     }
     for (const table of ['conversation_sessions', 'conversation_batches', 'conversation_messages', 'conversation_pending_queues']) {
-      if ((db.pragma(`foreign_key_check(${table})`) as unknown[]).length) throw new DatabaseError('storage_error', 'Agent 本地外键校验失败')
+      if ((db.pragma(`foreign_key_check(${physical(table)})`) as unknown[]).length) throw new DatabaseError('storage_error', 'Agent 本地外键校验失败')
     }
   } finally { expected.close() }
 }
@@ -203,7 +210,9 @@ export function validateSqliteBaseline(db: SQLite.Database): { owner: string; ve
     && Boolean(db.prepare('SELECT 1 FROM gugu_logical_migrations WHERE id=?').get(scheduledTaskModel.id))
   const hasMessageOrigin = tables.includes('gugu_logical_migrations')
     && Boolean(db.prepare('SELECT 1 FROM gugu_logical_migrations WHERE id=?').get(conversationMessageOrigin.id))
-  validateAgentSchema(db, hasScheduledTaskModel, hasMessageOrigin)
+  const renamed = tables.includes('gugu_logical_migrations')
+    && Boolean(db.prepare('SELECT 1 FROM gugu_logical_migrations WHERE id=?').get(sessionRevision))
+  validateAgentSchema(db, hasScheduledTaskModel, hasMessageOrigin, renamed)
   {
     matchColumns(db, 'mind_maps', MIND_CANVAS_COLUMNS)
     const keys = db.pragma('foreign_key_list(mind_maps)') as { table: string; from: string; to: string; on_delete: string }[]
@@ -276,7 +285,7 @@ export function validateSqliteBaseline(db: SQLite.Database): { owner: string; ve
       if (!keys.some(key => key.table === 'site_notifications' && key.from === 'notification_id' && key.to === 'id' && key.on_delete === 'CASCADE'))
         throw new DatabaseError('storage_error', '通知关联外键缺失，已拒绝打开')
     }
-    validateSqliteInteractionPrompts(db)
+    validateSqliteInteractionPrompts(db, renamed)
   }
   validateSqliteInteractionActions(db)
   validateSmtpSchema(db, owner)

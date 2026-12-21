@@ -10,11 +10,11 @@ test('来源快照与当前消息仅允许 owner 读取并绑定实际消息锚�
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions (id integer PRIMARY KEY,user_id uuid NOT NULL,context_epoch integer NOT NULL,session_context jsonb,snapshot_hash text,session_info_hash text,snapshot_expires_at timestamptz,baseline_message_seq bigint NOT NULL);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer NOT NULL,role text NOT NULL,content text NOT NULL,content_json jsonb,files jsonb,references_json jsonb,created_at timestamptz NOT NULL,run_id text)`)
+    await pool.query(`CREATE TABLE agent_sessions (id integer PRIMARY KEY,user_id uuid NOT NULL,context_epoch integer NOT NULL,session_context jsonb,snapshot_hash text,session_info_hash text,snapshot_expires_at timestamptz,baseline_message_seq bigint NOT NULL);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer NOT NULL,role text NOT NULL,content text NOT NULL,content_json jsonb,files jsonb,references_json jsonb,created_at timestamptz NOT NULL,run_id text)`)
     const owner = randomUUID(), other = randomUUID(), identity = { ownerId: owner, sessionId: '1', runId: 'run' }
-    await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,2,NULL,NULL,NULL,'2026-01-01T00:00:00Z',3)", [owner])
-    await pool.query("INSERT INTO conversation_messages VALUES (9,1,'user','合成',NULL,NULL,NULL,'2026-01-01T03:15:00.123456Z',NULL)")
+    await pool.query("INSERT INTO agent_sessions VALUES (1,$1,2,NULL,NULL,NULL,'2026-01-01T00:00:00Z',3)", [owner])
+    await pool.query("INSERT INTO agent_messages VALUES (9,1,'user','合成',NULL,NULL,NULL,'2026-01-01T03:15:00.123456Z',NULL)")
     const read = createPostgresSnapshotReader(pool)
     assert.equal((await read(identity))?.baselineMessageSeq, 3)
     assert.equal((await read(identity))?.snapshotExpiresAt, Date.parse('2026-01-01T00:00:00Z'))

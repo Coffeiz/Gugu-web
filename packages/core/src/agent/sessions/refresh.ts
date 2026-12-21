@@ -29,7 +29,7 @@ export function createSqlAgentSessionRefreshRepository(db: Kysely<any>, backend:
     const time = databaseTime(clock(), backend)
     try {
       return await db.transaction().execute(async tx => {
-        const result = await sql<{ id: number | string; context_epoch: number | string; snapshot_hash: string | null; session_info_hash: string | null; snapshot_expires_at: string | Date }>`UPDATE conversation_sessions SET snapshot_expires_at=${time}, context_epoch=COALESCE(context_epoch,0)+1, updated_at=${time} WHERE id=${sessionId} AND user_id=${owner} RETURNING id,context_epoch,snapshot_hash,session_info_hash,snapshot_expires_at`.execute(tx)
+        const result = await sql<{ id: number | string; context_epoch: number | string; snapshot_hash: string | null; session_info_hash: string | null; snapshot_expires_at: string | Date }>`UPDATE agent_sessions SET snapshot_expires_at=${time}, context_epoch=COALESCE(context_epoch,0)+1, updated_at=${time} WHERE id=${sessionId} AND user_id=${owner} RETURNING id,context_epoch,snapshot_hash,session_info_hash,snapshot_expires_at`.execute(tx)
         const row = result.rows[0]
         if (!row) return null
         const expiry = row.snapshot_expires_at instanceof Date ? row.snapshot_expires_at.toISOString() : row.snapshot_expires_at
@@ -38,7 +38,7 @@ export function createSqlAgentSessionRefreshRepository(db: Kysely<any>, backend:
       })
     } catch (error) {
       const e = error as { code?: string; message?: string }
-      if (backend === 'sqlite' && e.code === 'SQLITE_ERROR' && /no such table: conversation_sessions/.test(e.message ?? '')) throw new CoreError('schema_upgrade_required', 'Agent 会话数据表尚未初始化')
+      if (backend === 'sqlite' && e.code === 'SQLITE_ERROR' && /no such table: agent_sessions/.test(e.message ?? '')) throw new CoreError('schema_upgrade_required', 'Agent 会话数据表尚未初始化')
       throw error
     }
   } }

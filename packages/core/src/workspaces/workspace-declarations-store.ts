@@ -18,7 +18,7 @@ export interface WorkspaceDeclarationDatabase {
   workspaces: WorkspaceTable
   workspace_directories: DirectoryTable
   projects: { id: Generated<number>; user_id: string; deleted_at: string | null }
-  conversation_sessions: { id: Generated<number>; user_id: string; workspace_id: number | null }
+  agent_sessions: { id: Generated<number>; user_id: string; workspace_id: number | null }
 }
 export function createKyselyWorkspaceDeclarationRuntime(db: Kysely<WorkspaceDeclarationDatabase>, backend: Backend): WorkspaceDeclarationRuntime {
   const ownerKey = (owner: string) => backend === 'sqlite' ? owner.replaceAll('-', '') : owner
@@ -40,7 +40,7 @@ export function createKyselyWorkspaceDeclarationRuntime(db: Kysely<WorkspaceDecl
         const user = ownerKey(owner)
         const row = await tx.selectFrom('workspaces').selectAll().where('user_id', '=', user).where('id', '=', id).executeTakeFirst()
         if (!row) return null
-        const count = await tx.selectFrom('conversation_sessions').select(({ fn }) => fn.countAll<string>().as('n')).where('user_id', '=', user).where('workspace_id', '=', id).executeTakeFirstOrThrow()
+        const count = await tx.selectFrom('agent_sessions').select(({ fn }) => fn.countAll<string>().as('n')).where('user_id', '=', user).where('workspace_id', '=', id).executeTakeFirstOrThrow()
         return { id: Number(row.id), name: row.name, kind: row.kind, projectId: row.project_id,
           directoryId: row.directory_id, enabled: Boolean(row.enabled), isDefault: Boolean(row.is_default), boundSessionCount: Number(count.n) } satisfies WorkspaceDeclaration
       },

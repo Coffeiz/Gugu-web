@@ -11,12 +11,12 @@ export async function cleanupSubagentSessions(db: Kysely<Database>, dialect: 'sq
         SELECT c.child_session_id, c.current_run_id,
           row_number() OVER (PARTITION BY c.owner_id, c.parent_session_id
             ORDER BY d.updated_at DESC, c.child_id DESC) AS position
-        FROM agent_subagent_conversations c
+        FROM agent_subagent_bindings c
         JOIN agent_subagent_deliveries d ON d.child_run_id=c.current_run_id
           AND d.owner_id=c.owner_id AND d.parent_session_id=c.parent_session_id
       )
       SELECT c.child_session_id,c.current_run_id
-      FROM agent_subagent_conversations c JOIN ranked r USING(child_session_id)
+      FROM agent_subagent_bindings c JOIN ranked r USING(child_session_id)
       WHERE r.position > ${retainedSubagentsPerSession} AND c.current_run_id=r.current_run_id
       ORDER BY c.child_session_id
     `.execute(tx)
@@ -26,14 +26,14 @@ export async function cleanupSubagentSessions(db: Kysely<Database>, dialect: 'sq
       // 检查当前执行及历次结果，并锁定子会话映射和会话行，防止并发续跑。
       const { rows: [target] } = await sql<{ owner_id: string; parent_session_id: string; child_id: string }>`
         SELECT c.owner_id,c.parent_session_id,c.child_id
-        FROM agent_subagent_conversations c
-        JOIN conversation_sessions s ON s.id=c.child_session_id AND CAST(s.user_id AS TEXT)=c.owner_id
+        FROM agent_subagent_bindings c
+        JOIN agent_sessions s ON s.id=c.child_session_id AND CAST(s.user_id AS TEXT)=c.owner_id
         WHERE c.child_session_id=${row.child_session_id} AND c.current_run_id=${row.current_run_id}
           AND s.active_run_id IS NULL AND s.execution_state='idle'
           AND NOT EXISTS (SELECT 1 FROM agent_run_checkpoints child
             WHERE child.session_id=s.id AND child.user_id=s.user_id
               AND child.status NOT IN ('completed','cancelled','failed','unknown'))
-          AND NOT EXISTS (SELECT 1 FROM agent_subagent_conversations nested
+          AND NOT EXISTS (SELECT 1 FROM agent_subagent_bindings nested
             WHERE nested.owner_id=c.owner_id AND nested.parent_session_id=${childSession})
           AND NOT EXISTS (SELECT 1 FROM agent_subagent_deliveries d
             WHERE d.owner_id=c.owner_id AND d.parent_session_id=c.parent_session_id AND d.child_id=c.child_id
@@ -54,7 +54,7 @@ export async function cleanupSubagentSessions(db: Kysely<Database>, dialect: 'sq
         WHERE owner_id=${target.owner_id} AND parent_session_id=${target.parent_session_id} AND child_id=${target.child_id}`.execute(tx)
       await sql`DELETE FROM agent_inbox_messages WHERE owner_id=${target.owner_id}
         AND (sender_session_id=${childSession} OR recipient_session_id=${childSession})`.execute(tx)
-      await sql`DELETE FROM conversation_sessions WHERE id=${row.child_session_id}
+      await sql`DELETE FROM agent_sessions WHERE id=${row.child_session_id}
         AND CAST(user_id AS TEXT)=${target.owner_id}`.execute(tx)
       removed++
       if (removed === 100) break

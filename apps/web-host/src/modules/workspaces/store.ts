@@ -34,7 +34,7 @@ export function createPostgresWorkspaceLister(pool: Pool, runtime: WorkspaceList
     },
     async boundSessionCounts(ownerId) {
       const result = await pool.query<CountRow>(
-        `SELECT workspace_id, COUNT(id)::text AS count FROM conversation_sessions
+        `SELECT workspace_id, COUNT(id)::text AS count FROM agent_sessions
        WHERE user_id = $1 AND workspace_id IS NOT NULL GROUP BY workspace_id`,
         [ownerId],
       )
@@ -225,7 +225,7 @@ async function updateWorkspaceDirectoryName(
 
 async function countBoundSessions(client: PoolClient, ownerId: string, workspaceId: number): Promise<number> {
   const result = await client.query<{ count: string } & Record<string, unknown>>(
-    `SELECT COUNT(id)::text AS count FROM conversation_sessions
+    `SELECT COUNT(id)::text AS count FROM agent_sessions
      WHERE user_id = $1 AND workspace_id = $2`,
     [ownerId, workspaceId],
   )
@@ -292,7 +292,7 @@ export function createPostgresWorkspaceDeletionTransaction(client: PoolClient): 
     },
     async detachSessions(ownerId, workspaceId) {
       await client.query(
-        `UPDATE conversation_sessions SET workspace_id = NULL
+        `UPDATE agent_sessions SET workspace_id = NULL
          WHERE user_id = $1 AND workspace_id = $2`,
         [ownerId, workspaceId],
       )

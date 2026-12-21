@@ -23,7 +23,7 @@ test('Web 绑定历史 writer 使用同一 Provider 快照记账并拒绝身份�
   let recordedConfig: unknown
   const client = { async query(sql: string) {
     if (sql.includes('last_message_seq')) return { rows: [{ last_message_seq: '0' }], rowCount: 1 }
-    if (sql.includes('INSERT INTO conversation_batches')) return { rows: [{ id: 1 }], rowCount: 1 }
+    if (sql.includes('INSERT INTO agent_message_batches')) return { rows: [{ id: 1 }], rowCount: 1 }
     if (sql.includes('SELECT 1 FROM users u')) return { rows: [{}], rowCount: 1 }
     throw new Error(`意外 SQL: ${sql}`)
   } }

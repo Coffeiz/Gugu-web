@@ -35,23 +35,23 @@ export function createPostgresImGroupContextSearch(options: {
   async function retained(search?: { request: GroupContextSearchRequest; speakerId: string | null }): Promise<Row[]> {
     // 真实当前Run用户消息锚点与完整群scope共同限定水位；ID只用于定位，不把全局ID误当会话顺序。
     const projection = search
-      ? 'm.id,m.session_id,m.conversation_seq,m.role,m.content,m.content_json,m.platform_user_id,m.platform_user_name'
-      : 'm.id,m.session_id,m.conversation_seq,m.role,m.platform_user_id,m.platform_user_name,m.created_at'
+      ? 'm.id,m.session_id,m.message_seq,m.role,m.content,m.content_json,m.platform_user_id,m.platform_user_name'
+      : 'm.id,m.session_id,m.message_seq,m.role,m.platform_user_id,m.platform_user_name,m.created_at'
     const selection = search ? `SELECT r.*,a.id AS anchor_id FROM anchor a LEFT JOIN LATERAL (
-      SELECT r.* FROM retained r WHERE r.session_id=a.session_id AND r.conversation_seq<a.conversation_seq
+      SELECT r.* FROM retained r WHERE r.session_id=a.session_id AND r.message_seq<a.message_seq
         AND r.content_json IS NULL AND ($8::text IS NULL OR r.platform_user_id=$8)
         AND (cardinality($9::text[])=0 OR CASE WHEN $10='AND' THEN
           NOT EXISTS (SELECT 1 FROM unnest($9::text[]) q WHERE COALESCE(r.content,'') NOT ILIKE '%' || q || '%')
         ELSE EXISTS (SELECT 1 FROM unnest($9::text[]) q WHERE COALESCE(r.content,'') ILIKE '%' || q || '%') END)
-      ORDER BY r.conversation_seq DESC,r.id DESC LIMIT $11
-    ) r ON TRUE ORDER BY r.conversation_seq DESC,r.id DESC`
+      ORDER BY r.message_seq DESC,r.id DESC LIMIT $11
+    ) r ON TRUE ORDER BY r.message_seq DESC,r.id DESC`
       : `SELECT max(r.id) AS id,r.session_id,'user' AS role,r.platform_user_id,r.platform_user_name,max(r.created_at) AS created_at,a.id AS anchor_id
-      FROM anchor a LEFT JOIN retained r ON r.session_id=a.session_id AND r.conversation_seq<a.conversation_seq
+      FROM anchor a LEFT JOIN retained r ON r.session_id=a.session_id AND r.message_seq<a.message_seq
         AND r.role='user' AND r.platform_user_id IS NOT NULL
       GROUP BY a.id,r.session_id,r.platform_user_id,r.platform_user_name ORDER BY max(r.created_at) DESC`
     const result = await options.pool.query(`WITH anchor AS (
-      SELECT m.id,m.session_id,m.conversation_seq FROM conversation_messages m
-      JOIN conversation_sessions s ON s.id=m.session_id
+      SELECT m.id,m.session_id,m.message_seq FROM agent_messages m
+      JOIN agent_sessions s ON s.id=m.session_id
       JOIN user_bots b ON b.id::text=s.bot_id AND b.user_id=s.user_id
       JOIN users u ON u.id=b.user_id
       WHERE m.id=$1 AND m.run_id=$2 AND m.role='user' AND s.id=$3 AND s.user_id=$4::uuid
@@ -59,7 +59,7 @@ export function createPostgresImGroupContextSearch(options: {
         AND b.platform=$5 AND b.enabled IS TRUE AND u.is_active IS TRUE AND COALESCE(u.account_status,'active')='active'
     ), retained AS (
       SELECT ${projection}
-      FROM conversation_messages m JOIN anchor a ON a.session_id=m.session_id
+      FROM agent_messages m JOIN anchor a ON a.session_id=m.session_id
     ) ${selection}`, [before, identity.runId, identity.sessionId, identity.ownerId, actor.platform, actor.botId, actor.chatId,
       ...(search ? [search.speakerId, search.request.queries, search.request.mode, search.request.limit] : [])])
     if (!result.rows.length) throw new ImGroupContextError('unauthorized')

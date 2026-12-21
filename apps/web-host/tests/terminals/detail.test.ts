@@ -21,8 +21,8 @@ function setup(preferences = { shell_enabled: true }) {
     network_profile TEXT NOT NULL,last_sequence INTEGER NOT NULL,output_chars INTEGER NOT NULL,
     pty_pid INTEGER,pty_sandbox_id TEXT,pty_cols INTEGER,pty_rows INTEGER,
     created_at TEXT NOT NULL,updated_at TEXT NOT NULL,closed_at TEXT
-  ); CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
-  INSERT INTO conversation_sessions VALUES(61,'${owner}');
+  ); CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
+  INSERT INTO agent_sessions VALUES(61,'${owner}');
   INSERT INTO terminal_sessions VALUES('mine','${owner}',61,81,NULL,'详情','user','interactive-pty','idle','sandbox','none',0,0,NULL,NULL,NULL,NULL,'2026-11-17T00:00:00.000Z','2026-11-17T01:00:00.000Z',NULL);
   INSERT INTO terminal_sessions VALUES('other','${other}',61,NULL,NULL,'foreign','user','interactive-pty','idle','sandbox','none',0,0,NULL,NULL,NULL,NULL,'2026-11-17T00:00:00.000Z','2026-11-17T01:00:00.000Z',NULL);`)
   const preferenceOwners: string[] = []

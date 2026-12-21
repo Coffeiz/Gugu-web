@@ -49,14 +49,14 @@ for(const mode of ['completed','active','bot-disabled','owner-unbound','group-di
   baseline=new Set(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-delete-cleanup']) as string[])
   runtime=make();await runtime.start()
   await until(async()=>mainCalls===1&&(active||(sent===1&&(await f.pool.query("SELECT 1 FROM agent_run_checkpoints WHERE status='completed'")).rowCount===1)),async()=>({mainCalls,sent,diagnostics}))
-  const session=(await f.pool.query("SELECT id FROM conversation_sessions WHERE source='telegram' AND user_id=$1",[f.ownerId])).rows[0];assert.ok(session)
-  if(!active)await until(async()=>(await f.pool.query(`SELECT 1 FROM conversation_sessions s WHERE s.id=$1 AND s.active_run_id IS NULL AND s.execution_state='idle'
+  const session=(await f.pool.query("SELECT id FROM agent_sessions WHERE source='telegram' AND user_id=$1",[f.ownerId])).rows[0];assert.ok(session)
+  if(!active)await until(async()=>(await f.pool.query(`SELECT 1 FROM agent_sessions s WHERE s.id=$1 AND s.active_run_id IS NULL AND s.execution_state='idle'
     AND NOT EXISTS(SELECT 1 FROM agent_run_dispatch d WHERE d.user_id=s.user_id AND d.session_id=s.id AND d.state<>'done')
     AND NOT EXISTS(SELECT 1 FROM agent_run_events e LEFT JOIN gugu_im_run_delivery r ON r.user_id=e.user_id AND r.session_id=e.session_id AND r.run_id=e.run_id
       WHERE e.user_id=s.user_id AND e.session_id=s.id AND e.sequence>coalesce(r.cursor,0))`,[session.id])).rowCount===1,
-    async()=>({diagnostics,session:(await f.pool.query('SELECT execution_state,active_run_id FROM conversation_sessions WHERE id=$1',[session.id])).rows}))
+    async()=>({diagnostics,session:(await f.pool.query('SELECT execution_state,active_run_id FROM agent_sessions WHERE id=$1',[session.id])).rows}))
   assert.equal((await remove(f.otherOwnerId,Number(session.id))).statusCode,404)
-  assert.equal((await f.pool.query('SELECT 1 FROM conversation_sessions WHERE id=$1',[session.id])).rowCount,1)
+  assert.equal((await f.pool.query('SELECT 1 FROM agent_sessions WHERE id=$1',[session.id])).rowCount,1)
   if(mode==='bot-disabled')await f.pool.query('UPDATE user_bots SET enabled=false WHERE user_id=$1 AND id=$2',[f.ownerId,f.botId])
   if(mode==='owner-unbound')await f.pool.query('UPDATE user_bots SET owner_platform_user_id=NULL WHERE user_id=$1 AND id=$2',[f.ownerId,f.botId])
   if(group)await f.pool.query('UPDATE user_bots SET group_chat_enabled=false WHERE user_id=$1 AND id=$2',[f.ownerId,f.botId])
@@ -66,7 +66,7 @@ for(const mode of ['completed','active','bot-disabled','owner-unbound','group-di
   assert.equal(aborted,active);assert.equal(legacyCalls,0)
   if(revoked)assert.equal(sent,0,'owner删除授权不能恢复平台出站权限或发送取消文本')
   assert.deepEqual(revokedRequests,[],'撤权后文本与typing平台API都不能恢复发送')
-  assert.equal((await f.pool.query('SELECT 1 FROM conversation_sessions WHERE id=$1',[session.id])).rowCount,0)
+  assert.equal((await f.pool.query('SELECT 1 FROM agent_sessions WHERE id=$1',[session.id])).rowCount,0)
   assert.equal((await f.pool.query('SELECT 1 FROM gugu_im_retired_inbound WHERE user_id=$1',[f.ownerId])).rowCount,1)
   const sentBefore=sent
   await runtime.stop();runtime=undefined
@@ -83,7 +83,7 @@ for(const mode of ['completed','active','bot-disabled','owner-unbound','group-di
    WHERE q.user_id=$1 AND q.bot_id=$2 AND q.settled_at IS NOT NULL AND c.update_id=$3`,
    [f.ownerId,f.botId,packet.update_id])).rowCount===1,async()=>({polls,mainCalls,diagnostics}))
   assert.equal(mainCalls,1);assert.equal(sent,sentBefore)
-  assert.equal((await f.pool.query("SELECT 1 FROM conversation_sessions WHERE source='telegram' AND user_id=$1",[f.ownerId])).rowCount,0)
+  assert.equal((await f.pool.query("SELECT 1 FROM agent_sessions WHERE source='telegram' AND user_id=$1",[f.ownerId])).rowCount,0)
  }finally{try{await app.close();await runtime?.stop()}finally{
   if(baseline)for(const key of(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-delete-cleanup']) as string[]).filter(key=>!baseline!.has(key)))await redis.sendCommand(['EVAL','return redis.call("DEL",KEYS[1])','1',key])
   await redis.close();await f.close()

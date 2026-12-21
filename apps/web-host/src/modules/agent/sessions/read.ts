@@ -43,7 +43,7 @@ export function createPostgresAgentSessionStateReader(
     async read(ownerId, sessionId) {
       const result = await pool.query<{ execution_state: string; pending_message_count: number | string | null }>(
         `SELECT execution_state, pending_message_count
-         FROM conversation_sessions WHERE user_id=$1 AND id=$2`,
+         FROM agent_sessions WHERE user_id=$1 AND id=$2`,
         [ownerId, sessionId],
       )
       const row = result.rows[0]

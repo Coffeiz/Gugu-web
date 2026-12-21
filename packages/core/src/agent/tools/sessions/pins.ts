@@ -67,8 +67,8 @@ export function createUnpinMessageTool(
     const session = Number(identity.sessionId)
     if (!Number.isSafeInteger(session) || session < 1) return { kind: 'unknown' } as const
     const owner = dialect === 'sqlite' ? identity.ownerId.replaceAll('-', '').toLowerCase() : identity.ownerId
-    const receipt = await sql`SELECT r.pin_id FROM conversation_unpin_receipts r
-      JOIN conversation_sessions s ON s.id=r.session_id
+    const receipt = await sql`SELECT r.pin_id FROM agent_unpin_receipts r
+      JOIN agent_sessions s ON s.id=r.session_id
       WHERE s.user_id=${owner} AND s.id=${session} AND r.run_id=${identity.runId} AND r.round_id=${identity.roundId}
         AND r.tool_call_id=${call.id} AND r.pin_id=${pin_id}`.execute(db)
     return receipt.rows.length ? unpinSuccess : { kind: 'unknown' } as const
@@ -111,7 +111,7 @@ export function createUnpinMessageTool(
         if (!await confirmation.claim(tx, result.value, signal)) return unpinFailure
         signal.throwIfAborted()
         if (!await createSessionPins(tx, dialect).unpin(identity.ownerId, session, pin_id)) return unpinFailure
-        await sql`INSERT INTO conversation_unpin_receipts(session_id,run_id,round_id,tool_call_id,pin_id)
+        await sql`INSERT INTO agent_unpin_receipts(session_id,run_id,round_id,tool_call_id,pin_id)
           VALUES (${session},${identity.runId},${roundId},${call.id},${pin_id})`.execute(tx)
         return unpinSuccess
       })

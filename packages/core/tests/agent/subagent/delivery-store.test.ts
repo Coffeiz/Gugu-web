@@ -50,15 +50,15 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
         // 模拟 0073 之前的连续迁移记录，重新打开时一并重放后续 SQLite 迁移。
         await sql`DELETE FROM gugu_logical_migrations WHERE id >= '0073_desktop_subagent_executions'`.execute(tx)
         await sql`DROP TABLE agent_subagent_executions`.execute(tx)
-        await sql`DROP TABLE agent_subagent_conversations`.execute(tx)
+        await sql`DROP TABLE agent_subagent_bindings`.execute(tx)
         // 后续迁移新增的表、触发器和列一并还原，保证重放顺序与真实旧库一致。
         await sql`DROP TRIGGER IF EXISTS desktop_contact_insert`.execute(tx)
         await sql`DROP TRIGGER IF EXISTS desktop_contact_update`.execute(tx)
         await sql`DROP TRIGGER IF EXISTS desktop_contact_delete`.execute(tx)
         await sql`DROP TABLE IF EXISTS desktop_contact_clock`.execute(tx)
         await sql`DROP TABLE IF EXISTS desktop_contact_sync`.execute(tx)
-        await sql`DROP TABLE IF EXISTS conversation_session_send_receipts`.execute(tx)
-        await sql`ALTER TABLE conversation_messages DROP COLUMN origin`.execute(tx)
+        await sql`DROP TABLE IF EXISTS agent_session_send_receipts`.execute(tx)
+        await sql`ALTER TABLE agent_messages DROP COLUMN origin`.execute(tx)
         await sql`ALTER TABLE projects DROP COLUMN contact_id`.execute(tx)
         await sql`ALTER TABLE calendar_events DROP COLUMN contact_id`.execute(tx)
       })
@@ -205,7 +205,7 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
       }, {
         kind: 'tool', toolName: 'agent_wait', runId: '其他父运行', toolInput: { childId },
       }])
-      await sql`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,created_at,display_timeline)
+      await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at,display_timeline)
         VALUES (100,${session.id},1,'assistant','','2026-01-01 00:00:00.000000',${timeline})`.execute(reopened.runtime.db)
       const details = createSqlAgentToolEventDetails(reopened.runtime.db, 'sqlite', () => secret)
       expect(await details(parent.ownerId, session.id, 100, 0)).toMatchObject({ toolResult: {
@@ -254,7 +254,7 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
       expect(anchor).toEqual(expect.any(Number))
       expect(await admitWake({ ...wakeRun, runId: '另一个唤醒' })).toBeNull()
       const { rows: [anchorRow] } = await sql<{ role: string; content: string }>
-        `SELECT role,content FROM conversation_messages WHERE id=${anchor}`.execute(reopened.runtime.db)
+        `SELECT role,content FROM agent_messages WHERE id=${anchor}`.execute(reopened.runtime.db)
       expect(anchorRow).toEqual({ role: 'system', content: '' })
       const sessionSource = createSqliteAgentSessionSource(reopened.runtime.db)
       expect(await sessionSource.currentTurn(wakeRun)).toEqual({ extraReminder: expect.stringContaining('子任务') })

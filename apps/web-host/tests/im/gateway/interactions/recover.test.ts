@@ -23,8 +23,8 @@ test('隔离PG：正式DispatchWorker等待结束后，真实交互收据重新�
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`)
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,execution_state text DEFAULT 'idle',active_run_id text,pending_message_count integer DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,content_json jsonb);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,execution_state text DEFAULT 'idle',active_run_id text,pending_message_count integer DEFAULT 0);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,content_json jsonb);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id));
       CREATE UNIQUE INDEX selected_session ON agent_run_dispatch(user_id,session_id) WHERE state='selected';
@@ -41,8 +41,8 @@ test('隔离PG：正式DispatchWorker等待结束后，真实交互收据重新�
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,run_id text,state text);
       CREATE TABLE histories(run_id text PRIMARY KEY,body text)`)
     await pool.query('INSERT INTO users VALUES($1)', [owner])
-    await pool.query('INSERT INTO conversation_sessions(id,user_id)VALUES(1,$1),(2,$1),(3,$1)', [owner])
-    await pool.query("INSERT INTO conversation_messages VALUES(1,1,'user','im-run'),(2,2,'user','web-run'),(3,3,'user','cancelled-run')")
+    await pool.query('INSERT INTO agent_sessions(id,user_id)VALUES(1,$1),(2,$1),(3,$1)', [owner])
+    await pool.query("INSERT INTO agent_messages VALUES(1,1,'user','im-run'),(2,2,'user','web-run'),(3,3,'user','cancelled-run')")
     const identity = { ownerId: owner, sessionId: '1', runId: 'im-run' }
     await pool.query("INSERT INTO agent_run_startups VALUES($1,1,'im-run','pending',clock_timestamp(),clock_timestamp())", [owner])
     await withPostgresTransaction(pool, client => enqueueAgentRunLocked(client, secret, identity, { v: 3, source: 'im', origin: null, userMessageId: 1,

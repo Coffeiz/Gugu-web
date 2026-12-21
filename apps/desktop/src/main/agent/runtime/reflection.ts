@@ -66,7 +66,7 @@ export function createDesktopReflectionWork(options: {
     const owner = dataContext(identity.ownerId).ownerId.replaceAll('-', '')
     const { rows: [source] } = await sql<{ id: number; platform_user_id: string | null; content: string }>`
       SELECT m.id,m.platform_user_id,m.content FROM agent_run_admissions a
-      JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id AND m.role='user'
+      JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id AND m.role='user'
       WHERE a.user_id=${owner} AND a.session_id=${Number(identity.sessionId)} AND a.run_id=${identity.runId}`.execute(db)
     if (!source || source.platform_user_id !== actor.platformUserId || source.content.length > 32_000) return
     const scopes: Array<{ type: 'owner' | 'group' | 'platform-user'; id: string }> = []
@@ -122,11 +122,11 @@ export function createDesktopReflectionWork(options: {
             (owner_id,session_id,run_id,user_message_id,platform,connection_id,event_key,scope_type,scope_id,model_identity,status,attempts,created_at_ms)
             SELECT DISTINCT j.owner_id,j.session_id,j.run_id,j.user_message_id,j.platform,j.connection_id,j.event_key,
               'platform-user',${context.chatId} || ':' || m.platform_user_id,j.model_identity,'queued',0,j.created_at_ms
-            FROM desktop_im_reflection_jobs j JOIN conversation_messages m ON m.session_id=j.session_id
+            FROM desktop_im_reflection_jobs j JOIN agent_messages m ON m.session_id=j.session_id
             WHERE j.owner_id=${owner} AND j.session_id=${Number(sessionId)} AND j.run_id=${anchor.run_id} AND j.scope_type='group'
-              AND m.role='user' AND m.canonical_batch_id IS NULL AND m.conversation_seq<=${requested}
+              AND m.role='user' AND m.canonical_batch_id IS NULL AND m.message_seq<=${requested}
               AND m.platform_user_id IS NOT NULL AND m.platform_user_id<>${context.ownerPlatformUserId}
-              AND m.conversation_seq>COALESCE((SELECT p.last_sequence FROM desktop_im_reflection_positions p
+              AND m.message_seq>COALESCE((SELECT p.last_sequence FROM desktop_im_reflection_positions p
                 WHERE p.owner_id=j.owner_id AND p.session_id=j.session_id AND p.scope_type='platform-user'
                   AND p.scope_id=${context.chatId} || ':' || m.platform_user_id),0)
             ON CONFLICT(owner_id,session_id,run_id,scope_type,scope_id) DO NOTHING`.execute(db)
@@ -138,7 +138,7 @@ export function createDesktopReflectionWork(options: {
       LEFT JOIN desktop_agent_run_models m ON m.user_id=j.owner_id AND m.session_id=j.session_id AND m.run_id=j.run_id
       WHERE j.owner_id=${owner} AND j.session_id=${Number(sessionId)} AND j.model_identity=${modelIdentity}
         AND m.model_id IS ${modelId ?? null}
-        AND EXISTS(SELECT 1 FROM conversation_sessions s WHERE s.user_id=j.owner_id AND s.id=j.session_id AND s.active_run_id IS NULL)
+        AND EXISTS(SELECT 1 FROM agent_sessions s WHERE s.user_id=j.owner_id AND s.id=j.session_id AND s.active_run_id IS NULL)
         AND (${requestedAfter('j')} OR NOT EXISTS (SELECT 1 FROM desktop_im_reflection_jobs recent
           WHERE recent.owner_id=j.owner_id AND recent.session_id=j.session_id AND recent.created_at_ms > ${dueBefore}))
         AND (j.status='queued' OR (j.status='processing' AND j.claimed_at_ms < ${Date.now() - 300_000}))
@@ -155,7 +155,7 @@ export function createDesktopReflectionWork(options: {
           AND (${requestedAfter('desktop_im_reflection_jobs')} OR NOT EXISTS (SELECT 1 FROM desktop_im_reflection_jobs recent
             WHERE recent.owner_id=${owner} AND recent.session_id=${candidate.session_id}
               AND recent.created_at_ms > ${Date.now() - IM_REFLECTION_IDLE_SECONDS * 1000}))
-          AND EXISTS(SELECT 1 FROM conversation_sessions s WHERE s.user_id=${owner} AND s.id=${candidate.session_id} AND s.active_run_id IS NULL)
+          AND EXISTS(SELECT 1 FROM agent_sessions s WHERE s.user_id=${owner} AND s.id=${candidate.session_id} AND s.active_run_id IS NULL)
           AND NOT EXISTS (SELECT 1 FROM desktop_im_reflection_jobs active
             WHERE active.owner_id=${owner} AND active.session_id=${candidate.session_id}
               AND active.scope_type=${candidate.scope_type} AND active.scope_id=${candidate.scope_id}
@@ -190,9 +190,9 @@ export function createDesktopReflectionWork(options: {
           || job.scope_type === 'platform-user' && !canReflectMember(context)
           || job.scope_type === 'owner' && !imOwnerCanReadGroupMemory(actor.role, actor.verifiedOwner, context.groupOwnerMemoryEnabled))
           throw new Error('reflection_authorization_changed')
-        const { rows: [source] } = await sql<{ id: number; conversation_seq: number; content: string; platform_user_id: string | null; platform_user_name: string | null }>`
-          SELECT m.id,m.conversation_seq,m.content,m.platform_user_id,m.platform_user_name FROM agent_run_admissions a
-          JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id AND m.role='user'
+        const { rows: [source] } = await sql<{ id: number; message_seq: number; content: string; platform_user_id: string | null; platform_user_name: string | null }>`
+          SELECT m.id,m.message_seq,m.content,m.platform_user_id,m.platform_user_name FROM agent_run_admissions a
+          JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id AND m.role='user'
           WHERE a.user_id=${owner} AND a.session_id=${job.session_id} AND a.run_id=${job.run_id}`.execute(db)
         if (!source || source.id !== job.user_message_id || source.platform_user_id !== actor.platformUserId
           || !source.content.trim() || source.content.length > 32_000)
@@ -205,7 +205,7 @@ export function createDesktopReflectionWork(options: {
             AND scope_type=${job.scope_type} AND scope_id=${job.scope_id}`.execute(db)).rows[0]
         const after = Number((await position.execute(db)).rows[0]?.last_sequence ?? 0)
         const dueSequence = job.scope_type === 'owner' ? ownerRequested : requested
-        const through = saved?.through_sequence ?? (dueSequence > after ? dueSequence : source.conversation_seq)
+        const through = saved?.through_sequence ?? (dueSequence > after ? dueSequence : source.message_seq)
         if (!saved) {
           const freeze = await sql`INSERT INTO desktop_im_reflection_plans
             (owner_id,session_id,run_id,scope_type,scope_id,through_sequence)
@@ -217,15 +217,15 @@ export function createDesktopReflectionWork(options: {
         }
         const sender = job.scope_type === 'group' ? null : job.scope_type === 'platform-user' ? member : actor.platformUserId
         const { rows: evidence } = await sql<{ content: string; platform_user_id: string; platform_user_name: string | null }>`
-          SELECT m.content,m.platform_user_id,m.platform_user_name FROM conversation_messages m
-          JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=${owner}
-          WHERE m.session_id=${job.session_id} AND m.role='user' AND m.conversation_seq>${after}
-            AND m.conversation_seq<=${through} AND m.platform_user_id IS NOT NULL AND m.canonical_batch_id IS NULL
+          SELECT m.content,m.platform_user_id,m.platform_user_name FROM agent_messages m
+          JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=${owner}
+          WHERE m.session_id=${job.session_id} AND m.role='user' AND m.message_seq>${after}
+            AND m.message_seq<=${through} AND m.platform_user_id IS NOT NULL AND m.canonical_batch_id IS NULL
             AND (${sender} IS NULL OR m.platform_user_id=${sender})
             AND NOT EXISTS (SELECT 1 FROM desktop_im_reflection_jobs legacy
               WHERE legacy.owner_id=${owner} AND legacy.session_id=m.session_id AND legacy.user_message_id=m.id
                 AND legacy.scope_type=${job.scope_type} AND legacy.scope_id=${job.scope_id} AND legacy.status='completed')
-          ORDER BY m.conversation_seq LIMIT 1001`.execute(db)
+          ORDER BY m.message_seq LIMIT 1001`.execute(db)
         if (evidence.length > 1000) throw new Error('reflection_source_unavailable')
         const finish = async (tx: typeof db) => {
           const done = await sql`UPDATE desktop_im_reflection_jobs SET status='completed',claimed_at_ms=NULL,last_error=NULL
@@ -550,10 +550,10 @@ export function createDesktopReflectionRecovery(options: {
       // 每次闲置窗口只冻结一次，所有 scope 共用同一个上界。
       await sql`UPDATE desktop_im_reflection_triggers AS t SET idle_due_at_ms=NULL,passive_count=0,
         requested_sequence=MAX(t.requested_sequence,COALESCE((
-          SELECT MAX(m.conversation_seq) FROM conversation_messages m
+          SELECT MAX(m.message_seq) FROM agent_messages m
           WHERE m.session_id=t.session_id AND m.role='user' AND m.canonical_batch_id IS NULL),0))
         WHERE t.owner_id=${owner} AND t.idle_due_at_ms<=${Date.now()}
-          AND EXISTS(SELECT 1 FROM conversation_sessions s WHERE s.user_id=t.owner_id AND s.id=t.session_id
+          AND EXISTS(SELECT 1 FROM agent_sessions s WHERE s.user_id=t.owner_id AND s.id=t.session_id
             AND s.active_run_id IS NULL)`.execute(db)
       const now = Date.now()
       await db.transaction().execute(async tx => {

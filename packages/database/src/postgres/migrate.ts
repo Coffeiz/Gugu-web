@@ -1,3 +1,4 @@
+import { sessionRevision, sessionTables } from '../migrations/0080_agent_sessions.js'
 import type { Pool } from 'pg'
 import type { MigrationAction } from '../shared/command.js'
 import { postgresBaselineSql, postgresBaselineTables, postgresBaselineFunctions } from '../migrations/baseline/postgres-schema.js'
@@ -8,6 +9,7 @@ import { definePostgresMigration, runPostgresMigrations } from './runner.js'
 import { installedContactSyncTriggers, installedPublicSyncTriggers } from './sync-triggers.js'
 
 const contactConstraints = ['projects.projects_contact_id_fkey', 'calendar_events.calendar_events_contact_id_fkey']
+const renameStage = { revision: sessionRevision, renamedTables: sessionTables }
 const baseline = definePostgresMigration({
   revision: '0000_baseline',
   sql: postgresBaselineSql,
@@ -17,6 +19,7 @@ const baseline = definePostgresMigration({
   downstreamIndexes: [conversationRoleSequenceIndex],
   downstreamTriggers: installedPublicSyncTriggers,
   downstreamStages: [
+    renameStage,
     { revision: '0052_contact_address', addedFields: ['clients.address'] },
     { revision: '0054_im_group_disabled_notices', addedFields: ['user_bots.group_disabled_epoch'] },
     { revision: '0057_subagent_wait_deadline', addedFields: ['agent_subagent_waits.deadline_ms'] },
@@ -38,14 +41,17 @@ export function definePostgresLogicalMigrations(items: readonly LogicalMigration
     tables: item.tables ?? [], createdObjects: item.createdObjects,
     ...(item.id === '0076_contact_links' ? { trackedFields: ['projects.contact_id', 'calendar_events.contact_id', ...contactConstraints] } : {}),
     ...(item.id === '0052_contact_address' ? { downstreamTriggers: installedContactSyncTriggers } : {}),
+    ...([...item.tables ?? [], ...item.prerequisites ?? []].some(name => Object.hasOwn(sessionTables, name) || name === 'chat_attachments')
+      ? { downstreamStages: [renameStage] } : {}),
+    ...(item.id === sessionRevision ? { absentTables: Object.keys(sessionTables) } : {}),
     indexes: item.indexes, prerequisites: item.prerequisites,
   }))
 }
 
-const shared = definePostgresLogicalMigrations(logicalMigrations)
+export const postgresMigrations = [baseline, ...definePostgresLogicalMigrations(logicalMigrations)]
 
 export function migratePostgres(pool: Pick<Pool, 'connect'>, action: MigrationAction) {
-  return runPostgresMigrations(pool, action, [baseline, ...shared])
+  return runPostgresMigrations(pool, action, postgresMigrations)
 }
 
 export { PostgresMigrationError } from './runner.js'

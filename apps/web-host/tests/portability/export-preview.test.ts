@@ -28,9 +28,9 @@ test('导出预览按用户统计引用的附件和记忆，过滤未用草稿�
     assert.equal(preview.categories.im_memory.records, 2)
     assert.equal((await read(other)).categories.im_memory.records, 0)
     assert.equal('files' in (await read(other)).categories, false)
-    await assert.rejects(pool.query('UPDATE conversation_pending_queues SET items=$2::json WHERE user_id=$1',
+    await assert.rejects(pool.query('UPDATE agent_pending_queues SET items=$2::json WHERE user_id=$1',
       [owner, JSON.stringify('非数组')]), { code: '23514' })
-    await pool.query("UPDATE conversation_pending_queues SET items='[]'::json WHERE user_id=$1", [owner])
+    await pool.query("UPDATE agent_pending_queues SET items='[]'::json WHERE user_id=$1", [owner])
     assert.deepEqual((await read(owner)).categories.conversations, { records: 3, bytes: 3 })
     await pool.query(`INSERT INTO chat_attachments(attach_id,user_id,storage_key,state,size)
       SELECT 'orphan-' || n,$1,'synthetic-' || n,'draft',999 FROM generate_series(1,510) n`, [owner])

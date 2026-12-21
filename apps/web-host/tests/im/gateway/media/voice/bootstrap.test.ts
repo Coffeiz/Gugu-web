@@ -129,7 +129,7 @@ for (const mode of ['asr', 'native', 'native-caption', 'native-empty', 'native-f
       assert.match(delivered.join('\n'), /合成语音任务/)
     }
     if (usesAsr) {
-      const messages = (await f.pool.query("SELECT files FROM conversation_messages WHERE role='user' ORDER BY conversation_seq")).rows
+      const messages = (await f.pool.query("SELECT files FROM agent_messages WHERE role='user' ORDER BY message_seq")).rows
       const card = messages.flatMap(message => message.files ?? []).find(card => card.kind === 'voice')
       assert.equal(card?.transcript_status, mode === 'native-failed' ? 'failed' : mode === 'native-empty' ? 'empty' : 'completed')
       assert.equal(card?.transcript_scope, 'message')
@@ -147,7 +147,7 @@ for (const mode of ['asr', 'native', 'native-caption', 'native-empty', 'native-f
         }
       }
       assert.ok(updated, '正式Redis须出现提交后的轻量字幕message_update')
-      const persisted = (await f.pool.query('SELECT files FROM conversation_messages WHERE id=$1 AND role=$2', [updated.message_id, 'user'])).rows[0]?.files
+      const persisted = (await f.pool.query('SELECT files FROM agent_messages WHERE id=$1 AND role=$2', [updated.message_id, 'user'])).rows[0]?.files
       assert.ok(persisted); const card = updated.files.find(card => card.kind === 'voice')!
       assert.equal(card.transcript_status, mode === 'native-failed' ? 'failed' : mode === 'native-empty' ? 'empty' : 'completed')
       assert.equal(card.transcript, mode === 'native-failed' || mode === 'native-empty' ? undefined : transcript)

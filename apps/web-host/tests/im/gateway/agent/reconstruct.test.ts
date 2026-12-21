@@ -68,7 +68,7 @@ function fixture(overrides: Pick<ImAgentReconstructorOptions, 'verifyPendingAsk'
       cancellationAttempts.push(parameters)
       return { rowCount: cancellationOwned ? 1 : 0, rows: cancellationOwned ? [{ run_id: identity.runId }] : [] }
     }
-    if (sql.includes('FROM conversation_messages')) return { rowCount: anchor ? 1 : 0, rows: anchor ? [{}] : [] }
+    if (sql.includes('FROM agent_messages')) return { rowCount: anchor ? 1 : 0, rows: anchor ? [{}] : [] }
     if (sql.includes('FROM agent_run_checkpoints')) return { rowCount: checkpoint ? 1 : 0, rows: checkpoint ? [checkpoint] : [] }
     throw new Error('测试未声明的数据库路径')
   } } as unknown as Pool

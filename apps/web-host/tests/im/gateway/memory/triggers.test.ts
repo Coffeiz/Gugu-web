@@ -30,14 +30,14 @@ test('真实PG Node反思窗口：被动50条/真实Run闲置180秒、重放、�
   await f.pool.query(imReflectionSql.reflectionTrigger)
  const triggers=createImReflectionTriggers({pool:f.pool,secretKey:f.secretKey}),envelope=createImInboundEnvelope(f.secretKey)
  async function tx<T>(work:(client:PoolClient)=>Promise<T>){const client=await f.pool.connect();try{await client.query('BEGIN');const result=await work(client);await client.query('COMMIT');return result}catch(error){await client.query('ROLLBACK');throw error}finally{client.release()}}
- async function session(){return f.insert('conversation_sessions',{user_id:f.ownerId,title:'合成反思窗口',source:'telegram',bot_id:f.botId,chat_type:'group',chat_id:`synthetic-trigger-${randomUUID()}`,execution_state:'idle',pending_message_count:0,last_message_seq:0})}
+ async function session(){return f.insert('agent_sessions',{user_id:f.ownerId,title:'合成反思窗口',source:'telegram',bot_id:f.botId,chat_type:'group',chat_id:`synthetic-trigger-${randomUUID()}`,execution_state:'idle',pending_message_count:0,last_message_seq:0})}
  async function messages(s:Record<string,any>,count:number,runId:string|null=null){
-  const rows=(await f.pool.query(`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,chat_type,platform_user_id,run_id,created_at)
-   SELECT $1,n+$3,'user','合成被动事实','group','202',$4,clock_timestamp() FROM generate_series(1,$2) n RETURNING id,conversation_seq`,[s.id,count,s.last_message_seq,runId])).rows
-  s.last_message_seq+=count;await f.pool.query('UPDATE conversation_sessions SET last_message_seq=$2 WHERE id=$1',[s.id,s.last_message_seq])
+  const rows=(await f.pool.query(`INSERT INTO agent_messages(session_id,message_seq,role,content,chat_type,platform_user_id,run_id,created_at)
+   SELECT $1,n+$3,'user','合成被动事实','group','202',$4,clock_timestamp() FROM generate_series(1,$2) n RETURNING id,message_seq`,[s.id,count,s.last_message_seq,runId])).rows
+  s.last_message_seq+=count;await f.pool.query('UPDATE agent_sessions SET last_message_seq=$2 WHERE id=$1',[s.id,s.last_message_seq])
   for(const m of rows){const p={platform:'telegram',owner_user_id:f.ownerId,bot_id:f.botId,channel_id:f.botId,chat_type:'group',chat_id:s.chat_id,platform_user_id:'202',message_id:String(m.id),platform_message_id:String(m.id),text:'合成被动事实',attachments:[]}
    const scope=imConversationScopeHash(f.secretKey,binding,p)
-   await f.pool.query('UPDATE conversation_messages SET im_platform_message_id=$2 WHERE id=$1',[m.id,String(m.id)])
+   await f.pool.query('UPDATE agent_messages SET im_platform_message_id=$2 WHERE id=$1',[m.id,String(m.id)])
    await f.pool.query(`INSERT INTO gugu_im_inbound_receipts(user_id,platform,bot_id,chat_type,scope_hash,event_hash,fingerprint,session_id,message_id,state,run_id,sealed_payload)
     VALUES($1,'telegram',$2,'group',$3,$4,$5,$6,$7,$8,$9,$10)`,[f.ownerId,f.botId,scope,imConversationDigest(f.secretKey,[scope,'202',String(m.id)]),imConversationFingerprint(f.secretKey,scope,p,[]),s.id,m.id,runId?'dispatched':'passive',runId,envelope.seal(binding,p)])
   }return rows.map(m=>m.id as number)
@@ -77,8 +77,8 @@ test('真实PG Node反思窗口：被动50条/真实Run闲置180秒、重放、�
    const s=await session();await messages(s,1)
    const versions=await readImReflectionScopeVersions(f.pool,{ownerId:f.ownerId,sessionId:s.id,platform:'telegram',botId:f.botId,chatId:s.chat_id},f.secretKey)
    assert.equal(Object.keys(versions).length,3);assert.ok(Object.values(versions).every(value=>value===0))
-   const privateSession=await f.insert('conversation_sessions',{user_id:f.ownerId,title:'合成绑定私聊',source:'web',chat_type:null,chat_id:null,bot_id:null})
-   const m=await f.insert('conversation_messages',{session_id:privateSession.id,conversation_seq:1,role:'user',chat_type:'c2c',platform_user_id:'202',content:'合成私聊'})
+   const privateSession=await f.insert('agent_sessions',{user_id:f.ownerId,title:'合成绑定私聊',source:'web',chat_type:null,chat_id:null,bot_id:null})
+   const m=await f.insert('agent_messages',{session_id:privateSession.id,message_seq:1,role:'user',chat_type:'c2c',platform_user_id:'202',content:'合成私聊'})
    const p={platform:'telegram',owner_user_id:f.ownerId,bot_id:f.botId,channel_id:f.botId,chat_type:'c2c',chat_id:'202',platform_user_id:'202',message_id:String(m.id),text:'合成私聊',attachments:[]}
    const scope=imConversationScopeHash(f.secretKey,binding,p)
    await f.pool.query(`INSERT INTO gugu_im_inbound_receipts(user_id,platform,bot_id,chat_type,scope_hash,event_hash,fingerprint,session_id,message_id,state,run_id,sealed_payload)
@@ -102,8 +102,8 @@ test('真实PG Node反思窗口：被动50条/真实Run闲置180秒、重放、�
   })
   await t.test('水位只按conversation_seq推进，ID更大的旧锚点不能覆盖业务水位',async()=>{
    const s=await session(),ids=await messages(s,50)
-   await f.pool.query('UPDATE conversation_messages SET conversation_seq=conversation_seq+1000 WHERE session_id=$1',[s.id])
-   await f.pool.query('UPDATE conversation_messages SET conversation_seq=1051-conversation_seq WHERE session_id=$1',[s.id])
+   await f.pool.query('UPDATE agent_messages SET message_seq=message_seq+1000 WHERE session_id=$1',[s.id])
+   await f.pool.query('UPDATE agent_messages SET message_seq=1051-message_seq WHERE session_id=$1',[s.id])
    const [window]=await observe(s,ids)
    assert.equal(window!.throughMessageId,ids[0]);assert.equal(window!.throughMessageSeq,50)
    const state=(await f.pool.query('SELECT through_message_id,through_message_seq::text FROM gugu_im_reflection_trigger_states WHERE session_id=$1',[s.id])).rows[0]
@@ -155,7 +155,7 @@ test('真实PG Node反思窗口：被动50条/真实Run闲置180秒、重放、�
    await f.pool.query("UPDATE gugu_im_reflection_trigger_states SET idle_due_at=clock_timestamp()-interval '1 second' WHERE session_id=$1",[s.id])
    const latest=await active(s),client=await f.pool.connect();let scan:ReturnType<typeof triggers.settleIdle>|null=null
    try{
-    await client.query('BEGIN');await client.query('SELECT id FROM conversation_sessions WHERE id=$1 FOR NO KEY UPDATE',[s.id])
+    await client.query('BEGIN');await client.query('SELECT id FROM agent_sessions WHERE id=$1 FOR NO KEY UPDATE',[s.id])
     const pid=(await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;scan=triggers.settleIdle()
     for(let n=0;;n++){
      if((await f.pool.query('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))',[pid])).rowCount)break

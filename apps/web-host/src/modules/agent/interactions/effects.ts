@@ -27,7 +27,7 @@ export function createPostgresAgentInteractionCommandEffects(options: {
       transaction<T>(work: (tx: SessionFilesystemGrantTransaction) => Promise<T>) {
         const tx: SessionFilesystemGrantTransaction = {
           async lockOwnedSession(ownerId, sessionId) {
-            const result = await client.query('SELECT id FROM conversation_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE', [sessionId, ownerId])
+            const result = await client.query('SELECT id FROM agent_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE', [sessionId, ownerId])
             return !!result.rows[0]
           },
           async hasActiveGrant(ownerId, sessionId, at) {

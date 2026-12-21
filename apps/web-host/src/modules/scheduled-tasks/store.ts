@@ -271,7 +271,7 @@ export function createPostgresTaskExternal(options: TaskExternalOptions): TaskEx
           const chatId = String(config.chat_id ?? '').trim()
           if (!chatId) throw new TypeError('群投递需要 chat_id')
           if (!bot) throw new TypeError(`${platform} Bot 未连接或已停用`)
-          const session = await client.query(`SELECT id FROM conversation_sessions WHERE user_id=$1 AND source=$2 AND chat_type='group' AND chat_id=$3 AND bot_id=$4 ORDER BY id DESC LIMIT 1`, [owner, platform, chatId, String(bot.id)])
+          const session = await client.query(`SELECT id FROM agent_sessions WHERE user_id=$1 AND source=$2 AND chat_type='group' AND chat_id=$3 AND bot_id=$4 ORDER BY id DESC LIMIT 1`, [owner, platform, chatId, String(bot.id)])
           if (!session.rowCount) throw new TypeError('找不到该群会话，请先让咕咕在群里收到一条消息')
           targets[platform] = { platform, chat_type: 'group', chat_id: chatId, puid: bot.owner_platform_user_id, channel_id: String(bot.id) }
         } else if (enabled && configs[platform]) throw new TypeError('投递目标 mode 只能是 private 或 group')

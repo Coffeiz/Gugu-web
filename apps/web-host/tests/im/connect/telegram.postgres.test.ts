@@ -33,11 +33,11 @@ test('Telegram connect route and Core use PostgreSQL unique locks, owner scope a
         group_owner_memory_enabled boolean NOT NULL DEFAULT false,
         bot_platform_user_id text,owner_platform_user_id text,owner_bound_at timestamptz,created_at timestamptz NOT NULL
       );
-      CREATE TABLE conversation_sessions(
+      CREATE TABLE agent_sessions(
         id integer PRIMARY KEY,user_id uuid NOT NULL,source text NOT NULL,snapshot_expires_at timestamptz,
         context_epoch integer NOT NULL DEFAULT 0
       );
-      INSERT INTO conversation_sessions(id,user_id,source,context_epoch) VALUES
+      INSERT INTO agent_sessions(id,user_id,source,context_epoch) VALUES
         (1,'${ownerA}','telegram',2),(2,'${ownerA}','web',4),(3,'${ownerB}','telegram',7);
     `)
     const connector = createTelegramConnector(runtime.db, {
@@ -85,9 +85,9 @@ test('Telegram connect route and Core use PostgreSQL unique locks, owner scope a
       assert.equal((await pool.query('SELECT count(*)::int AS count FROM user_bots WHERE platform=$1 AND app_id=$2', ['telegram', '9001'])).rows[0]?.count, 1)
       assert.equal((await pool.query('SELECT app_secret FROM user_bots WHERE id=$1', [botId])).rows[0]?.app_secret, `sealed:${tokenA}`)
       assert.deepEqual(published, [createdOwner])
-      assert.equal((await pool.query('SELECT context_epoch FROM conversation_sessions WHERE id=2')).rows[0]?.context_epoch, 4)
-      assert.equal((await pool.query('SELECT context_epoch FROM conversation_sessions WHERE id=1')).rows[0]?.context_epoch, createdOwner === ownerA ? 3 : 2)
-      assert.equal((await pool.query('SELECT context_epoch FROM conversation_sessions WHERE id=3')).rows[0]?.context_epoch, createdOwner === ownerB ? 8 : 7)
+      assert.equal((await pool.query('SELECT context_epoch FROM agent_sessions WHERE id=2')).rows[0]?.context_epoch, 4)
+      assert.equal((await pool.query('SELECT context_epoch FROM agent_sessions WHERE id=1')).rows[0]?.context_epoch, createdOwner === ownerA ? 3 : 2)
+      assert.equal((await pool.query('SELECT context_epoch FROM agent_sessions WHERE id=3')).rows[0]?.context_epoch, createdOwner === ownerB ? 8 : 7)
 
       const beforeForeignReplace = verified.length
       const foreignAuth = createdOwner === ownerA ? authB : authA

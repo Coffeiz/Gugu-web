@@ -47,7 +47,7 @@ export function sqliteAgentRunScope(identity: RunIdentity) {
 async function assertLease(db: Kysely<Database>, identity: RunIdentity, lease: Lease, now: number) {
   const { owner, session, run } = sqliteAgentRunScope(identity)
   const result = await sql`SELECT 1 FROM agent_run_leases AS lease
-    JOIN conversation_sessions AS session ON session.id=lease.session_id AND session.user_id=lease.user_id
+    JOIN agent_sessions AS session ON session.id=lease.session_id AND session.user_id=lease.user_id
     WHERE lease.user_id=${owner} AND lease.session_id=${session} AND lease.run_id=${run}
       AND lease.token=${lease.token} AND lease.fence=${lease.fence} AND lease.expires_at_ms > ${now}`.execute(db)
   if (!result.rows.length) throw new RunStoreRejected('lease_lost')
@@ -242,7 +242,7 @@ export function createSqliteAgentRunStore<C>(
         if (terminalRunStates.has(checkpoint.status)) {
           if (!retainContinuation) await sql`DELETE FROM desktop_agent_continuations
             WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}`.execute(tx)
-          await sql`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle'
+          await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'
             WHERE id=${session} AND user_id=${owner} AND active_run_id=${run}`.execute(tx)
         }
         return cursor
@@ -291,7 +291,7 @@ export function createSqliteAgentRunLeasePort(
     return sql`UPDATE agent_run_leases SET expires_at_ms=MAX(expires_at_ms,${expiresAt})
       WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}
         AND token=${lease.token} AND fence=${lease.fence} AND expires_at_ms > ${minimumExpiry}
-        AND EXISTS(SELECT 1 FROM conversation_sessions
+        AND EXISTS(SELECT 1 FROM agent_sessions
           WHERE user_id=${owner} AND id=${session} AND active_run_id=${run} AND execution_state='running')
       RETURNING fence`.execute(conn)
   }
@@ -324,7 +324,7 @@ export function createSqliteAgentRunLeasePort(
         const { rows } = await sql<{ fence: number }>`
           INSERT INTO agent_run_leases(user_id,session_id,run_id,token,fence,expires_at_ms)
           SELECT user_id,id,${run},${token},1,${at + ttlMs}
-          FROM conversation_sessions WHERE id=${session} AND user_id=${owner} AND execution_state<>'baseline_updating'
+          FROM agent_sessions WHERE id=${session} AND user_id=${owner} AND execution_state<>'baseline_updating'
             AND NOT EXISTS(SELECT 1 FROM agent_run_controls WHERE user_id=${owner} AND session_id=${session}
               AND run_id=${run} AND startup_failed=1)
           ON CONFLICT(user_id,session_id) DO UPDATE SET run_id=excluded.run_id,token=excluded.token,
@@ -337,7 +337,7 @@ export function createSqliteAgentRunLeasePort(
         // 会话归属跟随正在执行的运行：等待子代理的运行已经归还会话。
         // 只有严格空闲或已经属于本运行的会话可以被接管，
         // 否则会抢走刚被准入但还没开始执行的新运行。
-        const occupied = await sql`UPDATE conversation_sessions SET execution_state='running',active_run_id=${run}
+        const occupied = await sql`UPDATE agent_sessions SET execution_state='running',active_run_id=${run}
           WHERE id=${session} AND user_id=${owner} AND (active_run_id IS NULL OR active_run_id=${run})
           RETURNING id`.execute(tx)
         if (!occupied.rows.length) throw new AgentSessionOccupiedError()
@@ -381,7 +381,7 @@ export function createSqliteAgentRunLeasePort(
           WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}
             AND token=${lease.token} AND fence=${lease.fence} RETURNING run_id`.execute(tx)
         if (!released.rows.length) return
-        await sql`UPDATE conversation_sessions SET
+        await sql`UPDATE agent_sessions SET
           execution_state=CASE WHEN execution_state='baseline_updating' THEN execution_state ELSE 'idle' END,
           active_run_id=NULL
           WHERE id=${session} AND user_id=${owner} AND active_run_id=${run}

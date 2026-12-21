@@ -117,7 +117,7 @@ test('同scope密文错置、物理speaker/nativeID变化和旧TG空native锚点
   for (const fault of ['speaker', 'native', 'null', 'cipher', 'fingerprint'] as const) {
     const c = context(), wire = platform('telegram'), stored = receipt(c)
     const wrong = context(); wrong.payload.text = '同scope另一事件'; wrong.payload.message_id = '99'; wrong.payload.platform_message_id = '99'
-    const row = { id: '11', conversation_seq: '3', ...stored,
+    const row = { id: '11', message_seq: '3', ...stored,
       ...(fault === 'speaker' ? { platform_user_id: '303' } : fault === 'native' ? { im_platform_message_id: '99' } : fault === 'null' ? { im_platform_message_id: null }
         : fault === 'cipher' ? { sealed_payload: receipt(wrong).sealed_payload } : { fingerprint: '0'.repeat(64) }) }
     const pool = { async query() { return { rows: [row] } } } as unknown as Pool
@@ -170,16 +170,16 @@ test('真实隔离PG证明→四平台真实文本HTTP，批次按业务顺序�
   let pool: Pool | undefined
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`); pool = new Pool({ connectionString: pgUrl, options: `-c search_path=${schema}` })
-    await pool.query(`CREATE TABLE conversation_sessions(id integer,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
-      CREATE TABLE conversation_messages(id integer,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text,content_json jsonb);
+    await pool.query(`CREATE TABLE agent_sessions(id integer,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
+      CREATE TABLE agent_messages(id integer,session_id integer,run_id text,role text,chat_type text,platform_user_id text,message_seq integer,im_platform_message_id text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id text,chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb);
       CREATE TABLE user_bots(id integer,user_id uuid,platform text,enabled boolean,group_message_format text,private_message_format text,private_streaming_enabled boolean NOT NULL DEFAULT false)`)
-    await pool.query("INSERT INTO conversation_sessions VALUES(91,$1,'web',NULL,NULL,NULL)", [owner])
+    await pool.query("INSERT INTO agent_sessions VALUES(91,$1,'web',NULL,NULL,NULL)", [owner])
     for (const kind of ['telegram', 'feishu', 'qq', 'wechat'] as const) {
       const c = context(kind), wire = platform(kind, undefined, true), r = receipt(c)
-      await pool.query('TRUNCATE conversation_messages,gugu_im_inbound_receipts,user_bots')
+      await pool.query('TRUNCATE agent_messages,gugu_im_inbound_receipts,user_bots')
       await pool.query('INSERT INTO user_bots(id,user_id,platform,enabled) VALUES(91,$1,$2,true)', [owner, kind])
-      await pool.query("INSERT INTO conversation_messages VALUES(11,91,$1,'user','c2c',$2,3,$3)", [c.identity.runId, c.scope.platformUserId, r.im_platform_message_id])
+      await pool.query("INSERT INTO agent_messages VALUES(11,91,$1,'user','c2c',$2,3,$3)", [c.identity.runId, c.scope.platformUserId, r.im_platform_message_id])
       await pool.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,91,11,$2,'dispatched',$3,'91','c2c',$4,$5,$6,$7)", [owner, c.identity.runId, kind, r.scope_hash, r.event_hash, r.fingerprint, r.sealed_payload])
       try {
         const sender = await createImRunSender(resources(c, pool, root, wire))
@@ -192,10 +192,10 @@ test('真实隔离PG证明→四平台真实文本HTTP，批次按业务顺序�
       } finally { await wire.close() }
     }
     const c = context(), first = { ...c, payload: { ...c.payload, message_id: '30', platform_message_id: '30', _node_stream_event_id: '1791000000000-0', text: '第一条' } }, wire = platform('telegram')
-    await pool.query('TRUNCATE conversation_messages,gugu_im_inbound_receipts')
+    await pool.query('TRUNCATE agent_messages,gugu_im_inbound_receipts')
     for (const [id, seq, fact] of [[99, 2, first], [11, 3, c]] as const) {
       const r = receipt(fact)
-      await pool.query("INSERT INTO conversation_messages VALUES($1,91,$2,'user','c2c',$3,$4,$5)", [id, c.identity.runId, c.scope.platformUserId, seq, r.im_platform_message_id])
+      await pool.query("INSERT INTO agent_messages VALUES($1,91,$2,'user','c2c',$3,$4,$5)", [id, c.identity.runId, c.scope.platformUserId, seq, r.im_platform_message_id])
       await pool.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,91,$2,$3,'dispatched','telegram','91','c2c',$4,$5,$6,$7)", [owner, id, c.identity.runId, r.scope_hash, r.event_hash, r.fingerprint, r.sealed_payload])
     }
     try {

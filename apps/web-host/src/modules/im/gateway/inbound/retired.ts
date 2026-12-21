@@ -33,7 +33,7 @@ export function createImRetiredInbound(options:{pool:Pick<Pool,'query'>;secretKe
   async markLocked(client:PoolClient,ownerId:string,sessionId:number,messageIds?:readonly number[]):Promise<void>{
    try{
     if(!ownerId||!Number.isSafeInteger(sessionId)||sessionId<1||messageIds?.some(id=>!Number.isSafeInteger(id)||id<1))throw new ImRetiredInboundError()
-    const owned=await client.query('SELECT id FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE',[ownerId,sessionId])
+    const owned=await client.query('SELECT id FROM agent_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE',[ownerId,sessionId])
     if(owned.rowCount!==1)throw new ImRetiredInboundError()
     const result=await client.query(`WITH source AS (
      SELECT r.user_id,r.platform,r.bot_id,r.chat_type,r.scope_hash,r.event_hash,r.fingerprint FROM gugu_im_inbound_receipts r

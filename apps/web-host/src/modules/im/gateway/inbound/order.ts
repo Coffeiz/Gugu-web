@@ -15,9 +15,9 @@ export function createImDispatchOrder(options:{secretKey:string;diagnose?(code:'
   const route=input.im,binding={ownerId:identity.ownerId,platform:route.platform,botId:route.botId}
   const expected=imConversationScopeHash(options.secretKey,binding,{chat_type:route.chatType,chat_id:route.chatId,platform_user_id:route.platformUserId})
   const ids=input.im.batch?.messageIds??[input.userMessageId]
-  const rows=(await client.query(`SELECT m.id,m.platform_user_id,m.im_platform_message_id,m.conversation_seq::text,
+  const rows=(await client.query(`SELECT m.id,m.platform_user_id,m.im_platform_message_id,m.message_seq::text,
     r.scope_hash,r.event_hash,r.fingerprint,r.sealed_payload
-    FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=$1
+    FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=$1
     JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=s.id AND r.message_id=m.id
     WHERE s.id=$2 AND m.id=ANY($3::integer[]) AND m.role='user' AND m.run_id=$4 AND r.run_id=$4
      AND r.state='dispatched' AND r.platform=$5 AND r.bot_id=$6 AND r.chat_type=$7 AND m.chat_type=$7
@@ -31,7 +31,7 @@ export function createImDispatchOrder(options:{secretKey:string;diagnose?(code:'
   for(const id of ids){
    const row=byId.get(id)
    if(!row||!object(row.sealed_payload))throw new ImDispatchOrderError()
-   const source=envelope.open(binding,row.sealed_payload),seq=Number(row.conversation_seq)
+   const source=envelope.open(binding,row.sealed_payload),seq=Number(row.message_seq)
    const scopeHash=imConversationScopeHash(options.secretKey,binding,source)
    const attachments=Array.isArray(source.attachments)?source.attachments.map(value=>typeof value==='string'?value:object(value)?value.attach_id:null):[]
    const native=source.platform_message_id??source.message_id

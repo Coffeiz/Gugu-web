@@ -5,7 +5,7 @@ import type { WorkspaceDeclaration } from './workspace-declarations.js'
 import type { WorkspaceListRow } from './workspace-list.js'
 import type { WorkspaceListTables } from './workspace-list-store.js'
 
-export type WorkspaceBindingTables = Pick<WorkspaceListTables, 'workspaces' | 'conversation_sessions'>
+export type WorkspaceBindingTables = Pick<WorkspaceListTables, 'workspaces' | 'agent_sessions'>
 
 function mapWorkspaceDeclaration(row: Omit<WorkspaceListRow, 'enabled' | 'is_default'> & {
   enabled: number | boolean; is_default: number | boolean
@@ -30,7 +30,7 @@ export function createKyselyWorkspaceBindingRuntime(db: Kysely<WorkspaceBindingT
         signal?.throwIfAborted()
         const result = await work({
           async getOwnedSession(ownerId, sessionId) {
-            let query = tx.selectFrom('conversation_sessions').select(['id', 'workspace_id'])
+            let query = tx.selectFrom('agent_sessions').select(['id', 'workspace_id'])
               .where('user_id', '=', owner(ownerId)).where('id', '=', sessionId)
             if (backend === 'postgres') query = query.forUpdate()
             const row = await query.executeTakeFirst()
@@ -44,7 +44,7 @@ export function createKyselyWorkspaceBindingRuntime(db: Kysely<WorkspaceBindingT
             return row ? mapWorkspaceDeclaration(row) : null
           },
           async setWorkspace(ownerId, sessionId, workspaceId) {
-            await tx.updateTable('conversation_sessions').set({ workspace_id: workspaceId })
+            await tx.updateTable('agent_sessions').set({ workspace_id: workspaceId })
               .where('user_id', '=', owner(ownerId)).where('id', '=', sessionId).execute()
           },
         })

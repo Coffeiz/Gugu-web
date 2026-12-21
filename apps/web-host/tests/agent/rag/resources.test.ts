@@ -16,7 +16,7 @@ import { createSqlRagPersistentIndexWriter } from '../../../../../packages/core/
 
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 
-test('Web RAG resource factory 将 search_conversations 与 owner read_knowledge 接入实际注册器 dispatch', {
+test('Web RAG resource factory 将 session_search 与 owner read_knowledge 接入实际注册器 dispatch', {
   skip: process.platform !== 'linux' && '生产知识写入适配器要求 Linux 安全原子写入',
 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-web-rag-resources-'))
@@ -131,7 +131,7 @@ test('Web RAG resource factory 将 search_conversations 与 owner read_knowledge
         preparation: {
           capabilities: {
             workspaceSupported: false,
-            async filterConfigured(names: readonly string[]) { return names.filter(name => ['search_conversations', 'search_memory', 'use_skill', 'list_skills', 'save_knowledge', 'update_knowledge'].includes(name)) },
+            async filterConfigured(names: readonly string[]) { return names.filter(name => ['session_search', 'search_memory', 'use_skill', 'list_skills', 'save_knowledge', 'update_knowledge'].includes(name)) },
             async shellPolicy() { return { allowed: false, needsConfirmation: false } },
             async shellState() { return null },
             appendShellProtocol(system: string) { return system },
@@ -179,7 +179,7 @@ test('Web RAG resource factory 将 search_conversations 与 owner read_knowledge
     assert.equal(queryCalls, 0, '重建阶段绑定 Provider 不得在 Harness 激活 dispatch lease 前访问 RAG 授权')
     const identity = lease.identity
     const definitions = await resources.preparation.configuration(identity, new AbortController().signal)
-    const expectedTools = ['create_contact', 'create_event', 'list_contacts', 'list_projects', 'list_skills', 'read_knowledge', 'save_knowledge', 'search_conversations', 'search_memory', 'search_tools', 'update_contact', 'update_event', 'update_knowledge', 'use_skill']
+    const expectedTools = ['create_contact', 'create_event', 'list_contacts', 'list_projects', 'list_skills', 'read_knowledge', 'save_knowledge', 'search_memory', 'search_tools', 'session_search', 'update_contact', 'update_event', 'update_knowledge', 'use_skill']
     assert.deepEqual([...definitions.toolNames].sort(), expectedTools)
     const visibleTools = await resources.toolRegistry.capabilities(identity)
     assert.deepEqual(visibleTools.map(tool => tool.name).sort(), expectedTools)
@@ -199,19 +199,19 @@ test('Web RAG resource factory 将 search_conversations 与 owner read_knowledge
     assert.match(JSON.stringify(memory), /合成偏好 50/u)
 
     const fixture = core.db as unknown as {
-      insertInto(table: 'conversation_sessions' | 'conversation_messages'): {
+      insertInto(table: 'agent_sessions' | 'agent_messages'): {
         values(row: Record<string, unknown>): { execute(): Promise<unknown> }
       }
     }
-    await fixture.insertInto('conversation_sessions').values({
+    await fixture.insertInto('agent_sessions').values({
       id: 71, user_id: ownerId.replaceAll('-', ''), title: '合成历史记录', title_locked: 0, summary: 'RAG 调用验证',
       source: 'web', chat_type: null, context_epoch: 0, baseline_message_seq: 0,
       created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
     }).execute()
-    await fixture.insertInto('conversation_messages').values({
-      session_id: 71, conversation_seq: 1, role: 'user', content: '验证生产 RAG 工具调用边界。', created_at: '2026-01-01T00:00:00Z',
+    await fixture.insertInto('agent_messages').values({
+      session_id: 71, message_seq: 1, role: 'user', content: '验证生产 RAG 工具调用边界。', created_at: '2026-01-01T00:00:00Z',
     }).execute()
-    const result = await resources.toolRegistry.tools.dispatch({ id: 'rag-call', name: 'search_conversations', input: { query: '生产 RAG' } }, {
+    const result = await resources.toolRegistry.tools.dispatch({ id: 'rag-call', name: 'session_search', input: { query: '生产 RAG' } }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('只读 RAG 工具不得调用执行后端') },
     })

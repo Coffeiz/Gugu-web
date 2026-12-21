@@ -169,19 +169,19 @@ async function migrateSkillReferences<DB>(tx: Transaction<DB>, backend: 'sqlite'
   }
   const lockMessages = backend === 'postgres' ? sql` FOR UPDATE OF m` : sql``
   const messages = await sql<{ id: number; references_json: unknown }>`
-    SELECT m.id,m.references_json FROM conversation_messages m
-    JOIN conversation_sessions s ON s.id=m.session_id
+    SELECT m.id,m.references_json FROM agent_messages m
+    JOIN agent_sessions s ON s.id=m.session_id
     WHERE s.user_id=${owner} AND m.references_json IS NOT NULL${lockMessages}`.execute(tx)
   for (const message of messages.rows) {
     const converted = refs(decode(message.references_json))
     if (!converted.changed) continue
     const data = JSON.stringify(converted.result)
     const json = backend === 'postgres' ? sql`${data}::jsonb` : sql`${data}`
-    await sql`UPDATE conversation_messages SET references_json=${json} WHERE id=${message.id}`.execute(tx)
+    await sql`UPDATE agent_messages SET references_json=${json} WHERE id=${message.id}`.execute(tx)
   }
   const lockQueues = backend === 'postgres' ? sql` FOR UPDATE` : sql``
   const queues = await sql<{ queue_id: string; items: unknown }>`
-    SELECT queue_id,items FROM conversation_pending_queues WHERE user_id=${owner}${lockQueues}`.execute(tx)
+    SELECT queue_id,items FROM agent_pending_queues WHERE user_id=${owner}${lockQueues}`.execute(tx)
   for (const queue of queues.rows) {
     const items = decode(queue.items)
     if (!Array.isArray(items)) throw new CoreError('storage_error', '待发送队列格式无效')
@@ -197,7 +197,7 @@ async function migrateSkillReferences<DB>(tx: Transaction<DB>, backend: 'sqlite'
     if (!changed) continue
     const data = JSON.stringify(converted)
     const json = backend === 'postgres' ? sql`${data}::jsonb` : sql`${data}`
-    await sql`UPDATE conversation_pending_queues SET items=${json} WHERE user_id=${owner} AND queue_id=${queue.queue_id}`.execute(tx)
+    await sql`UPDATE agent_pending_queues SET items=${json} WHERE user_id=${owner} AND queue_id=${queue.queue_id}`.execute(tx)
   }
 }
 

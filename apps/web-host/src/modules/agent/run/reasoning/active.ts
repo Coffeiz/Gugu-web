@@ -70,7 +70,7 @@ export function createProviderReasoningPersistence(options:{pool:Pick<Pool,'quer
     validate(context);await authorized(signal)
     if(!['responses','anthropic','openai','ollama'].includes(binding.identity.apiFormat))throw invalid()
     const result=await withPostgresTransaction(options.pool,async client=>{
-     await client.query('SELECT id FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE',[identity.ownerId,identity.sessionId])
+     await client.query('SELECT id FROM agent_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE',[identity.ownerId,identity.sessionId])
      const prior=(await client.query<{version:number}>('SELECT version FROM provider_reasoning_states WHERE user_id=$1 AND session_id=$2 FOR UPDATE',[identity.ownerId,identity.sessionId])).rows[0]
      const frozen={...effective(context),expectedVersion:prior?.version??0}
      if(!crossRun)return{continuationRef:null,version:frozen.expectedVersion}

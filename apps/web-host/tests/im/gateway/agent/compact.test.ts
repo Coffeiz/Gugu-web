@@ -11,8 +11,8 @@ test('真实当前配置/PG/Web绑定历史/静态来源→ProviderRuntime摘要
 },async()=>{
  const f=await createImProductionFixture({databaseUrl,})
  try{
-  const session=await f.insert('conversation_sessions',{user_id:f.ownerId,title:'旧Web历史',source:'web',last_message_seq:32,execution_state:'idle'})
-  for(let i=1;i<=32;i++)await f.insert('conversation_messages',{session_id:session.id,conversation_seq:i,role:i%2?'user':'assistant',content:`合成保留事实${i}`})
+  const session=await f.insert('agent_sessions',{user_id:f.ownerId,title:'旧Web历史',source:'web',last_message_seq:32,execution_state:'idle'})
+  for(let i=1;i<=32;i++)await f.insert('agent_messages',{session_id:session.id,message_seq:i,role:i%2?'user':'assistant',content:`合成保留事实${i}`})
   const model=await createConfiguredImAgentProviderBinding({pool:f.pool,configPath:f.configPath,versionSecret:f.secretKey,promptRoot:f.promptRoot,environment:f.environment,permissionIdentity:'synthetic-compaction',})
   const access=createPostgresImAccess({query:(q,p)=>f.pool.query(q,p),supportedPlatforms:()=>['telegram']})
   let calls=0,externalCloses=0;const bodies:string[]=[]
@@ -28,7 +28,7 @@ test('真实当前配置/PG/Web绑定历史/静态来源→ProviderRuntime摘要
   assert.equal((await f.pool.query('SELECT count(*)::integer AS n FROM agent_run_startups WHERE session_id=$1',[session.id])).rows[0].n,0)
   const usage=(await f.pool.query('SELECT scenario,input_source,tokens_in,tokens_out FROM agent_usage WHERE session_id=$1',[session.id])).rows
   assert.deepEqual(usage,[{scenario:'compaction',input_source:'telegram',tokens_in:10,tokens_out:5}])
-  assert.match((await f.pool.query("SELECT content FROM conversation_messages WHERE session_id=$1 AND role='summary'",[session.id])).rows[0].content,/合成已保留的早期事实摘要/)
+  assert.match((await f.pool.query("SELECT content FROM agent_messages WHERE session_id=$1 AND role='summary'",[session.id])).rows[0].content,/合成已保留的早期事实摘要/)
   assert.match(await compact.compact(scope),/已经整理/);assert.equal(calls,1);assert.equal(externalCloses,0)
  }finally{await f.close()}
 })

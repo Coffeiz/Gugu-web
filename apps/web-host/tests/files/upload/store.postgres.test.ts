@@ -148,13 +148,13 @@ test('PostgreSQL Local 上传创建文件并覆盖时同步更新物理正文和
 
     await pool.query(tablesSql('postgres').undo)
     await pool.query(`${tablesSql('postgres').receipts};
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text,workspace_id integer);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text,workspace_id integer);
       CREATE TABLE workspaces(id serial PRIMARY KEY,user_id uuid,name text,kind text,project_id integer,directory_id integer,enabled boolean DEFAULT true);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz)`)
     const identity = { ownerId, sessionId: '1', runId: 'download-test' }
     const lease = { identity, token: 'synthetic-lease', fence: 1, mode: 'start' as const, cancelRequested: false,
       input: { userMessageId: 1, locale: null, origin: null, accessVersion: 'a'.repeat(64), v: 2 as const, source: 'web' as const } }
-    await pool.query('INSERT INTO conversation_sessions(id,user_id,active_run_id) VALUES (1,$1,$2)', [ownerId, identity.runId])
+    await pool.query('INSERT INTO agent_sessions(id,user_id,active_run_id) VALUES (1,$1,$2)', [ownerId, identity.runId])
     await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,1,$2,'selected',$3,1,CURRENT_TIMESTAMP+interval '5 minutes')", [ownerId, identity.runId, lease.token])
     const abort = new AbortController()
     let requests = 0, released = 0
@@ -249,11 +249,11 @@ test('PostgreSQL Local 上传创建文件并覆盖时同步更新物理正文和
     const defaultWorkspace = await directoryWorkspace(ownerId, '合成默认目录', true)
     const bound = await directoryWorkspace(ownerId, '合成绑定目录', false)
     const foreign = await directoryWorkspace(otherOwner, '合成异主目录', true)
-    const bind = (workspaceId: number) => pool.query('UPDATE conversation_sessions SET workspace_id=$1 WHERE id=1', [workspaceId])
+    const bind = (workspaceId: number) => pool.query('UPDATE agent_sessions SET workspace_id=$1 WHERE id=1', [workspaceId])
     const defaultResult = await downloadTo('default')
     assert.ok(defaultResult.kind === 'completed' && defaultResult.successful, JSON.stringify(defaultResult))
     assert.equal(await readFile(path.join(root, ownerId, '个人文件', 'default.txt'), 'utf8'), 'download body')
-    assert.equal((await pool.query('SELECT workspace_id FROM conversation_sessions WHERE id=1')).rows[0].workspace_id, null)
+    assert.equal((await pool.query('SELECT workspace_id FROM agent_sessions WHERE id=1')).rows[0].workspace_id, null)
 
     await bind(bound.id)
     const explicit = await downloadTo('explicit', { space: 'workspace' })

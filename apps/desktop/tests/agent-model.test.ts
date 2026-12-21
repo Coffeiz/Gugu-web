@@ -236,7 +236,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
         const createReminder = lastUser.includes('合成提醒创建')
         const updateReminder = lastUser.includes('合成提醒更新')
         const deleteReminder = lastUser.includes('合成提醒删除')
-        const name = deleteReminder ? 'delete_scheduled_task' : updateReminder ? 'update_scheduled_task' : createReminder ? 'create_scheduled_task' : createSkill ? 'create_skill' : project ? 'create_project' : calendar ? 'create_event' : canvas ? (canvasId ? 'canvas_create_note' : 'canvas_create') : note ? 'note_create' : forwarded ? 'call_tool' : skill ? 'use_skill' : presentFile ? 'open_item' : recentAttachments ? 'list_recent_attachments' : schedules ? 'list_scheduled_tasks' : placeable ? 'canvas_search_placeable' : clients ? 'list_clients' : read ? 'read_conversation' : 'search_conversations'
+        const name = deleteReminder ? 'delete_scheduled_task' : updateReminder ? 'update_scheduled_task' : createReminder ? 'create_scheduled_task' : createSkill ? 'create_skill' : project ? 'create_project' : calendar ? 'create_event' : canvas ? (canvasId ? 'canvas_create_note' : 'canvas_create') : note ? 'note_create' : forwarded ? 'call_tool' : skill ? 'use_skill' : presentFile ? 'open_item' : recentAttachments ? 'list_recent_attachments' : schedules ? 'list_scheduled_tasks' : placeable ? 'canvas_search_placeable' : clients ? 'list_clients' : read ? 'session_read' : 'session_search'
         const result = currentTurn.findLast((message: { role: string; tool_call_id?: string }) =>
           message.role === 'tool' && message.tool_call_id === `synthetic-${name}`)
         if (result) conversationResults.push(result.content)

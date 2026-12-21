@@ -46,12 +46,12 @@ test('隔离 PostgreSQL 中全量用量随调用方事务回滚，并按 owner �
   const ownerId = randomUUID(), foreign = randomUUID()
   try {
     await pool.query(`CREATE TABLE users (id uuid PRIMARY KEY, token_limit_6h integer, quota_window_started_at timestamptz);
-      CREATE TABLE conversation_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL);
+      CREATE TABLE agent_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL);
       CREATE TABLE agent_usage (user_id uuid, session_id integer, tokens_in integer, tokens_out integer, cache_read integer,
         cache_write integer, cache_round_stats jsonb, model text, provider text, is_byok boolean, tools_used jsonb,
         scenario text, input_source text, created_at timestamptz)`)
     await pool.query('INSERT INTO users (id, token_limit_6h) VALUES ($1, 1),($2, 1)', [ownerId, foreign])
-    await pool.query('INSERT INTO conversation_sessions VALUES (7,$1)', [ownerId])
+    await pool.query('INSERT INTO agent_sessions VALUES (7,$1)', [ownerId])
     const client = await pool.connect()
     try {
       await client.query('BEGIN')

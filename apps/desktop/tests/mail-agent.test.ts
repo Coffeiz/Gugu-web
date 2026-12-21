@@ -33,9 +33,9 @@ describe('桌面 Agent 邮件宿主端口', () => {
     const time = new Date().toISOString()
     const deliveries: unknown[] = []
     try {
-      await sql`INSERT INTO conversation_sessions (id,user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
+      await sql`INSERT INTO agent_sessions (id,user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
         VALUES (1,${owner},'合成会话',0,'',0,${time},${time})`.execute(db)
-      await sql`INSERT INTO conversation_messages (id,session_id,conversation_seq,role,content,references_json,created_at)
+      await sql`INSERT INTO agent_messages (id,session_id,message_seq,role,content,references_json,created_at)
         VALUES (1,1,1,'user','准备邮件',${JSON.stringify([{ type: 'file', id: reference }])},${time})`.execute(db)
       await sql`INSERT INTO agent_run_admissions (user_id,session_id,run_id,user_message_id)
         VALUES (${owner},1,${identity.runId},1)`.execute(db)

@@ -38,7 +38,7 @@ test('Web Run ToolPort dispatch/reconcile/plan are bound to the complete lease i
     },
     formatPrefix: () => [],
   })
-  const call: ToolCall = { id: 'identity-check', name: 'search_conversations', input: {} }
+  const call: ToolCall = { id: 'identity-check', name: 'session_search', input: { query: '历史' } }
   const signal = new AbortController().signal
   const identities = [
     { ...lease.identity, ownerId: 'owner-b' },

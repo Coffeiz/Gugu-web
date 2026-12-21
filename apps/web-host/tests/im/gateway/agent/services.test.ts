@@ -47,7 +47,7 @@ async function temporary() {
     if (sql.includes('SELECT u.timezone,p.data_json')) rows = [{ timezone: 'Asia/Tokyo', data_json: raw }]
     else if (sql.includes('SELECT p.data_json')) rows = [{ data_json: raw }]
     else if (sql.includes('SELECT b.platform')) rows = [{ platform: 'telegram' }]
-    else if (sql.startsWith('SELECT 1 FROM conversation_sessions')) rows = [{}]
+    else if (sql.startsWith('SELECT 1 FROM agent_sessions')) rows = [{}]
     else if (sql.includes('FROM calendar_events')) rows = [{ date: '2026-11-18', title: '合成事件' }]
     else throw new Error('合成未覆盖SQL')
     afterQuery?.()
@@ -85,7 +85,7 @@ test('实际偏好文件、拥有者SQL概览、时区、修订和授权技能�
   assert.equal(services.compactionInstruction, '合成固定提示词 compress_conv')
   assert.equal(services.builder.systemInMessages(f.options.selection), true)
   assert.equal(f.queries.every(query => query.values?.includes(owner)), true)
-  assert.equal(f.queries.filter(query => query.sql.includes('FROM conversation_sessions')).every(query => query.values?.includes(identity.sessionId)), true)
+  assert.equal(f.queries.filter(query => query.sql.includes('FROM agent_sessions')).every(query => query.values?.includes(identity.sessionId)), true)
   const request = await services.prepareRequest(identity, new AbortController().signal)
   assert.match(JSON.stringify(request.dynamicTail), /2026-11-17/)
   assert.deepEqual(request.prefix, [])

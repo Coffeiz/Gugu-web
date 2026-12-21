@@ -36,13 +36,13 @@ async function withDatabases(work: (context: {
     admin = new pg.Pool({ connectionString: url, max: 1 })
     await admin.query(`CREATE SCHEMA "${schema}"`)
     pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema} -c timezone=UTC`, max: 2 })
-    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,title text NOT NULL,updated_at timestamptz NOT NULL);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer NOT NULL REFERENCES conversation_sessions(id),role text NOT NULL,content text NOT NULL,created_at timestamptz NOT NULL);`)
+    await pool.query(`CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,title text NOT NULL,updated_at timestamptz NOT NULL);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer NOT NULL REFERENCES agent_sessions(id),role text NOT NULL,content text NOT NULL,created_at timestamptz NOT NULL);`)
     const sqliteSessionIds = new Set<number>()
     const session = async (id: number, title: string, microsecond: number, user = owner) => {
       const value = stamp(microsecond)
-      await pool!.query('INSERT INTO conversation_sessions VALUES ($1,$2,$3,$4)', [id, user, title, value.replace(' ', 'T') + 'Z'])
-      const insert = () => sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
+      await pool!.query('INSERT INTO agent_sessions VALUES ($1,$2,$3,$4)', [id, user, title, value.replace(' ', 'T') + 'Z'])
+      const insert = () => sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
         VALUES (${id},${user.replaceAll('-', '')},${title},0,'','web',1,${value},${value})`.execute(sqlite!.db)
       if (user !== owner) {
         // 正式SQLite只允许本地owner；证明异owner写入被原trigger拒绝，不绕过约束播种。
@@ -54,11 +54,11 @@ async function withDatabases(work: (context: {
     }
     const message = async (id: number, sessionId: number, role: string, content: string, microsecond: number) => {
       const value = stamp(microsecond)
-      await pool!.query('INSERT INTO conversation_messages VALUES ($1,$2,$3,$4,$5)', [id, sessionId, role, content, value.replace(' ', 'T') + 'Z'])
+      await pool!.query('INSERT INTO agent_messages VALUES ($1,$2,$3,$4,$5)', [id, sessionId, role, content, value.replace(' ', 'T') + 'Z'])
       // PG可拥有其他owner会话；正式SQLite没有该被拒绝的会话，不能绕过FK补种消息。
       if (!sqliteSessionIds.has(sessionId)) return
       // 每条记录使用唯一sequence，正式SQLite唯一约束与FK均保持启用。
-      await sql`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,created_at)
+      await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at)
         VALUES (${id},${sessionId},${id},${role},${content},${value})`.execute(sqlite!.db)
     }
     await work({ owner, foreign, pool, sqlite, session, message })
@@ -127,8 +127,8 @@ describe.skipIf(!url)('独立conversation来源的真实PostgreSQL/正式临时S
       const actual: Array<{ term: string; postgres: unknown[]; sqlite: unknown[] }> = []
       for (const term of ['a\\_b', 'a\\%b', 'a\\', 'a\\\\b', 'a_b', 'a%b', 'änne', 'ascii']) {
         const query = parseGlobalSearchQuery({ q: term, types: 'conversation', per_type: '20' })
-        const nativePg = await pool.query<{ id: number }>('SELECT id FROM conversation_sessions WHERE user_id=$1 AND title ILIKE $2 ORDER BY updated_at DESC', [owner, '%' + term + '%'])
-        const nativeSqlite = await sql<{ id: number }>`SELECT id FROM conversation_sessions WHERE user_id=${owner.replaceAll('-', '')}
+        const nativePg = await pool.query<{ id: number }>('SELECT id FROM agent_sessions WHERE user_id=$1 AND title ILIKE $2 ORDER BY updated_at DESC', [owner, '%' + term + '%'])
+        const nativeSqlite = await sql<{ id: number }>`SELECT id FROM agent_sessions WHERE user_id=${owner.replaceAll('-', '')}
           AND lower(title) LIKE lower(${'%' + term + '%'}) ESCAPE ${'\\'} ORDER BY updated_at DESC`.execute(sqlite.db)
         const pgRows = await postgres.search(owner, query), localRows = await local.search(owner, query)
         expect(pgRows.filter(row => !('message_id' in row)).map(row => row.id).sort()).toEqual(nativePg.rows.map(row => row.id).sort())

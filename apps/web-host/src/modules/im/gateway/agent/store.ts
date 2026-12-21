@@ -19,7 +19,7 @@ export function createImRuntimeBindingStore(pool: Pick<Pool, 'query'>, secretKey
   async function readOptional(identity: RunIdentity, query: Pick<PoolClient, 'query'> | Pick<Pool, 'query'> = pool): Promise<Binding | null> {
     try {
       const result = await query.query(`SELECT b.nonce,b.payload FROM gugu_im_runtime_bindings b
-        JOIN conversation_sessions s ON s.user_id=b.user_id AND s.id=b.session_id
+        JOIN agent_sessions s ON s.user_id=b.user_id AND s.id=b.session_id
         WHERE b.user_id=$1 AND b.session_id=$2 AND b.run_id=$3`, [identity.ownerId, identity.sessionId, identity.runId])
       if (result.rows.length === 0) return null
       const row = result.rows[0]
@@ -42,7 +42,7 @@ export function createImRuntimeBindingStore(pool: Pick<Pool, 'query'>, secretKey
     cipher.setAAD(aad(identity))
     const payload = Buffer.concat([cipher.update(stableJson(value)), cipher.final(), cipher.getAuthTag()])
     await pool.query(`INSERT INTO gugu_im_runtime_bindings(user_id,session_id,run_id,nonce,payload)
-      SELECT user_id,id,$3,$4,$5 FROM conversation_sessions WHERE user_id=$1 AND id=$2
+      SELECT user_id,id,$3,$4,$5 FROM agent_sessions WHERE user_id=$1 AND id=$2
       ON CONFLICT(user_id,session_id,run_id) DO NOTHING`, [identity.ownerId, identity.sessionId, identity.runId, nonce, payload])
     if (stableJson(await read(identity)) !== stableJson(value)) throw failure()
   } }

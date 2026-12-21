@@ -156,9 +156,9 @@ test('定时执行复核工作区、文件系统授权和群聊归属', { skip: 
         scope text,permission text,revoked_at timestamptz,expires_at timestamptz);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,group_memory_enabled boolean NOT NULL DEFAULT TRUE,
         group_chat_enabled boolean NOT NULL DEFAULT TRUE,feishu_group_chat_enabled boolean);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,content text,content_json jsonb,
-        conversation_seq integer,platform_user_id text,platform_user_name text,created_at timestamptz);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,content text,content_json jsonb,
+        message_seq integer,platform_user_id text,platform_user_name text,created_at timestamptz);
       CREATE TABLE memory_scope_tombstones(owner_user_id uuid,platform text,bot_id text,scope_type text,scope_id text);
       CREATE TABLE memory_reflection_cursors(id serial PRIMARY KEY,owner_user_id uuid,platform text,bot_id text,scope_type text,
         scope_id text,scope_version integer,updated_at timestamptz);
@@ -348,7 +348,7 @@ ${body}`
     await pool.query(`INSERT INTO scheduled_tasks(id,user_id,name,payload,schedule_kind,channels,enabled,delivery_targets)
       VALUES(3,$1,'群提醒','检查事项','cron','qq',TRUE,$2)`, [owner, JSON.stringify({ qq: group })])
     await pool.query("INSERT INTO user_bots(id,user_id,platform,enabled) VALUES(5,$1,'qq',TRUE),(6,$1,'qq',TRUE)", [owner])
-    await pool.query("INSERT INTO conversation_sessions VALUES(1,$1,'qq','5','group','group-synthetic')", [other])
+    await pool.query("INSERT INTO agent_sessions VALUES(1,$1,'qq','5','group','group-synthetic')", [other])
     async function writeSummary(scopeOwner: string, botId: string, groupId: string, text: string) {
       const root = join(storageRoot, scopeOwner, '.agent', 'memories', 'im', 'qq', botId, 'groups', groupId)
       await mkdir(root, { recursive: true })
@@ -367,9 +367,9 @@ ${body}`
     const beforeDeliveries = deliveries
     const denied = { 错误: '任务群聊目标不可用，已跳过执行' }
     assert.deepEqual((await run(owner, '3')).result, denied)
-    await pool.query("UPDATE conversation_sessions SET user_id=$1,bot_id='6'", [owner])
+    await pool.query("UPDATE agent_sessions SET user_id=$1,bot_id='6'", [owner])
     assert.deepEqual((await run(owner, '3')).result, denied)
-    await pool.query("UPDATE conversation_sessions SET bot_id='5'")
+    await pool.query("UPDATE agent_sessions SET bot_id='5'")
     await pool.query('UPDATE user_bots SET enabled=FALSE WHERE id=5')
     assert.deepEqual((await run(owner, '3')).result, denied)
     await pool.query('UPDATE user_bots SET enabled=TRUE WHERE id=5')
@@ -380,10 +380,10 @@ ${body}`
     assert.equal(executions, before)
     assert.equal(deliveries, beforeDeliveries)
 
-    await pool.query(`INSERT INTO conversation_sessions VALUES
+    await pool.query(`INSERT INTO agent_sessions VALUES
       (2,$1,'qq','5','group','group-synthetic'),(3,$2,'qq','6','group','group-synthetic'),
       (4,$2,'qq','5','group','another-group'),(5,$2,'feishu','5','group','group-synthetic')`, [other, owner])
-    await pool.query(`INSERT INTO conversation_messages VALUES
+    await pool.query(`INSERT INTO agent_messages VALUES
       (1,1,'user','部署完成',NULL,1,'member-1','小北',NOW()),(2,1,'user','计划部署',NULL,2,'member-1','小北',NOW()),
       (3,2,'user','异主部署完成',NULL,3,'member-1','小北',NOW()),(4,3,'user','异 Bot 部署完成',NULL,4,'member-1','小北',NOW()),
       (5,4,'user','异群部署完成',NULL,5,'member-1','小北',NOW()),(6,5,'user','异平台部署完成',NULL,6,'member-1','小北',NOW()),

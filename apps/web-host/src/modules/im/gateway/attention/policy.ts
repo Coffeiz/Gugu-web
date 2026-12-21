@@ -16,7 +16,7 @@ export function createPostgresImAttentionPolicyGuard(options: { pool: Pick<Pool,
     try{
       const result=await options.pool.query(`SELECT b.group_requires_at,b.group_read_enabled,b.group_attention_mode,b.group_attention_config_version
         FROM user_bots b JOIN users u ON u.id=b.user_id
-        JOIN conversation_sessions s ON s.user_id=b.user_id AND s.source=b.platform AND s.bot_id=b.id::text
+        JOIN agent_sessions s ON s.user_id=b.user_id AND s.source=b.platform AND s.bot_id=b.id::text
         WHERE b.user_id=$1 AND b.id=$2::integer AND b.platform=$3 AND b.enabled IS TRUE
           AND u.is_active IS TRUE AND COALESCE(u.account_status,'active')='active'
           AND (CASE WHEN b.platform='feishu' THEN b.feishu_group_chat_enabled IS DISTINCT FROM FALSE

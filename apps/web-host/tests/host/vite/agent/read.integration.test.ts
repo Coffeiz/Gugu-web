@@ -38,7 +38,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 认证读取 owner 会话与�
   pools.push(pool)
   await pool.query(`
     CREATE TABLE workspaces (id integer PRIMARY KEY, name text NOT NULL,user_id uuid,enabled boolean DEFAULT TRUE,kind text DEFAULT 'directory',directory_id integer,project_id integer);
-    CREATE TABLE conversation_sessions (
+    CREATE TABLE agent_sessions (
       id integer PRIMARY KEY, user_id uuid NOT NULL, title text NOT NULL,
       source text, title_locked boolean DEFAULT FALSE, chat_type text, workspace_id integer, session_context jsonb,
       updated_at timestamptz NOT NULL, created_at timestamptz NOT NULL,
@@ -46,29 +46,29 @@ test('Vite→Node Host→随机 PostgreSQL schema 认证读取 owner 会话与�
       pending_message_count integer NOT NULL DEFAULT 0, bot_id integer
     );
     CREATE TABLE agent_run_leases (user_id uuid NOT NULL, session_id integer NOT NULL, expires_at timestamptz NOT NULL);
-    CREATE TABLE conversation_messages (
-      id integer PRIMARY KEY, session_id integer NOT NULL REFERENCES conversation_sessions(id),
+    CREATE TABLE agent_messages (
+      id integer PRIMARY KEY, session_id integer NOT NULL REFERENCES agent_sessions(id),
       role text NOT NULL, content text NOT NULL DEFAULT '', content_json jsonb,
       client_message_id text, quoted_text text, references_json jsonb,
       platform_user_id text, platform_user_name text, platform_bot_user_id text,
       run_outcome text, im_platform_sent_ms bigint, im_event_received_ms bigint,
-      display_timeline jsonb, files jsonb, conversation_seq bigint NOT NULL,
+      display_timeline jsonb, files jsonb, message_seq bigint NOT NULL,
       run_id text, round_id text, created_at timestamptz NOT NULL
     );
-    CREATE TABLE conversation_pending_queues (
+    CREATE TABLE agent_pending_queues (
       user_id uuid NOT NULL, queue_id text NOT NULL, items jsonb NOT NULL DEFAULT '[]'::jsonb
     );
   `)
   const stamp = new Date().toISOString()
   await pool.query(
-    `INSERT INTO conversation_sessions (
+    `INSERT INTO agent_sessions (
        id,user_id,title,source,updated_at,created_at,execution_state,active_run_id
      ) VALUES (41,$1,'我的会话',NULL,$3,$3,'running','dead-run'),
               (42,$2,'他人会话',NULL,$3,$3,'idle',NULL)`,
     [ownerId, foreignOwnerId, stamp],
   )
   await pool.query(
-    `INSERT INTO conversation_messages (id,session_id,role,content,conversation_seq,created_at)
+    `INSERT INTO agent_messages (id,session_id,role,content,message_seq,created_at)
      VALUES (101,41,'user','你好',1,$1),(102,42,'user','不应返回',1,$1)`, [stamp],
   )
 
@@ -150,7 +150,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 认证读取 owner 会话与�
     assert.equal(page.executionState, 'idle')
     assert.deepEqual(page.messages.map(({ id, content }) => ({ id, content })), [{ id: 101, content: '你好' }])
     const recovered = await pool.query<{ execution_state: string; active_run_id: string | null }>(
-      'SELECT execution_state,active_run_id FROM conversation_sessions WHERE id=41',
+      'SELECT execution_state,active_run_id FROM agent_sessions WHERE id=41',
     )
     assert.deepEqual(recovered.rows[0], { execution_state: 'idle', active_run_id: null })
 

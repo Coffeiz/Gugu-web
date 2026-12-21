@@ -33,7 +33,7 @@ test('生产QQ扫码完整TLS→Redis→加密PG→gateway消费，未配置Redi
   const success=await host.app.inject({method:'GET',url:url+'/'+task,headers});assert.equal(success.statusCode,200,success.body);assert.equal(success.json().status,'success');assert.equal(success.body.includes('synthetic-qq-secret'),false);assert.equal(await store.get(`qqconnect:${task}`),null)
   const bot=(await pool.query('SELECT id,app_secret FROM user_bots WHERE user_id=$1',[owner])).rows[0];assert.match(bot.app_secret,/^gcm1:/)
   assert.equal((await readGatewayCredentials(pool,secret,owner,'qq')).appSecret,'synthetic-qq-secret')
-  assert.equal((await pool.query("SELECT context_epoch FROM conversation_sessions WHERE user_id=$1 AND source='qq'",[owner])).rows[0].context_epoch,5);assert.equal(await readFile(path,'utf8'),original)
+  assert.equal((await pool.query("SELECT context_epoch FROM agent_sessions WHERE user_id=$1 AND source='qq'",[owner])).rows[0].context_epoch,5);assert.equal(await readFile(path,'utf8'),original)
   noRedis=await startServer({...runtimeEnv,GUGU_WEBUI_REDIS_URL:'',GUGU_WEBUI_PORT:String(await freePort())});const before=requests
   assert.equal((await noRedis.app.inject({method:'POST',url})).statusCode,401);assert.equal((await noRedis.app.inject({method:'POST',url,headers})).statusCode,503);assert.equal((await noRedis.app.inject({method:'GET',url:url+'/'+task,headers})).statusCode,503);assert.equal(requests,before)
   await host.close();host=undefined;await noRedis.close();noRedis=undefined

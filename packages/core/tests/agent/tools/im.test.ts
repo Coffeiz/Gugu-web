@@ -117,12 +117,12 @@ it('SQLite 群历史限定平台、机器人、群和 owner，绑定只接受 ow
     ] as const
     for (const [index, [source, bot, chat]] of channels.entries()) {
       const id = index + 1
-      await sql`INSERT INTO conversation_sessions
+      await sql`INSERT INTO agent_sessions
         (id,user_id,title,title_locked,summary,source,bot_id,chat_id,chat_type,context_epoch,created_at,updated_at)
         VALUES (${id},${owner},'对话',0,'',${source},${bot},${chat},${chat ? 'group' : null},0,${time},${time})
       `.execute(runtime.db)
-      await sql`INSERT INTO conversation_messages
-        (session_id,conversation_seq,role,content,platform_user_id,platform_user_name,created_at)
+      await sql`INSERT INTO agent_messages
+        (session_id,message_seq,role,content,platform_user_id,platform_user_name,created_at)
         VALUES (${id},1,'user',${'部署 ' + id},${'user-' + id},'小北',${time})
       `.execute(runtime.db)
     }

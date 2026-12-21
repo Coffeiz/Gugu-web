@@ -48,7 +48,7 @@ export function createSessionWorkspaceTargetReader<DB>(db: Kysely<DB>, dialect: 
     const canonical = dataContext(rawOwner).ownerId
     const owner = dialect === 'sqlite' ? canonical.replaceAll('-', '') : canonical
     const lock = dialect === 'postgres' && options.lockSession ? sql`FOR SHARE` : sql``
-    const [session] = await query(sql<{ workspace_id: number | null }>`SELECT workspace_id FROM conversation_sessions
+    const [session] = await query(sql<{ workspace_id: number | null }>`SELECT workspace_id FROM agent_sessions
       WHERE id=${sessionId} AND user_id=${owner} ${lock}`)
     if (!session) return null
     return session.workspace_id === null ? (options.explicitOnly || dialect === 'postgres' ? null : defaultTarget(rawOwner)) : bound(rawOwner, Number(session.workspace_id))

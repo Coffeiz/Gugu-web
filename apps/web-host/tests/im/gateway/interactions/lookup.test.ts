@@ -134,8 +134,8 @@ test('正式PG lookup：scope、单动作token轮换、文本replay及Web私聊�
   try {
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text,platform_user_id text,updated_at timestamptz);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,platform_user_id text,chat_type text,content_json jsonb);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text,platform_user_id text,updated_at timestamptz);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,platform_user_id text,chat_type text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,platform text,bot_id text,chat_type text,session_id integer,message_id integer,run_id text,state text);
       CREATE TABLE interaction_prompts(id integer PRIMARY KEY,user_id uuid,session_id integer,kind text,title text,body text,schema_json jsonb,status text,expires_at timestamptz,created_at timestamptz,resolved_at timestamptz);
       CREATE TABLE interaction_actions(id integer PRIMARY KEY,prompt_id integer,option_id text,token_hash text,action_type text,context_json jsonb,status text,expires_at timestamptz,consumed_at timestamptz,consumed_event_id text);
@@ -145,10 +145,10 @@ test('正式PG lookup：scope、单动作token轮换、文本replay及Web私聊�
       CREATE TABLE resumes(prompt_id integer)`)
     await pool.query("INSERT INTO users VALUES($1,true,'active')", [owner])
     await pool.query("INSERT INTO user_bots VALUES(4,$1,'telegram',true)", [owner])
-    await pool.query("INSERT INTO conversation_sessions VALUES(19,$1,'telegram','4','group','group-a','other-member',clock_timestamp()),(20,$1,'web',NULL,'c2c',NULL,NULL,clock_timestamp())", [owner])
+    await pool.query("INSERT INTO agent_sessions VALUES(19,$1,'telegram','4','group','group-a','other-member',clock_timestamp()),(20,$1,'web',NULL,'c2c',NULL,NULL,clock_timestamp())", [owner])
     for (const id of [19, 20]) {
       const chatType = id === 19 ? 'group' : 'c2c'
-      await pool.query('INSERT INTO conversation_messages VALUES($1,$1,\'user\',$2,\'member-a\',$3)', [id, `run-${id}`, chatType])
+      await pool.query('INSERT INTO agent_messages VALUES($1,$1,\'user\',$2,\'member-a\',$3)', [id, `run-${id}`, chatType])
       await pool.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,'telegram','4',$2,$3,$3,$4,'dispatched')", [owner, chatType, id, `run-${id}`])
       const promptSchema = { source: 'agent', allow_text_input: id === 20, options: id === 19 ? [{ id: 'yes', label: '继续' }, { id: 'no', label: '停止' }] : [], context: { tool_call_id: 'tool-a' } }
       await pool.query("INSERT INTO interaction_prompts VALUES($1,$2,$1,$3,'合成选择','',$4,'active',clock_timestamp()+interval '1 hour',clock_timestamp(),NULL)", [id, owner, id === 19 ? 'choice' : 'question', JSON.stringify(promptSchema)])
@@ -178,7 +178,7 @@ test('正式PG lookup：scope、单动作token轮换、文本replay及Web私聊�
     assert.equal(await consume(scope, '1', signal), null)
     await pool.query("UPDATE interaction_actions SET expires_at=clock_timestamp()+interval '1 hour' WHERE id=1")
     // 一个Run包含同一发言人的多条输入，JOIN得到多个等价锚点仍须允许该发起者恢复。
-    await pool.query("INSERT INTO conversation_messages VALUES(119,19,'user','run-19','member-a','group')")
+    await pool.query("INSERT INTO agent_messages VALUES(119,19,'user','run-19','member-a','group')")
     await pool.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,'telegram','4','group',19,119,'run-19','dispatched')", [owner])
     assert.deepEqual(await consume({ ...scope, admissionCutoff }, '1', signal), { status: 'selected', text: '继续' })
     assert.equal((await pool.query('SELECT token_hash FROM interaction_actions WHERE id=2')).rows[0].token_hash, hash('button-no'))

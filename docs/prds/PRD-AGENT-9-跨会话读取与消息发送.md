@@ -8,6 +8,8 @@
 
 ## 0. 实际状态
 
+后续变更见 [PRD-AGENT-10](PRD-AGENT-10-会话命名与存储迁移.md)。本文保留立项时的名称和问题描述。当前跨会话检索使用 `session_search`，读取统一使用 `session_read`。
+
 | 能力/结果 | 状态 | 说明 |
 | --- | --- | --- |
 | 三工具定义 `session_list` / `session_read` / `session_send` | 🟢 双端已接入 | 读工具按 owner 授权。发送不设确认门，走宿主的预授权写工具与事务投递端口。 |

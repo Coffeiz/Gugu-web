@@ -78,10 +78,10 @@ export function createPostgresImPendingAskDispatcher(options: {
         const c = config.rows[0]
         if (!c || c.group_attention_config_version !== decision.configVersion || c.group_attention_mode !== decision.mode) throw failure()
         const row = (await client.query<Record<string, unknown>>(`SELECT r.fingerprint,r.sealed_payload,r.state,r.run_id,r.session_id,r.message_id,
-          m.platform_user_id,m.im_platform_message_id,m.im_event_received_ms::text,m.conversation_seq::text,m.run_id AS message_run_id,s.source,s.bot_id,s.chat_type,s.chat_id,
+          m.platform_user_id,m.im_platform_message_id,m.im_event_received_ms::text,m.message_seq::text,m.run_id AS message_run_id,s.source,s.bot_id,s.chat_type,s.chat_id,
           b.sealed_payload AS segment_payload,b.mode AS segment_mode,b.state AS segment_state
-          FROM gugu_im_inbound_receipts r JOIN conversation_sessions s ON s.user_id=r.user_id AND s.id=r.session_id
-          JOIN conversation_messages m ON m.id=r.message_id AND m.session_id=s.id
+          FROM gugu_im_inbound_receipts r JOIN agent_sessions s ON s.user_id=r.user_id AND s.id=r.session_id
+          JOIN agent_messages m ON m.id=r.message_id AND m.session_id=s.id
           JOIN gugu_im_inbound_batch_members bm ON bm.user_id=r.user_id AND bm.platform=r.platform AND bm.bot_id=r.bot_id AND bm.chat_type=r.chat_type AND bm.scope_hash=r.scope_hash AND bm.event_hash=r.event_hash
           JOIN gugu_im_inbound_segments b ON b.user_id=bm.user_id AND b.platform=bm.platform AND b.bot_id=bm.bot_id AND b.chat_type=bm.chat_type AND b.scope_hash=bm.scope_hash AND b.segment_key=bm.segment_key
           WHERE r.user_id=$1 AND r.platform=$2 AND r.bot_id=$3 AND r.scope_hash=$4 AND r.event_hash=$5 AND r.chat_type='group' AND m.role='user' AND m.chat_type='group'
@@ -106,11 +106,11 @@ export function createPostgresImPendingAskDispatcher(options: {
           && await options.pending.isCurrent(resume, signal) && !await options.pending.isCancelled(resume, signal)
         let runId: string | null = null
         if (canDispatch) {
-          const anchor: ImConversationAnchor = { sessionId: Number(row.session_id), messageId: Number(row.message_id), conversationSeq: Number(row.conversation_seq), runId: null, duplicate: false, isNewSession: false }
+          const anchor: ImConversationAnchor = { sessionId: Number(row.session_id), messageId: Number(row.message_id), messageSeq: Number(row.message_seq), runId: null, duplicate: false, isNewSession: false }
           const payload = { ...stored, _node_attention: decision, _node_pending_ask_resume_id: resume.resumeId }
           runId = await options.enqueue(client, { binding, payload, anchor, attention: decision }, signal)
           if (!runId || runId.length > 128) throw failure()
-          await client.query('UPDATE conversation_messages SET run_id=$3 WHERE id=$1 AND session_id=$2', [anchor.messageId, anchor.sessionId, runId])
+          await client.query('UPDATE agent_messages SET run_id=$3 WHERE id=$1 AND session_id=$2', [anchor.messageId, anchor.sessionId, runId])
           await client.query(`UPDATE gugu_im_inbound_receipts SET state='dispatched',run_id=$6,sealed_payload=$7::jsonb WHERE user_id=$1 AND platform=$2 AND bot_id=$3 AND scope_hash=$4 AND event_hash=$5`,
             [scope.ownerId, scope.platform, scope.botId, scopeHash, eventHash, runId, JSON.stringify(envelope.seal(binding,payload))])
           await options.afterDispatch?.(client, binding, payload,
@@ -138,8 +138,8 @@ export function createPostgresImPendingAskDispatcher(options: {
       const resumeHash = hash(['pending-ask-resume-v1',resumeId])
       const rows = await options.pool.query<{sealed_payload:unknown;message_id:number}>(`SELECT r.sealed_payload,p.message_id
         FROM gugu_im_pending_ask_runs p JOIN gugu_im_inbound_receipts r ON r.user_id=p.user_id AND r.platform=p.platform AND r.bot_id=p.bot_id AND r.scope_hash=p.scope_hash AND r.event_hash=p.event_hash
-        JOIN conversation_messages m ON m.id=p.message_id AND m.session_id=p.session_id
-        JOIN conversation_sessions s ON s.id=p.session_id AND s.user_id=p.user_id
+        JOIN agent_messages m ON m.id=p.message_id AND m.session_id=p.session_id
+        JOIN agent_sessions s ON s.id=p.session_id AND s.user_id=p.user_id
         WHERE p.user_id=$1 AND p.platform=$2 AND p.bot_id=$3 AND p.scope_hash=$4 AND p.resume_hash=$5 AND p.session_id=$6 AND p.run_id=$7
           AND p.state='dispatched' AND r.state='dispatched' AND r.run_id=p.run_id AND r.message_id=p.message_id
           AND m.run_id=p.run_id AND m.role='user' AND s.source=p.platform AND s.bot_id=p.bot_id AND s.chat_type='group' AND s.chat_id=$8`,

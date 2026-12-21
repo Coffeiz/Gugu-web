@@ -25,7 +25,7 @@ test('PostgreSQL orphan recovery preserves live leases, isolates owners, and cle
   await adminPool.query(`CREATE SCHEMA "${schema}"`)
   pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 3 })
   await pool.query(`
-    CREATE TABLE conversation_sessions (
+    CREATE TABLE agent_sessions (
       id serial PRIMARY KEY, user_id uuid NOT NULL,
       execution_state varchar(24) NOT NULL, active_run_id varchar(64)
     );
@@ -33,7 +33,7 @@ test('PostgreSQL orphan recovery preserves live leases, isolates owners, and cle
   `)
   const insert = async (userId: string, state: string, runId: string | null) => {
     const result = await pool!.query<{ id: number }>(
-      'INSERT INTO conversation_sessions (user_id,execution_state,active_run_id) VALUES ($1,$2,$3) RETURNING id',
+      'INSERT INTO agent_sessions (user_id,execution_state,active_run_id) VALUES ($1,$2,$3) RETURNING id',
       [userId, state, runId],
     )
     return result.rows[0]!.id
@@ -41,7 +41,7 @@ test('PostgreSQL orphan recovery preserves live leases, isolates owners, and cle
   const read = async (id: number) => (await pool!.query<{
     execution_state: string
     active_run_id: string | null
-  }>('SELECT execution_state,active_run_id FROM conversation_sessions WHERE id=$1', [id])).rows[0]
+  }>('SELECT execution_state,active_run_id FROM agent_sessions WHERE id=$1', [id])).rows[0]
   const liveId = await insert(ownerId, 'running', 'run-live')
   const orphanId = await insert(ownerId, 'running', 'run-dead')
   const foreignId = await insert(otherOwnerId, 'running', 'run-foreign')

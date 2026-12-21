@@ -20,31 +20,12 @@ export function createImOwnerSessionBindTool(port: ImOwnerSessionBindPort): Tool
  }
 }
 
-export interface SessionHistoryReadPort {
-  read(identity:RunIdentity,sessionId:number,limit:number,signal:AbortSignal):Promise<{
-    session_id:number;title:string;source:string|null;messages:Array<{role:string;content:string}>
-  }|null>
-}
-/** 历史正文只经可信 Host 的 owner 限定读取；模型不能指定 owner。 */
-export function createSessionHistoryReadTool(port:SessionHistoryReadPort):ToolDefinition {
- const schema=z.object({session_id:z.number().int().safe(),limit:z.number().int().min(1).max(100).optional()}).passthrough()
- return {definition:{name:'read_conversation',schema:{type:'function',function:{name:'read_conversation',description:'读取指定历史对话的最近消息；先通过历史搜索确定会话 ID。',parameters:{type:'object',properties:{session_id:{type:'integer'},limit:{type:'integer',minimum:1,maximum:100}},required:['session_id']}}}},effect:'read',validate:input=>schema.safeParse(input),
-  async execute(input,scope){
-   const {session_id,limit}=input as z.infer<typeof schema>
-   if(!session_id)return {kind:'completed',successful:false,mutated:false,value:{error:'需提供 session_id（先用 search_conversations 找）'}}
-   const value=await port.read(scope.identity,session_id,limit??40,scope.signal)
-   scope.signal.throwIfAborted()
-   return value?{kind:'completed',successful:true,mutated:false,value}:{kind:'completed',successful:false,mutated:false,value:{error:'对话不存在或不属于你'}}
-  }}
-}
-
 export interface SessionSearchHit {
  session_id?:unknown;message_id?:unknown;source_id?:unknown;title?:unknown;summary?:unknown
  session_source?:unknown;session_updated_at?:unknown;role?:unknown;text?:unknown
 }
 export interface SessionSearchPort {
- /** 三个方法均由可信 Host 限定 owner；resolve 必须验证最终会话归属。 */
- recent(identity:RunIdentity,limit:number,signal:AbortSignal):Promise<Array<{session_id:number;title:string;summary:string;source:string|null;updated_at:string}>>
+ /** 两个方法均由可信 Host 限定 owner；resolve 必须验证最终会话归属。 */
  search(identity:RunIdentity,queries:string[],mode:'OR'|'AND',limit:number,signal:AbortSignal):Promise<SessionSearchHit[]>
  resolve(identity:RunIdentity,hit:SessionSearchHit,signal:AbortSignal):Promise<number|null>
 }
@@ -87,15 +68,15 @@ function formatSearchTimestamp(value:unknown):string {
 }
 /** RAG 查询与旧索引定位由 Host 注入；没有完整可信来源时不得注册。 */
 export function createSessionSearchTool(port:SessionSearchPort):ToolDefinition {
- const schema=z.object({query:z.string().optional(),keyword:z.string().optional(),queries:z.array(z.string()).optional(),mode:z.enum(['OR','AND']).optional(),limit:z.number().int().safe().optional()}).passthrough().refine(value=>['query','keyword','queries'].filter(key=>Object.hasOwn(value,key)).length<=1)
- return {definition:{name:'search_conversations',schema:{type:'function',function:{name:'search_conversations',description:'搜索历史对话；不传关键词时列出最近对话。',parameters:{type:'object',properties:{query:{type:'string'},keyword:{type:'string'},queries:{type:'array',items:{type:'string'}},mode:{type:'string',enum:['OR','AND']},limit:{type:'integer'}},oneOf:[{required:['query'],not:{anyOf:[{required:['keyword']},{required:['queries']}]}},{required:['keyword'],not:{anyOf:[{required:['query']},{required:['queries']}]}},{required:['queries'],not:{anyOf:[{required:['query']},{required:['keyword']}]}},{not:{anyOf:[{required:['query']},{required:['keyword']},{required:['queries']}]}}]}}}},effect:'read',strictArrayFields:['queries'],validate:input=>schema.safeParse(input),
+ const schema=z.object({query:z.string().optional(),keyword:z.string().optional(),queries:z.array(z.string()).optional(),mode:z.enum(['OR','AND']).optional(),limit:z.number().int().safe().optional()}).passthrough().refine(value=>['query','keyword','queries'].filter(key=>Object.hasOwn(value,key)).length===1)
+ return {definition:{name:'session_search',schema:{type:'function',function:{name:'session_search',description:'搜索历史对话，须提供关键词。列出最近会话请使用 session_list。',parameters:{type:'object',properties:{query:{type:'string'},keyword:{type:'string'},queries:{type:'array',items:{type:'string'}},mode:{type:'string',enum:['OR','AND']},limit:{type:'integer'}},oneOf:[{required:['query'],not:{anyOf:[{required:['keyword']},{required:['queries']}]}},{required:['keyword'],not:{anyOf:[{required:['query']},{required:['queries']}]}},{required:['queries'],not:{anyOf:[{required:['query']},{required:['keyword']}]}}]}}}},effect:'read',strictArrayFields:['queries'],validate:input=>schema.safeParse(input),
   async execute(input,scope){
    const {normalizeGlobalSearchQueries}=await import('@gugu/search')
    const args=input as z.infer<typeof schema>,raw=args.queries?.length?args.queries:[args.query||args.keyword||''],terms:string[]=[]
    for(const value of raw){terms.push(...value.trim().split(/\s+/u).filter(Boolean));if(terms.length>=8)break}
    const queries=normalizeGlobalSearchQueries('',terms),limit=Math.max(1,Math.min(args.limit||6,20))
    scope.signal.throwIfAborted()
-   if(!queries.length){const recent=await port.recent(scope.identity,limit,scope.signal);scope.signal.throwIfAborted();return {kind:'completed',successful:true,mutated:false,value:{recent}}}
+   if(!queries.length)return {kind:'completed',successful:false,mutated:false,value:{error:'请提供搜索关键词，查看最近会话请用 session_list'}}
    const hits=await port.search(scope.identity,queries,args.mode??'OR',limit*4,scope.signal),seen=new Set<number>(),matches:Array<Record<string,unknown>>=[]
    let unresolved=false
    for(const hit of hits){
@@ -108,6 +89,6 @@ export function createSessionSearchTool(port:SessionSearchPort):ToolDefinition {
     if(matches.length>=limit)break
    }
    scope.signal.throwIfAborted()
-   return {kind:'completed',successful:matches.length>0||!unresolved,mutated:false,value:matches.length?{matches,note:'用 read_conversation(session_id) 看某条对话的完整内容'}:unresolved?{matches:[],error:'找到历史消息片段，但无法定位所属会话，不能安全读取正文；请重试历史对话搜索。'}:{matches:[],hint:`没找到提到「${queries.join(' / ')}」的过去对话`}}
+   return {kind:'completed',successful:matches.length>0||!unresolved,mutated:false,value:matches.length?{matches,note:'用 session_read(session_id) 看某条对话的完整内容'}:unresolved?{matches:[],error:'找到历史消息片段，但无法定位所属会话，不能安全读取正文；请重试历史对话搜索。'}:{matches:[],hint:`没找到提到「${queries.join(' / ')}」的过去对话`}}
   }}
 }

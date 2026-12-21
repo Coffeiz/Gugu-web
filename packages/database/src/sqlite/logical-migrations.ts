@@ -1,3 +1,4 @@
+import { sessionRevision, sessionTables } from '../migrations/0080_agent_sessions.js'
 import { createHash } from 'node:crypto'
 import type SQLite from 'better-sqlite3'
 import { logicalMigrations } from '../migrations/catalog.js'
@@ -12,8 +13,9 @@ export function migrateSqliteLogical(db: SQLite.Database, action: MigrationActio
   const plans = compileLogicalMigrations('sqlite', catalog)
   const definition = (name: string) => (db.prepare(
     'SELECT type, sql FROM main.sqlite_schema WHERE name=?').get(name) as { type: string; sql: string | null } | undefined)
+  let renamed = false
   const fingerprint = (migration: LogicalMigration) => {
-    const objects = [...(migration.tables ?? []), ...(migration.indexes ?? []), ...(migration.triggers ?? [])].map(definition)
+    const objects = [...(migration.tables ?? []), ...(migration.indexes ?? []), ...(migration.triggers ?? [])].map(name => definition(renamed ? sessionTables[name] ?? name : name))
     if (objects.some(object => !object?.sql))
       throw new DatabaseError('schema_upgrade_required', 'SQLite 逻辑迁移管理的对象不存在')
     return createHash('sha256').update(JSON.stringify(objects)).digest('hex')
@@ -40,6 +42,7 @@ export function migrateSqliteLogical(db: SQLite.Database, action: MigrationActio
     const applied = definition(ledger)
       ? db.prepare('SELECT id, checksum, definition_hash AS definitionHash FROM main.gugu_logical_migrations ORDER BY id').all() as { id: string; checksum: string; definitionHash: string }[]
       : []
+    renamed = applied.some(entry => entry.id === sessionRevision)
     for (const [index, entry] of applied.entries()) {
       const plan = plans[index]
       const priorAttachmentRevision = entry.id === '0074_desktop_chat_attachment_directory'
@@ -57,6 +60,7 @@ export function migrateSqliteLogical(db: SQLite.Database, action: MigrationActio
       if (migration.prerequisites?.some(name => !definition(name)))
         throw new DatabaseError('schema_upgrade_required', 'SQLite 逻辑迁移缺少依赖对象')
       for (const { sql, parameters } of migration.statements) db.prepare(sql).run(...parameters)
+      if (migration.id === sessionRevision) renamed = true
       for (const id of migration.refreshSqliteDefinitions ?? []) {
         const previous = plans.find(plan => plan.id === id && plan.id < migration.id)
         if (!previous) throw new DatabaseError('schema_upgrade_required', 'SQLite 迁移定义更新目标无效')

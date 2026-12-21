@@ -18,7 +18,7 @@ test('Telegram 试投递只向 owner Bot 的私聊或已验证群发送固定模
     queries.push({ sql, values })
     if (sql.includes('FROM user_bots')) return { rows: values[0] === owner
       ? [{ id: 4, app_id: '987654', app_secret: 'synthetic-envelope', owner_platform_user_id: '123456789' }] : [] }
-    if (sql.includes('FROM conversation_sessions'))
+    if (sql.includes('FROM agent_sessions'))
       return { rows: values[0] === owner && values[1] === '-1007002' && values[2] === '4' ? [{ id: 10 }] : [] }
     return { rows: [] }
   } }
@@ -52,7 +52,7 @@ test('Telegram 试投递只向 owner Bot 的私聊或已验证群发送固定模
   const reminder = await delivery({ ...plan, text, plainText: true })
   assert.equal(await reminder(), '已发送')
   assert.deepEqual(requests[2]?.body, { chat_id: '123456789', text })
-  assert.ok(queries.some(query => query.sql.includes('conversation_sessions') && query.values[1] === '-1007002'))
+  assert.ok(queries.some(query => query.sql.includes('agent_sessions') && query.values[1] === '-1007002'))
 })
 
 test('Telegram 试投递在 Bot 停用或平台关闭后不会调用外部服务', async () => {

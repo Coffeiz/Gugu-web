@@ -44,18 +44,18 @@ export function createImRunArtifactSender(options: {
     return { ...file, ext: file.ext.toLowerCase() }
   }
   async function attached(attachId: string, watermark: number): Promise<Metadata> {
-    const rows = (await options.pool.query<Record<string, unknown>>(`SELECT a.name,a.ext,a.mime,a.size,a.storage_key,a.extra,m.conversation_seq
-      FROM chat_attachments a JOIN conversation_messages m ON m.id=a.message_id JOIN conversation_sessions s ON s.id=m.session_id
+    const rows = (await options.pool.query<Record<string, unknown>>(`SELECT a.name,a.ext,a.mime,a.size,a.storage_key,a.extra,m.message_seq
+      FROM chat_attachments a JOIN agent_messages m ON m.id=a.message_id JOIN agent_sessions s ON s.id=m.session_id
       WHERE a.attach_id=$3 AND a.user_id=$1 AND s.user_id=$1 AND s.id=$2 AND a.state='attached'
-        AND m.conversation_seq<=$6 AND ((a.platform=$4 AND a.extra->>'im_ingress_scope'=$5)
+        AND m.message_seq<=$6 AND ((a.platform=$4 AND a.extra->>'im_ingress_scope'=$5)
           OR ($7::boolean AND a.kind='image' AND a.extra->>'generated_image_run_id'=$8))`,
     [identity.ownerId, identity.sessionId, attachId, scope.platform, scopeKey, watermark, imOwnerPrivate(actor), identity.runId])).rows
     const row = rows[0]
     if (rows.length !== 1 || !row || typeof row.storage_key !== 'string' || !isOwnedFilePath(identity.ownerId, row.storage_key)
       || !object(row.extra) || (row.extra.im_ingress_scope !== scopeKey
         && !(imOwnerPrivate(actor) && row.extra.generated_image_run_id === identity.runId))
-      || !Number.isSafeInteger(Number(row.conversation_seq))
-      || Number(row.conversation_seq) > watermark) throw new Rejected()
+      || !Number.isSafeInteger(Number(row.message_seq))
+      || Number(row.message_seq) > watermark) throw new Rejected()
     return { ...metadata(row.name, row.ext, row.mime, row.size), storageKey: row.storage_key }
   }
   async function bytes(handle: FileHandle, expected: Metadata, signal?: AbortSignal): Promise<Buffer> {

@@ -15,9 +15,9 @@ test('上下文概览限定 owner、保留时区日期、项目排序及个人�
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   const root = await mkdtemp(join(tmpdir(), 'gugu-path-overview-'))
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id int,user_id uuid); CREATE TABLE projects(id int,user_id uuid,name text,status text,priority text,start_date text,deadline text,done_at timestamptz,contact_name text,summary text,stages_json text,archived bool,deleted_at timestamptz,created_at timestamptz DEFAULT '2026-01-01T00:00:00Z'); CREATE TABLE calendar_events(id int,user_id uuid,date text,title text,deleted_at timestamptz); CREATE TABLE mind_nodes(id int,user_id uuid,kind text,title text,content_plain text,content_md text,captured_at timestamptz,deleted_at timestamptz)`)
+    await pool.query(`CREATE TABLE agent_sessions(id int,user_id uuid); CREATE TABLE projects(id int,user_id uuid,name text,status text,priority text,start_date text,deadline text,done_at timestamptz,contact_name text,summary text,stages_json text,archived bool,deleted_at timestamptz,created_at timestamptz DEFAULT '2026-01-01T00:00:00Z'); CREATE TABLE calendar_events(id int,user_id uuid,date text,title text,deleted_at timestamptz); CREATE TABLE mind_nodes(id int,user_id uuid,kind text,title text,content_plain text,content_md text,captured_at timestamptz,deleted_at timestamptz)`)
     const owner = randomUUID(), other = randomUUID()
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1),(2,$2)', [owner,other])
+    await pool.query('INSERT INTO agent_sessions VALUES (1,$1),(2,$2)', [owner,other])
     await pool.query(`INSERT INTO projects (id,user_id,name,status,priority,start_date,deadline,done_at,contact_name,summary,stages_json,archived,deleted_at) VALUES (1,$1,'甲','active','high',NULL,'2026-01-03',NULL,'小北','  项目  摘要  ','[{"done":true}]',false,NULL),(2,$2,'不应看到','active','high',NULL,NULL,NULL,NULL,NULL,'[]',false,NULL)`, [owner,other])
     const project = join(root, owner, '项目文件', '2026', '01', '甲 #1')
     await mkdir(join(project, '项目根'), { recursive: true })

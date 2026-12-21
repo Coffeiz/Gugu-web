@@ -110,13 +110,13 @@ it('桌面记忆工具读取桌面记忆文件并调用本地 Embedding 进行�
       await appendDesktopAgentTurn(tx, ownerId, created.id, '历史问题', '历史回复')
       return created
     })
-    await sql`UPDATE conversation_sessions SET execution_state='running' WHERE id=${session.id}`.execute(runtime.db)
+    await sql`UPDATE agent_sessions SET execution_state='running' WHERE id=${session.id}`.execute(runtime.db)
     await expect(clearSqliteAgentMemory(runtime.db, ownerId, disk)).rejects.toMatchObject({ code: 'busy' })
     expect(await disk.readTarget('memory')).toContain('coffee after lunch')
-    await sql`UPDATE conversation_sessions SET execution_state='idle' WHERE id=${session.id}`.execute(runtime.db)
+    await sql`UPDATE agent_sessions SET execution_state='idle' WHERE id=${session.id}`.execute(runtime.db)
     await clearSqliteAgentMemory(runtime.db, ownerId, disk)
-    const history = await sql<{ content: string }>`SELECT content FROM conversation_messages WHERE session_id=${session.id}
-      ORDER BY conversation_seq`.execute(runtime.db)
+    const history = await sql<{ content: string }>`SELECT content FROM agent_messages WHERE session_id=${session.id}
+      ORDER BY message_seq`.execute(runtime.db)
     expect(history.rows.map(row => row.content)).toEqual(['历史问题', '历史回复'])
     await expect(disk.readTarget('memory')).resolves.toBe('')
     await expect(disk.readMemoryVectors([userMemoryVectorChunkKey('## 记录长期记忆：早餐\ncoffee after lunch')]))

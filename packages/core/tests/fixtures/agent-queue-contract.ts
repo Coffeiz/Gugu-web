@@ -26,7 +26,7 @@ export function agentQueueContract(name: string, open: () => Promise<{ db: Kysel
       const storageOwner = dialect === 'sqlite' ? owner.replaceAll('-', '') : owner
       const payload = JSON.stringify([{ key: 8, text: '草稿', _claim_token: 'draft-secret', _claim_until: 200 }])
       const json = dialect === 'postgres' ? sql`${payload}::jsonb` : sql`${payload}`
-      await sql`UPDATE conversation_pending_queues SET items=${json} WHERE user_id=${storageOwner} AND queue_id='import-1'`.execute(db)
+      await sql`UPDATE agent_pending_queues SET items=${json} WHERE user_id=${storageOwner} AND queue_id='import-1'`.execute(db)
       const drafts = await queue.readImportedDrafts(owner)
       expect(drafts[0]?.items[0]?.claimed).toBe(true)
       expect(JSON.stringify(drafts)).not.toContain('draft-secret')
@@ -88,7 +88,7 @@ export function agentQueueContract(name: string, open: () => Promise<{ db: Kysel
       const steeringPayload = JSON.stringify(reserved.map(({ claimed, session_id, queue_id, ...item }, index) =>
         index === 1 ? { ...item, _steer_run_id: 'synthetic-run' } : item))
       const steeringJson = dialect === 'postgres' ? sql`${steeringPayload}::jsonb` : sql`${steeringPayload}`
-      await sql`UPDATE conversation_pending_queues SET items=${steeringJson} WHERE user_id=${storageOwner} AND queue_id='session-1'`.execute(db)
+      await sql`UPDATE agent_pending_queues SET items=${steeringJson} WHERE user_id=${storageOwner} AND queue_id='session-1'`.execute(db)
       expect((await queue.readQueue(owner, 'session-1'))!.items[1]).toMatchObject({ steering: true })
       await expect(edit(beforeSteer[1]!, String(reserved[1]!.text), '禁止覆盖引导')).rejects.toBeInstanceOf(QueueConflict)
       await expect(move(beforeSteer[0]!, beforeSteer[2]!, beforeSteer)).rejects.toBeInstanceOf(QueueConflict)

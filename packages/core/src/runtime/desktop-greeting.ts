@@ -37,8 +37,8 @@ export async function buildDesktopGreetingPrompt(db: Kysely<Database>, ownerId: 
       return { timeZone: result.timezone ?? timezone }
     },
     async 'greeting.last-seen'() {
-      const messages = await sql<{ created_at: string }>`SELECT m.created_at FROM conversation_messages m
-        JOIN conversation_sessions s ON s.id=m.session_id WHERE s.user_id=${owner}
+      const messages = await sql<{ created_at: string }>`SELECT m.created_at FROM agent_messages m
+        JOIN agent_sessions s ON s.id=m.session_id WHERE s.user_id=${owner}
         ORDER BY m.created_at DESC LIMIT 1`.execute(db)
       const lastMessageAt = new Date(messages.rows[0]?.created_at ?? '')
       return { lastMessageAt: Number.isFinite(lastMessageAt.getTime()) ? lastMessageAt : null }

@@ -532,40 +532,40 @@ it('事务迁移只归档当前用户的旧记录，冲突时保留数据库并�
   const db = new Kysely({ dialect: new SqliteDialect({ database: file }) })
   try {
     file.exec(`CREATE TABLE user_skills(id INTEGER PRIMARY KEY, owner_id TEXT, skill_id TEXT, name TEXT, description_short TEXT, description_long TEXT, category TEXT, related_tools TEXT, body TEXT, enabled INTEGER, managed_by TEXT, source TEXT);
-      CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY, user_id TEXT);
-      CREATE TABLE conversation_messages(id INTEGER PRIMARY KEY, session_id INTEGER, references_json TEXT);
+      CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY, user_id TEXT);
+      CREATE TABLE agent_messages(id INTEGER PRIMARY KEY, session_id INTEGER, references_json TEXT);
       CREATE TABLE mind_nodes(id INTEGER PRIMARY KEY, user_id TEXT, content_md TEXT, version INTEGER);
-      CREATE TABLE conversation_pending_queues(user_id TEXT, queue_id TEXT, items TEXT)`)
+      CREATE TABLE agent_pending_queues(user_id TEXT, queue_id TEXT, items TEXT)`)
     const insert = file.prepare('INSERT INTO user_skills(owner_id, skill_id, name, description_short, description_long, category, related_tools, body, enabled, managed_by, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     insert.run(owner.replaceAll('-', ''), 'U1', '第一项', '描述', null, 'personal', '[]', '正文一', 1, 'user', 'user')
     insert.run(owner.replaceAll('-', ''), 'U2', '第二项', '描述', null, 'personal', '[]', '正文二', 0, 'assistant', 'user')
     insert.run(other.replaceAll('-', ''), 'U1', '其他用户', '描述', null, 'personal', '[]', '其他正文', 1, 'user', 'user')
-    file.prepare('INSERT INTO conversation_sessions VALUES (?, ?)').run(1, owner.replaceAll('-', ''))
-    file.prepare('INSERT INTO conversation_sessions VALUES (?, ?)').run(2, other.replaceAll('-', ''))
+    file.prepare('INSERT INTO agent_sessions VALUES (?, ?)').run(1, owner.replaceAll('-', ''))
+    file.prepare('INSERT INTO agent_sessions VALUES (?, ?)').run(2, other.replaceAll('-', ''))
     const references = JSON.stringify([{ type: 'skill', id: 'U1', label: '第一项' }, { type: 'skill', id: 2, label: '第二项' }, { type: 'project', id: 1, label: '项目' }])
-    file.prepare('INSERT INTO conversation_messages VALUES (?, ?, ?)').run(1, 1, references)
-    file.prepare('INSERT INTO conversation_messages VALUES (?, ?, ?)').run(2, 2, references)
+    file.prepare('INSERT INTO agent_messages VALUES (?, ?, ?)').run(1, 1, references)
+    file.prepare('INSERT INTO agent_messages VALUES (?, ?, ?)').run(2, 2, references)
     const markdown = '😀 [[skill:1|第一项]] 和 [[skill:U2|第二项]]\n`[[skill:1|示例]]`\n```\n[[skill:2|代码]]\n```\n\\[[skill:1|转义]]'
     file.prepare('INSERT INTO mind_nodes VALUES (?, ?, ?, ?)').run(1, owner.replaceAll('-', ''), markdown, 3)
     file.prepare('INSERT INTO mind_nodes VALUES (?, ?, ?, ?)').run(2, other.replaceAll('-', ''), markdown, 3)
     const queue = JSON.stringify([{ key: 1, references: [{ type: 'skill', id: 'U2', label: '第二项' }], _claim_token: 'token' }])
-    file.prepare('INSERT INTO conversation_pending_queues VALUES (?, ?, ?)').run(owner.replaceAll('-', ''), 'draft', queue)
+    file.prepare('INSERT INTO agent_pending_queues VALUES (?, ?, ?)').run(owner.replaceAll('-', ''), 'draft', queue)
     await createUserSkillBundle(root, owner, 'u2', '---\nname: 冲突\ndescription: 保留\n---\n正文')
     const cutover = () => cutoverLegacySkillBundles({ db, backend: 'sqlite', dataRoot: root, ownerId: owner })
     await expect(cutover()).rejects.toMatchObject({ code: 'conflict' })
     expect(file.prepare('SELECT source FROM user_skills WHERE owner_id = ?').all(owner.replaceAll('-', ''))).toEqual([{ source: 'user' }, { source: 'user' }])
-    expect(file.prepare('SELECT references_json FROM conversation_messages WHERE id=1').get()).toEqual({ references_json: references })
+    expect(file.prepare('SELECT references_json FROM agent_messages WHERE id=1').get()).toEqual({ references_json: references })
     await expect(readFile(join(root, owner, '.agent', 'skills', 'user', 'u1', 'SKILL.md'))).rejects.toMatchObject({ code: 'ENOENT' })
     await rm(join(root, owner, '.agent', 'skills', 'user', 'u2'), { recursive: true })
     expect(await cutover()).toEqual([{ slug: 'u1', enabled: true, created: true }, { slug: 'u2', enabled: false, created: true }])
     expect(file.prepare('SELECT source FROM user_skills WHERE owner_id = ?').all(owner.replaceAll('-', ''))).toEqual([{ source: 'migrated' }, { source: 'migrated' }])
     expect(file.prepare('SELECT source FROM user_skills WHERE owner_id = ?').get(other.replaceAll('-', ''))).toEqual({ source: 'user' })
-    const message = file.prepare('SELECT references_json FROM conversation_messages WHERE id=1').get() as { references_json: string }
+    const message = file.prepare('SELECT references_json FROM agent_messages WHERE id=1').get() as { references_json: string }
     expect(JSON.parse(message.references_json)).toEqual([{ type: 'skill', id: 'u1', label: '第一项' }, { type: 'skill', id: 'u2', label: '第二项' }, { type: 'project', id: 1, label: '项目' }])
-    expect(file.prepare('SELECT references_json FROM conversation_messages WHERE id=2').get()).toEqual({ references_json: references })
+    expect(file.prepare('SELECT references_json FROM agent_messages WHERE id=2').get()).toEqual({ references_json: references })
     expect(file.prepare('SELECT content_md,version FROM mind_nodes WHERE id=1').get()).toEqual({ content_md: markdown.replace('[[skill:1|第一项]]', '[[skill:u1|第一项]]').replace('[[skill:U2|第二项]]', '[[skill:u2|第二项]]'), version: 4 })
     expect(file.prepare('SELECT content_md,version FROM mind_nodes WHERE id=2').get()).toEqual({ content_md: markdown, version: 3 })
-    const pending = file.prepare('SELECT items FROM conversation_pending_queues').get() as { items: string }
+    const pending = file.prepare('SELECT items FROM agent_pending_queues').get() as { items: string }
     expect(JSON.parse(pending.items)).toEqual([{ key: 1, references: [{ type: 'skill', id: 'u2', label: '第二项' }], _claim_token: 'token' }])
     expect((await readUserSkillBundle(root, owner, 'u2')).body).toBe('正文二')
     expect(await cutover()).toEqual([])
@@ -735,26 +735,26 @@ it('迁移提交失败后保留旧记录，已写文件可用于再次尝试', a
   try {
     file.exec(`CREATE TABLE user_skills(id INTEGER PRIMARY KEY, owner_id TEXT, skill_id TEXT, name TEXT, description_short TEXT, description_long TEXT,
       category TEXT, related_tools TEXT, body TEXT, enabled INTEGER, managed_by TEXT, source TEXT);
-      CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY, user_id TEXT);
-      CREATE TABLE conversation_messages(id INTEGER PRIMARY KEY, session_id INTEGER, references_json TEXT);
+      CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY, user_id TEXT);
+      CREATE TABLE agent_messages(id INTEGER PRIMARY KEY, session_id INTEGER, references_json TEXT);
       CREATE TABLE mind_nodes(id INTEGER PRIMARY KEY, user_id TEXT, content_md TEXT, version INTEGER);
-      CREATE TABLE conversation_pending_queues(user_id TEXT, queue_id TEXT, items TEXT);
+      CREATE TABLE agent_pending_queues(user_id TEXT, queue_id TEXT, items TEXT);
       CREATE TRIGGER reject_skill_archive BEFORE UPDATE OF source ON user_skills
       WHEN NEW.source='migrated' BEGIN SELECT RAISE(ABORT, '合成数据库错误'); END;`)
     file.prepare('INSERT INTO user_skills(owner_id,skill_id,name,description_short,description_long,category,related_tools,body,enabled,managed_by,source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(owner.replaceAll('-', ''), 'U1', '示例', '描述', null, 'personal', '[]', '原正文', 1, 'user', 'user')
-    file.prepare('INSERT INTO conversation_sessions VALUES (?, ?)').run(1, owner.replaceAll('-', ''))
+    file.prepare('INSERT INTO agent_sessions VALUES (?, ?)').run(1, owner.replaceAll('-', ''))
     const references = JSON.stringify([{ type: 'skill', id: 'U1', label: '示例' }])
-    file.prepare('INSERT INTO conversation_messages VALUES (?, ?, ?)').run(1, 1, references)
+    file.prepare('INSERT INTO agent_messages VALUES (?, ?, ?)').run(1, 1, references)
     const cutover = () => cutoverLegacySkillBundles({ db, backend: 'sqlite', dataRoot: root, ownerId: owner })
     await expect(cutover()).rejects.toThrow('合成数据库错误')
     expect(file.prepare('SELECT source FROM user_skills').get()).toEqual({ source: 'user' })
-    expect(file.prepare('SELECT references_json FROM conversation_messages').get()).toEqual({ references_json: references })
+    expect(file.prepare('SELECT references_json FROM agent_messages').get()).toEqual({ references_json: references })
     expect((await readUserSkillBundle(root, owner, 'u1')).body).toBe('原正文')
     file.exec('DROP TRIGGER reject_skill_archive')
     expect(await cutover()).toEqual([{ slug: 'u1', enabled: true, created: false }])
     expect(file.prepare('SELECT source FROM user_skills').get()).toEqual({ source: 'migrated' })
-    const message = file.prepare('SELECT references_json FROM conversation_messages').get() as { references_json: string }
+    const message = file.prepare('SELECT references_json FROM agent_messages').get() as { references_json: string }
     expect(JSON.parse(message.references_json)[0].id).toBe('u1')
   } finally { await db.destroy(); await rm(root, { recursive: true, force: true }) }
 })

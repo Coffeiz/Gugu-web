@@ -18,7 +18,7 @@ export async function readDesktopAgentUsage(db: Kysely<Database>, databasePath: 
     nonce: Uint8Array; payload: Uint8Array; created_at: string }>`
     SELECT a.session_id,a.run_id,e.sequence,e.event_id,e.nonce,e.payload,m.created_at
     FROM agent_run_admissions a
-    JOIN conversation_messages m ON m.id=a.user_message_id
+    JOIN agent_messages m ON m.id=a.user_message_id
     JOIN agent_run_checkpoints c ON c.user_id=a.user_id AND c.session_id=a.session_id AND c.run_id=a.run_id
     JOIN agent_run_events e ON e.user_id=c.user_id AND e.session_id=c.session_id
       AND e.run_id=c.run_id AND e.sequence=c.sequence

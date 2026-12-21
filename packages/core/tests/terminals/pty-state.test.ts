@@ -17,8 +17,8 @@ function setup() {
   ); INSERT INTO terminal_sessions VALUES
     ('term-open','${owner.replaceAll('-', '')}',71,41,'interactive-pty','idle',NULL,NULL,NULL,NULL,'2026-11-01T00:00:00+00:00',NULL),
     ('term-closed','${owner.replaceAll('-', '')}',71,41,'interactive-pty','terminated',NULL,NULL,NULL,NULL,'2026-11-01T00:00:00+00:00','2026-11-01T00:00:00+00:00');
-  CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
-  INSERT INTO conversation_sessions VALUES(71,'${owner.replaceAll('-', '')}');
+  CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
+  INSERT INTO agent_sessions VALUES(71,'${owner.replaceAll('-', '')}');
   CREATE TABLE workspaces(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL,enabled INTEGER NOT NULL);
   INSERT INTO workspaces VALUES(41,'${owner.replaceAll('-', '')}',1);`)
   return { native, db }

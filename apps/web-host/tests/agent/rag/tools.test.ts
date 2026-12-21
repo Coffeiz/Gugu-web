@@ -46,14 +46,14 @@ test('Web RAG 组合端口经真实注册器同时接通 conversation 与 owner 
     const ownerId = opened.ownerId
     const ownerKey = ownerId.replaceAll('-', '')
     const fixtureDb = runtime.db as unknown as {
-      insertInto(table: 'conversation_sessions' | 'conversation_messages'): {
+      insertInto(table: 'agent_sessions' | 'agent_messages'): {
         values(rows: Record<string, unknown> | Record<string, unknown>[]): { execute(): Promise<unknown> }
       }
     }
-    await fixtureDb.insertInto('conversation_sessions').values({ id: 71, user_id: ownerKey, title: '发布计划', title_locked: 0,
+    await fixtureDb.insertInto('agent_sessions').values({ id: 71, user_id: ownerKey, title: '发布计划', title_locked: 0,
       summary: '周五版本发布', source: 'web', chat_type: null, context_epoch: 0, baseline_message_seq: 0,
       created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T03:04:00Z' }).execute()
-    await fixtureDb.insertInto('conversation_messages').values({ session_id: 71, conversation_seq: 1, role: 'user',
+    await fixtureDb.insertInto('agent_messages').values({ session_id: 71, message_seq: 1, role: 'user',
       content: '周五完成部署复盘。', created_at: '2026-01-02T03:00:00Z' }).execute()
 
     const memoryDirectory = join(storageRoot, ownerId, '.agent', 'rag', 'memory')
@@ -74,16 +74,16 @@ test('Web RAG 组合端口经真实注册器同时接通 conversation 与 owner 
       async snapshot(identity) { assert.equal(identity.ownerId, ownerId); return { revision: 'snapshot-v1', text: '' } },
     })
     const registry = createAgentToolRegistry({ core: runtime, ...ragPorts,
-      authorize: async (identity, name) => identity.ownerId === ownerId && ['search_conversations', 'search_memory'].includes(name) })
+      authorize: async (identity, name) => identity.ownerId === ownerId && ['session_search', 'search_memory'].includes(name) })
     const identity = { ownerId, sessionId: '71', runId: 'web-rag-test' }
     const scope = { identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('RAG 只读工具不得调用执行后端') } }
 
     const definitions = await registry.capabilities(identity)
-    assert.deepEqual(definitions.filter(item => ['search_conversations', 'search_memory'].includes(item.name)).map(item => item.name).sort(),
-      ['search_conversations', 'search_memory'])
+    assert.deepEqual(definitions.filter(item => ['session_search', 'search_memory'].includes(item.name)).map(item => item.name).sort(),
+      ['search_memory', 'session_search'])
 
-    const conversation = await registry.tools.dispatch({ id: 'conversation', name: 'search_conversations', input: { query: '部署' } }, scope)
+    const conversation = await registry.tools.dispatch({ id: 'conversation', name: 'session_search', input: { query: '部署' } }, scope)
     assert.ok(conversation.kind === 'completed' && conversation.successful)
     assert.match(JSON.stringify(conversation), /周五完成部署复盘/u)
 
@@ -311,7 +311,7 @@ test('Web RAG Run 配置只公开只读工具并在每次授权时复验 Postgre
   const configuration = await authorization.configuration(identity, signal)
   assert.deepEqual(configuration.identity, { ownerId: identity.ownerId, workspaceId: null,
     subject: { kind: 'session', id: identity.sessionId } })
-  assert.deepEqual(configuration.toolNames, ['search_conversations', 'search_memory', 'use_skill', 'list_skills', 'list_contacts', 'list_projects', 'search_tools'])
+  assert.deepEqual(configuration.toolNames, ['session_search', 'search_memory', 'use_skill', 'list_skills', 'list_contacts', 'list_projects', 'search_tools'])
   assert.equal(configuration.toolNames.includes('ask_user'), false, '没有交互激活装配时不得暴露 ask_user')
   assert.equal(await authorization.authorize(identity, 'get_project', signal), false)
   assert.equal(await authorization.authorize(identity, 'create_project', signal), false)
@@ -320,7 +320,7 @@ test('Web RAG Run 配置只公开只读工具并在每次授权时复验 Postgre
   assert.equal(await authorization.authorize(identity, 'list_scheduled_tasks', signal), false)
   assert.equal(await authorization.authorize(identity, 'restore_file', signal), false)
   assert.equal(await authorization.authorize(identity, 'restore_folder', signal), false)
-  assert.equal(await authorization.authorize(identity, 'read_conversation', signal), false)
+  assert.equal(await authorization.authorize(identity, 'session_read', signal), false)
   assert.equal(await authorization.authorize(identity, 'get_current_time', signal), false)
   assert.equal(await authorization.authorize(identity, 'list_events', signal), false)
   assert.equal(await authorization.authorize(identity, 'get_upcoming', signal), false)
@@ -335,12 +335,12 @@ test('Web RAG Run 配置只公开只读工具并在每次授权时复验 Postgre
   isActive = true
   const conversationRead = createWebAgentRagRunAuthorization({ async query() {
     return { rowCount: isActive ? 1 : 0, rows: [] }
-  } } as never, lease, { enabledSessionHistoryRead: true })
-  assert.ok((await conversationRead.configuration(identity, signal)).toolNames.includes('read_conversation'))
-  assert.equal(await conversationRead.authorize(identity, 'read_conversation', signal), true)
-  assert.equal(await conversationRead.authorize({ ...identity, ownerId: 'other-owner' }, 'read_conversation', signal), false)
+  } } as never, lease, { enabledSessions: true })
+  assert.ok((await conversationRead.configuration(identity, signal)).toolNames.includes('session_read'))
+  assert.equal(await conversationRead.authorize(identity, 'session_read', signal), true)
+  assert.equal(await conversationRead.authorize({ ...identity, ownerId: 'other-owner' }, 'session_read', signal), false)
   assert.equal(configuration.source, 'web')
-  assert.equal(await authorization.authorize(identity, 'search_conversations', signal), true)
+  assert.equal(await authorization.authorize(identity, 'session_search', signal), true)
   assert.equal(await authorization.authorize(identity, 'delete_project', signal), false)
   assert.equal(await authorization.authorize({ ...identity, ownerId: 'other-owner' }, 'search_memory', signal), false)
   isActive = false
@@ -501,7 +501,7 @@ test('Web Agent 按 Host 显式启用知识/日历/画布工具，并对其每�
   assert.equal((await withoutMindReads.configuration(identity, signal)).toolNames.includes('update_workspace'), false)
   assert.equal(await withoutMindReads.authorize(identity, 'note_get', signal), false)
   assert.deepEqual((await authorization.configuration(identity, signal)).toolNames,
-    ['search_conversations', 'search_memory', 'use_skill', 'list_skills', 'list_contacts', 'list_projects', 'search_tools', 'read_knowledge', 'save_knowledge', 'update_knowledge', 'list_events', 'get_upcoming', 'get_project', 'create_project', 'update_project', 'set_color', 'archive_project', 'add_stage', 'remove_stage', 'rename_stage', 'set_stages', 'update_stage', 'list_scheduled_tasks', 'list_workspaces', 'get_workspace', 'update_workspace', 'create_workspace', 'set_project_workspace', 'undo_last_action', 'restore_file', 'restore_folder', 'canvas_list', 'canvas_get', 'canvas_search', 'canvas_focus_node', 'canvas_search_placeable', 'canvas_create', 'canvas_create_note', 'canvas_add_node', 'canvas_update_node', 'canvas_remove_node', 'canvas_update_note', 'canvas_update_anchor', 'canvas_connect', 'note_search', 'note_get', 'note_delete', 'note_restore', 'note_undo', 'create_event', 'canvas_batch'])
+    ['session_search', 'search_memory', 'use_skill', 'list_skills', 'list_contacts', 'list_projects', 'search_tools', 'read_knowledge', 'save_knowledge', 'update_knowledge', 'list_events', 'get_upcoming', 'get_project', 'create_project', 'update_project', 'set_color', 'archive_project', 'add_stage', 'remove_stage', 'rename_stage', 'set_stages', 'update_stage', 'list_scheduled_tasks', 'list_workspaces', 'get_workspace', 'update_workspace', 'create_workspace', 'set_project_workspace', 'undo_last_action', 'restore_file', 'restore_folder', 'canvas_list', 'canvas_get', 'canvas_search', 'canvas_focus_node', 'canvas_search_placeable', 'canvas_create', 'canvas_create_note', 'canvas_add_node', 'canvas_update_node', 'canvas_remove_node', 'canvas_update_note', 'canvas_update_anchor', 'canvas_connect', 'note_search', 'note_get', 'note_delete', 'note_restore', 'note_undo', 'create_event', 'canvas_batch'])
   assert.equal(await authorization.authorize(identity, 'read_knowledge', signal), true)
   assert.equal(await authorization.authorize(identity, 'save_knowledge', signal), true)
   assert.equal(await authorization.authorize(identity, 'update_knowledge', signal), true)
@@ -681,7 +681,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       core: runtime, pool: pool as never, storageRoot: join(directory, 'storage'), lease,
       selection: { contextPolicy: { loadOwnerContext: true, memoryEnabled: true }, contextScopeKey: lease.input.accessVersion, modelIdentity: 'synthetic-model' },
       enabled: async () => true,
-      enabledSessionHistoryRead: true,
+      enabledSessions: true,
       enabledTime: true,
       enabledCalendarRead: true,
       enabledUpcoming: true,
@@ -700,10 +700,10 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
         validate: (data: unknown) => ({ success: true as const, data }),
         async execute() { return { kind: 'completed' as const, successful: true, mutated: false, value: [] } },
       })),
-      sessionHistory: { async read(candidate, sessionId) {
+      sessions: { async list() { return [] }, async read(candidate, { session_id: sessionId }) {
         assert.equal(candidate.ownerId, identity.ownerId)
         assert.equal(sessionId, 71)
-        return { session_id: 71, title: '合成历史', source: 'web', messages: [{ role: '你', content: 'owner 正文' }] }
+        return { session_id: 71, title: '合成历史', source: 'web', execution_phase: 'idle', has_more: false, messages: [{ message_id: 1, seq: 1, created_at: '', role: 'user', content: 'owner 正文' }] }
       } },
       time: { now: () => new Date('2026-01-02T04:05:06Z'), async timezone(candidate) {
         assert.equal(candidate.ownerId, identity.ownerId)
@@ -728,7 +728,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       ).agent(candidate.ownerId, signal) },
     })
     const configuration = await withHistory.configuration(identity, new AbortController().signal)
-    assert.ok(configuration.toolNames.includes('read_conversation'))
+    assert.ok(configuration.toolNames.includes('session_read'))
     assert.ok(configuration.toolNames.includes('get_current_time'))
     assert.ok(configuration.toolNames.includes('list_contacts'))
     assert.ok(configuration.toolNames.includes('list_projects'))
@@ -745,7 +745,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
     assert.ok(configuration.toolNames.includes('get_project'))
     assert.ok(configuration.toolNames.includes('list_scheduled_tasks'))
     const definitions = await withHistory.toolRegistry.capabilities(identity)
-    assert.ok(definitions.some(tool => tool.name === 'read_conversation'))
+    assert.ok(definitions.some(tool => tool.name === 'session_read'))
     assert.ok(definitions.some(tool => tool.name === 'get_current_time'))
     assert.ok(definitions.some(tool => tool.name === 'list_contacts'))
     assert.ok(definitions.some(tool => tool.name === 'list_projects'))
@@ -778,12 +778,12 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
     leaseActive = true
     assert.ok(definitions.some(tool => tool.name === 'get_project'))
     assert.ok(definitions.some(tool => tool.name === 'list_scheduled_tasks'))
-    const result = await withHistory.toolRegistry.tools.dispatch({ id: 'read', name: 'read_conversation', input: { session_id: 71 } }, {
+    const result = await withHistory.toolRegistry.tools.dispatch({ id: 'read', name: 'session_read', input: { session_id: 71 } }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('历史读取不能调用执行后端') },
     })
     assert.deepEqual(result, { kind: 'completed', successful: true, mutated: false,
-      value: { session_id: 71, title: '合成历史', source: 'web', messages: [{ role: '你', content: 'owner 正文' }] } })
+      value: { session_id: 71, title: '合成历史', source: 'web', execution_phase: 'idle', has_more: false, messages: [{ message_id: 1, seq: 1, created_at: '', role: 'user', content: 'owner 正文' }] } })
     const time = await withHistory.toolRegistry.tools.dispatch({ id: 'time', name: 'get_current_time', input: { timezone: 'UTC' } }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('时钟工具不能调用执行后端') },
@@ -1031,29 +1031,29 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
     const ownerId = opened.ownerId
     const ownerKey = ownerId.replaceAll('-', '')
     const fixtureDb = runtime.db as unknown as {
-      insertInto(table: 'conversation_sessions' | 'conversation_messages'): {
+      insertInto(table: 'agent_sessions' | 'agent_messages'): {
         values(row: Record<string, unknown>): { execute(): Promise<unknown> }
       }
     }
     const identity = { ownerId, sessionId: '31', runId: 'run-memory' }
     const lease = { identity, token: 'synthetic-lease', fence: 1, mode: 'start' as const, cancelRequested: false,
       input: { userMessageId: 4, locale: 'zh-CN' as const, origin: null, accessVersion: 'b'.repeat(64), v: 2 as const, source: 'web' as const } }
-    await fixtureDb.insertInto('conversation_sessions').values({ id: 31, user_id: ownerKey, title: '合成会话', title_locked: 0,
+    await fixtureDb.insertInto('agent_sessions').values({ id: 31, user_id: ownerKey, title: '合成会话', title_locked: 0,
       summary: '', source: 'web', chat_type: null, context_epoch: 2, baseline_message_seq: 0,
       created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }).execute()
-    await fixtureDb.insertInto('conversation_messages').values({ session_id: 31, conversation_seq: 1, role: 'user',
+    await fixtureDb.insertInto('agent_messages').values({ session_id: 31, message_seq: 1, role: 'user',
       content: '生产注册器会话召回', created_at: '2026-01-01T00:00:00Z' }).execute()
     const row = { active_run_id: identity.runId, context_epoch: 2, session_context: {
       rag_revision: 'snapshot-r2', snapshot_context: '本轮已经注入的记忆内容' } }
     const pool = { async query(_sql: string, values?: unknown[]) {
       assert.deepEqual(values, [ownerId, identity.sessionId, identity.runId])
-      if (_sql.includes('SELECT active_run_id FROM conversation_sessions'))
+      if (_sql.includes('SELECT active_run_id FROM agent_sessions'))
         return { rows: row.active_run_id === identity.runId ? [{ active_run_id: row.active_run_id }] : [] }
       return { rows: [row] }
     } }
     const preparation = { async configuration(input: typeof identity) {
       assert.deepEqual(input, identity)
-      return { identity: { ownerId, subject: { kind: 'session' as const, id: identity.sessionId }, workspaceId: null }, source: 'web', toolNames: ['search_memory', 'search_conversations', 'read_conversation'] }
+      return { identity: { ownerId, subject: { kind: 'session' as const, id: identity.sessionId }, workspaceId: null }, source: 'web', toolNames: ['search_memory', 'session_search', 'session_read'] }
     } }
     const leaseBoundPorts = createWebAgentProductionRagToolPorts({
       core: runtime,
@@ -1063,8 +1063,8 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
       registry: { async capabilities() { return [{ name: 'search_memory' }] as never } },
       preparation,
     })
-    await assert.rejects(leaseBoundPorts.sessionSearch.recent(
-      { ...identity, ownerId: randomUUID() }, 5, new AbortController().signal,
+    await assert.rejects(leaseBoundPorts.sessionSearch.search(
+      { ...identity, ownerId: randomUUID() }, ['合成'], 'OR', 5, new AbortController().signal,
     ), /运行身份不匹配/u)
     await mkdir(join(storageRoot, ownerId, '.agent', 'memories'), { recursive: true })
     await writeFile(join(storageRoot, ownerId, '.agent', 'memories', 'memory_vec.json'), JSON.stringify({
@@ -1073,12 +1073,12 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
     let embeddingCalls = 0
     const registry = createWebAgentProductionToolRegistry({ core: runtime, pool: pool as never, storageRoot, lease,
       preparation,
-      sessionHistory: { async read(candidate, sessionId, limit, signal) {
+      sessions: { async list() { return [] }, async read(candidate, { session_id: sessionId, limit }, signal) {
         signal.throwIfAborted()
         assert.equal(candidate.ownerId, ownerId)
         assert.equal(sessionId, 71)
-        assert.equal(limit, 40)
-        return { session_id: 71, title: '目标对话', source: 'web', messages: [{ role: '你', content: '合成历史正文' }] }
+        assert.equal(limit, 20)
+        return { session_id: 71, title: '目标对话', source: 'web', execution_phase: 'idle', has_more: false, messages: [{ message_id: 1, seq: 1, created_at: '', role: 'user', content: '合成历史正文' }] }
       } },
       embedding: {
         async resolve(owner) {
@@ -1096,7 +1096,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
           } }
         },
       },
-      authorize: async (input, name) => input.ownerId === ownerId && ['search_memory', 'search_conversations', 'read_conversation'].includes(name) })
+      authorize: async (input, name) => input.ownerId === ownerId && ['search_memory', 'session_search', 'session_read'].includes(name) })
 
     const webRunTools = createWebAgentToolPorts(lease, registry, {
       configuration: preparation.configuration,
@@ -1115,9 +1115,9 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
       execute: async () => { throw new Error('memory 查询不得调用执行后端') } }
     const discovered = await webRunTools.preparation.discover({
       identity: { ownerId, subject: { kind: 'session', id: identity.sessionId }, workspaceId: null },
-      toolNames: ['search_conversations', 'search_memory', 'read_conversation', 'read_knowledge'],
+      toolNames: ['session_search', 'search_memory', 'session_read', 'read_knowledge'],
     }, scope.signal)
-    assert.deepEqual(discovered.map(tool => tool.name).sort(), ['read_conversation', 'search_conversations', 'search_memory'])
+    assert.deepEqual(discovered.map(tool => tool.name).sort(), ['search_memory', 'session_read', 'session_search'])
     const composed = createMcpAgentToolPorts({
       base: registry,
       async directory(owner) {
@@ -1149,12 +1149,12 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
     ] }), 'utf8')
 
     const definitions = await composed.capabilities(identity)
-    assert.ok(definitions.some(item => item.name === 'search_conversations'))
+    assert.ok(definitions.some(item => item.name === 'session_search'))
     assert.ok(definitions.some(item => item.name === 'mcp_lookup'))
-    const conversationResult = await webRunTools.tools.dispatch({ id: 'conversation-run', name: 'search_conversations', input: { query: '会话召回' } }, scope)
+    const conversationResult = await webRunTools.tools.dispatch({ id: 'conversation-run', name: 'session_search', input: { query: '会话召回' } }, scope)
     assert.ok(conversationResult.kind === 'completed' && conversationResult.successful, JSON.stringify(conversationResult))
     assert.match(JSON.stringify(conversationResult), /生产注册器会话召回/u)
-    const historyResult = await webRunTools.tools.dispatch({ id: 'history-run', name: 'read_conversation', input: { session_id: 71 } }, scope)
+    const historyResult = await webRunTools.tools.dispatch({ id: 'history-run', name: 'session_read', input: { session_id: 71 } }, scope)
     assert.ok(historyResult.kind === 'completed' && historyResult.successful, JSON.stringify(historyResult))
     assert.match(JSON.stringify(historyResult), /合成历史正文/u)
     const mcpResult = await composed.tools.dispatch({ id: 'mcp-run', name: 'mcp_lookup', input: { query: '杭州' } }, scope)
@@ -1288,7 +1288,7 @@ test('Web 自动 RAG 从正式索引召回 owner 内容并排除历史已注入�
 
     const block = (first.tail[0]!.content as import('@gugu/core/agent').Json[])[0]!
     const second = await buildRunRagContext({ ...input, history: [{
-      ownerId, sessionId: identity.sessionId, id: '3', conversationSeq: 3, role: 'user', content: [],
+      ownerId, sessionId: identity.sessionId, id: '3', messageSeq: 3, role: 'user', content: [],
       contentJson: [block],
     }] }, preparation, new AbortController().signal)
     assert.equal(second.injected, false)
@@ -1351,14 +1351,14 @@ test('生产 Run RAG 组合让自动注入与检索工具共享 lease 和可信�
     const lease = { identity, token: 'synthetic-lease', fence: 1, mode: 'start' as const, cancelRequested: false,
       input: { userMessageId: 6, locale: 'zh-CN' as const, origin: null, accessVersion: 'd'.repeat(64), v: 2 as const, source: 'web' as const } }
     const fixtureDb = runtime.db as unknown as {
-      insertInto(table: 'conversation_sessions' | 'conversation_messages'): {
+      insertInto(table: 'agent_sessions' | 'agent_messages'): {
         values(row: Record<string, unknown>): { execute(): Promise<unknown> }
       }
     }
-    await fixtureDb.insertInto('conversation_sessions').values({ id: 91, user_id: ownerId.replaceAll('-', ''), title: '共享 RAG', title_locked: 0,
+    await fixtureDb.insertInto('agent_sessions').values({ id: 91, user_id: ownerId.replaceAll('-', ''), title: '共享 RAG', title_locked: 0,
       summary: '', source: 'web', chat_type: null, context_epoch: 3, baseline_message_seq: 0,
       created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }).execute()
-    await fixtureDb.insertInto('conversation_messages').values({ session_id: 91, conversation_seq: 1, role: 'user',
+    await fixtureDb.insertInto('agent_messages').values({ session_id: 91, message_seq: 1, role: 'user',
       content: '共享 lease 会话检索', created_at: '2026-01-01T00:00:00Z' }).execute()
     const writer = createSqlRagPersistentIndexWriter(runtime.db, runtime.backend)
     await writer.replaceSource(ownerId, 'memory', [{ id: 'memory:profile:0', source_id: 'profile', source_type: 'memory',
@@ -1376,7 +1376,7 @@ test('生产 Run RAG 组合让自动注入与检索工具共享 lease 和可信�
       if (!active) return { rows: [], rowCount: 0 }
       if (sql.includes('SELECT active_run_id,context_epoch,session_context'))
         return { rows: [{ active_run_id: identity.runId, context_epoch: 3, session_context: { rag_revision: 'r3', snapshot_context: '' } }], rowCount: 1 }
-      if (sql.includes('SELECT active_run_id FROM conversation_sessions'))
+      if (sql.includes('SELECT active_run_id FROM agent_sessions'))
         return { rows: [{ active_run_id: identity.runId }], rowCount: 1 }
       return { rows: [{}], rowCount: 1 }
     } }
@@ -1384,7 +1384,7 @@ test('生产 Run RAG 组合让自动注入与检索工具共享 lease 和可信�
       lease, selection: { modelIdentity: 'synthetic-model', contextScopeKey: lease.input.accessVersion,
         contextPolicy: { loadOwnerContext: true, memoryEnabled: true } }, enabled: () => true })
     const definitions = await ports.toolRegistry.capabilities(identity)
-    assert.ok(definitions.some(item => item.name === 'search_conversations'))
+    assert.ok(definitions.some(item => item.name === 'session_search'))
     assert.ok(definitions.some(item => item.name === 'search_memory'))
     const restricted = createAuthorizedWebAgentProductionRagRunPorts({ core: runtime, pool: pool as never, storageRoot: directory,
       lease, selection: { modelIdentity: 'synthetic-model', contextScopeKey: lease.input.accessVersion,

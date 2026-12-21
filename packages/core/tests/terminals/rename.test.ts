@@ -17,8 +17,8 @@ function setup(sessionExists = true) {
     network_profile TEXT NOT NULL,last_sequence INTEGER NOT NULL,output_chars INTEGER NOT NULL,
     pty_pid INTEGER,pty_sandbox_id TEXT,pty_cols INTEGER,pty_rows INTEGER,
     created_at TEXT NOT NULL,updated_at TEXT NOT NULL,closed_at TEXT
-  ); CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);`)
-  if (sessionExists) native.prepare('INSERT INTO conversation_sessions VALUES(?,?)').run(71, owner.replaceAll('-', ''))
+  ); CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);`)
+  if (sessionExists) native.prepare('INSERT INTO agent_sessions VALUES(?,?)').run(71, owner.replaceAll('-', ''))
   native.prepare('INSERT INTO terminal_sessions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
     'term-owned', owner.replaceAll('-', ''), 71, null, null, '原名', 'user', 'interactive-pty', 'idle', 'sandbox', 'none', 0, 0, null, null, null, null,
     '2026-11-17T00:00:00.000Z', '2026-11-17T00:00:00.000Z', null,

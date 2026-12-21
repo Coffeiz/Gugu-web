@@ -65,20 +65,20 @@ test('凭据交互深链仅回显所属会话，不回显敏感字段；过期�
   try {
     await pool.query(`
       CREATE TABLE users (id uuid PRIMARY KEY);
-      CREATE TABLE conversation_sessions (id serial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id));
+      CREATE TABLE agent_sessions (id serial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id));
       CREATE TABLE interaction_prompts (
         id serial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id),
-        session_id integer NOT NULL REFERENCES conversation_sessions(id),
+        session_id integer NOT NULL REFERENCES agent_sessions(id),
         schema_json jsonb, status text NOT NULL, expires_at timestamptz NOT NULL
       );
     `)
     const owner = randomUUID(), other = randomUUID()
     await pool.query('INSERT INTO users (id) VALUES ($1), ($2)', [owner, other])
     const { rows: [ownSession] } = await pool.query<{ id: number }>(
-      'INSERT INTO conversation_sessions (user_id) VALUES ($1) RETURNING id', [owner],
+      'INSERT INTO agent_sessions (user_id) VALUES ($1) RETURNING id', [owner],
     )
     const { rows: [foreignSession] } = await pool.query<{ id: number }>(
-      'INSERT INTO conversation_sessions (user_id) VALUES ($1) RETURNING id', [other],
+      'INSERT INTO agent_sessions (user_id) VALUES ($1) RETURNING id', [other],
     )
     const secretSchema = {
       secret_fields: [{ name: 'api_key', label: '服务密钥' }],

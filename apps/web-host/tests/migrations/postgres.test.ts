@@ -1,3 +1,4 @@
+import { postgresMigrations } from '../../../../packages/database/src/postgres/migrate.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
@@ -36,20 +37,16 @@ test('空库统一迁移只读检查、整体回滚、串行落库并拒绝结�
     assert.equal(await checkPostgresBaseline(pool), 'applied')
     const modelColumns = await pool.query(`SELECT table_name, data_type, is_nullable
       FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='model_id'
-      AND table_name IN ('conversation_sessions','scheduled_tasks') ORDER BY table_name`)
+      AND table_name IN ('agent_sessions','scheduled_tasks') ORDER BY table_name`)
     assert.deepEqual(modelColumns.rows, [
-      { table_name: 'conversation_sessions', data_type: 'text', is_nullable: 'YES' },
+      { table_name: 'agent_sessions', data_type: 'text', is_nullable: 'YES' },
       { table_name: 'scheduled_tasks', data_type: 'text', is_nullable: 'YES' },
     ])
-    await pool.query('ALTER TABLE conversation_sessions DROP COLUMN model_id')
+    await pool.query('ALTER TABLE agent_sessions DROP COLUMN model_id')
     await assert.rejects(migratePostgres(pool, 'check'), { code: 'incompatible', revision: '0000_baseline' })
-    // 回退 0072 及之后的账本时同步移除它们在基线表上新增的列与自建表，保持账本与结构一致。
-    await pool.query(`ALTER TABLE scheduled_tasks DROP COLUMN model_id;
-      ALTER TABLE projects DROP COLUMN IF EXISTS contact_id;
-      ALTER TABLE calendar_events DROP COLUMN IF EXISTS contact_id;
-      ALTER TABLE conversation_messages DROP COLUMN IF EXISTS origin;
-      DROP TABLE IF EXISTS conversation_session_send_receipts;
-      DELETE FROM gugu_schema_migrations WHERE revision >= '0072_scheduled_task_model'`)
+    // 独立 schema 从真实旧账本升级，不手工伪造历史指纹。
+    await pool.query(`DROP SCHEMA "${schema}" CASCADE; CREATE SCHEMA "${schema}"`)
+    await runPostgresMigrations(pool, 'apply', postgresMigrations.filter(item => item.revision < '0072'))
     assert.equal(await migratePostgres(pool, 'check'), 'pending')
     assert.equal(await migratePostgres(pool, 'apply'), 'applied')
     assert.equal(await migratePostgres(pool, 'check'), 'applied')
@@ -143,5 +140,31 @@ test('拒绝旧迁移台账并保留既有数据', { skip: !url }, async () => {
     await pool.end()
     try { await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`) }
     finally { await admin.end() }
+  }
+})
+
+test('PostgreSQL 从 0079 原位升级保留消息、序列和置顶外键', { skip: !url }, async () => {
+  const schema = 'upgrade_' + randomUUID().replaceAll('-', '')
+  const admin = new Pool({ connectionString: url })
+  const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
+  try {
+    await admin.query(`CREATE SCHEMA "${schema}"`)
+    await runPostgresMigrations(pool, 'apply', postgresMigrations.filter(item => item.revision < '0080'))
+    await pool.query("INSERT INTO users(id,username,email,hashed_password) VALUES($1,'小北','north@example.test','synthetic')", [randomUUID()])
+    await pool.query(`INSERT INTO conversation_sessions(user_id) SELECT id FROM users;
+      INSERT INTO conversation_messages(session_id,conversation_seq,role,content) VALUES(1,9,'user','样本');
+      INSERT INTO conversation_pins VALUES('p',1,1,'event','2026-01-01')`)
+    assert.equal(await migratePostgres(pool, 'check'), 'pending')
+    assert.equal(await migratePostgres(pool, 'apply'), 'applied')
+    assert.equal(await migratePostgres(pool, 'apply'), 'unchanged')
+    assert.deepEqual((await pool.query('SELECT message_seq::int,content FROM agent_messages m JOIN agent_session_pins p ON p.message_id=m.id')).rows,
+      [{ message_seq: 9, content: '样本' }])
+    assert.equal((await pool.query("INSERT INTO agent_messages(session_id,message_seq,role) VALUES(1,10,'user') RETURNING id")).rows[0].id, 2)
+    await pool.query('DELETE FROM agent_sessions')
+    assert.equal((await pool.query('SELECT * FROM agent_session_pins')).rowCount, 0)
+  } finally {
+    await pool.end()
+    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)
+    await admin.end()
   }
 })

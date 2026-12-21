@@ -35,7 +35,7 @@ export async function markTerminalPtyRunning<DB>(
     if (row.closed_at !== null || row.status === 'terminated') throw Object.assign(new Error('终端已终止，请先重新打开'), { statusCode: 403 })
     if (row.workspace_id !== pty.workspaceId) throw Object.assign(new Error('终端工作区绑定已变化，请刷新后重试'), { statusCode: 403 })
     if (row.session_id !== null) {
-      const session = (await sql`SELECT id FROM conversation_sessions WHERE id=${row.session_id} AND user_id=${owner}`.execute(tx)).rows[0]
+      const session = (await sql`SELECT id FROM agent_sessions WHERE id=${row.session_id} AND user_id=${owner}`.execute(tx)).rows[0]
       if (!session) throw Object.assign(new Error('终端会话不存在'), { statusCode: 403 })
     }
     if (row.workspace_id !== null) {

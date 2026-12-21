@@ -48,7 +48,7 @@ export function createTerminalCreator<DB>(
     let created: TerminalListItem | undefined
     await db.transaction().execute(async tx => {
       if (input.sessionId !== null) {
-        const session = (await sql`SELECT id FROM conversation_sessions WHERE id=${input.sessionId} AND user_id=${ownerId}`.execute(tx)).rows[0]
+        const session = (await sql`SELECT id FROM agent_sessions WHERE id=${input.sessionId} AND user_id=${ownerId}`.execute(tx)).rows[0]
         if (!session) throw new CoreError('not_found', '会话不存在')
       }
       if (input.workspaceId !== null) {

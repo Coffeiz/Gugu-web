@@ -53,7 +53,7 @@ function fixture() {
       if (sql.startsWith('SELECT b.* FROM gugu_im_inbound_segments')) return rows(local.segments.filter(row => sql.includes('JOIN user_bots')
         ? row.user_id === values[0] && row.session_id === values[1] && row.run_id === values[2] && row.state === 'completed'
         : row.prefix === JSON.stringify(values.slice(0, 5)) && row.segment_key === values[5]));
-      if (sql.startsWith('SELECT m.id,m.conversation_seq::text,m.run_id,r.fingerprint')) return rows(local.messages.filter(row => row.session_id === values[1] && (values[2] as number[]).includes(Number(row.id)))
+      if (sql.startsWith('SELECT m.id,m.message_seq::text,m.run_id,r.fingerprint')) return rows(local.messages.filter(row => row.session_id === values[1] && (values[2] as number[]).includes(Number(row.id)))
         .map(row => ({ ...row, fingerprint: local.receipts.find(receipt => receipt.message_id === row.id)!.fingerprint })));
       if (sql.startsWith('INSERT INTO gugu_im_inbound_segments')) {
         local.segments.push({ sequence: local.segments.length + 1, prefix: JSON.stringify(values.slice(0, 5)), user_id: values[0], platform: values[1], bot_id: values[2], chat_type: values[3], scope_hash: values[4],
@@ -63,7 +63,7 @@ function fixture() {
       if (sql.startsWith('INSERT INTO gugu_im_inbound_batch_members')) {
         local.members.push({ prefix: JSON.stringify(values.slice(0, 5)), event_hash: values[5], segment_key: values[6], ordinal: values[7] }); return rows([{}]);
       }
-      if (sql.startsWith('UPDATE conversation_messages m SET run_id=$4')) {
+      if (sql.startsWith('UPDATE agent_messages m SET run_id=$4')) {
         const messages = local.messages.filter(row => row.session_id === values[1] && (values[2] as number[]).includes(Number(row.id)));
         for (const message of messages) message.run_id = values[3]; return rows(messages);
       }
@@ -79,37 +79,37 @@ function fixture() {
       if (sql.includes('FROM user_bots b JOIN users')) return values[1] === owner && values[2] === botPlatform && allowed ? rows([{ id: '71', owner_id: owner, platform: botPlatform, enabled: true,
         owner_platform_user_id: 'synthetic-user', group_allowed_tools: [], group_owner_memory_enabled: false, ...groupPolicy, is_active: true, account_status: 'active' }]) : rows([]);
       if (sql.startsWith('INSERT INTO agent_run_startups')) { local.startups.push({ owner: values[0], session: values[1], run: values[2] }); return rows([{}]); }
-      if (sql.startsWith('SELECT 1 FROM conversation_messages')) return rows(local.messages.filter(row => row.session_id === Number(values[1]) && row.id === values[2]));
+      if (sql.startsWith('SELECT 1 FROM agent_messages')) return rows(local.messages.filter(row => row.session_id === Number(values[1]) && row.id === values[2]));
       if (sql.startsWith('INSERT INTO agent_run_dispatch')) { local.dispatches.push({ user: values[0], session: values[1], run: values[2], nonce: values[3], payload: values[4] }); return rows([{}]); }
-      if (sql.startsWith('UPDATE conversation_sessions SET pending_message_count')) return rows([]);
+      if (sql.startsWith('UPDATE agent_sessions SET pending_message_count')) return rows([]);
       if (sql.includes('FROM gugu_im_inbound_receipts r')) {
         const candidates = sql.includes('JOIN user_bots') ? local.receipts.filter(row => row.user_id === values[0] && row.session_id === values[1] && row.run_id === values[2] && row.state === 'dispatched')
           : local.receipts.filter(row => row.key === JSON.stringify(values));
-        return rows(candidates.map(row => ({ ...row, batched: local.members.some(member => member.event_hash === JSON.parse(String(row.key))[5]), conversation_seq: String(local.messages.find(message => message.id === row.message_id)!.conversation_seq) })));
+        return rows(candidates.map(row => ({ ...row, batched: local.members.some(member => member.event_hash === JSON.parse(String(row.key))[5]), message_seq: String(local.messages.find(message => message.id === row.message_id)!.message_seq) })));
       }
-      if (sql.startsWith('SELECT id FROM conversation_sessions')) {
+      if (sql.startsWith('SELECT id FROM agent_sessions')) {
         if (sql.includes('FOR NO KEY UPDATE')) return rows(local.sessions.filter(row=>row.user_id===values[0]&&row.id===values[1]));
         if (sql.includes("source='web'")) return rows(local.sessions.filter(row => row.id === values[0] && row.user_id === values[1] && (row.source === 'web' || row.source == null)));
         const [user, platform, bot, chat, sender, explicit] = values;
         return rows(local.sessions.filter(row => row.user_id === user && row.source === platform && row.bot_id === bot && (chat != null ? row.chat_id === chat : row.chat_id === null && row.platform_user_id === sender) && (explicit === undefined || row.id === explicit)).slice(-1));
       }
-      if (sql.startsWith('INSERT INTO conversation_sessions')) {
+      if (sql.startsWith('INSERT INTO agent_sessions')) {
         const row = { id: local.sessions.length + 1, user_id: values[0], source: values[2], bot_id: values[3], chat_id: values[4], platform_user_id: values[5], chat_type: values[6], last_message_seq: 0 };
         local.sessions.push(row); return rows([row]);
       }
-      if (sql.startsWith('UPDATE conversation_sessions SET last_message_seq')) {
+      if (sql.startsWith('UPDATE agent_sessions SET last_message_seq')) {
           const row = local.sessions.find(row => row.id === values[0] && row.user_id === values[1]); if (!row) return rows([]);
           row.chat_type = values[2] ?? row.chat_type;
         row.last_message_seq = Number(row.last_message_seq) + 1; return rows([row]);
       }
-      if (sql.startsWith('INSERT INTO conversation_messages')) {
-        const row = { id: local.messages.length + 1, session_id: values[0], conversation_seq: values[1], content: values[2], client_message_id: values[3], files: values[4], run_id: values[17] };
+      if (sql.startsWith('INSERT INTO agent_messages')) {
+        const row = { id: local.messages.length + 1, session_id: values[0], message_seq: values[1], content: values[2], client_message_id: values[3], files: values[4], run_id: values[17] };
         local.messages.push(row); return rows([row]);
       }
       if (sql.startsWith('INSERT INTO gugu_im_inbound_receipts')) {
         local.receipts.push({ key: JSON.stringify(values.slice(0, 6)), user_id: values[0], platform: values[1], bot_id: values[2], fingerprint: values[6], session_id: values[7], message_id: values[8], state: 'staged', run_id: null, sealed_payload: JSON.parse(String(values[9])) }); return rows([]);
       }
-      if (sql.startsWith('UPDATE conversation_messages SET run_id')) { local.messages.find(row => row.id === values[0] && row.session_id === values[1])!.run_id = values[2]; return rows([]); }
+      if (sql.startsWith('UPDATE agent_messages SET run_id')) { local.messages.find(row => row.id === values[0] && row.session_id === values[1])!.run_id = values[2]; return rows([]); }
       if (sql.startsWith('UPDATE gugu_im_inbound_receipts SET state')) { const row = local.receipts.find(row => row.key === JSON.stringify(values.slice(0, 6)))!; row.state = sql.includes("state='passive'") ? 'passive' : 'dispatched'; row.run_id = values[6] ?? null; return rows([]); }
       throw new Error('未识别的查询');
     }, release() {} } as unknown as PoolClient;
@@ -127,7 +127,7 @@ function fixture() {
 test('首次dispatch原子创建会话/锚点/密封收据，同事件重投不新增历史或重复派发', async () => {
   const f = fixture(), store = f.make();
   const first = await store.persist(binding, payload, { eventId: '100-0', mode: 'dispatch', onDispatch: f.dispatch });
-  assert.deepEqual(first, { sessionId: 1, messageId: 1, conversationSeq: 1, runId: 'run-1', duplicate: false, isNewSession: true });
+  assert.deepEqual(first, { sessionId: 1, messageId: 1, messageSeq: 1, runId: 'run-1', duplicate: false, isNewSession: true });
   const retry = await store.persist(binding, { ...payload, trace_id: 'changed-diagnostic-only' }, { eventId: '200-0', mode: 'dispatch', onDispatch: f.dispatch });
   assert.equal(retry!.duplicate, true); assert.equal(f.db().messages.length, 1); assert.equal(f.counts().dispatches, 1);
   assert.ok(!JSON.stringify(f.db().receipts).includes('synthetic-reply-secret'));
@@ -245,7 +245,7 @@ test('early不新建会话；已有会话早落行带pending且dispatch复用原
   const early = await store.persist(binding, second, { eventId: '101-0', mode: 'early' });
   assert.equal(early!.messageId, 2); assert.match(String(f.db().messages[1]!.run_id), /^im-pending:/);
   const dispatched = await store.persist(binding, second, { eventId: '101-0', mode: 'dispatch', onDispatch: f.dispatch });
-  assert.equal(dispatched!.messageId, early!.messageId); assert.equal(dispatched!.conversationSeq, 2); assert.equal(f.db().messages.length, 2); assert.equal(f.db().messages[1]!.run_id, 'run-2');
+  assert.equal(dispatched!.messageId, early!.messageId); assert.equal(dispatched!.messageSeq, 2); assert.equal(f.db().messages.length, 2); assert.equal(f.db().messages[1]!.run_id, 'run-2');
 });
 
 test('被动群记录实际落库并同事务claim，重复不追加、不创建Run；随后主动升级复用原锚点', async () => {
@@ -274,7 +274,7 @@ test('owner/Bot/群/私聊完整隔离，后续消息按会话序号递增且不
   for (const item of cases) await store.persist(item.b, item.p, { eventId: '100-0', mode: 'dispatch', sessionId: 1, onDispatch: f.dispatch });
   assert.equal(f.db().sessions.length, 5);
   const next = await store.persist(binding, { ...payload, message_id: 'platform-2', platform_message_id: 'platform-2' }, { eventId: '101-0', mode: 'dispatch', onDispatch: f.dispatch });
-  assert.equal(next!.sessionId, 1); assert.equal(next!.conversationSeq, 2);
+  assert.equal(next!.sessionId, 1); assert.equal(next!.messageSeq, 2);
   assert.ok(f.statements.some(sql => sql.includes('pg_advisory_xact_lock')));
 });
 test('授权撤销、控制/被动消息、未暂存媒体不产生普通历史，派发失败回滚全部写入', async () => {
@@ -364,7 +364,7 @@ test('early历史序号保持不变，batch messageIds保存业务顺序且最�
   await store.persist(binding, earlier.payload, { eventId: earlier.eventId, mode: 'early' });
   const result = await store.persistBatch(binding, [later, earlier], { mode: 'dispatch', async onDispatch(_client, segment) {
     assert.deepEqual(segment.anchors.map(a => a.messageId), [3, 2]);
-    assert.deepEqual(segment.anchors.map(a => a.conversationSeq), [3, 2]);
+    assert.deepEqual(segment.anchors.map(a => a.messageSeq), [3, 2]);
     assert.equal(segment.aggregate.text, '较早平台消息\n较晚平台消息'); return 'ordered-run';
   } });
   assert.deepEqual((result.segments[0]!.aggregate._inbound_batch as Row).messageIds, [3, 2]);
@@ -424,13 +424,13 @@ test('隔离PG：注意力门的持久被动/等待、重放与事务复核', { 
     await admin.query(`CREATE SCHEMA "${schema}"`); pool = new Pool({ connectionString: pgUrl, options: `-c search_path=${schema}`, max: 5 });
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),platform text,enabled boolean,policy_class text,config_version integer);
-      CREATE TABLE conversation_sessions(id serial PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id),title text,title_locked boolean,summary text,source text,bot_id varchar(128),chat_id text,platform_user_id text,chat_type text,context_epoch integer,baseline_message_seq bigint,last_message_seq bigint,execution_state text,pending_message_count integer,created_at timestamptz,updated_at timestamptz);
-      CREATE TABLE conversation_messages(id serial PRIMARY KEY,session_id integer REFERENCES conversation_sessions(id),conversation_seq bigint,role text,content text,client_message_id varchar(64),files jsonb,quoted_text text,platform_user_id text,platform_user_name text,platform_bot_user_id text,chat_type text,im_platform_message_id text,im_reply_to_message_id text,im_reply_target_sender_id text,im_reply_target_is_bot boolean,im_sender_is_bot boolean,im_event_received_ms bigint,im_platform_sent_ms bigint,run_id text,created_at timestamptz,sent_at timestamptz,UNIQUE(session_id,conversation_seq),UNIQUE(session_id,client_message_id),content_json jsonb);
+      CREATE TABLE agent_sessions(id serial PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id),title text,title_locked boolean,summary text,source text,bot_id varchar(128),chat_id text,platform_user_id text,chat_type text,context_epoch integer,baseline_message_seq bigint,last_message_seq bigint,execution_state text,pending_message_count integer,created_at timestamptz,updated_at timestamptz);
+      CREATE TABLE agent_messages(id serial PRIMARY KEY,session_id integer REFERENCES agent_sessions(id),message_seq bigint,role text,content text,client_message_id varchar(64),files jsonb,quoted_text text,platform_user_id text,platform_user_name text,platform_bot_user_id text,chat_type text,im_platform_message_id text,im_reply_to_message_id text,im_reply_target_sender_id text,im_reply_target_is_bot boolean,im_sender_is_bot boolean,im_event_received_ms bigint,im_platform_sent_ms bigint,run_id text,created_at timestamptz,sent_at timestamptz,UNIQUE(session_id,message_seq),UNIQUE(session_id,client_message_id),content_json jsonb);
       CREATE TABLE dispatches(run_id text PRIMARY KEY,message_id integer)`);
     await pool.query(imGatewaySql.conversation);
     const db = pool, envelope = createImInboundEnvelope(secretKey);
     async function reset() {
-      await db.query('TRUNCATE dispatches,gugu_im_inbound_batch_members,gugu_im_inbound_segments,gugu_im_inbound_receipts,conversation_messages,conversation_sessions,user_bots,users CASCADE');
+      await db.query('TRUNCATE dispatches,gugu_im_inbound_batch_members,gugu_im_inbound_segments,gugu_im_inbound_receipts,agent_messages,agent_sessions,user_bots,users CASCADE');
       await db.query('INSERT INTO users VALUES($1,true)', [owner]);
       await db.query("INSERT INTO user_bots VALUES(71,$1,'telegram',true,'reply',1)", [owner]);
     }
@@ -460,7 +460,7 @@ test('隔离PG：注意力门的持久被动/等待、重放与事务复核', { 
       const replayed = await store.persistBatch(binding, [{ ...items()[0]!, eventId: '1791000000100-0' }], { ...input, beforeDispatch: async () => { assert.fail('已完成旧段不得重新求值'); } });
       assert.equal(replayed.segments[0]!.runId, null); assert.equal(replayed.segments[0]!.duplicate, true);
       assert.equal((await db.query('SELECT count(*)::int AS n FROM dispatches')).rows[0].n, 0);
-      assert.equal((await db.query('SELECT count(*)::int AS n FROM conversation_messages')).rows[0].n, 1);
+      assert.equal((await db.query('SELECT count(*)::int AS n FROM agent_messages')).rows[0].n, 1);
     });
     await t.test('注意力评估期间配置版本改变，事务拒绝旧决策并保留started供恢复', async () => {
       await reset(); const store = make();
@@ -513,7 +513,7 @@ test('隔离PG：注意力门的持久被动/等待、重放与事务复核', { 
       });
       assert.equal(result.segments[0]!.anchors[0]!.messageId, early.messageId);
       assert.equal((result.segments[0]!.aggregate._node_attention as ImAttentionRecord).subjectEventId, firstId);
-      assert.equal((await db.query('SELECT count(*)::int AS n FROM conversation_messages')).rows[0].n, 2);
+      assert.equal((await db.query('SELECT count(*)::int AS n FROM agent_messages')).rows[0].n, 2);
     });
     await t.test('真实Ingress/PG/Redis注意力→冻结v3派发；非末条subject保留全speaker最低权限且重投不增Run', {
       skip: !process.env.GUGU_IM_GATEWAY_TEST_REDIS_URL && '需要显式隔离Redis；不使用pending或snapshot替身',
@@ -526,7 +526,7 @@ test('隔离PG：注意力门的持久被动/等待、重放与事务复核', { 
           ADD group_attention_config_version integer DEFAULT 3,ADD name text DEFAULT '合成咕咕';
         CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
         CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,nonce bytea,payload bytea,request_expires_at timestamptz,message_id integer,UNIQUE(user_id,session_id,run_id));`);
-      await db.query('ALTER TABLE conversation_sessions ADD session_context jsonb');
+      await db.query('ALTER TABLE agent_sessions ADD session_context jsonb');
       await db.query(imGatewaySql.delivery);
       await db.query(imGatewaySql.attentionLedger);
       const commands = createRedisStreamCommands(process.env.GUGU_IM_GATEWAY_TEST_REDIS_URL!), touched = new Set<string>(), index = 'im:node:{pending-ask}:due:v1';
@@ -599,7 +599,7 @@ test('隔离PG：注意力门的持久被动/等待、重放与事务复核', { 
         assert.equal(await goals.prepareAdmitted(binding, goal.payload, goal.eventId, signal), true)
         const goalResult = await goals.handleBatch(binding, [goal, memberGoal], signal)
         assert.ok(goalResult[0]?.segments[0]?.runId)
-        const goalState = (await db.query('SELECT session_context FROM conversation_sessions WHERE chat_id=$1', [goal.payload.chat_id])).rows[0]
+        const goalState = (await db.query('SELECT session_context FROM agent_sessions WHERE chat_id=$1', [goal.payload.chat_id])).rows[0]
         assert.deepEqual(goalState.session_context, { goal_text: '整理测试材料', goal_mode: true, goal_status: 'active' })
 
       } finally {
@@ -615,8 +615,8 @@ test('隔离PG：真实并发路由锁、事务回滚、历史去重和密封rou
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`); pool = new Pool({ connectionString: pgUrl, options: `-c search_path=${schema}` });
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY); CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid NOT NULL,platform text NOT NULL,enabled boolean NOT NULL);
-      CREATE TABLE conversation_sessions(id serial PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id),title text,title_locked boolean,summary text,source text,bot_id text,chat_id text,platform_user_id text,chat_type text,context_epoch integer,baseline_message_seq bigint,last_message_seq bigint,execution_state text,pending_message_count integer,created_at timestamptz,updated_at timestamptz);
-      CREATE TABLE conversation_messages(id serial PRIMARY KEY,session_id integer REFERENCES conversation_sessions(id),conversation_seq bigint,role text,content text,client_message_id varchar(64),files jsonb,quoted_text text,platform_user_id text,platform_user_name text,platform_bot_user_id text,chat_type text,im_platform_message_id text,im_reply_to_message_id text,im_reply_target_sender_id text,im_reply_target_is_bot boolean,im_sender_is_bot boolean,im_event_received_ms bigint,im_platform_sent_ms bigint,run_id text,created_at timestamptz,sent_at timestamptz,UNIQUE(session_id,conversation_seq),UNIQUE(session_id,client_message_id),content_json jsonb);`);
+      CREATE TABLE agent_sessions(id serial PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id),title text,title_locked boolean,summary text,source text,bot_id text,chat_id text,platform_user_id text,chat_type text,context_epoch integer,baseline_message_seq bigint,last_message_seq bigint,execution_state text,pending_message_count integer,created_at timestamptz,updated_at timestamptz);
+      CREATE TABLE agent_messages(id serial PRIMARY KEY,session_id integer REFERENCES agent_sessions(id),message_seq bigint,role text,content text,client_message_id varchar(64),files jsonb,quoted_text text,platform_user_id text,platform_user_name text,platform_bot_user_id text,chat_type text,im_platform_message_id text,im_reply_to_message_id text,im_reply_target_sender_id text,im_reply_target_is_bot boolean,im_sender_is_bot boolean,im_event_received_ms bigint,im_platform_sent_ms bigint,run_id text,created_at timestamptz,sent_at timestamptz,UNIQUE(session_id,message_seq),UNIQUE(session_id,client_message_id),content_json jsonb);`);
     await pool.query('INSERT INTO users VALUES($1)', [owner]); await pool.query("INSERT INTO user_bots VALUES(71,$1,'telegram',true)", [owner]);
     await pool.query(imGatewaySql.conversation);
     let dispatched = 0;
@@ -624,9 +624,9 @@ test('隔离PG：真实并发路由锁、事务回滚、历史去重和密封rou
     const dispatch = async (_client: PoolClient, anchor: ImConversationAnchor) => { dispatched++; return `run-${anchor.messageId}`; };
     const [a, b] = await Promise.all([store.persist(binding, { ...payload, _node_stream_event_id: '999999-0' }, { eventId: '100-0', mode: 'dispatch', onDispatch: dispatch }), store.persist(binding, payload, { eventId: '101-0', mode: 'dispatch', onDispatch: dispatch })]);
     assert.equal(a!.messageId, b!.messageId); assert.equal(dispatched, 1);
-    assert.equal((await pool.query('SELECT count(*)::int AS count FROM conversation_messages')).rows[0].count, 1);
+    assert.equal((await pool.query('SELECT count(*)::int AS count FROM agent_messages')).rows[0].count, 1);
     await assert.rejects(store.persist(binding, { ...payload, message_id: 'platform-2', platform_message_id: 'platform-2' }, { eventId: '102-0', mode: 'dispatch', onDispatch: async () => { throw new Error('合成失败'); } }), ImConversationError);
-    assert.equal((await pool.query('SELECT last_message_seq::int AS value FROM conversation_sessions')).rows[0].value, 1);
+    assert.equal((await pool.query('SELECT last_message_seq::int AS value FROM agent_sessions')).rows[0].value, 1);
     const storedRoute = (await store.readRoute({ ownerId: owner, sessionId: String(a!.sessionId), runId: a!.runId! })).payload;
     assert.equal(storedRoute.context_token, payload.context_token);
     assert.ok(['100-0', '101-0'].includes(String(storedRoute._node_stream_event_id)));
@@ -640,12 +640,12 @@ test('隔离PG：真实并发路由锁、事务回滚、历史去重和密封rou
     assert.equal(batchDispatches, 1); assert.equal(ba.segments[0]!.runId, bb.segments[0]!.runId);
     const segment = ba.segments[0]!, batchRoute = await store.readRoute({ ownerId: owner, sessionId: String(segment.anchors[0]!.sessionId), runId: segment.runId! });
     assert.equal((batchRoute.payload._batch_messages as Row[]).length, 2);
-    assert.equal((await pool.query("SELECT count(*)::int AS count FROM conversation_messages WHERE run_id=$1", [segment.runId])).rows[0].count, 2);
+    assert.equal((await pool.query("SELECT count(*)::int AS count FROM agent_messages WHERE run_id=$1", [segment.runId])).rows[0].count, 2);
     // 真实成功history/stage先持Session；另一入站持scope等Session时，读completed材料不能反向拿scope。
     const reader=await pool.connect();let replay:ReturnType<typeof store.persistBatch>|null=null;
     try{
       await reader.query('BEGIN');await reader.query('SET LOCAL statement_timeout=3000');
-      await reader.query('SELECT id FROM conversation_sessions WHERE id=$1 FOR NO KEY UPDATE',[segment.anchors[0]!.sessionId]);
+      await reader.query('SELECT id FROM agent_sessions WHERE id=$1 FOR NO KEY UPDATE',[segment.anchors[0]!.sessionId]);
       const pid=(await reader.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
       replay=store.persistBatch(binding,batch,{mode:'dispatch',onDispatch:async()=>assert.fail('完成批次不得重派Run')});
       for(let attempt=0;;attempt++){
@@ -667,11 +667,11 @@ test('隔离PG：真实并发路由锁、事务回滚、历史去重和密封rou
     assert.equal((await pool.query("SELECT count(*)::int AS count FROM gugu_im_inbound_segments WHERE state='completed'")).rows[0].count, completedBefore + 1);
     const numeric = { ...payload, message_id: '9281', platform_message_id: undefined };
     const numericAnchor = await store.persist(binding, numeric, { eventId: 'numeric-alias', mode: 'dispatch', onDispatch: dispatch });
-    assert.equal((await pool.query('SELECT im_platform_message_id FROM conversation_messages WHERE id=$1', [numericAnchor!.messageId])).rows[0].im_platform_message_id, '9281');
+    assert.equal((await pool.query('SELECT im_platform_message_id FROM agent_messages WHERE id=$1', [numericAnchor!.messageId])).rows[0].im_platform_message_id, '9281');
     await pool.query("INSERT INTO user_bots VALUES(72,$1,'wechat',true)", [owner]);
     const wx = { ...payload, platform: 'wechat', channel_id: '72', message_id: 'synthetic-private-context', context_token: 'synthetic-private-context', platform_message_id: undefined };
     const wxAnchor = await store.persist({ ...binding, platform: 'wechat', botId: '72' }, wx, { eventId: 'wx-no-plaintext', mode: 'dispatch', onDispatch: dispatch });
-    assert.equal((await pool.query('SELECT im_platform_message_id FROM conversation_messages WHERE id=$1', [wxAnchor!.messageId])).rows[0].im_platform_message_id, null);
+    assert.equal((await pool.query('SELECT im_platform_message_id FROM agent_messages WHERE id=$1', [wxAnchor!.messageId])).rows[0].im_platform_message_id, null);
     // 普通旧事件不会因策略放宽或伪造恢复布尔字段升级；内部显式派发契约仍由上方原有回归保护。
     await pool.query(`ALTER TABLE users ADD is_active boolean DEFAULT true,ADD account_status text DEFAULT 'active';
       ALTER TABLE user_bots ADD owner_platform_user_id text,ADD group_allowed_tools json DEFAULT '[]',
@@ -687,8 +687,8 @@ test('隔离PG：真实并发路由锁、事务回滚、历史去重和密封rou
     await pool.query('UPDATE user_bots SET group_requires_at=false');
     assert.equal(await ingress.prepareAdmitted(binding, passive, '1700000000002-0', new AbortController().signal), false);
     assert.equal(await ingress.prepareAdmitted(binding, { ...passive, _pending_ask_resume: true }, '1700000000003-0', new AbortController().signal), false);
-    const passiveRows = (await pool.query(`SELECT m.id,m.run_id,r.state,r.sealed_payload FROM conversation_messages m
-      JOIN gugu_im_inbound_receipts r ON r.message_id=m.id JOIN conversation_sessions s ON s.id=m.session_id WHERE s.chat_id='synthetic-passive-room'`)).rows;
+    const passiveRows = (await pool.query(`SELECT m.id,m.run_id,r.state,r.sealed_payload FROM agent_messages m
+      JOIN gugu_im_inbound_receipts r ON r.message_id=m.id JOIN agent_sessions s ON s.id=m.session_id WHERE s.chat_id='synthetic-passive-room'`)).rows;
     assert.equal(passiveRows.length, 1); assert.equal(passiveRows[0].run_id, null); assert.equal(passiveRows[0].state, 'passive');
     const { createImInboundEnvelope } = await import('../../../../src/modules/im/gateway/inbound/envelope.js');
     assert.equal(createImInboundEnvelope(secretKey).open(binding, passiveRows[0].sealed_payload)._node_stream_event_id, '1700000000001-0');
@@ -696,12 +696,12 @@ test('隔离PG：真实并发路由锁、事务回滚、历史去重和密封rou
     assert.equal(modelCalls, 0);
     const legacyGroup = { ...payload, chat_type: 'group', chat_id: 'synthetic-legacy-room',
       message_id: 'legacy-room-new', platform_message_id: 'legacy-room-new' };
-    const legacy = (await pool.query<{ id: number }>(`INSERT INTO conversation_sessions
+    const legacy = (await pool.query<{ id: number }>(`INSERT INTO agent_sessions
       (user_id,source,bot_id,chat_id,chat_type,last_message_seq,updated_at)
       VALUES($1,'telegram','71',$2,NULL,1,clock_timestamp()) RETURNING id`, [owner, legacyGroup.chat_id])).rows[0]!;
-    await pool.query(`INSERT INTO conversation_messages(session_id,conversation_seq,role,content)
+    await pool.query(`INSERT INTO agent_messages(session_id,message_seq,role,content)
       VALUES($1,1,'user','旧群消息')`, [legacy.id]);
-    const otherBot = (await pool.query<{ id: number }>(`INSERT INTO conversation_sessions
+    const otherBot = (await pool.query<{ id: number }>(`INSERT INTO agent_sessions
       (user_id,source,bot_id,chat_id,chat_type,last_message_seq,updated_at)
       VALUES($1,'telegram','73',$2,'group',0,clock_timestamp()) RETURNING id`, [owner, legacyGroup.chat_id])).rows[0]!;
     const resumed = await store.persist(binding, legacyGroup, {
@@ -709,8 +709,8 @@ test('隔离PG：真实并发路由锁、事务回滚、历史去重和密封rou
     });
     assert.equal(resumed?.sessionId, legacy.id);
     assert.equal(resumed?.isNewSession, false);
-    assert.equal((await pool.query('SELECT chat_type FROM conversation_sessions WHERE id=$1', [legacy.id])).rows[0].chat_type, 'group');
-    assert.deepEqual((await pool.query('SELECT conversation_seq::int AS seq FROM conversation_messages WHERE session_id=$1 ORDER BY conversation_seq', [legacy.id])).rows, [{ seq: 1 }, { seq: 2 }]);
+    assert.equal((await pool.query('SELECT chat_type FROM agent_sessions WHERE id=$1', [legacy.id])).rows[0].chat_type, 'group');
+    assert.deepEqual((await pool.query('SELECT message_seq::int AS seq FROM agent_messages WHERE session_id=$1 ORDER BY message_seq', [legacy.id])).rows, [{ seq: 1 }, { seq: 2 }]);
     await pool.query('UPDATE user_bots SET enabled=false'); await assert.rejects(store.readRoute({ ownerId: owner, sessionId: String(a!.sessionId), runId: a!.runId! }), ImConversationError);
     await assert.rejects(store.readRoute({ ownerId: owner, sessionId: String(segment.anchors[0]!.sessionId), runId: segment.runId! }), ImConversationError);
   } finally { await pool?.end(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end(); }

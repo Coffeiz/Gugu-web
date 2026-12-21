@@ -56,7 +56,7 @@ export function createSqliteAgentExecutionPhaseReader(db: Kysely<Database>) {
         WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=${currentRun}
           AND p.status='active' AND julianday(p.expires_at)>julianday('now')
       ) THEN 'waiting_confirmation' WHEN ${currentRun} IS NOT NULL THEN 'running' ELSE 'idle' END AS phase
-      FROM conversation_sessions s WHERE s.user_id=${user} AND s.id IN (${sql.join(ids)})`.execute(db)
+      FROM agent_sessions s WHERE s.user_id=${user} AND s.id IN (${sql.join(ids)})`.execute(db)
     return new Map(rows.map(row => [row.id, row.phase]))
   }
 }
@@ -66,7 +66,7 @@ export async function listDesktopAgentSessions(db: Kysely<Database>, owner: stri
     executionPhases: createSqliteAgentExecutionPhaseReader(db),
     async activeStatuses(ids, ownerId) {
       const user = ownerId.replaceAll('-', '')
-      const { rows } = await sql<{ id: number }>`SELECT s.id FROM conversation_sessions s
+      const { rows } = await sql<{ id: number }>`SELECT s.id FROM agent_sessions s
         WHERE s.user_id=${user} AND s.id IN (${sql.join(ids)}) AND ${isRunning}`.execute(db)
       return new Map(rows.map(row => [row.id, true]))
     },
@@ -77,7 +77,7 @@ export async function listDesktopAgentSessions(db: Kysely<Database>, owner: stri
   const sessions = await list(owner)
   const ids = sessions.map(row => Number(row.id)).filter(Number.isSafeInteger)
   const bindings = ids.length ? (await sql<{ id: number; session_context: string | null }>`SELECT id,session_context
-    FROM conversation_sessions WHERE user_id=${dataContext(owner).ownerId.replaceAll('-', '')} AND id IN (${sql.join(ids)})`.execute(db)).rows : []
+    FROM agent_sessions WHERE user_id=${dataContext(owner).ownerId.replaceAll('-', '')} AND id IN (${sql.join(ids)})`.execute(db)).rows : []
   const workspaceNames = new Map(bindings.map(row => {
     const state = readAgentSessionContext(row.session_context, 'sqlite')
     const binding = state.workspace_binding
@@ -108,14 +108,14 @@ export async function manageDesktopSessionGoal(db: Kysely<Database>, owner: stri
       WHERE im.owner_id=${user} AND im.session_id=${id} AND im.platform=${im.platform} AND im.connection_id=${im.connectionId})`
       : sql`(source IS NULL OR source='web')`
     const { rows: [row] } = await sql<{ session_context: string | null; active_run_id: string | null }>`
-      SELECT session_context,active_run_id FROM conversation_sessions WHERE user_id=${user} AND id=${id}
+      SELECT session_context,active_run_id FROM agent_sessions WHERE user_id=${user} AND id=${id}
         AND ${scope}`.execute(tx)
     if (!row) throw new CoreError('not_found', '当前会话不存在')
     const context = readAgentSessionContext(row.session_context, 'sqlite')
     const interruptRunId = (action === 'pause' || action === 'cancel') && projectAgentSessionGoal(context).goalActive ? row.active_run_id : null
     const result = applyAgentGoalCommand(context, action)
     if (!result.changed) return { text: result.text }
-    await sql`UPDATE conversation_sessions SET session_context=${JSON.stringify(context)}
+    await sql`UPDATE agent_sessions SET session_context=${JSON.stringify(context)}
       WHERE user_id=${user} AND id=${id}`.execute(tx)
     const cancelled = interruptRunId
       ? await createSqliteAgentAdmission(tx).requestCancel(owner, id, interruptRunId) : null
@@ -155,7 +155,7 @@ export async function manageDesktopSessionWorkspace(db: Kysely<Database>, owner:
   const user = dataContext(owner).ownerId.replaceAll('-', '')
   if (im) {
     const scoped = await sql`SELECT 1 FROM desktop_im_sessions im
-      JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+      JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
       WHERE im.owner_id=${user} AND im.session_id=${id} AND im.platform=${im.platform} AND im.connection_id=${im.connectionId}
         AND COALESCE(s.chat_type,'c2c')='c2c'`.execute(db)
     if (!scoped.rows.length) throw new CoreError('not_found', '会话不存在')
@@ -169,7 +169,7 @@ export async function manageDesktopSessionWorkspace(db: Kysely<Database>, owner:
       ? '找到多个工作区，请使用列表中的短 ID 或完整 ID' : '工作区不存在或已失效')
   const read = async (connection: Kysely<Database>) => (await sql<{
     session_context: string | null; active_run_id: string | null
-  }>`SELECT s.session_context,s.active_run_id FROM conversation_sessions s
+  }>`SELECT s.session_context,s.active_run_id FROM agent_sessions s
       WHERE s.user_id=${user} AND s.id=${id}
       ${im ? sql`` : sql`AND (s.source IS NULL OR s.source='web' OR (
         COALESCE(s.chat_type,'c2c') IN ('c2c','group') AND EXISTS (SELECT 1 FROM desktop_im_sessions d
@@ -200,7 +200,7 @@ export async function manageDesktopSessionWorkspace(db: Kysely<Database>, owner:
     const current = readAgentSessionContext(row.session_context, 'sqlite').workspace_binding
     if (JSON.stringify(current ?? null) === JSON.stringify(context.workspace_binding ?? null))
       return { workspace: action === 'unlink' ? null : context.workspace_binding }
-    await sql`UPDATE conversation_sessions SET session_context=${JSON.stringify(context)},context_epoch=context_epoch+1
+    await sql`UPDATE agent_sessions SET session_context=${JSON.stringify(context)},context_epoch=context_epoch+1
       WHERE user_id=${user} AND id=${id}`.execute(tx)
     return { workspace: action === 'unlink' ? null : context.workspace_binding }
   }
@@ -212,7 +212,7 @@ export async function manageDesktopSessionShellMode(db: Kysely<Database>, ownerI
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
   async function apply(connection: Kysely<Database>) {
     const { rows: [row] } = await sql<{ session_context: string | null; active_run_id: string | null }>`
-      SELECT session_context,active_run_id FROM conversation_sessions WHERE user_id=${owner} AND id=${id}`.execute(connection)
+      SELECT session_context,active_run_id FROM agent_sessions WHERE user_id=${owner} AND id=${id}`.execute(connection)
     if (!row) throw new CoreError('not_found', '会话不存在')
     const context = readAgentSessionContext(row.session_context, 'sqlite')
     const current = context.desktop_shell_mode === 'isolated' ? 'isolated' as const : 'local' as const
@@ -222,7 +222,7 @@ export async function manageDesktopSessionShellMode(db: Kysely<Database>, ownerI
     const nextRevision = randomUUID()
     context.desktop_shell_mode = mode
     context.desktop_shell_revision = nextRevision
-    await sql`UPDATE conversation_sessions SET session_context=${JSON.stringify(context)},context_epoch=context_epoch+1
+    await sql`UPDATE agent_sessions SET session_context=${JSON.stringify(context)},context_epoch=context_epoch+1
       WHERE user_id=${owner} AND id=${id}`.execute(connection)
     return { mode, revision: nextRevision }
   }
@@ -232,7 +232,7 @@ export async function manageDesktopSessionShellMode(db: Kysely<Database>, ownerI
 /** 工作区登记已从宿主移除后，只解绑匹配的本用户会话。 */
 export async function clearDesktopWorkspaceBindings(tx: Kysely<Database>, ownerId: string, directoryId: string) {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
-  await sql`UPDATE conversation_sessions
+  await sql`UPDATE agent_sessions
     SET session_context=json_remove(session_context,'$.workspace_binding'),context_epoch=context_epoch+1,
       snapshot_hash=NULL,snapshot_expires_at=NULL,session_info_hash=NULL
     WHERE user_id=${owner} AND CASE WHEN json_valid(session_context)
@@ -248,12 +248,12 @@ export async function createDesktopAgentSession(tx: Transaction<Database>, owner
   const time = databaseTime(nowUtc(), 'sqlite')
   const opening = greeting?.trim()
   const row = await sql<{ id: number }>`
-    INSERT INTO conversation_sessions (user_id, title, title_locked, summary, source, context_epoch, last_message_seq, created_at, updated_at)
+    INSERT INTO agent_sessions (user_id, title, title_locked, summary, source, context_epoch, last_message_seq, created_at, updated_at)
     VALUES (${user}, ${title.trim()}, 0, '', 'web', 0, ${opening ? 1 : 0}, ${time}, ${time})
     RETURNING id`.execute(tx)
   const id = Number(row.rows[0]!.id)
-  if (opening) await sql`INSERT INTO conversation_messages
-    (session_id, conversation_seq, role, content, created_at, sent_at)
+  if (opening) await sql`INSERT INTO agent_messages
+    (session_id, message_seq, role, content, created_at, sent_at)
     VALUES (${id}, 1, 'assistant', ${opening}, ${time}, ${time})`.execute(tx)
   return { id, title: title.trim(), updatedAt: utc(time).replace(' ', 'T') }
 }
@@ -286,7 +286,7 @@ export async function readDesktopAgentHistoryPage(
     agent_message: string | null; files: string | null; references_json: string | null; quoted_text: string | null; is_im: number
     chat_type: string | null; owner_platform_user_id: string | null; platform_user_id: string | null; platform_user_name: string | null
   }>`
-    SELECT s.execution_state, s.session_context, ${isRunning} AS active, m.id, m.conversation_seq AS seq, m.role, m.content AS text, m.created_at AS "createdAt", m.display_timeline AS timeline,
+    SELECT s.execution_state, s.session_context, ${isRunning} AS active, m.id, m.message_seq AS seq, m.role, m.content AS text, m.created_at AS "createdAt", m.display_timeline AS timeline,
       s.chat_type, CASE WHEN s.chat_type='group' AND EXISTS (SELECT 1 FROM desktop_im_sessions im
         WHERE im.session_id=s.id AND im.owner_id=s.user_id AND im.platform='qq') THEN s.platform_user_id END AS owner_platform_user_id,
       CASE WHEN m.origin='agent' AND json_valid(m.content_json) THEN json_extract(m.content_json,'$[0]') END AS agent_message,
@@ -294,15 +294,15 @@ export async function readDesktopAgentHistoryPage(
       EXISTS (SELECT 1 FROM desktop_im_sessions im WHERE im.session_id=s.id AND im.owner_id=s.user_id) AS is_im,
       m.client_message_id, coalesce(a.run_id,m.run_id) AS run_id, CASE WHEN d.startup_failed=1 THEN 'failed' ELSE c.status END AS status,
       json_extract(CASE WHEN json_valid(m.run_outcome) THEN m.run_outcome END,'$.errorCode') AS error_code
-    FROM conversation_sessions s
-    LEFT JOIN conversation_messages m ON m.session_id = s.id
+    FROM agent_sessions s
+    LEFT JOIN agent_messages m ON m.session_id = s.id
       AND ${desktopDisplayMessage}
-      AND (${before ?? null} IS NULL OR m.conversation_seq < ${before ?? null})
+      AND (${before ?? null} IS NULL OR m.message_seq < ${before ?? null})
     LEFT JOIN agent_run_admissions a ON a.user_id=s.user_id AND a.session_id=s.id AND a.user_message_id=m.id
     LEFT JOIN agent_run_checkpoints c ON (c.user_id,c.session_id,c.run_id)=(a.user_id,a.session_id,a.run_id)
     LEFT JOIN agent_run_controls d ON (d.user_id,d.session_id,d.run_id)=(a.user_id,a.session_id,a.run_id)
     WHERE s.user_id = ${user} AND s.id = ${id} AND (s.source IS NULL OR s.source = 'web')
-    ORDER BY m.conversation_seq DESC LIMIT 21`.execute(db)
+    ORDER BY m.message_seq DESC LIMIT 21`.execute(db)
   if (!result.rows.length) throw new CoreError('not_found', '会话不存在')
   const page = result.rows.slice(0, 20)
   const mentionNames = new Map<string, string>()
@@ -311,16 +311,16 @@ export async function readDesktopAgentHistoryPage(
     const names = await createSqlAgentGroupNames(db, 'sqlite')(owner, id, ids)
     for (const [key, value] of names) mentionNames.set(key, value)
     if (ids.length) {
-      const bots = await sql<{ platform_bot_user_id: string }>`SELECT DISTINCT m.platform_bot_user_id FROM conversation_messages m
-        JOIN conversation_sessions s ON s.id=m.session_id
+      const bots = await sql<{ platform_bot_user_id: string }>`SELECT DISTINCT m.platform_bot_user_id FROM agent_messages m
+        JOIN agent_sessions s ON s.id=m.session_id
         WHERE s.id=${id} AND s.user_id=${user} AND m.platform_bot_user_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`.execute(db)
       for (const bot of bots.rows) if (!mentionNames.has(bot.platform_bot_user_id)) mentionNames.set(bot.platform_bot_user_id, '咕咕')
       const unresolved = ids.filter(candidate => !mentionNames.has(candidate))
       if (unresolved.length) {
         const observed = await sql<{ id: string; name: string }>`WITH ranked AS (
           SELECT json_extract(bot.value,'$.id') AS id, json_extract(bot.value,'$.name') AS name,
-            ROW_NUMBER() OVER (PARTITION BY json_extract(bot.value,'$.id') ORDER BY m.conversation_seq DESC) AS rank
-          FROM conversation_messages m JOIN desktop_im_sessions im ON im.session_id=m.session_id
+            ROW_NUMBER() OVER (PARTITION BY json_extract(bot.value,'$.id') ORDER BY m.message_seq DESC) AS rank
+          FROM agent_messages m JOIN desktop_im_sessions im ON im.session_id=m.session_id
           CROSS JOIN json_each(CASE WHEN json_valid(m.im_mention_facts) THEN m.im_mention_facts END,'$.otherBotNames') bot
           WHERE im.session_id=${id} AND im.owner_id=${user} AND im.platform='qq' AND bot.type='object'
             AND json_extract(bot.value,'$.id') IN (SELECT value FROM json_each(${JSON.stringify(unresolved)}))
@@ -414,15 +414,15 @@ export async function appendDesktopAgentTurn(tx: Transaction<Database>, owner: s
   const user = dataContext(owner).ownerId.replaceAll('-', '')
   const at = databaseTime(nowUtc(), 'sqlite')
   const { rows } = await sql<{ seq: number }>`
-    SELECT coalesce(max(m.conversation_seq),0) AS seq
-    FROM conversation_sessions s LEFT JOIN conversation_messages m ON m.session_id=s.id
+    SELECT coalesce(max(m.message_seq),0) AS seq
+    FROM agent_sessions s LEFT JOIN agent_messages m ON m.session_id=s.id
     WHERE s.id=${id} AND s.user_id=${user} AND (${Number(trustedIm)} OR s.source IS NULL OR s.source='web')
     GROUP BY s.id`.execute(tx)
   if (!rows[0]) throw new CoreError('not_found', '会话不存在')
   const seq = Number(rows[0].seq)
-  const inserted = await sql<{ id: number; role: DesktopAgentMessage['role'] }>`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,created_at,client_message_id)
+  const inserted = await sql<{ id: number; role: DesktopAgentMessage['role'] }>`INSERT INTO agent_messages(session_id,message_seq,role,content,created_at,client_message_id)
     VALUES(${id},${seq+1},'user',${text},${at},${clientId ?? null}),(${id},${seq+2},'assistant',${reply},${at},NULL) RETURNING id,role`.execute(tx)
-  await sql`UPDATE conversation_sessions SET updated_at=${at},last_message_seq=${seq+2} WHERE id=${id} AND user_id=${user}`.execute(tx)
+  await sql`UPDATE agent_sessions SET updated_at=${at},last_message_seq=${seq+2} WHERE id=${id} AND user_id=${user}`.execute(tx)
   const userMessageId = inserted.rows.find(row => row.role === 'user')!.id
   const assistantMessageId = inserted.rows.find(row => row.role === 'assistant')!.id
   const createdAt = utc(at).replace(' ', 'T')
@@ -437,7 +437,7 @@ export async function renameDesktopAgentSession(tx: Transaction<Database>, owner
   const title = normalizeAgentSessionTitle(value)
   const user = dataContext(owner).ownerId.replaceAll('-', '')
   const { rows } = await sql<{ updated_at: string }>`
-    UPDATE conversation_sessions SET title=${title}, title_locked=1
+    UPDATE agent_sessions SET title=${title}, title_locked=1
     WHERE id=${id} AND user_id=${user} AND (source IS NULL OR source='web')
     RETURNING updated_at`.execute(tx)
   if (!rows[0]) throw new CoreError('not_found', '会话不存在')
@@ -449,7 +449,7 @@ export async function deleteDesktopAgentSession(tx: Transaction<Database>, owner
   if (active?.identity) throw new CoreError('conflict', '请先停止会话中正在运行的任务')
   const user = dataContext(owner).ownerId.replaceAll('-', '')
   const { rows } = await sql`
-    DELETE FROM conversation_sessions
+    DELETE FROM agent_sessions
     WHERE id=${id} AND user_id=${user} AND (source IS NULL OR source='web')
     RETURNING id`.execute(tx)
   if (!rows.length) throw new CoreError('not_found', '会话不存在')

@@ -14,11 +14,11 @@ test('显式引用只读取 owner 对象，保留目录及消息锚点且不混�
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,title text);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,content text);`)
+    await pool.query(`CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,title text);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,content text);`)
     const owner = randomUUID(), other = randomUUID()
-    await pool.query("INSERT INTO conversation_sessions VALUES (5,$1,'会话')", [owner])
-    await pool.query("INSERT INTO conversation_messages VALUES (6,5,'原消息')")
+    await pool.query("INSERT INTO agent_sessions VALUES (5,$1,'会话')", [owner])
+    await pool.query("INSERT INTO agent_messages VALUES (6,5,'原消息')")
     const client = await pool.connect()
     try {
       const input = { message: '用户问题', references: [{ type: 'file', id: 2, label: '展示标签' }, { type: 'file', id: 3 }, { type: 'file', id: 4 }, { type: 'conversation', id: 6 }] }

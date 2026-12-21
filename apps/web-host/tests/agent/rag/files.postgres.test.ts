@@ -1,3 +1,4 @@
+import { migratePostgres } from '@gugu/database/postgres'
 import { enqueueMissingAgentRagBaselines } from '@gugu/core/agent/rag'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -14,10 +15,6 @@ import { enqueueAgentRagRebuild } from '../../../../../packages/core/src/agent/r
 import { createAgentRagRebuildWorker } from '../../../src/modules/agent/rag/rebuild.js'
 import { createAuthorizedWebAgentProductionRagRunPorts } from '../../../src/modules/agent/rag/production.js'
 import { createLocalAgentKnowledgeReadStore } from '../../../src/modules/agent/rag/knowledge.js'
-import { applyAgentBaseMigration } from '@gugu/database/postgres/migrations/0001_initialize'
-import { applyAgentRunMigration } from '@gugu/database/postgres/migrations/0003_agent_run'
-import { applyWebDomainMigration } from '@gugu/database/postgres/migrations/0002_web_domain'
-import { applyRagIndexMigration } from '@gugu/database/postgres/migrations/0011_rag_index'
 
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
@@ -33,12 +30,9 @@ test('生产 RAG Worker 从事实表和授权文件重建 PostgreSQL 的八类�
   const owner = randomUUID(), foreign = randomUUID()
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`)
-    await applyAgentBaseMigration(pool)
-    await applyWebDomainMigration(pool)
-    await applyAgentRunMigration(pool)
+    await migratePostgres(pool, 'apply')
     await pool.query(`INSERT INTO users(id,username,email,hashed_password)
       VALUES($1,'小北','north@example.test','synthetic'),($2,'小南','south@example.test','synthetic')`, [owner, foreign])
-    await applyRagIndexMigration(pool)
     runtime = await createPostgresRuntime({ url, schema })
     await runtime.transaction(dataContext(owner), data => data.projects.create({ name: '接管项目' }))
     await pool.query(`INSERT INTO calendar_events (user_id,title,date,type,description,version,created_at)
@@ -55,9 +49,9 @@ test('生产 RAG Worker 从事实表和授权文件重建 PostgreSQL 的八类�
       VALUES ($1,$2,$3,0,0,0,false,'{}',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`, [owner, canvas.rows[0]!.id, nodes.rows[1]!.id])
     await pool.query(`INSERT INTO scheduled_tasks (user_id,name,payload,cron,channels,enabled,created_at,updated_at)
       VALUES ($1,'接管任务','定时任务正文','0 9 * * *','web',true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`, [owner])
-    await pool.query(`INSERT INTO conversation_sessions (id,user_id,title,source,updated_at,baseline_message_seq)
+    await pool.query(`INSERT INTO agent_sessions (id,user_id,title,source,updated_at,baseline_message_seq)
       VALUES (1,$1,'接管历史','web',CURRENT_TIMESTAMP,0)`, [owner])
-    await pool.query(`INSERT INTO conversation_messages (id,session_id,conversation_seq,role,content,created_at)
+    await pool.query(`INSERT INTO agent_messages (id,session_id,message_seq,role,content,created_at)
       VALUES (1,1,1,'user','历史对话正文',CURRENT_TIMESTAMP)`)
     await pool.query(`INSERT INTO memory_reflection_cursors
       (owner_user_id, platform, bot_id, scope_type, scope_id, scope_version, updated_at) VALUES
@@ -121,7 +115,7 @@ test('生产 RAG Worker 从事实表和授权文件重建 PostgreSQL 的八类�
 
     const identity = { ownerId: owner, sessionId: '1', runId: 'pg-note-run' }
     const accessVersion = 'a'.repeat(64)
-    await pool.query('UPDATE conversation_sessions SET active_run_id=$1 WHERE id=1 AND user_id=$2', [identity.runId, owner])
+    await pool.query('UPDATE agent_sessions SET active_run_id=$1 WHERE id=1 AND user_id=$2', [identity.runId, owner])
     await pool.query(`INSERT INTO agent_run_dispatch
       (user_id,session_id,run_id,state,message_id,nonce,payload,request_expires_at,token,fence,lease_expires_at)
       VALUES ($1,1,$2,'selected',1,$3,$3,now()+interval '1 minute','pg-note-lease',1,now()+interval '1 minute')`, [owner, identity.runId, Buffer.alloc(0)])

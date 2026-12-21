@@ -11,7 +11,7 @@ export function createTerminalShellFactsReader<DB>(db: Kysely<DB>, dialect: 'pos
     const owner = dialect === 'sqlite' ? canonical.replaceAll('-', '') : canonical
     const terminal = (await sql<{ session_id: number | null; workspace_id: number | null; closed_at: string | null }>`SELECT session_id,workspace_id,closed_at FROM terminal_sessions WHERE id=${terminalId} AND owner_id=${owner}`.execute(db)).rows[0]
     if (!terminal || terminal.closed_at !== null) return null
-    const session = terminal.session_id === null ? null : (await sql<{ workspace_id: number | null }>`SELECT workspace_id FROM conversation_sessions WHERE id=${terminal.session_id} AND user_id=${owner}`.execute(db)).rows[0]
+    const session = terminal.session_id === null ? null : (await sql<{ workspace_id: number | null }>`SELECT workspace_id FROM agent_sessions WHERE id=${terminal.session_id} AND user_id=${owner}`.execute(db)).rows[0]
     const workspaceId = session?.workspace_id ?? terminal.workspace_id
     // 未绑定 Workspace 仍会使用用户默认目录执行命令；把真实目标放入快照，
     // 以便确认等待期间默认目录变化时拒绝使用旧确认执行新目录。

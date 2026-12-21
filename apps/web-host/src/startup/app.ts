@@ -1455,8 +1455,8 @@ export async function createWebUiApp(
     async agentSessionModel(ownerId, sessionId, modelId) {
       const result = modelId === undefined
         ? await pool.query<{ model_id: string | null }>(
-          'SELECT model_id FROM conversation_sessions WHERE user_id=$1 AND id=$2', [ownerId, sessionId])
-        : await pool.query<{ model_id: string }>(`UPDATE conversation_sessions SET model_id=$3
+          'SELECT model_id FROM agent_sessions WHERE user_id=$1 AND id=$2', [ownerId, sessionId])
+        : await pool.query<{ model_id: string }>(`UPDATE agent_sessions SET model_id=$3
           WHERE user_id=$1 AND id=$2 AND ($3='platform' OR EXISTS (
             SELECT 1 FROM user_provider_credentials WHERE user_id=$1 AND capability='llm' AND id::text=$3
           )) RETURNING model_id`, [ownerId, sessionId, modelId])
@@ -1480,7 +1480,7 @@ export async function createWebUiApp(
       ...createPostgresAgentPendingQueueClaims(pool, {
         async isSessionActive(sessionId, tx) {
           // 队列已在当前事务锁定并校验会话，只检查实际执行位。
-          const session = await tx.selectFrom('conversation_sessions')
+          const session = await tx.selectFrom('agent_sessions')
             .select('execution_state').where('id', '=', sessionId).executeTakeFirst()
           return session?.execution_state === 'running' || session?.execution_state === 'baseline_updating'
         },
@@ -1916,7 +1916,7 @@ export async function createWebUiApp(
           if (config.redisUrl) {
             const clearSession = createRedisAgentSessionReflectionCleaner(config.redisUrl)
             const { rows } = await pool.query<{ id: number }>(
-              "SELECT id FROM conversation_sessions WHERE user_id=$1 AND source='web' ORDER BY id", [ownerId])
+              "SELECT id FROM agent_sessions WHERE user_id=$1 AND source='web' ORDER BY id", [ownerId])
             for (const row of rows) await clearSession(ownerId, row.id)
           }
           await removeLocalTree(config.storageLocalPath, `${ownerId}/.agent`)

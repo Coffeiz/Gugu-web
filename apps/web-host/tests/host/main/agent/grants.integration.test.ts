@@ -32,7 +32,7 @@ test('历史不暴露旧会话授权，保留跨账号隔离及授权级联清�
     await pool.query(`INSERT INTO users(id,username,email,hashed_password)
       VALUES($1,'小北','north@example.test','synthetic'),($2,'小南','south@example.test','synthetic')`, [owner, foreign])
     const { rows: [session] } = await pool.query<{ id: number }>(
-      "INSERT INTO conversation_sessions(user_id,source,title) VALUES($1,'web','合成授权会话') RETURNING id", [owner])
+      "INSERT INTO agent_sessions(user_id,source,title) VALUES($1,'web','合成授权会话') RETURNING id", [owner])
     const sessionId = session!.id
     const config = join(root, 'config.test.json')
     await writeFile(config, '{}')

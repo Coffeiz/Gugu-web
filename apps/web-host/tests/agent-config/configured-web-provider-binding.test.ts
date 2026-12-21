@@ -23,7 +23,7 @@ test('configured Web provider derives an opaque scope from synthetic Host config
     for (const name of ['default.md', 'persona.md', 'skills.md', 'policy.md', 'compress_conv.md']) await writeFile(join(promptRoot, name), `synthetic ${name}`)
     const common = {
       pool: pool(), configPath, versionSecret: 'synthetic-version-secret', promptRoot,
-      permissionIdentity: 'web-agent-rag-read-v1:search_conversations,search_memory',
+      permissionIdentity: 'web-agent-rag-read-v1:session_search,search_memory',
       contextPolicy: () => ({ loadOwnerContext: true, memoryEnabled: true }),
     }
     const first = await createConfiguredWebAgentProviderBinding({
@@ -67,7 +67,7 @@ test('configured Web provider runs the platform model when BYOK is enabled but n
     const provider = await createConfiguredWebAgentProviderBinding({
       pool: pool(), configPath: join(directory, 'missing-config.override.json'), versionSecret: 'synthetic-version-secret', promptRoot,
       environment: { AI__MODEL: 'synthetic-platform-model' },
-      permissionIdentity: 'web-agent-rag-read-v1:search_conversations,search_memory',
+      permissionIdentity: 'web-agent-rag-read-v1:session_search,search_memory',
       contextPolicy: () => ({ loadOwnerContext: true, memoryEnabled: true }),
     })
 

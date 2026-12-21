@@ -15,7 +15,7 @@ function storedOwner(ownerId: string, backend: Backend) {
 /** 由已验证的 IM 群范围读取同一 owner、平台、机器人、群的历史。 */
 export function createSqlAgentGroupHistory<DB>(db: Kysely<DB>, backend: Backend): GroupReads {
   function scope(ownerId: string, group: Parameters<GroupReads['search']>[1]) {
-    return sql`FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+    return sql`FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
       WHERE s.user_id=${storedOwner(ownerId, backend)} AND s.source=${group.platform} AND s.bot_id=${group.botId}
         AND s.chat_type='group' AND s.chat_id=${group.chatId}`
   }
@@ -44,7 +44,7 @@ export function createSqlAgentGroupHistory<DB>(db: Kysely<DB>, backend: Backend)
       const result = await sql<Awaited<ReturnType<GroupReads['search']>>[number]>`
         SELECT m.role,m.content,m.platform_user_id,m.platform_user_name
         ${scope(identity.ownerId, group)} AND m.content_json IS NULL ${speakerFilter} ${keywordFilter}
-        ORDER BY m.conversation_seq DESC LIMIT ${query.limit}
+        ORDER BY m.message_seq DESC LIMIT ${query.limit}
       `.execute(db)
       signal.throwIfAborted()
       return result.rows
@@ -77,7 +77,7 @@ export function createSqlAgentOwnerSessionBindings<DB>(db: Kysely<DB>, backend: 
 }, privateOwner: (identity: RunIdentity, signal: AbortSignal, database: Kysely<DB>) => Promise<PrivateOwner | null>) {
   async function ownsWebSession(database: Kysely<DB>, owner: string, sessionId: number, lock = false) {
     if (!Number.isSafeInteger(sessionId) || sessionId < 1 || sessionId > 2_147_483_647) return false
-    const result = await sql<{ id: number }>`SELECT id FROM conversation_sessions
+    const result = await sql<{ id: number }>`SELECT id FROM agent_sessions
       WHERE id=${sessionId} AND user_id=${storedOwner(owner, backend)} AND (source IS NULL OR source='web')
       ${lock && backend === 'postgres' ? sql`FOR SHARE` : sql``}`.execute(database)
     return result.rows.length > 0

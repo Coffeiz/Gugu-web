@@ -61,9 +61,9 @@ export async function desktopImGroupRunEvent(db: Kysely<Database>, identity: Run
   const { rows } = await sql<{ platform: string; connection_id: string; client_message_id: string; event_key: string; sealed_event: Buffer }>`
     SELECT im.platform,im.connection_id,m.client_message_id,i.event_key,i.sealed_event
     FROM agent_run_admissions a
-    JOIN conversation_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
+    JOIN agent_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
       ${groupOnly ? sql`AND s.chat_type='group'` : sql``}
-    JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=s.id
+    JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=s.id
     JOIN desktop_im_sessions im ON im.session_id=s.id AND im.owner_id=s.user_id
       ${groupOnly ? sql`AND im.platform IN ('feishu','qq','telegram')` : sql``}
     JOIN desktop_im_inbox i ON i.owner_id=im.owner_id AND i.platform=im.platform AND i.connection_id=im.connection_id
@@ -101,25 +101,25 @@ async function ensureDesktopImSession(tx: Transaction<Database>, ownerId: string
     throw new CoreError('invalid_request', '本机 IM 群身份无效')
   const mapped = (await sql<{ session_id: number; chat_type: string | null; platform_user_id: string | null }>`
     SELECT im.session_id,s.chat_type,s.platform_user_id FROM desktop_im_sessions im
-    JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+    JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
     WHERE im.owner_id=${owner} AND im.platform=${platform} AND im.connection_id=${connectionId}`.execute(tx)).rows[0]
   if (mapped && (mapped.chat_type ?? 'c2c') !== chatType)
     throw new CoreError('conflict', '本机 IM 收件与会话类型不匹配')
   let sessionId = mapped?.session_id
   if (sessionId === undefined) {
     sessionId = (await createDesktopAgentSession(tx, ownerId, '即时通讯')).id
-    await sql`UPDATE conversation_sessions SET chat_type=${chatType} WHERE id=${sessionId} AND user_id=${owner}`.execute(tx)
+    await sql`UPDATE agent_sessions SET chat_type=${chatType} WHERE id=${sessionId} AND user_id=${owner}`.execute(tx)
     await sql`INSERT INTO desktop_im_sessions (owner_id,platform,connection_id,session_id)
       VALUES (${owner},${platform},${connectionId},${sessionId})`.execute(tx)
   } else if (mapped?.chat_type === null) {
-    await sql`UPDATE conversation_sessions SET chat_type=${chatType}
+    await sql`UPDATE agent_sessions SET chat_type=${chatType}
       WHERE id=${sessionId} AND user_id=${owner} AND chat_type IS NULL`.execute(tx)
   }
   if (typeof ownerPlatformUserId === 'string') {
     if (mapped?.platform_user_id && mapped.platform_user_id !== ownerPlatformUserId)
       throw new CoreError('conflict', '本机 IM 群身份不匹配')
     if (!mapped?.platform_user_id)
-      await sql`UPDATE conversation_sessions SET platform_user_id=${ownerPlatformUserId}
+      await sql`UPDATE agent_sessions SET platform_user_id=${ownerPlatformUserId}
         WHERE id=${sessionId} AND user_id=${owner}`.execute(tx)
   }
   return sessionId
@@ -149,14 +149,14 @@ export async function recordDesktopImGroupMessage(db: Kysely<Database>, ownerId:
     if (queued.rows.length) return null
     const sessionId = await ensureDesktopImSession(tx, ownerId, owner, platform, connectionId, 'group', fields.ownerPlatformUserId)
     const clientId = imClientId(platform, connectionId, eventKey)
-    const existing = await sql`SELECT 1 FROM conversation_messages
+    const existing = await sql`SELECT 1 FROM agent_messages
       WHERE session_id=${sessionId} AND client_message_id=${clientId}`.execute(tx)
     if (existing.rows.length) return null
     const at = databaseTime(nowUtc(), 'sqlite')
-    const updated = await sql<{ last_message_seq: number }>`UPDATE conversation_sessions
+    const updated = await sql<{ last_message_seq: number }>`UPDATE agent_sessions
       SET last_message_seq=last_message_seq+1,updated_at=${at} WHERE id=${sessionId} AND user_id=${owner}
       RETURNING last_message_seq`.execute(tx)
-    const message = await sql<{ id: number }>`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,quoted_text,client_message_id,created_at,platform_user_id,platform_user_name,platform_bot_user_id,im_mention_facts,im_platform_sent_ms,im_event_received_ms)
+    const message = await sql<{ id: number }>`INSERT INTO agent_messages(session_id,message_seq,role,content,quoted_text,client_message_id,created_at,platform_user_id,platform_user_name,platform_bot_user_id,im_mention_facts,im_platform_sent_ms,im_event_received_ms)
       VALUES(${sessionId},${updated.rows[0]!.last_message_seq},'user',${text},${typeof quotedText === 'string' ? quotedText.trim() || null : null},${clientId},${at},${platformUserId ?? null},${platformUserName ?? null},${platformBotUserId ?? null},${mentionFacts},${platformSentMs},${eventReceivedMs}) RETURNING id`.execute(tx)
     const messageId = message.rows[0]!.id
     const ids: string[] = []
@@ -166,7 +166,7 @@ export async function recordDesktopImGroupMessage(db: Kysely<Database>, ownerId:
     }
     if (ids.length) {
       const files = await claimDesktopChatAttachments(tx, ownerId, messageId, ids, sessionId, clientId)
-      await sql`UPDATE conversation_messages SET files=${JSON.stringify(files)} WHERE id=${messageId} AND session_id=${sessionId}`.execute(tx)
+      await sql`UPDATE agent_messages SET files=${JSON.stringify(files)} WHERE id=${messageId} AND session_id=${sessionId}`.execute(tx)
     }
     const { rows: [state] } = await sql<{ passive_count: number }>`INSERT INTO desktop_im_reflection_triggers(owner_id,session_id,passive_count)
       VALUES(${owner},${sessionId},1) ON CONFLICT(owner_id,session_id) DO UPDATE SET
@@ -199,8 +199,8 @@ export async function resumeDesktopImPendingAsk(db: Kysely<Database>, ownerId: s
   if (sealed.toString('base64') !== sealedEvent) throw new CoreError('invalid_request', '本机 IM 延迟唤醒密文无效')
   return db.transaction().execute(async tx => {
     const session = (await sql<{ session_id: number }>`SELECT im.session_id FROM desktop_im_sessions im
-      JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
-      JOIN conversation_messages m ON m.session_id=s.id AND m.role='user'
+      JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
+      JOIN agent_messages m ON m.session_id=s.id AND m.role='user'
         AND m.client_message_id=${imClientId(platform, connectionId, eventKey)}
       LEFT JOIN agent_run_admissions a ON a.session_id=m.session_id AND a.user_id=${owner} AND a.user_message_id=m.id
       WHERE im.owner_id=${owner} AND im.platform=${platform} AND im.connection_id=${connectionId}
@@ -225,8 +225,8 @@ export async function readDesktopImGroupAttentionHistory(db: Kysely<Database>, o
   const { rows } = await sql<{ id: number; created_at: string; content: string; platform_user_id: string | null }>`
     SELECT m.id,m.created_at,m.content,m.platform_user_id
     FROM desktop_im_sessions im
-    JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
-    JOIN conversation_messages m ON m.session_id=s.id AND m.role='user' AND m.created_at >= ${since}
+    JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
+    JOIN agent_messages m ON m.session_id=s.id AND m.role='user' AND m.created_at >= ${since}
     WHERE im.owner_id=${owner} AND im.platform=${platform} AND im.connection_id=${connectionId}
     ORDER BY m.created_at DESC,m.id DESC LIMIT 81`.execute(db)
   const budgetBytes = 32_000
@@ -246,9 +246,9 @@ export async function readDesktopImGroupAttentionHistory(db: Kysely<Database>, o
     FROM desktop_im_accepted_facts f
     JOIN desktop_im_inbox i USING(owner_id,platform,connection_id,event_key)
     JOIN desktop_im_delivery d USING(owner_id,platform,connection_id,event_key)
-    JOIN conversation_messages m ON m.id=f.message_id AND m.run_id=i.run_id
+    JOIN agent_messages m ON m.id=f.message_id AND m.run_id=i.run_id
     JOIN desktop_im_sessions im ON im.owner_id=f.owner_id AND im.platform=f.platform AND im.connection_id=f.connection_id AND im.session_id=m.session_id
-    JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
+    JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
     WHERE f.owner_id=${owner} AND f.platform=${platform} AND f.connection_id=${connectionId}
       AND i.state='completed' AND d.state='accepted' AND f.sent_at_ms>=${sinceMs} AND f.sent_at_ms<=${nowMs}
     ORDER BY f.sent_at_ms DESC LIMIT 129`.execute(db)
@@ -264,7 +264,7 @@ export async function readDesktopImGroupAttentionHistory(db: Kysely<Database>, o
   const uncovered = await sql`SELECT 1 FROM desktop_im_delivery d
     JOIN desktop_im_inbox i USING(owner_id,platform,connection_id,event_key)
     JOIN desktop_im_sessions im ON im.owner_id=i.owner_id AND im.platform=i.platform AND im.connection_id=i.connection_id AND im.session_id=i.session_id
-    JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
+    JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
     WHERE d.owner_id=${owner} AND d.platform=${platform} AND d.connection_id=${connectionId}
       AND d.state='accepted' AND i.state='completed' AND i.received_at>=${since}
       AND NOT EXISTS (SELECT 1 FROM desktop_im_accepted_facts f WHERE f.owner_id=d.owner_id AND f.platform=d.platform
@@ -296,7 +296,7 @@ export function prepareDesktopImEvent(db: Kysely<Database>, ownerId: string, fie
       if (!runId) {
         const admitted = (await sql<{ run_id: string }>`
           SELECT a.run_id FROM agent_run_admissions a
-          JOIN conversation_messages m ON m.session_id=a.session_id AND m.id=a.user_message_id
+          JOIN agent_messages m ON m.session_id=a.session_id AND m.id=a.user_message_id
           WHERE a.user_id=${owner} AND a.session_id=${sessionId} AND m.client_message_id=${clientId}`.execute(tx)).rows[0]
         if (admitted) {
           runId = admitted.run_id
@@ -335,7 +335,7 @@ export async function readDesktopImSessionId(db: Kysely<Database>, ownerId: stri
     throw new CoreError('invalid_request', '本机 IM 会话范围无效')
   const mapped = (await sql<{ session_id: number; chat_type: string | null; owner_platform_user_id: string | null }>`
     SELECT im.session_id,s.chat_type,s.platform_user_id AS owner_platform_user_id
-    FROM desktop_im_sessions im JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+    FROM desktop_im_sessions im JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
     WHERE im.owner_id=${owner} AND im.platform=${platform} AND im.connection_id=${connectionId}`.execute(db)).rows[0]
   if (!mapped || (mapped.chat_type ?? 'c2c') !== chatType
     || chatType === 'group' && mapped.owner_platform_user_id !== ownerPlatformUserId) return null
@@ -353,7 +353,7 @@ export async function readDesktopImCancellationTarget(db: Kysely<Database>, owne
   if (!identity) return null
   const admission = (await sql<{ platform_user_id: string | null }>`
     SELECT m.platform_user_id FROM agent_run_admissions a
-    JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id
+    JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id
     WHERE a.user_id=${owner} AND a.session_id=${sessionId} AND a.run_id=${identity.runId}`.execute(db)).rows[0]
   if (!admission) return null
   return { sessionId, runId: identity.runId,
@@ -415,13 +415,13 @@ export function updateDesktopImDelivery(db: Kysely<Database>, ownerId: string, f
     if (action === 'accepted' && replyFact !== undefined && event.session_id !== null) {
       const fact = replyFact as { platformMessageIds: string[]; recipientSenderId: string; sentAtMs: number; sourceAttentionKind?: string }
       const clientId = imClientId(platform, connectionId, eventKey)
-      const source = (await sql<{ platform_user_id: string | null }>`SELECT platform_user_id FROM conversation_messages
+      const source = (await sql<{ platform_user_id: string | null }>`SELECT platform_user_id FROM agent_messages
         WHERE session_id=${event.session_id} AND client_message_id=${clientId} AND role='user' LIMIT 1`.execute(tx)).rows[0]
-      const assistant = (await sql<{ id: number }>`SELECT m.id FROM conversation_messages m
-        JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=${owner} AND s.chat_type='group'
+      const assistant = (await sql<{ id: number }>`SELECT m.id FROM agent_messages m
+        JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=${owner} AND s.chat_type='group'
         WHERE m.session_id=${event.session_id} AND m.run_id=${runId} AND m.role='assistant'
           AND m.canonical_batch_id IS NULL AND m.display_timeline IS NOT NULL
-        ORDER BY m.conversation_seq DESC,m.id DESC LIMIT 1`.execute(tx)).rows[0]
+        ORDER BY m.message_seq DESC,m.id DESC LIMIT 1`.execute(tx)).rows[0]
       if (source?.platform_user_id === fact.recipientSenderId && assistant) {
         for (const platformMessageId of fact.platformMessageIds) await sql`INSERT INTO desktop_im_accepted_facts
           (owner_id,platform,connection_id,event_key,message_id,platform_message_id,recipient_sender_id,sent_at_ms,source_attention_kind)
@@ -465,7 +465,7 @@ export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fie
   if (initiator !== undefined && (typeof initiator !== 'string' || !initiator || initiator.length > 256)) return null
   const matchInitiator = initiator === undefined ? sql`` : sql`AND EXISTS (
     SELECT 1 FROM agent_run_admissions a
-    JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id
+    JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id
     WHERE a.user_id=i.owner_id AND a.session_id=i.session_id AND a.run_id=i.run_id AND m.platform_user_id=${initiator}
   )`
   if (action === 'has-private-secret' || action === 'start-private-secret' || action === 'issue-private-secret') {
@@ -474,7 +474,7 @@ export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fie
         WHERE e.owner_id=i.owner_id AND e.platform=i.platform AND e.connection_id=i.connection_id
           AND e.session_id=i.session_id AND e.state='running'
         ORDER BY e.received_at,e.rowid LIMIT 1) AS delivery_run_id
-      FROM desktop_im_sessions i JOIN conversation_sessions s ON s.id=i.session_id AND s.user_id=i.owner_id
+      FROM desktop_im_sessions i JOIN agent_sessions s ON s.id=i.session_id AND s.user_id=i.owner_id
       WHERE i.owner_id=${owner} AND i.platform=${platform} AND i.connection_id=${connectionId}
         AND coalesce(s.chat_type,'c2c')='c2c'`.execute(db)
     if (!mapped) return action === 'has-private-secret' ? { pending: false } : false
@@ -492,7 +492,7 @@ export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fie
         (json_type(q.schema_json,'$.desktop_secret_start_event') IS NOT NULL) AS awaiting,
         CASE WHEN ${secretEvent} IN (json_extract(q.schema_json,'$.desktop_secret_event_id'), json_extract(q.schema_json,'$.desktop_secret_start_event')) THEN 1 ELSE 0 END AS replayed
       FROM desktop_im_sessions i
-      JOIN conversation_sessions s ON s.id=i.session_id AND s.user_id=i.owner_id
+      JOIN agent_sessions s ON s.id=i.session_id AND s.user_id=i.owner_id
       JOIN agent_interaction_bindings b ON b.user_id=i.owner_id
       JOIN interaction_prompts q ON q.id=b.prompt_id AND q.user_id=b.user_id AND q.session_id=b.session_id
       LEFT JOIN agent_run_checkpoints r ON r.user_id=b.user_id AND r.session_id=b.session_id AND r.run_id=b.run_id
@@ -731,11 +731,11 @@ export async function desktopImAttachmentDelivery(
     }>`
       SELECT i.platform,i.connection_id,i.event_key,m.client_message_id,i.sealed_event,f.name,f.ext,f.mime,f.size,f.storage_key
       FROM agent_run_admissions a
-      JOIN conversation_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
+      JOIN agent_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
         AND s.active_run_id=a.run_id AND coalesce(s.chat_type,'c2c') IN ('c2c','group')
-      JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=s.id
+      JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=s.id
       LEFT JOIN chat_attachments f ON f.user_id=a.user_id AND f.attach_id=${attachId}
-      LEFT JOIN conversation_messages source ON source.id=f.message_id AND source.session_id=s.id
+      LEFT JOIN agent_messages source ON source.id=f.message_id AND source.session_id=s.id
       JOIN desktop_im_sessions im ON im.session_id=s.id AND im.owner_id=s.user_id
       JOIN desktop_im_inbox i ON i.owner_id=im.owner_id AND i.platform=im.platform AND i.connection_id=im.connection_id
       WHERE a.user_id=${owner} AND a.session_id=${session} AND a.run_id=${identity.runId}

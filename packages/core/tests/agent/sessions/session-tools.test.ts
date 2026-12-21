@@ -13,30 +13,30 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
   const db = new Kysely({ dialect: new SqliteDialect({ database: sqlite }) })
   try {
     sqlite.exec(`
-      CREATE TABLE conversation_sessions (id INTEGER, user_id TEXT, title TEXT, source TEXT, summary TEXT, updated_at TEXT);
-      CREATE TABLE conversation_session_send_receipts (target_session_id INTEGER, target_run_id TEXT, session_id INTEGER);
+      CREATE TABLE agent_sessions (id INTEGER, user_id TEXT, title TEXT, source TEXT, summary TEXT, updated_at TEXT);
+      CREATE TABLE agent_session_send_receipts (target_session_id INTEGER, target_run_id TEXT, session_id INTEGER);
       CREATE TABLE desktop_im_sessions (owner_id TEXT, session_id INTEGER);
-      CREATE TABLE conversation_messages (id INTEGER, session_id INTEGER, conversation_seq INTEGER, role TEXT, content TEXT, content_json TEXT, created_at TEXT, sent_at TEXT, canonical_batch_id TEXT);
-      INSERT INTO conversation_sessions VALUES
+      CREATE TABLE agent_messages (id INTEGER, session_id INTEGER, message_seq INTEGER, role TEXT, content TEXT, content_json TEXT, created_at TEXT, sent_at TEXT, canonical_batch_id TEXT);
+      INSERT INTO agent_sessions VALUES
         (1, '${owner.replaceAll('-', '')}', '本人', NULL, NULL, '2026-01-01'),
         (2, '${owner.replaceAll('-', '')}', '较新', 'qq', NULL, '2026-01-02'),
         (3, 'another', '其他', 'web', NULL, '2026-01-03'),
         (4, '${owner.replaceAll('-', '')}', '子会话', 'subagent', NULL, '2026-01-04');
     `)
-    const insert = sqlite.prepare("INSERT INTO conversation_messages VALUES (?, 1, ?, 'user', ?, NULL, '2026-01-01', NULL, NULL)")
+    const insert = sqlite.prepare("INSERT INTO agent_messages VALUES (?, 1, ?, 'user', ?, NULL, '2026-01-01', NULL, NULL)")
     for (let i = 1; i <= 210; i++) insert.run(i, i, i === 1 ? '更早 命中' : i === 207 ? '普通' : i === 210 ? '最近 命中' : '')
     const reader = createSqlAgentSessionDirectoryReader(db, 'sqlite', async () => new Map([[1, 'waiting_confirmation'], [2, 'running']]))
-    sqlite.prepare("INSERT INTO conversation_sessions VALUES (5, ?, '桌面 IM', 'web', NULL, '2026-01-05')").run(owner.replaceAll('-', ''))
+    sqlite.prepare("INSERT INTO agent_sessions VALUES (5, ?, '桌面 IM', 'web', NULL, '2026-01-05')").run(owner.replaceAll('-', ''))
     sqlite.prepare('INSERT INTO desktop_im_sessions VALUES (?, 5)').run(owner.replaceAll('-', ''))
-    sqlite.exec("ALTER TABLE conversation_sessions ADD COLUMN chat_type TEXT")
+    sqlite.exec("ALTER TABLE agent_sessions ADD COLUMN chat_type TEXT")
     await expect(reader.target?.(identity, 5, signal)).resolves.toMatchObject({ session_id: 5 })
-    sqlite.exec("UPDATE conversation_sessions SET chat_type='group' WHERE id=5")
+    sqlite.exec("UPDATE agent_sessions SET chat_type='group' WHERE id=5")
     await expect(reader.target?.(identity, 1, signal)).resolves.toMatchObject({ session_id: 1 })
     await expect(reader.rejectionReason?.(identity, 5)).resolves.toContain('群聊')
     await expect(reader.rejectionReason?.(identity, 3)).resolves.toBeNull()
     await expect(reader.target?.(identity, 999, signal)).resolves.toBeNull()
     // 转发深度不限制，也不禁止向唤醒本次运行的来源会话回发（PRD-AGENT-9 §1.3）。
-    sqlite.exec("INSERT INTO conversation_session_send_receipts VALUES (5,'delivered',1)")
+    sqlite.exec("INSERT INTO agent_session_send_receipts VALUES (5,'delivered',1)")
     await expect(reader.target?.({ ...identity, sessionId: '5', runId: 'delivered' }, 1, signal))
       .resolves.toMatchObject({ session_id: 1 })
     for (const id of [2, 3, 4, 5]) await expect(reader.target?.(identity, id, signal)).resolves.toBeNull()
@@ -81,12 +81,12 @@ it('桌面阶段按持久确认状态读取，过期后恢复运行态', async (
   const sqlite = new SQLite(':memory:')
   const db = new Kysely<import('../../../src/data/schema.js').Database>({ dialect: new SqliteDialect({ database: sqlite }) })
   try {
-    sqlite.exec(`CREATE TABLE conversation_sessions(id integer,user_id text,active_run_id text);
+    sqlite.exec(`CREATE TABLE agent_sessions(id integer,user_id text,active_run_id text);
       CREATE TABLE conversation_messages(id integer);
       CREATE TABLE agent_run_checkpoints(user_id text,session_id integer,run_id text,status text,updated_at_ms integer);
       CREATE TABLE agent_interaction_bindings(user_id text,session_id integer,run_id text,prompt_id integer);
       CREATE TABLE interaction_prompts(id integer,user_id text,session_id integer,status text,expires_at text);
-      INSERT INTO conversation_sessions VALUES (1,'11111111111141118111111111111111','r');
+      INSERT INTO agent_sessions VALUES (1,'11111111111141118111111111111111','r');
       INSERT INTO agent_interaction_bindings VALUES ('11111111111141118111111111111111',1,'r',1);
       INSERT INTO interaction_prompts VALUES (1,'11111111111141118111111111111111',1,'active','2999-01-01');`)
     for (const migration of conversationMessageOrigin.build(db)) await db.executeQuery(migration.compile())

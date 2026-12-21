@@ -27,29 +27,29 @@ export async function compactDesktopSession(db: Kysely<Database>, ownerId: strin
   const identity = { ownerId, sessionId: String(id), runId: operation }
   const im = command.im
   const imChat = im?.groupSenderId
-    ? sql`conversation_sessions.chat_type='group' AND conversation_sessions.platform_user_id=${im.groupSenderId}`
-    : sql`COALESCE(conversation_sessions.chat_type,'c2c')='c2c'`
+    ? sql`agent_sessions.chat_type='group' AND agent_sessions.platform_user_id=${im.groupSenderId}`
+    : sql`COALESCE(agent_sessions.chat_type,'c2c')='c2c'`
   const scope = im
     ? sql`${imChat} AND EXISTS (
       SELECT 1 FROM desktop_im_sessions im WHERE im.owner_id=${owner} AND im.session_id=${id}
         AND im.platform=${im.platform} AND im.connection_id=${im.connectionId})`
-    : sql`(conversation_sessions.source IS NULL OR conversation_sessions.source='web')`
+    : sql`(agent_sessions.source IS NULL OR agent_sessions.source='web')`
   const target = sql`user_id=${owner} AND id=${id} AND ${scope}`
   const claim = sql`${target} AND active_run_id=${operation} AND execution_state='baseline_updating'`
   const previous = await sql<{ id: number; command: string; text: string | null; timeline: string | null }>`
     SELECT m.id, m.content AS command, reply.content AS text, reply.display_timeline AS timeline
-    FROM conversation_sessions JOIN conversation_messages m ON m.session_id=conversation_sessions.id
-    LEFT JOIN conversation_messages reply ON reply.session_id=conversation_sessions.id AND reply.conversation_seq=m.conversation_seq+1 AND reply.role='assistant'
-    WHERE conversation_sessions.user_id=${owner} AND conversation_sessions.id=${id} AND ${scope}
+    FROM agent_sessions JOIN agent_messages m ON m.session_id=agent_sessions.id
+    LEFT JOIN agent_messages reply ON reply.session_id=agent_sessions.id AND reply.message_seq=m.message_seq+1 AND reply.role='assistant'
+    WHERE agent_sessions.user_id=${owner} AND agent_sessions.id=${id} AND ${scope}
       AND m.client_message_id=${command.clientId} AND m.run_id IS NULL
-      AND NOT EXISTS (SELECT 1 FROM agent_run_admissions a WHERE a.session_id=conversation_sessions.id AND a.user_message_id=m.id)`.execute(db)
+      AND NOT EXISTS (SELECT 1 FROM agent_run_admissions a WHERE a.session_id=agent_sessions.id AND a.user_message_id=m.id)`.execute(db)
   if (previous.rows[0]) {
     if (previous.rows[0].command !== command.text || previous.rows[0].text === null)
       throw new CoreError('conflict', '消息标识已被使用')
     return { text: previous.rows[0].text, userMessageId: previous.rows[0].id, marker: previous.rows[0].timeline ? (JSON.parse(previous.rows[0].timeline) as DisplayItem[])[0] : undefined }
   }
   async function record(tx: Transaction<Database>, text: string, applied = false) {
-    const held = await sql`SELECT id FROM conversation_sessions WHERE ${claim}`.execute(tx)
+    const held = await sql`SELECT id FROM agent_sessions WHERE ${claim}`.execute(tx)
     if (!held.rows.length) throw new CoreError('conflict', '会话历史已变化')
     if (command.queueClaim)
       await createSqlAgentPendingQueue(db, 'sqlite', {}).consumeClaim(tx, ownerId, id, command.queueClaim.key, command.queueClaim.token)
@@ -59,12 +59,12 @@ export async function compactDesktopSession(db: Kysely<Database>, ownerId: strin
       kind: 'context_compacted', runId: operation, roundId: operation,
     }, { anchorMessageId: String(userMessageId), now: nowUtc() })[0] : undefined
     if (marker) {
-      await sql`UPDATE conversation_messages SET content='',display_timeline=${JSON.stringify([marker])}
+      await sql`UPDATE agent_messages SET content='',display_timeline=${JSON.stringify([marker])}
         WHERE session_id=${id} AND id=${saved.messages[1]!.id}`.execute(tx)
     }
     return { text, userMessageId, marker }
   }
-  const held = await sql`UPDATE conversation_sessions SET active_run_id=${operation},execution_state='baseline_updating'
+  const held = await sql`UPDATE agent_sessions SET active_run_id=${operation},execution_state='baseline_updating'
     WHERE ${target} AND active_run_id IS NULL AND execution_state='idle' RETURNING id`.execute(db)
   if (!held.rows.length) throw new CoreError('busy', '当前会话仍在处理中或不存在')
   const source = createSqliteAgentSessionSource(db)
@@ -79,14 +79,14 @@ export async function compactDesktopSession(db: Kysely<Database>, ownerId: strin
     const baselineSeq = snapshot.baselineMessageSeq ?? 0
     async function rows(connection: Kysely<Database>) {
       const result = await sql<HistoryCompactionRow>`SELECT CAST(id AS TEXT) AS id,role,content,content_json,
-        coalesce(history_anchor_seq,conversation_seq) AS effective,run_id AS runId,round_id AS roundId,
-        CAST(canonical_batch_id AS TEXT) AS canonicalBatchId,covers_until_seq AS coversUntilSeq FROM conversation_messages
-        WHERE session_id=${id} AND (role='summary' OR coalesce(history_anchor_seq,conversation_seq)>${baselineSeq})
-          AND EXISTS (SELECT 1 FROM conversation_sessions WHERE ${claim})
+        coalesce(history_anchor_seq,message_seq) AS effective,run_id AS runId,round_id AS roundId,
+        CAST(canonical_batch_id AS TEXT) AS canonicalBatchId,covers_until_seq AS coversUntilSeq FROM agent_messages
+        WHERE session_id=${id} AND (role='summary' OR coalesce(history_anchor_seq,message_seq)>${baselineSeq})
+          AND EXISTS (SELECT 1 FROM agent_sessions WHERE ${claim})
           AND (run_id IS NULL OR run_id NOT LIKE 'im-pending:%')
           AND NOT (role='assistant' AND canonical_batch_id IS NULL AND display_timeline IS NOT NULL
             AND trim(coalesce(content,''))='' AND content_json IS NULL AND (files IS NULL OR files='[]') AND coalesce(quoted_text,'')='')
-        ORDER BY effective,(history_anchor_seq IS NULL),conversation_seq`.execute(connection)
+        ORDER BY effective,(history_anchor_seq IS NULL),message_seq`.execute(connection)
       return result.rows.map(row => ({ ...row, content_json: typeof row.content_json === 'string' ? JSON.parse(row.content_json) : row.content_json }))
     }
     const before = await rows(db)
@@ -107,7 +107,7 @@ export async function compactDesktopSession(db: Kysely<Database>, ownerId: strin
     const text = candidate ? '上下文已经整理好了，旧对话已压缩为摘要。' : '当前历史还不够长，暂时无需整理上下文。'
     return await db.transaction().execute(async tx => {
       signal.throwIfAborted()
-      const { rows: [session] } = await sql<{ last_message_seq: number }>`SELECT last_message_seq FROM conversation_sessions
+      const { rows: [session] } = await sql<{ last_message_seq: number }>`SELECT last_message_seq FROM agent_sessions
         WHERE ${claim} AND baseline_message_seq=${baselineSeq} AND context_epoch=${snapshot.contextEpoch}
           AND snapshot_hash IS ${snapshot.snapshotHash} AND baseline_message_hash IS ${historyBaseline.baselineIdentity?.baselineHash ?? null}`.execute(tx)
       if (!session || !Number.isSafeInteger(session.last_message_seq + 1)) throw new CoreError('conflict', '会话历史已变化')
@@ -117,10 +117,10 @@ export async function compactDesktopSession(db: Kysely<Database>, ownerId: strin
         { digest, nextId: randomUUID, now: Date.now }, { baselineMessageSeq: baseline }) : null
       const context = next ? await preserveSqliteSessionGoal(tx, owner, id, next.context) : snapshot.context
       const at = databaseTime(nowUtc(), 'sqlite')
-      await sql`DELETE FROM conversation_messages WHERE session_id=${id} AND role='summary'`.execute(tx)
-      await sql`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,covers_until_seq,created_at)
+      await sql`DELETE FROM agent_messages WHERE session_id=${id} AND role='summary'`.execute(tx)
+      await sql`INSERT INTO agent_messages(session_id,message_seq,role,content,covers_until_seq,created_at)
         VALUES(${id},${session.last_message_seq + 1},'summary',${summary},${baseline},${at})`.execute(tx)
-      await sql`UPDATE conversation_sessions SET last_message_seq=last_message_seq+1,baseline_message_seq=${baseline},
+      await sql`UPDATE agent_sessions SET last_message_seq=last_message_seq+1,baseline_message_seq=${baseline},
         baseline_message_hash=${hash},session_context=${context === null ? null : JSON.stringify(context)},
         context_epoch=${next?.contextEpoch ?? snapshot.contextEpoch},snapshot_hash=${next?.snapshotHash ?? null},
         snapshot_expires_at=${next?.snapshotExpiresAt ? databaseTime(new Date(next.snapshotExpiresAt).toISOString(), 'sqlite') : null}
@@ -135,6 +135,6 @@ export async function compactDesktopSession(db: Kysely<Database>, ownerId: strin
     return await db.transaction().execute(tx => record(tx, text))
   } finally {
     try { await provider?.close() }
-    finally { await sql`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle' WHERE ${claim}`.execute(db) }
+    finally { await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle' WHERE ${claim}`.execute(db) }
   }
 }

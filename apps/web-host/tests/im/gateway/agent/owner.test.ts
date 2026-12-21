@@ -23,12 +23,12 @@ test('真实owner绑定工具→本人Web历史继续；拒绝他人会话、成
  const marker='合成网页事实：下周计划去虚构月城',delivered:string[]=[],diagnostics:string[]=[],bodies:Record<string,unknown>[]=[]
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,previous:Set<string>|undefined,polls=0,mainCalls=0,summaryCalls=0,bindingChecksComplete=false
  try{
-  const web=await f.insert('conversation_sessions',{user_id:f.ownerId,title:'合成网页会话',source:'web',summary:'',last_message_seq:32})
-  const other=await f.insert('conversation_sessions',{user_id:f.otherOwnerId,title:'他人秘密',source:'web',summary:''})
-  const later=await f.insert('conversation_sessions',{user_id:f.ownerId,title:'合成后来绑定',source:'web',summary:''})
-  await f.insert('conversation_messages',{session_id:web.id,conversation_seq:1,role:'user',content:marker})
-  await f.insert('conversation_messages',{session_id:web.id,conversation_seq:2,role:'assistant',content:'合成网页回答'})
-  for(let i=3;i<=32;i++)await f.insert('conversation_messages',{session_id:web.id,conversation_seq:i,role:i%2?'user':'assistant',content:`合成历史事实${i}`})
+  const web=await f.insert('agent_sessions',{user_id:f.ownerId,title:'合成网页会话',source:'web',summary:'',last_message_seq:32})
+  const other=await f.insert('agent_sessions',{user_id:f.otherOwnerId,title:'他人秘密',source:'web',summary:''})
+  const later=await f.insert('agent_sessions',{user_id:f.ownerId,title:'合成后来绑定',source:'web',summary:''})
+  await f.insert('agent_messages',{session_id:web.id,message_seq:1,role:'user',content:marker})
+  await f.insert('agent_messages',{session_id:web.id,message_seq:2,role:'assistant',content:'合成网页回答'})
+  for(let i=3;i<=32;i++)await f.insert('agent_messages',{session_id:web.id,message_seq:i,role:i%2?'user':'assistant',content:`合成历史事实${i}`})
   const provider:ProviderTransport={async request(request){
    const body=structuredClone(request.body) as Record<string,unknown>
    if(!body.stream){
@@ -108,7 +108,7 @@ test('真实owner绑定工具→本人Web历史继续；拒绝他人会话、成
   assert.equal(summaryCalls,1);assert.match(delivered[2]!,/已经整理/)
   assert.equal((await f.pool.query("SELECT 1 FROM agent_run_startups")).rowCount,2,'整理命令不能伪造第三个Agent Run')
   assert.equal((await f.pool.query("SELECT 1 FROM gugu_im_compact_commands WHERE state='compacted' AND session_id=$1",[web.id])).rowCount,1)
-  assert.match((await f.pool.query("SELECT content FROM conversation_messages WHERE role='summary' AND session_id=$1",[web.id])).rows[0]!.content,/合成压缩摘要/)
+  assert.match((await f.pool.query("SELECT content FROM agent_messages WHERE role='summary' AND session_id=$1",[web.id])).rows[0]!.content,/合成压缩摘要/)
   const dispatch=(await f.pool.query('SELECT session_id FROM agent_run_dispatch ORDER BY sequence')).rows
   assert.notEqual(dispatch[0]!.session_id,web.id);assert.equal(dispatch[1]!.session_id,web.id)
   const receipts=(await f.pool.query('SELECT status,target_session_id FROM gugu_im_owner_session_receipts')).rows

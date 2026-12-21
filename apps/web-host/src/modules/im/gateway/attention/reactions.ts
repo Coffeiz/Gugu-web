@@ -33,8 +33,8 @@ export function createPostgresImReaction(options: {
     if (config.source !== 'feishu' || config.identity.ownerId !== identity.ownerId || config.identity.subject.kind !== 'session'
       || config.identity.subject.id !== identity.sessionId || !config.toolNames.includes('react')) return null
     const result = await options.pool.query(`SELECT d.nonce,d.payload,m.im_platform_message_id,m.platform_user_id FROM agent_run_dispatch d
-      JOIN conversation_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
-      JOIN conversation_messages m ON m.id=$6 AND m.session_id=s.id AND m.run_id=d.run_id AND m.role='user'
+      JOIN agent_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
+      JOIN agent_messages m ON m.id=$6 AND m.session_id=s.id AND m.run_id=d.run_id AND m.role='user'
       JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=s.id AND r.message_id=m.id AND r.run_id=m.run_id
       WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3 AND s.active_run_id=$3
         AND d.state='selected' AND d.cancel_requested IS FALSE AND d.token=$4 AND d.fence=$5 AND d.lease_expires_at>clock_timestamp()

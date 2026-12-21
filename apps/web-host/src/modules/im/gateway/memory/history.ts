@@ -31,32 +31,32 @@ export interface ImHistoryRetentionStats{targets:number;messages:number;interact
 interface Target{user_id:string;session_id:number}
 // 只从真正保留区/未覆盖/pending引用出发保护完整Node批次及原语音来源，允许安全多留。
 const candidates=`WITH RECURSIVE keep AS (
- SELECT id FROM conversation_messages WHERE session_id=$2 ORDER BY coalesce(history_anchor_seq,conversation_seq) DESC,conversation_seq DESC LIMIT 2000
+ SELECT id FROM agent_messages WHERE session_id=$2 ORDER BY coalesce(history_anchor_seq,message_seq) DESC,message_seq DESC LIMIT 2000
 ), old AS (
- SELECT id,run_id,coalesce(history_anchor_seq,conversation_seq) AS effective,history_anchor_seq,conversation_seq
- FROM conversation_messages WHERE session_id=$2 AND id NOT IN(SELECT id FROM keep)
-  AND coalesce(history_anchor_seq,conversation_seq)<=$3::bigint AND role<>'summary' AND (run_id IS NULL OR run_id NOT LIKE 'im-pending:%')
+ SELECT id,run_id,coalesce(history_anchor_seq,message_seq) AS effective,history_anchor_seq,message_seq
+ FROM agent_messages WHERE session_id=$2 AND id NOT IN(SELECT id FROM keep)
+  AND coalesce(history_anchor_seq,message_seq)<=$3::bigint AND role<>'summary' AND (run_id IS NULL OR run_id NOT LIKE 'im-pending:%')
 ), quote_edges AS (
  SELECT DISTINCT coalesce(qm.id,0) AS source_id,anchor.id AS target_id FROM chat_attachments q
- LEFT JOIN conversation_messages qm ON qm.id=q.message_id
+ LEFT JOIN agent_messages qm ON qm.id=q.message_id
  JOIN chat_attachments original ON original.user_id=q.user_id AND original.storage_key=q.storage_key AND original.state='attached'
   AND original.platform=q.platform AND original.extra->>'im_ingress_scope'=q.extra->>'im_ingress_scope'
   AND coalesce(original.extra->>'quoted','false')<>'true'
- JOIN conversation_messages om ON om.id=original.message_id
- JOIN conversation_sessions os ON os.id=om.session_id AND os.user_id=$1
- JOIN conversation_messages anchor ON anchor.session_id=$2 AND (anchor.id=om.id
+ JOIN agent_messages om ON om.id=original.message_id
+ JOIN agent_sessions os ON os.id=om.session_id AND os.user_id=$1
+ JOIN agent_messages anchor ON anchor.session_id=$2 AND (anchor.id=om.id
   OR om.run_id IS NOT NULL AND anchor.run_id=om.run_id OR qm.run_id IS NOT NULL AND anchor.run_id=qm.run_id)
  JOIN gugu_im_inbound_receipts r ON r.user_id=$1 AND r.session_id=$2 AND r.message_id=anchor.id
  WHERE q.user_id=$1 AND (q.state='attached' OR q.state='draft' AND q.created_at>clock_timestamp()-interval '24 hours')
   AND q.kind IN('voice','audio') AND q.extra->>'quoted'='true'
   AND (om.session_id=$2 OR qm.session_id=$2)
 ), protected AS (
- SELECT id FROM conversation_messages WHERE session_id=$2 AND id NOT IN(SELECT id FROM old)
- UNION SELECT source_id FROM quote_edges WHERE source_id=0 OR source_id NOT IN(SELECT id FROM conversation_messages WHERE session_id=$2)
+ SELECT id FROM agent_messages WHERE session_id=$2 AND id NOT IN(SELECT id FROM old)
+ UNION SELECT source_id FROM quote_edges WHERE source_id=0 OR source_id NOT IN(SELECT id FROM agent_messages WHERE session_id=$2)
  UNION SELECT e.target_id FROM quote_edges e JOIN protected p ON p.id=e.source_id
 )
 SELECT id FROM old WHERE id NOT IN(SELECT id FROM protected)
-ORDER BY effective,CASE WHEN history_anchor_seq IS NOT NULL THEN 0 ELSE 1 END,conversation_seq LIMIT 500`
+ORDER BY effective,CASE WHEN history_anchor_seq IS NOT NULL THEN 0 ELSE 1 END,message_seq LIMIT 500`
 
 /** 只扫描本Node队列；每个目标一短事务/最多500条，session→job顺序不跨Provider等待。 */
 export function createImHistoryRetention(options:ImHistoryRetentionOptions){
@@ -66,7 +66,7 @@ export function createImHistoryRetention(options:ImHistoryRetentionOptions){
  let scanning:Promise<ImHistoryRetentionStats>|null=null,cleaning:Promise<number>|null=null,closed=false
  const diagnose=(code:string)=>{try{options.diagnose?.(code)}catch{}}
  const signalFor=(signal?:AbortSignal)=>signal?AbortSignal.any([signal,controller.signal]):controller.signal
- async function lockSession(client:PoolClient,target:Target,skip=false){return(await client.query(`SELECT s.* FROM conversation_sessions s
+ async function lockSession(client:PoolClient,target:Target,skip=false){return(await client.query(`SELECT s.* FROM agent_sessions s
    WHERE s.user_id=$1 AND s.id=$2 FOR NO KEY UPDATE OF s ${skip?'SKIP LOCKED':''}`,[target.user_id,target.session_id])).rows[0]}
  async function touch(client:PoolClient,target:Target,runId?:string){
   if(!await lockSession(client,target))throw invalid()
@@ -85,7 +85,7 @@ export function createImHistoryRetention(options:ImHistoryRetentionOptions){
         AND checkpoint.session_id=startup.session_id AND checkpoint.run_id=startup.run_id))
     OR EXISTS(SELECT 1 FROM agent_run_checkpoints WHERE user_id=$1 AND session_id=$2 AND (status IS NULL OR status NOT IN('completed','cancelled','failed')))
     OR EXISTS(SELECT 1 FROM agent_run_leases WHERE user_id=$1 AND session_id=$2 AND expires_at>clock_timestamp())
-    OR EXISTS(SELECT 1 FROM conversation_pending_queues WHERE user_id=$1 AND session_id=$2
+    OR EXISTS(SELECT 1 FROM agent_pending_queues WHERE user_id=$1 AND session_id=$2
       AND CASE WHEN jsonb_typeof(items::jsonb)='array' THEN jsonb_array_length(items::jsonb)>0 ELSE TRUE END)
     OR EXISTS(SELECT 1 FROM interaction_prompts WHERE user_id=$1 AND session_id=$2 AND status='active')
     OR EXISTS(SELECT 1 FROM agent_interaction_intents WHERE user_id=$1 AND session_id=$2 AND expires_at>clock_timestamp())
@@ -101,7 +101,7 @@ export function createImHistoryRetention(options:ImHistoryRetentionOptions){
     OR EXISTS(SELECT 1 FROM gugu_im_reflection_jobs WHERE user_id=$1 AND session_id=$2 AND state NOT IN('completed','cancelled','dead'))
     OR EXISTS(SELECT 1 FROM gugu_im_reflection_trigger_windows WHERE user_id=$1 AND session_id=$2 AND status='pending')
     OR EXISTS(SELECT 1 FROM memory_reflection_jobs j WHERE j.owner_user_id=$1 AND j.status NOT IN('completed','dead')
-      AND(EXISTS(SELECT 1 FROM conversation_messages m WHERE m.session_id=$2 AND m.id>=j.from_message_id AND m.id<=j.to_message_id)
+      AND(EXISTS(SELECT 1 FROM agent_messages m WHERE m.session_id=$2 AND m.id>=j.from_message_id AND m.id<=j.to_message_id)
         OR(j.from_message_id IS NULL OR j.to_message_id IS NULL) AND j.platform=$3 AND j.bot_id=$4))
     OR EXISTS(SELECT 1 FROM agent_run_events e WHERE e.user_id=$1 AND e.session_id=$2 AND
       CASE WHEN EXISTS(SELECT 1 FROM gugu_im_inbound_receipts r WHERE r.user_id=e.user_id AND r.session_id=e.session_id AND r.run_id=e.run_id AND r.state='dispatched')
@@ -127,8 +127,8 @@ export function createImHistoryRetention(options:ImHistoryRetentionOptions){
     return{messages:0,interactions:0,deferred:1}
    }
    const summary=(await client.query<{count:string;baseline:string}>(`SELECT count(*)::text AS count,
-    coalesce((SELECT coalesce(nullif(covers_until_seq,0),$3::bigint,0) FROM conversation_messages WHERE session_id=$2 AND role='summary' ORDER BY conversation_seq DESC LIMIT 1),0)::text AS baseline
-    FROM conversation_messages WHERE session_id=$2 AND EXISTS(SELECT 1 FROM conversation_sessions WHERE id=$2 AND user_id=$1)`,[target.user_id,target.session_id,session.baseline_message_seq??0])).rows[0]!
+    coalesce((SELECT coalesce(nullif(covers_until_seq,0),$3::bigint,0) FROM agent_messages WHERE session_id=$2 AND role='summary' ORDER BY message_seq DESC LIMIT 1),0)::text AS baseline
+    FROM agent_messages WHERE session_id=$2 AND EXISTS(SELECT 1 FROM agent_sessions WHERE id=$2 AND user_id=$1)`,[target.user_id,target.session_id,session.baseline_message_seq??0])).rows[0]!
    let ids:number[]=[],interactions=0,more=false
    if(BigInt(summary.count)>2000n&&BigInt(summary.baseline)>0n){
     ids=(await client.query<{id:number}>(candidates,[target.user_id,target.session_id,summary.baseline])).rows.map(row=>row.id)
@@ -143,11 +143,11 @@ export function createImHistoryRetention(options:ImHistoryRetentionOptions){
      const keys=(await client.query<{storage_key:string}>(`SELECT DISTINCT storage_key FROM chat_attachments WHERE user_id=$1 AND message_id=ANY($2::integer[])`,[target.user_id,ids])).rows.map(row=>row.storage_key)
      await enqueueCleanupLocked(client,target.user_id,keys)
      await client.query('DELETE FROM chat_attachments WHERE user_id=$1 AND message_id=ANY($2::integer[])',[target.user_id,ids])
-     const removed=await client.query('DELETE FROM conversation_messages WHERE session_id=$1 AND id=ANY($2::integer[])',[target.session_id,ids]);if(removed.rowCount!==ids.length)throw invalid()
+     const removed=await client.query('DELETE FROM agent_messages WHERE session_id=$1 AND id=ANY($2::integer[])',[target.session_id,ids]);if(removed.rowCount!==ids.length)throw invalid()
     }
     more=(await client.query(candidates,[target.user_id,target.session_id,summary.baseline])).rows.length>0
     if(!more){const removed=await client.query(`DELETE FROM interaction_prompts WHERE user_id=$1 AND session_id=$2
-      AND status IN('resolved','expired','cancelled') AND created_at<(SELECT min(created_at) FROM conversation_messages WHERE session_id=$2 AND role<>'summary')`,[target.user_id,target.session_id]);interactions=removed.rowCount??0}
+      AND status IN('resolved','expired','cancelled') AND created_at<(SELECT min(created_at) FROM agent_messages WHERE session_id=$2 AND role<>'summary')`,[target.user_id,target.session_id]);interactions=removed.rowCount??0}
    }
    await client.query(`UPDATE gugu_im_history_retention_targets SET completed_generation=CASE WHEN $3 THEN completed_generation ELSE generation END,
     attempts=0,next_attempt_at=clock_timestamp() WHERE user_id=$1 AND session_id=$2`,[target.user_id,target.session_id,more])

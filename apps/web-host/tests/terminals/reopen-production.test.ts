@@ -20,8 +20,8 @@ test('createApp authenticated reopen commits the Core state and publishes update
     network_profile TEXT NOT NULL,last_sequence INTEGER NOT NULL,output_chars INTEGER NOT NULL,
     pty_pid INTEGER,pty_sandbox_id TEXT,pty_cols INTEGER,pty_rows INTEGER,
     created_at TEXT NOT NULL,updated_at TEXT NOT NULL,closed_at TEXT
-  ); CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
-  INSERT INTO conversation_sessions VALUES(71,'${owner}');
+  ); CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
+  INSERT INTO agent_sessions VALUES(71,'${owner}');
   INSERT INTO terminal_sessions VALUES('term-reopen','${owner}',71,NULL,NULL,'可重开终端','user','interactive-pty','terminated','sandbox','none',3,18,321,'pty-handle',110,28,'2026-11-01T00:00:00+00:00','2026-11-02T00:00:00+00:00','2026-11-02T00:00:00+00:00');`)
   const events: unknown[] = []
   const reopener = createPostgresTerminalReopener({

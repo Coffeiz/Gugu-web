@@ -22,7 +22,7 @@ type HistoryRow = {
   baseline: number; baseline_hash: string | null; snapshot_hash: string | null; source: string | null
   im_platform_sent_ms: number | null; im_event_received_ms: number | null
   chat_type: string | null; platform_user_id: string | null; platform_user_name: string | null; owner_platform_user_id: string | null
-  id: number | null; conversation_seq: number; history_anchor_seq: number | null; role: string; content: string
+  id: number | null; message_seq: number; history_anchor_seq: number | null; role: string; content: string
   content_json: string | null; covers_until_seq: number | null; run_id: string | null; round_id: string | null
   canonical_batch_id: number | null; created_at: string; sent_at: string | null; quoted_text: string | null; files: string | null
 }
@@ -56,12 +56,12 @@ export function createSqliteAgentSessionSource(
         const { owner, session } = scope(identity.ownerId, identity.sessionId)
         const { rows } = await sql<HistoryRow>`
           SELECT s.baseline_message_seq AS baseline,s.baseline_message_hash AS baseline_hash,s.snapshot_hash,s.source,
-            m.id,m.conversation_seq,m.history_anchor_seq,m.role,m.content,m.content_json,m.covers_until_seq,
+            m.id,m.message_seq,m.history_anchor_seq,m.role,m.content,m.content_json,m.covers_until_seq,
             m.run_id,m.round_id,m.canonical_batch_id,coalesce(anchor.created_at,m.created_at) AS created_at,
             m.sent_at,m.quoted_text,m.files,m.im_platform_sent_ms,m.im_event_received_ms,s.chat_type,m.platform_user_id,m.platform_user_name,s.platform_user_id AS owner_platform_user_id
-          FROM conversation_sessions s LEFT JOIN conversation_messages m ON m.session_id=s.id
+          FROM agent_sessions s LEFT JOIN agent_messages m ON m.session_id=s.id
             AND NOT (m.role='system' AND coalesce(json_extract(m.content_json,'$.kind'),'')=${backgroundWaitAnchorKind})
-          LEFT JOIN conversation_messages anchor ON anchor.session_id=s.id AND anchor.conversation_seq=m.history_anchor_seq
+          LEFT JOIN agent_messages anchor ON anchor.session_id=s.id AND anchor.message_seq=m.history_anchor_seq
             AND anchor.role='user' AND anchor.run_id=m.run_id
           WHERE s.user_id=${owner} AND s.id=${session} AND (s.source IS NULL OR s.source='web')`.execute(db)
         signal?.throwIfAborted()
@@ -76,7 +76,7 @@ export function createSqliteAgentSessionSource(
             const files = row.files === null ? null : json(row.files)
             if (files !== null && !Array.isArray(files)) throw new Error('Agent 历史附件格式无效')
             return [{
-              ...identity, id: String(row.id), conversationSeq: integer(row.conversation_seq), historyAnchorSeq: row.history_anchor_seq,
+              ...identity, id: String(row.id), messageSeq: integer(row.message_seq), historyAnchorSeq: row.history_anchor_seq,
               role: row.role, content: row.content, contentJson: withVoiceHistory(row.role, row.content, row.content_json === null ? undefined : json(row.content_json), files),
               coversUntilSeq: row.covers_until_seq, runId: row.run_id, roundId: row.round_id,
               canonicalBatchId: row.canonical_batch_id === null ? null : String(row.canonical_batch_id),
@@ -97,7 +97,7 @@ export function createSqliteAgentSessionSource(
         context_epoch: number; session_context: string | null; snapshot_hash: string | null; session_info_hash: string | null
         snapshot_expires_at: string | null; baseline_message_seq: number
       }>`SELECT context_epoch,session_context,snapshot_hash,session_info_hash,snapshot_expires_at,baseline_message_seq
-        FROM conversation_sessions WHERE user_id=${owner} AND id=${session} AND (source IS NULL OR source='web')`.execute(db)
+        FROM agent_sessions WHERE user_id=${owner} AND id=${session} AND (source IS NULL OR source='web')`.execute(db)
       const row = rows[0]
       signal?.throwIfAborted()
       if (!row) return null
@@ -118,8 +118,8 @@ export function createSqliteAgentSessionSource(
         im_platform_sent_ms: number | null; im_event_received_ms: number | null }>`
         SELECT m.id,m.role,m.content,m.content_json,m.files,s.session_context,m.created_at,s.chat_type,m.platform_user_id,m.platform_user_name,m.quoted_text,m.im_platform_sent_ms,m.im_event_received_ms,
           s.platform_user_id AS owner_platform_user_id FROM agent_run_admissions a
-        JOIN conversation_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
-        JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=s.id
+        JOIN agent_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
+        JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=s.id
           AND (m.role='user' OR (m.role='system' AND m.run_id=a.run_id
             AND json_extract(m.content_json,'$.kind')=${backgroundWaitAnchorKind}))
         WHERE a.user_id=${owner} AND a.session_id=${session} AND a.run_id=${identity.runId}
@@ -177,7 +177,7 @@ export async function applySqliteAgentSnapshot(tx: Transaction<Database>, identi
   const state = effect.state
   const expires = state.snapshotExpiresAt === null ? null : databaseTime(new Date(state.snapshotExpiresAt).toISOString(), 'sqlite')
   const snapshot = await preserveSqliteSessionGoal(tx, owner, session, state.context)
-  const { rows } = await sql`UPDATE conversation_sessions SET session_context=${snapshot === null ? null : JSON.stringify(snapshot)},
+  const { rows } = await sql`UPDATE agent_sessions SET session_context=${snapshot === null ? null : JSON.stringify(snapshot)},
     context_epoch=${state.contextEpoch},snapshot_hash=${state.snapshotHash},session_info_hash=${state.sessionInfoHash},snapshot_expires_at=${expires}
     WHERE user_id=${owner} AND id=${session} AND active_run_id=${identity.runId} AND context_epoch=${effect.expectedEpoch}
       AND snapshot_hash IS ${effect.expectedSnapshotHash} AND baseline_message_seq=${baseline.baselineSeq}
@@ -190,7 +190,7 @@ export async function preserveSqliteSessionGoal(tx: Transaction<Database>, owner
   snapshot: Record<string, Json> | null): Promise<Record<string, Json> | null> {
   if (snapshot === null) return null
   const { rows: [current] } = await sql<{ session_context: string | null }>`
-    SELECT session_context FROM conversation_sessions WHERE user_id=${owner} AND id=${session}`.execute(tx)
+    SELECT session_context FROM agent_sessions WHERE user_id=${owner} AND id=${session}`.execute(tx)
   const control = current?.session_context ? JSON.parse(current.session_context) as Record<string, Json> | null : null
   const next = { ...snapshot }
   for (const key of ['goal_text', 'goal_status', 'goal_mode']) {

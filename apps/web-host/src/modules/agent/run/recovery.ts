@@ -37,7 +37,7 @@ export function createPostgresAgentOrphanRecovery(
         execution_state: string
         active_run_id: string | null
       }>(
-        `SELECT execution_state, active_run_id FROM conversation_sessions
+        `SELECT execution_state, active_run_id FROM agent_sessions
          WHERE id = $1 AND user_id = $2 FOR UPDATE`,
         [sessionId, ownerId],
       )
@@ -97,7 +97,7 @@ export function createPostgresAgentOrphanRecovery(
         return false
       }
       const updated = await client.query(
-        `UPDATE conversation_sessions
+        `UPDATE agent_sessions
          SET execution_state = 'idle', active_run_id = NULL
          WHERE id = $1 AND user_id = $2 AND execution_state = $3
            AND active_run_id IS NOT DISTINCT FROM $4`,

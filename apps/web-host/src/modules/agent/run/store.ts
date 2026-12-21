@@ -56,7 +56,7 @@ async function assertLease(client: PoolClient, identity: RunIdentity, lease: Lea
   const result = await client.query(
     `SELECT 1
      FROM agent_run_leases AS lease
-     JOIN conversation_sessions AS session
+     JOIN agent_sessions AS session
        ON session.id = lease.session_id AND session.user_id = lease.user_id
      WHERE lease.user_id = $1 AND lease.session_id = $2 AND lease.run_id = $3
        AND lease.token = $4 AND lease.fence = $5
@@ -120,10 +120,10 @@ export async function sealUnrecoverableInteraction(
     sequence: checkpoint.sequence, round: checkpoint.round, type: 'final',
     payload: { status: 'unknown', errorCode, remoteStatusUnknown: true, sealedTools,
       text: '确认后任务未能恢复，操作结果无法确认。请核对后再试。' } }])
-  await client.query(`UPDATE conversation_messages SET run_outcome=$4::jsonb WHERE session_id=$2 AND id=$3 AND role='user' AND run_outcome IS NULL
-    AND EXISTS (SELECT 1 FROM conversation_sessions WHERE user_id=$1 AND id=$2)`,
+  await client.query(`UPDATE agent_messages SET run_outcome=$4::jsonb WHERE session_id=$2 AND id=$3 AND role='user' AND run_outcome IS NULL
+    AND EXISTS (SELECT 1 FROM agent_sessions WHERE user_id=$1 AND id=$2)`,
   [scope[0], scope[1], messageId, JSON.stringify({ status: 'unknown', runId: identity.runId, errorCode, completedAt: updatedAt })])
-  await client.query(`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle'
+  await client.query(`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'
     WHERE user_id=$1 AND id=$2 AND active_run_id=$3`, scope)
   return true
 }

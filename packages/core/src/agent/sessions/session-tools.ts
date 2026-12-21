@@ -6,7 +6,7 @@ import type {
 } from '../tools/sessions/directory.js'
 
 interface SessionRow { id: number; title: string | null; source: string | null; summary: string | null; updated_at: string | null }
-interface MessageRow { id: number; conversation_seq: number | string; role: string; content: string | null; content_json: unknown; created_at: string | null; sent_at: string | null }
+interface MessageRow { id: number; message_seq: number | string; role: string; content: string | null; content_json: unknown; created_at: string | null; sent_at: string | null }
 
 function ownerKey(raw: string, backend: 'postgres' | 'sqlite'): string {
   const owner = dataContext(raw).ownerId
@@ -23,7 +23,7 @@ function parseBlocks(raw: unknown): unknown[] | null {
   if (raw == null) return null
   let parsed: unknown = raw
   if (typeof parsed === 'string') { try { parsed = JSON.parse(parsed) } catch { return [] } }
-  if (parsed === null || parsed === undefined) return null
+  if (parsed === null || parsed === undefined) return []
   return Array.isArray(parsed) ? parsed : [parsed]
 }
 
@@ -67,7 +67,7 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
     const target = backend === 'sqlite' ? desktopSessionDeliveryTarget : sql`(s.source IS NULL OR s.source='web')`
     const source = deliverable ? sql`AND ${target}` : sql``
     const result = await sql<SessionRow>`SELECT s.id, s.title, s.source, s.summary, ${stamp('s.updated_at')} AS updated_at
-      FROM conversation_sessions s WHERE s.user_id=${owner} AND s.id=${sessionId} AND s.source IS DISTINCT FROM 'subagent' ${source}`.execute(db)
+      FROM agent_sessions s WHERE s.user_id=${owner} AND s.id=${sessionId} AND s.source IS DISTINCT FROM 'subagent' ${source}`.execute(db)
     const row = result.rows[0]
     return row ? { ...row, id: Number(row.id) } : null
   }
@@ -76,8 +76,8 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
     const { text, fromSessionId, sentAt } = projectSessionMessageContent(row)
     const role = row.role === 'assistant' ? 'assistant' as const : 'user' as const
     return {
-      message_id: Number(row.id), seq: Number(row.conversation_seq), role,
-      content: text, created_at: timestamp(row.created_at),
+      message_id: Number(row.id), seq: Number(row.message_seq), role,
+      content: Array.from(text).slice(0, 1200).join(''), created_at: timestamp(row.created_at),
       ...(row.sent_at ? { sent_at: timestamp(row.sent_at) } : {}),
       ...(fromSessionId !== null ? { received_from_session_id: fromSessionId, sent_at: sentAt ?? timestamp(row.sent_at) } : {}),
     }
@@ -86,11 +86,11 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
   async function fetchWindow(sessionId: number, options: { before?: number; after?: number; limit: number; role?: 'all' | 'user' | 'assistant' }): Promise<MessageRow[]> {
     const role = options.role && options.role !== 'all' ? sql`AND m.role=${options.role}` : sql``
     const direction = options.after !== undefined ? sql`ASC` : sql`DESC`
-    const cursor = options.after !== undefined ? sql`AND m.conversation_seq > ${options.after}`
-      : options.before !== undefined ? sql`AND m.conversation_seq < ${options.before}` : sql``
-    const result = await sql<MessageRow>`SELECT m.id, m.conversation_seq, m.role, m.content, m.content_json, ${stamp('m.created_at')} AS created_at, ${stamp('m.sent_at')} AS sent_at
-      FROM conversation_messages m WHERE m.session_id=${sessionId} AND m.role IN ('user','assistant') AND m.canonical_batch_id IS NULL ${role} ${cursor}
-      ORDER BY m.conversation_seq ${direction} LIMIT ${options.limit}`.execute(db)
+    const cursor = options.after !== undefined ? sql`AND m.message_seq > ${options.after}`
+      : options.before !== undefined ? sql`AND m.message_seq < ${options.before}` : sql``
+    const result = await sql<MessageRow>`SELECT m.id, m.message_seq, m.role, m.content, CAST(m.content_json AS TEXT) AS content_json, ${stamp('m.created_at')} AS created_at, ${stamp('m.sent_at')} AS sent_at
+      FROM agent_messages m WHERE m.session_id=${sessionId} AND m.role IN ('user','assistant') AND m.canonical_batch_id IS NULL ${role} ${cursor}
+      ORDER BY m.message_seq ${direction} LIMIT ${options.limit}`.execute(db)
     return options.after !== undefined ? [...result.rows] : [...result.rows.reverse()]
   }
 
@@ -112,7 +112,7 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
         const row = chunk[index]!
         if (usable(row, role) && (!options.accept || options.accept(row))) out.push(row)
       }
-      const oldest = Number(chunk[0]!.conversation_seq)
+      const oldest = Number(chunk[0]!.message_seq)
       if (before !== undefined && oldest >= before) break
       before = oldest
       if (chunk.length < pageSize) break
@@ -132,7 +132,7 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
         if (out.length === limit) return { rows: out, hasMore: true }
         out.push(row)
       }
-      cursor = Number(chunk[chunk.length - 1]!.conversation_seq)
+      cursor = Number(chunk[chunk.length - 1]!.message_seq)
       if (chunk.length < pageSize) return { rows: out, hasMore: false }
     }
     return { rows: out.slice(0, limit), hasMore: true }
@@ -155,7 +155,7 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
       for (let offset = 0; entries.length < input.limit; offset += scanSize) {
         signal.throwIfAborted()
         const { rows } = await sql<SessionRow>`SELECT s.id, s.title, s.source, s.summary, ${stamp('s.updated_at')} AS updated_at
-          FROM conversation_sessions s WHERE s.user_id=${owner} AND s.source IS DISTINCT FROM 'subagent' ${source}
+          FROM agent_sessions s WHERE s.user_id=${owner} AND s.source IS DISTINCT FROM 'subagent' ${source}
           ORDER BY s.updated_at DESC, s.id DESC LIMIT ${scanSize} OFFSET ${offset}`.execute(db)
         const phases = rows.length ? await executionPhases?.(rows.map(row => Number(row.id)), identity.ownerId) : undefined
         signal.throwIfAborted()
@@ -179,13 +179,13 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
       let rows: MessageRow[] = []
       let hasMore = false
       if (input.around_message_id !== undefined) {
-        const anchor = (await sql<{ seq: number | string }>`SELECT m.conversation_seq AS seq FROM conversation_messages m
+        const anchor = (await sql<{ seq: number | string }>`SELECT m.message_seq AS seq FROM agent_messages m
           WHERE m.session_id=${input.session_id} AND m.id=${input.around_message_id} AND m.role IN ('user','assistant')
             AND m.canonical_batch_id IS NULL`.execute(db)).rows[0]
         if (!anchor) return { ...sessionEntry(session, phase), messages: [], has_more: false }
         const seq = Number(anchor.seq)
         const candidate = (await fetchWindow(input.session_id, { after: seq - 1, limit: 1 }))[0]
-        const middle = candidate && Number(candidate.conversation_seq) === seq && usable(candidate, role) ? [candidate] : []
+        const middle = candidate && Number(candidate.message_seq) === seq && usable(candidate, role) ? [candidate] : []
         const remaining = limit - middle.length
         const older = await collectDescending(input.session_id, role, remaining + 1, { before: seq, signal })
         const newer = await collectAscending(input.session_id, role, remaining + 1, seq, signal)

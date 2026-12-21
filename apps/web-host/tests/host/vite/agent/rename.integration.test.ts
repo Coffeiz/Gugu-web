@@ -35,13 +35,13 @@ test('Vite→Node Host→随机 PostgreSQL schema 认证改名并持久锁定手
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 3 })
   pools.push(pool)
   await pool.query(`
-    CREATE TABLE conversation_sessions (
+    CREATE TABLE agent_sessions (
       id integer PRIMARY KEY, user_id uuid NOT NULL, title varchar(300) NOT NULL,
       title_locked boolean NOT NULL DEFAULT false
     )
   `)
   await pool.query(`
-    INSERT INTO conversation_sessions (id,user_id,title) VALUES
+    INSERT INTO agent_sessions (id,user_id,title) VALUES
       (7,$1,'旧标题'), (8,$2,'他人标题')
   `, [ownerId, foreignOwnerId])
 
@@ -108,11 +108,11 @@ test('Vite→Node Host→随机 PostgreSQL schema 认证改名并持久锁定手
     assert.equal(renamed.status, 200)
     assert.deepEqual(await renamed.json(), { id: 7, title: '新标题', title_locked: true })
     const persisted = await pool.query<{ title: string; title_locked: boolean; user_id: string }>(
-      'SELECT title,title_locked,user_id FROM conversation_sessions WHERE id=7',
+      'SELECT title,title_locked,user_id FROM agent_sessions WHERE id=7',
     )
     assert.deepEqual(persisted.rows[0], { title: '新标题', title_locked: true, user_id: ownerId })
     const untouched = await pool.query<{ title: string; title_locked: boolean }>(
-      'SELECT title,title_locked FROM conversation_sessions WHERE id=8',
+      'SELECT title,title_locked FROM agent_sessions WHERE id=8',
     )
     assert.deepEqual(untouched.rows[0], { title: '他人标题', title_locked: false })
   } finally {

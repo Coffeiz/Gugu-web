@@ -81,7 +81,7 @@ export async function resolveAgentChatReferences(client: Pick<PoolClient, 'query
     const id = Number(raw)
     if ((!Number.isSafeInteger(id) || id < 1)) continue
     let row: Record<string, any> | undefined
-    if (kind === 'conversation') row = (await client.query('SELECT m.id,m.content,s.id AS session_id,s.title FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id WHERE m.id=$1 AND s.user_id=$2', [id, owner])).rows[0]
+    if (kind === 'conversation') row = (await client.query('SELECT m.id,m.content,s.id AS session_id,s.title FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id WHERE m.id=$1 AND s.user_id=$2', [id, owner])).rows[0]
     else {
       const queries: Record<string, string> = {
         client: 'SELECT name,email,phone,address,notes FROM clients WHERE id=$1 AND user_id=$2',

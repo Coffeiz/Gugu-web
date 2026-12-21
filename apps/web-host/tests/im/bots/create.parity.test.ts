@@ -31,20 +31,20 @@ test('QQ创建实际加密持久化、owner并发隔离，网关读取及IM快�
   assert.match(raw,/^gcm1:/);assert.equal(decryptEncryptedString(secret,raw),'synthetic-qq-secret')
   assert.ok(!actual.value.group_allowed_tools.includes('read_file'))
   assert.deepEqual(await readGatewayCredentials(pool,secret,owner,'qq'),{appId:'synthetic-app',appSecret:'synthetic-qq-secret'})
-  const rows=(await pool.query('SELECT source,context_epoch,snapshot_hash,session_info_hash,snapshot_expires_at<clock_timestamp() AS expired FROM conversation_sessions WHERE user_id=$1 ORDER BY source',[owner])).rows
+  const rows=(await pool.query('SELECT source,context_epoch,snapshot_hash,session_info_hash,snapshot_expires_at<clock_timestamp() AS expired FROM agent_sessions WHERE user_id=$1 ORDER BY source',[owner])).rows
   for(const row of rows){assert.equal(row.context_epoch,row.source==='web'?4:5);assert.equal(row.expired,row.source!=='web');assert.equal(row.snapshot_hash,'synthetic-snapshot');assert.equal(row.session_info_hash,'synthetic-session')}
-  assert.equal((await pool.query('SELECT context_epoch FROM conversation_sessions WHERE user_id=$1',[other])).rows[0].context_epoch,4)
+  assert.equal((await pool.query('SELECT context_epoch FROM agent_sessions WHERE user_id=$1',[other])).rows[0].context_epoch,4)
   assert.equal(await invalidateOwnerImSnapshots(db,other),1)
   await pool.query("CREATE FUNCTION fail_qq_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic insert failure'; END $$;CREATE TRIGGER fail_qq_insert BEFORE INSERT ON user_bots FOR EACH ROW EXECUTE FUNCTION fail_qq_insert()")
-  await assert.rejects(()=>create(other,input));assert.equal(publications,1);assert.equal((await pool.query('SELECT context_epoch FROM conversation_sessions WHERE user_id=$1',[other])).rows[0].context_epoch,5)
+  await assert.rejects(()=>create(other,input));assert.equal(publications,1);assert.equal((await pool.query('SELECT context_epoch FROM agent_sessions WHERE user_id=$1',[other])).rows[0].context_epoch,5)
   await pool.query("DROP TRIGGER fail_qq_insert ON user_bots;CREATE FUNCTION remove_new_qq() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM user_bots WHERE id=NEW.id;RETURN NEW;END $$;CREATE TRIGGER remove_new_qq AFTER INSERT ON user_bots FOR EACH ROW EXECUTE FUNCTION remove_new_qq()")
   await assert.rejects(()=>create(other,input),/机器人刷新失败/)
-  assert.equal((await pool.query('SELECT context_epoch FROM conversation_sessions WHERE user_id=$1',[other])).rows[0].context_epoch,5)
-  await pool.query("DROP TRIGGER remove_new_qq ON user_bots;CREATE FUNCTION fail_im_invalidation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic snapshot failure';END $$;CREATE TRIGGER fail_im_invalidation BEFORE UPDATE OF snapshot_expires_at ON conversation_sessions FOR EACH ROW EXECUTE FUNCTION fail_im_invalidation()")
+  assert.equal((await pool.query('SELECT context_epoch FROM agent_sessions WHERE user_id=$1',[other])).rows[0].context_epoch,5)
+  await pool.query("DROP TRIGGER remove_new_qq ON user_bots;CREATE FUNCTION fail_im_invalidation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic snapshot failure';END $$;CREATE TRIGGER fail_im_invalidation BEFORE UPDATE OF snapshot_expires_at ON agent_sessions FOR EACH ROW EXECUTE FUNCTION fail_im_invalidation()")
   let failedPublication=0
   const createOther=createQqBotCreator(db,{encrypt:value=>encryptEncryptedString(secret,value),decrypt:value=>decryptEncryptedString(secret,value),platforms:()=>['qq'],publishChanged:async who=>{assert.equal(who,other);failedPublication++;throw new Error('synthetic live failure')}})
   const whitespace=await createOther(other,{app_id:' ',app_secret:' ',enabled:false})
   assert.equal(whitespace.app_id,'');assert.equal(whitespace.app_secret,'');assert.equal(whitespace.name,'我的 QQ 机器人');assert.equal(whitespace.enabled,false);assert.equal(failedPublication,1)
-  assert.equal((await pool.query('SELECT context_epoch FROM conversation_sessions WHERE user_id=$1',[other])).rows[0].context_epoch,5)
+  assert.equal((await pool.query('SELECT context_epoch FROM agent_sessions WHERE user_id=$1',[other])).rows[0].context_epoch,5)
  }finally{await runtime.close();await pool.end();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end();await rm(root,{recursive:true,force:true})}
 })

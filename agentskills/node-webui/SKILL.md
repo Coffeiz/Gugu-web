@@ -9,7 +9,7 @@ description: Node.js/Fastify Web Host 与共享后端开发约定，涵盖 Core�
 
 ## Agent 会话命名
 
-Agent 持久化会话使用 `Session`，一次执行使用 `Run`，历史读取使用 `SessionHistory`，会话目录使用 `SessionDirectory`。平台私聊和群聊使用 `ImConversationScope`。内部重命名不得改变存储、检索来源和公开工具契约。参见[会话架构](../../docs/agent/02-ARCHITECTURE.md)。
+Agent 持久化会话使用 `Session`，一次执行使用 `Run`，列表和读取使用 `SessionDirectoryPort`，跨会话搜索使用 `SessionSearchPort`。平台私聊和群聊使用 `ImConversationScope`。迁移 0080 后只使用 `agent_sessions`、`agent_messages.message_seq` 等新表列。检索来源与导出格式独立于表名。参见[会话架构](../../docs/agent/02-ARCHITECTURE.md)。
 
 ## 开发监听
 

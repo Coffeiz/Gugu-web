@@ -113,7 +113,7 @@ test('PostgreSQL 会话改名 owner 隔离并持久锁定手动标题', {
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 2 })
   try {
     await pool.query(`
-      CREATE TABLE conversation_sessions (
+      CREATE TABLE agent_sessions (
         id serial PRIMARY KEY,
         user_id uuid NOT NULL,
         title varchar(300) NOT NULL,
@@ -122,10 +122,10 @@ test('PostgreSQL 会话改名 owner 隔离并持久锁定手动标题', {
     `)
     const ownerId = randomUUID(), otherOwnerId = randomUUID()
     const { rows: [own] } = await pool.query<{ id: number }>(
-      "INSERT INTO conversation_sessions (user_id,title) VALUES ($1,'旧标题') RETURNING id", [ownerId],
+      "INSERT INTO agent_sessions (user_id,title) VALUES ($1,'旧标题') RETURNING id", [ownerId],
     )
     const { rows: [foreign] } = await pool.query<{ id: number }>(
-      "INSERT INTO conversation_sessions (user_id,title) VALUES ($1,'他人标题') RETURNING id", [otherOwnerId],
+      "INSERT INTO agent_sessions (user_id,title) VALUES ($1,'他人标题') RETURNING id", [otherOwnerId],
     )
     const rename = createPostgresAgentSessionRenamer(pool)
 
@@ -135,13 +135,13 @@ test('PostgreSQL 会话改名 owner 隔离并持久锁定手动标题', {
     assert.equal(await rename(ownerId, foreign.id, '越权改名'), null)
 
     const autoTitle = await pool.query(
-      `UPDATE conversation_sessions SET title = 'LLM 自动标题'
+      `UPDATE agent_sessions SET title = 'LLM 自动标题'
        WHERE id = $1 AND user_id = $2 AND title_locked = false`, [own.id, ownerId],
     )
     assert.equal(autoTitle.rowCount, 0, '手动标题必须阻止异步自动标题覆盖')
 
     const { rows } = await pool.query(
-      'SELECT user_id, title, title_locked FROM conversation_sessions ORDER BY id',
+      'SELECT user_id, title, title_locked FROM agent_sessions ORDER BY id',
     )
     assert.deepEqual(rows, [
       { user_id: ownerId, title: '用户标题', title_locked: true },

@@ -45,7 +45,7 @@ export function createDelegatedAgentHarness(preset: DelegatedAgentPreset, launch
             entry.persistencePolicy !== 'request_only' && ['user', 'assistant', 'tool'].includes(entry.message.role))
           const history = entries.map((entry, index) => ({
             ownerId: identity.ownerId, sessionId: identity.sessionId, id: String(index + 1),
-            conversationSeq: index + 1, role: entry.message.role,
+            messageSeq: index + 1, role: entry.message.role,
             content: entry.message.content, contentJson: entry.message.content,
             roundId: entry.roundId, canonicalBatchId: entry.batchId, source: entry.source,
           }))
@@ -53,7 +53,7 @@ export function createDelegatedAgentHarness(preset: DelegatedAgentPreset, launch
             const sequence = history.length + 1
             history.push({
               ownerId: identity.ownerId, sessionId: identity.sessionId, id: String(sequence),
-              conversationSeq: sequence, role: 'assistant', content: previous.text, contentJson: previous.text,
+              messageSeq: sequence, role: 'assistant', content: previous.text, contentJson: previous.text,
               roundId: null, canonicalBatchId: null, source: 'restored_history',
             })
           }

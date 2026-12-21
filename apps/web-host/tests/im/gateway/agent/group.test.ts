@@ -91,23 +91,23 @@ test('真实PG当前群/成员/Run水位隔离，ILIKE与留存边界不被2000�
     await admin.query(`CREATE SCHEMA "${schema}"`)
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,conversation_seq bigint,role text,content text,content_json jsonb,platform_user_id text,platform_user_name text,created_at timestamptz,run_id text);`)
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,message_seq bigint,role text,content text,content_json jsonb,platform_user_id text,platform_user_name text,created_at timestamptz,run_id text);`)
     const owners = [owner, '00000000-0000-4000-8000-000000000098']
     await pool.query(`INSERT INTO users VALUES($1,true,'active'),($2,true,'active')`, owners)
     await pool.query(`INSERT INTO user_bots VALUES(97,$1,'qq',true),(98,$1,'qq',true),(99,$2,'qq',true)`, owners)
-    await pool.query(`INSERT INTO conversation_sessions VALUES(1,$1,'qq',97,'group','synthetic-room'),(2,$1,'qq',97,'group','other-room'),
+    await pool.query(`INSERT INTO agent_sessions VALUES(1,$1,'qq',97,'group','synthetic-room'),(2,$1,'qq',97,'group','other-room'),
         (3,$1,'qq',98,'group','synthetic-room'),(4,$1,'telegram',97,'group','synthetic-room'),(5,$2,'qq',99,'group','synthetic-room'),(6,$1,'qq',97,'c2c',NULL)`, [owner, '00000000-0000-4000-8000-000000000098'])
-    await pool.query(`INSERT INTO conversation_messages SELECT n,1,n,'user',CASE WHEN n=1 THEN '最早未被摘要覆盖的保留消息' ELSE '普通消息' END,NULL,'a','小北',now(),NULL FROM generate_series(1,2002) n`)
-    await pool.query(`INSERT INTO conversation_messages VALUES
+    await pool.query(`INSERT INTO agent_messages SELECT n,1,n,'user',CASE WHEN n=1 THEN '最早未被摘要覆盖的保留消息' ELSE '普通消息' END,NULL,'a','小北',now(),NULL FROM generate_series(1,2002) n`)
+    await pool.query(`INSERT INTO agent_messages VALUES
       (5000,1,2003,'user','部署上线',NULL,'a','小北',now(),NULL),
       (5001,1,2004,'assistant','部署完成',NULL,NULL,NULL,now(),NULL),
       (5002,1,2005,'user','部署明天',NULL,'b','小北哥',now(),NULL),
       (5003,1,2006,'user','JSON隐藏消息','{}','a','小北',now(),NULL),
       (9000,1,2007,'user','当前锚点消息',NULL,'a','小北',now(),'synthetic-run'),
       (3,1,2008,'user','未来消息全局ID更小',NULL,'a','小北',now(),NULL)
-      ON CONFLICT(id) DO UPDATE SET conversation_seq=EXCLUDED.conversation_seq,content=EXCLUDED.content`)
-    for (let i = 2; i <= 6; i++) await pool.query(`INSERT INTO conversation_messages VALUES($1,$2,1,'user','foreign-private-synthetic',NULL,'a','小北',now(),NULL)`, [10000 + i, i])
+      ON CONFLICT(id) DO UPDATE SET message_seq=EXCLUDED.message_seq,content=EXCLUDED.content`)
+    for (let i = 2; i <= 6; i++) await pool.query(`INSERT INTO agent_messages VALUES($1,$2,1,'user','foreign-private-synthetic',NULL,'a','小北',now(),NULL)`, [10000 + i, i])
     await write({ members: { a: { aliases: ['北神'], last_seen_at: 1 }, b: { nicknames: ['北神'], last_seen_at: 2 } } })
     const make = (patch: Partial<ImActor> = {}, beforeMessageId = 9000) => createPostgresImGroupContextSearch({ pool, storageRoot: root, identity, actor: { ...actor, ...patch }, beforeMessageId,
       authorize: async () => allowed, isTombstoned: async () => false })
@@ -123,7 +123,7 @@ test('真实PG当前群/成员/Run水位隔离，ILIKE与留存边界不被2000�
     assert.deepEqual((ambiguous.candidates as any[]).map(value => value.platform_user_id), ['b', 'a'])
     assert.equal((await port.search(identity, request({ queries: ['最早'] }), signal())).messages instanceof Array, true)
     assert.equal(((await port.search(identity, request({ queries: ['最早'] }), signal())).messages as unknown[]).length, 1, '未物理裁剪且>2000的消息必须仍可检索')
-    await pool.query('DELETE FROM conversation_messages WHERE id=1')
+    await pool.query('DELETE FROM agent_messages WHERE id=1')
     assert.deepEqual((await port.search(identity, request({ queries: ['最早'] }), signal())).messages, [], '实际已裁剪消息不能从文件或其他来源复活')
     for (const patch of [{ chatId: 'other-room' }, { botId: '98' }, { platform: 'telegram' as const }, { ownerId: '00000000-0000-4000-8000-000000000098' }]) {
       if (patch.ownerId) assert.throws(() => make(patch), ImGroupContextError)

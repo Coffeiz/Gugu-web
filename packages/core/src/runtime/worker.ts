@@ -534,7 +534,7 @@ try {
                   ? sql`s.chat_type='group' AND s.platform_user_id=${imGroupSenderId}`
                   : sql`COALESCE(s.chat_type,'c2c')='c2c'`
                 const match = await sql`SELECT 1 FROM desktop_im_sessions im
-                  JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+                  JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
                   WHERE im.owner_id=${owner} AND s.id=${id} AND im.platform=${imPlatform}
                     AND im.connection_id=${imConnectionId} AND ${scope}`.execute(tx)
                 if (!match.rows.length) throw new CoreError('not_found', '会话不存在')
@@ -567,13 +567,13 @@ try {
               const owner = ownerId.replaceAll('-', '')
               const modelId = job.params.modelId
               if (modelId === undefined) {
-                const { rows } = await sql<{ model_id: string | null }>`SELECT model_id FROM conversation_sessions
+                const { rows } = await sql<{ model_id: string | null }>`SELECT model_id FROM agent_sessions
                   WHERE id=${id} AND user_id=${owner}`.execute(runtime.db)
                 result = rows[0]?.model_id ?? null
               } else {
                 if (typeof modelId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(modelId))
                   throw new CoreError('invalid_request', '会话模型无效')
-                const { rows } = await sql`UPDATE conversation_sessions SET model_id=${modelId}
+                const { rows } = await sql`UPDATE agent_sessions SET model_id=${modelId}
                   WHERE id=${id} AND user_id=${owner} RETURNING id`.execute(runtime.db)
                 if (!rows.length) throw new CoreError('not_found', '会话不存在')
                 result = null

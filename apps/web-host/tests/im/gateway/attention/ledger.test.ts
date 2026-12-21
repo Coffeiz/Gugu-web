@@ -49,10 +49,10 @@ test('隔离PG：accepted和密文事实同SQL原子；插入故障保留pending
     pool = new Pool({connectionString:pgUrl,options:`-c search_path=${schema}`})
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),platform text,enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),source text,bot_id varchar(128),chat_type text,chat_id text)`)
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),source text,bot_id varchar(128),chat_type text,chat_id text)`)
     await pool.query(`INSERT INTO users VALUES($1,true,'active');`,[ownerId])
     await pool.query(`INSERT INTO user_bots VALUES(1,$1,'telegram',true,true,NULL),(2,$1,'telegram',true,true,NULL)`,[ownerId])
-    await pool.query(`INSERT INTO conversation_sessions VALUES(21,$1,'telegram','1','group','-12345'),(22,$1,'telegram','2','group','-12345')`,[ownerId])
+    await pool.query(`INSERT INTO agent_sessions VALUES(21,$1,'telegram','1','group','-12345'),(22,$1,'telegram','2','group','-12345')`,[ownerId])
     for (const file of ['delivery','attentionLedger'] as const) await pool.query(imGatewaySql[file])
     const db = pool, options = {secretKey,ledger:context}, scope = {ownerId,botId:'1',platform:'telegram' as const,groupId:'-12345'}
     await db.query(`CREATE FUNCTION reject_fact() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic-private-body'; END $$;

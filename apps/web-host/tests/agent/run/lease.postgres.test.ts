@@ -23,8 +23,8 @@ function fakePool(options: { acquired?: boolean; valid?: boolean } = {}) {
     },
   }
   const transactional = { ...pool, async connect() { return { async query(sql: string, values?: unknown[]) {
-    if (sql.startsWith('SELECT id FROM conversation_sessions')) return { rows: [{ id: 71 }], rowCount: 1 }
-    if (sql.startsWith('SELECT execution_state FROM conversation_sessions')) return { rows: [{ execution_state: 'idle' }], rowCount: 1 }
+    if (sql.startsWith('SELECT id FROM agent_sessions')) return { rows: [{ id: 71 }], rowCount: 1 }
+    if (sql.startsWith('SELECT execution_state FROM agent_sessions')) return { rows: [{ execution_state: 'idle' }], rowCount: 1 }
     if (sql.startsWith('SELECT 1 FROM agent_run_startups')) return { rows: [], rowCount: 0 }
     if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [], rowCount: null }
     return pool.query(sql, values)
@@ -78,7 +78,7 @@ async function withDatabase(work: (pool: Pool) => Promise<void>) {
   try {
     await pool.query('CREATE TABLE users (id uuid PRIMARY KEY)')
     await pool.query(`
-      CREATE TABLE conversation_sessions (
+      CREATE TABLE agent_sessions (
         id integer PRIMARY KEY,
         user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         execution_state text NOT NULL DEFAULT 'idle', active_run_id text
@@ -87,7 +87,7 @@ async function withDatabase(work: (pool: Pool) => Promise<void>) {
     await pool.query(`
       CREATE TABLE agent_run_leases (
         user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        session_id integer NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+        session_id integer NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
         run_id varchar(128) NOT NULL,
         token varchar(64) NOT NULL,
         fence bigint NOT NULL,
@@ -100,7 +100,7 @@ async function withDatabase(work: (pool: Pool) => Promise<void>) {
     await pool.query(`CREATE TABLE agent_run_startups (user_id uuid, session_id integer, run_id text, status text, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id, session_id, run_id))`)
     await pool.query(`CREATE TABLE agent_run_checkpoints (user_id uuid, session_id integer, run_id text, PRIMARY KEY(user_id, session_id, run_id))`)
     await pool.query('INSERT INTO users (id) VALUES ($1)', [ownerId])
-    await pool.query('INSERT INTO conversation_sessions (id, user_id) VALUES ($1, $2)', [71, ownerId])
+    await pool.query('INSERT INTO agent_sessions (id, user_id) VALUES ($1, $2)', [71, ownerId])
     await work(pool)
   } finally {
     await pool.end()
@@ -138,28 +138,28 @@ test('启动失败与租约获取竞争时只能有一方成功', { skip: !datab
 
 test('会话运行状态受租约 fencing 保护，释放保留 baseline 更新且等待交互可释放', { skip: !databaseUrl && '需要隔离 PostgreSQL' }, async () => withDatabase(async pool => {
   const port = createPostgresAgentRunLeasePort(pool, { leaseTtlMs: 3000, renewIntervalMs: 1000 })
-  await pool.query("UPDATE conversation_sessions SET execution_state='baseline_updating' WHERE id=71")
+  await pool.query("UPDATE agent_sessions SET execution_state='baseline_updating' WHERE id=71")
   assert.equal(await port.acquire(identity), null)
-  await pool.query("UPDATE conversation_sessions SET execution_state='idle' WHERE id=71")
+  await pool.query("UPDATE agent_sessions SET execution_state='idle' WHERE id=71")
   const first = await port.acquire(identity)
   assert.ok(first)
-  let row = (await pool.query('SELECT execution_state,active_run_id FROM conversation_sessions WHERE id=71')).rows[0]
+  let row = (await pool.query('SELECT execution_state,active_run_id FROM agent_sessions WHERE id=71')).rows[0]
   assert.deepEqual(row, { execution_state: 'running', active_run_id: identity.runId })
   // 模拟失租后另一个运行接管；旧释放不得清理新运行。
   await pool.query("UPDATE agent_run_leases SET expires_at=clock_timestamp()-interval '1 second' WHERE session_id=71")
   const nextIdentity = { ...identity, runId: 'next-run' }, next = await port.acquire(nextIdentity)
   assert.ok(next)
   await port.release(identity, first)
-  row = (await pool.query('SELECT execution_state,active_run_id FROM conversation_sessions WHERE id=71')).rows[0]
+  row = (await pool.query('SELECT execution_state,active_run_id FROM agent_sessions WHERE id=71')).rows[0]
   assert.deepEqual(row, { execution_state: 'running', active_run_id: 'next-run' })
-  await pool.query("UPDATE conversation_sessions SET execution_state='baseline_updating' WHERE id=71")
+  await pool.query("UPDATE agent_sessions SET execution_state='baseline_updating' WHERE id=71")
   await port.release(nextIdentity, next)
-  row = (await pool.query('SELECT execution_state,active_run_id FROM conversation_sessions WHERE id=71')).rows[0]
+  row = (await pool.query('SELECT execution_state,active_run_id FROM agent_sessions WHERE id=71')).rows[0]
   assert.deepEqual(row, { execution_state: 'baseline_updating', active_run_id: null })
-  await pool.query("UPDATE conversation_sessions SET execution_state='idle' WHERE id=71")
+  await pool.query("UPDATE agent_sessions SET execution_state='idle' WHERE id=71")
   const waiting = await port.acquire(identity)
   assert.ok(waiting)
   await port.release(identity, waiting)
-  row = (await pool.query('SELECT execution_state,active_run_id FROM conversation_sessions WHERE id=71')).rows[0]
+  row = (await pool.query('SELECT execution_state,active_run_id FROM agent_sessions WHERE id=71')).rows[0]
   assert.deepEqual(row, { execution_state: 'idle', active_run_id: null })
 }))

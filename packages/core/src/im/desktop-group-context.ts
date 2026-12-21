@@ -21,16 +21,16 @@ export function createDesktopGroupContextSearch(db: Kysely<Database>,
         : sql``
       const history = scheduledConnection ? sql`
         FROM desktop_im_sessions im
-        JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
-        JOIN conversation_messages m ON m.session_id=s.id AND m.canonical_batch_id IS NULL
+        JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id AND s.chat_type='group'
+        JOIN agent_messages m ON m.session_id=s.id AND m.canonical_batch_id IS NULL
         WHERE im.owner_id=${owner} AND im.connection_id=${scheduledConnection}`
         : sql`
         FROM agent_run_admissions r
-        JOIN conversation_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
+        JOIN agent_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
           AND s.chat_type='group' AND s.active_run_id=r.run_id
         JOIN desktop_im_sessions im ON im.session_id=s.id AND im.owner_id=s.user_id
-        JOIN conversation_messages anchor ON anchor.id=r.user_message_id AND anchor.session_id=s.id
-        JOIN conversation_messages m ON m.session_id=s.id AND m.conversation_seq<anchor.conversation_seq
+        JOIN agent_messages anchor ON anchor.id=r.user_message_id AND anchor.session_id=s.id
+        JOIN agent_messages m ON m.session_id=s.id AND m.message_seq<anchor.message_seq
           AND m.canonical_batch_id IS NULL
         WHERE r.user_id=${owner} AND r.session_id=${session} AND r.run_id=${identity.runId}`
       let speakerFilter = sql``
@@ -52,7 +52,7 @@ export function createDesktopGroupContextSearch(db: Kysely<Database>,
         SELECT m.role,substr(m.content,1,1000) AS text,m.created_at,m.platform_user_name
         ${history}
           AND m.role IN ('user','assistant') AND length(trim(m.content))>0 ${matches} ${speakerFilter}
-        ORDER BY m.conversation_seq DESC LIMIT ${Math.max(1, Math.min(request.limit, 30))}`.execute(db)
+        ORDER BY m.message_seq DESC LIMIT ${Math.max(1, Math.min(request.limit, 30))}`.execute(db)
       signal.throwIfAborted()
       if (!await authorize(identity)) return { error: '群消息搜索未授权' }
       return { messages: rows }

@@ -62,7 +62,7 @@ function setup(scripts: readonly ProviderScript[], options: { config?: ProviderC
   const context: CanonicalContextPorts = {
     digest, nextId: () => `entry-${++id}`,
     load: async () => ({ modelIdentity: 'model-a', contextWindow: 10000, accessScopeHash: digest(identity), capabilities: { toolNames: ['lookup'], tools: [{ name: 'lookup', schema: { type: 'function', function: { name: 'lookup', parameters: { type: 'object' } } } }] },
-      input: { ...identity, fixedPrefix: options.requestPrefix ?? [], history: (options.history ?? []).map((message, index) => ({ ...identity, id: `history-${index}`, conversationSeq: index + 1, ...message, ...(Array.isArray(message.content) ? { contentJson: message.content, content: '' } : {}) })), preparedRag: { tail: [] }, extraReminder: options.extraReminder, currentUser: { persistedMessageId: 'current', message: { role: 'user', content: currentContent } } } }),
+      input: { ...identity, fixedPrefix: options.requestPrefix ?? [], history: (options.history ?? []).map((message, index) => ({ ...identity, id: `history-${index}`, messageSeq: index + 1, ...message, ...(Array.isArray(message.content) ? { contentJson: message.content, content: '' } : {}) })), preparedRag: { tail: [] }, extraReminder: options.extraReminder, currentUser: { persistedMessageId: 'current', message: { role: 'user', content: currentContent } } } }),
     preparation: { buildRag: async () => ({ tail: [] }) },
     prepareRequest: async () => ({ prefix: options.requestPrefix ?? [], dynamicTail: options.extraReminder ? [{ role: 'user', content: `[system-reminder]\n${options.extraReminder}\n[/system-reminder]` }] : [] }),
     references: { dehydrate: async entry => mediaCodec(entry.message, false) as import('../../../src/agent/models.js').CanonicalMessage, hydrate: async entry => mediaCodec(entry.message, true) as import('../../../src/agent/models.js').CanonicalMessage },
@@ -201,7 +201,7 @@ it('两次压缩后主模型请求按原工具回执填入合成表单，摘要�
   const form = Object.fromEntries(answers.map(answer => [answer.question_id, answer.text]))
   expect(form).toEqual(fields)
   expect(body.messages.some(message => message.tool_call_id === oldCall.id)).toBe(false)
-  expect(JSON.stringify(body.messages)).not.toMatch(/read_conversation|search_conversations/)
+  expect(JSON.stringify(body.messages)).not.toMatch(/session_read|session_search/)
   expect(summarize).toHaveBeenCalledTimes(2)
   expect(probes).toEqual([])
   for (const field of [oldAnswer, ...Object.values(fields)]) {
@@ -379,8 +379,8 @@ describe('真实Provider到Canonical Harness组合', () => {
       readSnapshot: async () => ({ ...identity, contextEpoch: 0, context: null, snapshotHash: null, sessionInfoHash: null, snapshotExpiresAt: null, baselineMessageSeq: 0 }),
       select: async () => selection,
       historyReader: { read: async () => ({ baselineSeq: 0, rows: [
-        { ...identity, id: '1', conversationSeq: 1, role: 'user', content: '上一轮合成问题' },
-        { ...identity, id: '2', conversationSeq: 2, role: 'assistant', content: '上一轮合成回答' },
+        { ...identity, id: '1', messageSeq: 1, role: 'user', content: '上一轮合成问题' },
+        { ...identity, id: '2', messageSeq: 2, role: 'assistant', content: '上一轮合成回答' },
       ] }) },
       currentTurn: async () => ({ currentUser: { persistedMessageId: '3', message: { role: 'user', content: '当前合成问题' } } }),
       data: { loadTimezone: async () => 'UTC', loadProjects: async () => [], loadEvents: async () => [], loadNotes: async () => [],
@@ -421,7 +421,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     expect(result.state.status).toBe('completed')
     expect((value.sent[0]!.body as JsonObject).messages).toMatchObject([{ role: 'system' }, { role: 'user' }, { role: 'user' }])
     expect(probes.at(-1)!.historySanitization).toEqual({ applied: true, changed: true, removed_messages: 1, modified_messages: 0, first_changed_index: 2 })
-    expect(probes.at(-1)!.cacheDiagnostics).toMatchObject({ conversation_messages: 3, cache_anchor_indices: [1, 2] })
+    expect(probes.at(-1)!.cacheDiagnostics).toMatchObject({ agent_messages: 3, cache_anchor_indices: [1, 2] })
     expect(probes.at(-1)!.cacheDiagnostics.stable_prefix_digest).toBeTruthy()
     expect(stableJson(result.state.context!.prepared.area.entries)).toContain('合成孤儿结果')
     const completion = vi.mocked(value.context.finalization.complete).mock.calls[0]![0]
@@ -475,7 +475,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     const value = setup([final], { systemPrompt: '', history: [{ role: 'user', content: '稳定合成正文' }], initialImage: true, config: { provider: 'openai', model: 'synthetic', image: true }, probeSink: value => probes.push(value) })
     expect((await collect(value.harness.start(identity))).state.status).toBe('completed')
     const diagnostics = probes.at(-1)!.cacheDiagnostics
-    expect(diagnostics).toMatchObject({ cache_supported: true, conversation_messages: 2, cache_anchor_indices: [0], cache_anchor_last_index: 0, volatile_image_present: true, volatile_image_first_index: 1, stable_message_count: 1, tool_count: 1, turn_batch_count: 0 })
+    expect(diagnostics).toMatchObject({ cache_supported: true, agent_messages: 2, cache_anchor_indices: [0], cache_anchor_last_index: 0, volatile_image_present: true, volatile_image_first_index: 1, stable_message_count: 1, tool_count: 1, turn_batch_count: 0 })
     expect(diagnostics.tool_schema_bytes).toBeGreaterThan(0); expect(diagnostics.tool_schema_digest).toMatch(/^[a-f0-9]{16}$/)
     expect(diagnostics.cache_prefix_digest).toMatch(/^[a-f0-9]{64}$/); expect(diagnostics.stable_prefix_digest).toMatch(/^[a-f0-9]{64}$/)
     const metadata = stableJson(diagnostics)
@@ -486,7 +486,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     const probes: ProviderRequestProbe[] = []
     const value = setup([final], { systemPrompt: '', history: [{ role: 'user', content: '上一问' }, { role: 'assistant', content: '上一答' }], probeSink: value => probes.push(value) })
     expect((await collect(value.harness.start(identity))).state.status).toBe('completed')
-    expect(probes.at(-1)!.cacheDiagnostics).toMatchObject({ conversation_messages: 3, cache_anchor_count: 2, cache_anchor_indices: [0, 2], cache_anchor_last_index: 2, turn_batch_count: 0 })
+    expect(probes.at(-1)!.cacheDiagnostics).toMatchObject({ agent_messages: 3, cache_anchor_count: 2, cache_anchor_indices: [0, 2], cache_anchor_last_index: 2, turn_batch_count: 0 })
     await value.provider.close()
   })
   it.each(['openai', 'responses', 'anthropic', 'ollama'])('%s正常对话的实际请求记录稳定历史与动态尾部边界', async protocol => {

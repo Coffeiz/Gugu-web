@@ -33,3 +33,19 @@ describe('owner私聊显式绑定网页会话',()=>{
   await expect(tool.execute({session_id:3},{identity,roundId:'round',signal:AbortSignal.abort(),resolution:null,execute:async()=>{throw Error('不执行')}},{id:'call',name:'bind_web_session',input:{session_id:3}})).rejects.toThrow()
  })
 })
+
+it('会话工具只向已验证主人开放，旧名仅用于历史标签', async () => {
+  const { filterConfiguredAgentTools } = await import('../../../src/agent/tools/configuration.js')
+  const { toolDisplayIdentity } = await import('../../../src/agent/sessions/tool-labels.js')
+  const names = ['session_list', 'session_search', 'session_read', 'session_send']
+  expect(filterConfiguredAgentTools([...names, 'search_conversations', 'read_conversation'])).toEqual(names)
+  expect(toolDisplayIdentity('read_conversation').name).toBe('session_read')
+  expect(toolDisplayIdentity('call_tool', { tool_name: 'search_conversations' }).name).toBe('session_search')
+  for (const platform of ['qq', 'telegram', 'feishu', 'wechat'] as const)
+    for (const chatType of ['c2c', 'group'] as const)
+      for (const role of ['owner', 'member', 'unknown'] as const)
+        for (const name of names) {
+          const verifiedOwner = role === 'owner'
+          expect(imCanUseTool({ platform, role, chatType, verifiedOwner, allowedToolNames: names }, name)).toBe(verifiedOwner)
+        }
+})

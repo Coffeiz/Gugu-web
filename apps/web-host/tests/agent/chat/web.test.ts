@@ -11,8 +11,8 @@ function fixture(options: { attachmentClaimFails?: boolean; project?: Record<str
       statements.push({ sql, values })
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rowCount: null, rows: [] }
       if (sql.includes('SELECT id FROM users')) return { rowCount: 1, rows: [{ id: values[0] }] }
-      if (sql.includes('SELECT id FROM conversation_sessions')) return { rowCount: 1, rows: [{ id: 7 }] }
-      if (sql.includes('INSERT INTO conversation_sessions')) return { rowCount: 1, rows: [{ id: 7 }] }
+      if (sql.includes('SELECT id FROM agent_sessions')) return { rowCount: 1, rows: [{ id: 7 }] }
+      if (sql.includes('INSERT INTO agent_sessions')) return { rowCount: 1, rows: [{ id: 7 }] }
       if (sql.includes('INSERT INTO agent_run_startups')) return { rowCount: 1, rows: [] }
       if (sql.includes('FROM projects')) return { rowCount: options.project ? 1 : 0, rows: options.project ? [options.project] : [] }
       if (sql.includes('FROM user_mcp_servers WHERE')) return { rowCount: options.mcp ? 1 : 0, rows: options.mcp ? [options.mcp] : [] }
@@ -20,16 +20,16 @@ function fixture(options: { attachmentClaimFails?: boolean; project?: Record<str
         attach_id: 'owned-file', name: '计划', ext: 'txt', mime: 'text/plain', size: '12', storage_key: 'private-key',
         kind: 'text', duration: null, img_width: null, img_height: null, extra: { qq_face: true, quoted: false },
       }] }
-      if (sql.startsWith('UPDATE conversation_sessions SET last_message_seq')) return { rowCount: 1, rows: [{ last_message_seq: '1' }] }
-      if (sql.includes('INSERT INTO conversation_messages')) return { rowCount: 1, rows: [{ id: 55 }] }
+      if (sql.startsWith('UPDATE agent_sessions SET last_message_seq')) return { rowCount: 1, rows: [{ last_message_seq: '1' }] }
+      if (sql.includes('INSERT INTO agent_messages')) return { rowCount: 1, rows: [{ id: 55 }] }
       if (sql.includes('UPDATE chat_attachments SET state=')) {
         if (options.attachmentClaimFails || attachmentState !== 'draft') return { rowCount: 0, rows: [] }
         attachmentState = 'attached'
         return { rowCount: 1, rows: [] }
       }
-      if (sql.includes('FROM conversation_messages m JOIN conversation_sessions s')) return { rowCount: 1, rows: [] }
+      if (sql.includes('FROM agent_messages m JOIN agent_sessions s')) return { rowCount: 1, rows: [] }
       if (sql.includes('INSERT INTO agent_run_dispatch')) return { rowCount: 1, rows: [] }
-      if (sql.includes('UPDATE conversation_sessions SET pending_message_count')) return { rowCount: 1, rows: [] }
+      if (sql.includes('UPDATE agent_sessions SET pending_message_count')) return { rowCount: 1, rows: [] }
       return { rowCount: 1, rows: [] }
     },
     release() {},
@@ -48,7 +48,7 @@ test('Web 准备工厂在同一事务内按 owner 解析并 claim 附件，再�
   assert.deepEqual(result, { sessionId: 7, userMessageId: 55, isNew: true, runId: 'run-a' })
   const attachmentRead = value.statements.find(item => item.sql.includes('FROM chat_attachments WHERE'))!
   assert.deepEqual(attachmentRead.values, ['owner-a', ['owned-file', 'foreign-or-missing']])
-  const message = value.statements.find(item => item.sql.includes('INSERT INTO conversation_messages'))!
+  const message = value.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
   const cards = JSON.parse(String(message.values[4])) as Array<Record<string, unknown>>
   assert.deepEqual(cards, [{ attach_id: 'owned-file', name: '计划', ext: 'txt', size_bytes: '12', kind: 'text', mime: 'text/plain', qq_face: true, quoted: false, upload: true, duration: null, img_width: null, img_height: null }])
   assert.equal(JSON.stringify(cards).includes('private-key'), false)
@@ -75,7 +75,7 @@ test('Web 消息通过同一 owner 事务解析引用正文，并保留独立展
   })
   const lookup = value.statements.find(item => item.sql.includes('FROM projects WHERE'))!
   assert.deepEqual(lookup.values, [4, 'owner-a'])
-  const insert = value.statements.find(item => item.sql.includes('INSERT INTO conversation_messages'))!
+  const insert = value.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
   assert.deepEqual(JSON.parse(String(insert.values[5])), [{ type: 'project', id: 4, label: '展示标题' }])
   const canonical = JSON.parse(String(insert.values[6])) as Array<{ type: string; scope?: string; text?: string }>
   assert.deepEqual(canonical.map(item => item.type), ['knowledge-context', 'text'])
@@ -92,7 +92,7 @@ test('其他 owner 或已删除的业务引用不会进入 Web 消息上下文',
   })
   const lookup = value.statements.find(item => item.sql.includes('FROM projects WHERE'))!
   assert.deepEqual(lookup.values, [404, 'owner-a'])
-  const insert = value.statements.find(item => item.sql.includes('INSERT INTO conversation_messages'))!
+  const insert = value.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
   assert.equal(insert.values[6], null)
   assert.deepEqual(JSON.parse(String(insert.values[5])), [{ type: 'project', id: 404 }])
 })
@@ -107,7 +107,7 @@ test('MCP 引用只返回 owner/platform 元数据，不暴露 endpoint 或凭�
   assert.deepEqual(lookup.values, [id, 'owner-a'])
   assert.match(lookup.sql, /scope='user'.*scope='platform'/)
   assert.doesNotMatch(lookup.sql, /endpoint|credential|secret/i)
-  const insert = value.statements.find(item => item.sql.includes('INSERT INTO conversation_messages'))!
+  const insert = value.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
   const canonical = JSON.parse(String(insert.values[6])) as Array<{ text?: string }>
   assert.match(canonical[0]?.text ?? '', /\[类型\]MCP 服务/)
   assert.match(canonical[0]?.text ?? '', /知识服务/)
@@ -122,7 +122,7 @@ test('foreign user MCP 引用按 owner 隔离，platform MCP 引用可读', asyn
   await foreign.prepare('owner-a', { message: '查看 MCP', references: [{ type: 'mcp', id }] }, 'run-f', {
     mode: 'dispatch', origin: null, accessVersion: 'f'.repeat(64), ttlSeconds: 60,
   })
-  const foreignMessage = foreign.statements.find(item => item.sql.includes('INSERT INTO conversation_messages'))!
+  const foreignMessage = foreign.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
   assert.equal(foreignMessage.values[6], null)
 
   const platform = fixture({ mcp: { id, name: '平台服务', scope: 'platform', enabled: true, tool_allowlist: [] } })
@@ -131,7 +131,7 @@ test('foreign user MCP 引用按 owner 隔离，platform MCP 引用可读', asyn
   })
   const lookup = platform.statements.find(item => item.sql.includes('FROM user_mcp_servers WHERE'))!
   assert.deepEqual(lookup.values, [id, 'owner-a'])
-  const insert = platform.statements.find(item => item.sql.includes('INSERT INTO conversation_messages'))!
+  const insert = platform.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
   const canonical = JSON.parse(String(insert.values[6])) as Array<{ text?: string }>
   assert.match(canonical[0]?.text ?? '', /平台服务/)
   assert.match(canonical[0]?.text ?? '', /全部工具/)

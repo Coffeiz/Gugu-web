@@ -28,7 +28,7 @@ beforeEach(async () => {
   db = new SQLite(join(directory, 'query.db'))
   db.exec('CREATE TABLE user_preferences(user_id TEXT PRIMARY KEY,data_json TEXT);'
     + 'CREATE TABLE workspaces(id INTEGER PRIMARY KEY,user_id TEXT,name TEXT,kind TEXT,project_id INTEGER,directory_id INTEGER,enabled INTEGER,is_default INTEGER,updated_at TEXT);'
-    + 'CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT,workspace_id INTEGER);')
+    + 'CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT,workspace_id INTEGER);')
   owner = randomUUID(); other = randomUUID(); sqlCalls = 0
   settings = { shellEnabled: true, shellSystemEnabled: true, shellDangerousEnabled: true,
     automaticModeEnabled: false, sandboxReady: true, fullUserSandboxAuthorizationEnabled: true, terminalMode: 'auto' }
@@ -45,9 +45,9 @@ describe('工作区公共列表用例与真实Kysely/临时SQLite读适配器', 
   it('owner列表和计数隔离，其他owner错误关联会话不能污染计数', async () => {
     workspace(1); workspace(2, other)
     preference('{"shell_enabled":false}', other)
-    db.prepare('INSERT INTO conversation_sessions(id,user_id,workspace_id) VALUES (?,?,?)').run(1, owner.replaceAll('-', ''), 1)
-    db.prepare('INSERT INTO conversation_sessions(id,user_id,workspace_id) VALUES (?,?,?)').run(2, other.replaceAll('-', ''), 1)
-    db.prepare('INSERT INTO conversation_sessions(id,user_id,workspace_id) VALUES (?,?,?)').run(3, other.replaceAll('-', ''), 2)
+    db.prepare('INSERT INTO agent_sessions(id,user_id,workspace_id) VALUES (?,?,?)').run(1, owner.replaceAll('-', ''), 1)
+    db.prepare('INSERT INTO agent_sessions(id,user_id,workspace_id) VALUES (?,?,?)').run(2, other.replaceAll('-', ''), 1)
+    db.prepare('INSERT INTO agent_sessions(id,user_id,workspace_id) VALUES (?,?,?)').run(3, other.replaceAll('-', ''), 2)
     const list = createWorkspaceLister(store, { readRuntimeSettings: readSettings })
     expect(await list(owner)).toMatchObject({ userEnabled: true, items: [{ id: 1, boundSessionCount: 1 }] })
     expect(await list(other)).toMatchObject({ userEnabled: false, items: [{ id: 2, boundSessionCount: 1 }] })

@@ -34,7 +34,7 @@ test('删除工作区在一个事务内解除 owner 会话与普通任务绑定�
   assert.equal(fake.calls[0]?.sql, 'BEGIN')
   assert.match(fake.calls[1]?.sql ?? '', /WHERE id = \$1 AND user_id = \$2 FOR UPDATE/i)
   assert.deepEqual(fake.calls[1]?.values, [41, ownerId])
-  assert.match(fake.calls[2]?.sql ?? '', /UPDATE conversation_sessions SET workspace_id = NULL/i)
+  assert.match(fake.calls[2]?.sql ?? '', /UPDATE agent_sessions SET workspace_id = NULL/i)
   assert.deepEqual(fake.calls[2]?.values, [ownerId, 41])
   assert.match(fake.calls[3]?.sql ?? '', /UPDATE scheduled_tasks SET enabled = FALSE, workspace_id = NULL/i)
   assert.match(fake.calls[3]?.sql ?? '', /event_id IS NULL/i)

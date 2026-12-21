@@ -27,8 +27,8 @@ export function createWebAgentRecentAttachmentsPort(
       signal.throwIfAborted()
       const attached = await pool.query<AttachmentRow>(`SELECT a.attach_id,a.name,a.ext,a.kind,a.platform,a.size,a.img_width,a.img_height,a.duration,a.created_at
         FROM chat_attachments a
-        JOIN conversation_messages m ON m.id=a.message_id
-        JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
+        JOIN agent_messages m ON m.id=a.message_id
+        JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
         WHERE a.user_id=$1 AND s.id=$2 AND a.state='attached'
         ORDER BY a.attached_at DESC,a.created_at DESC LIMIT 20`, [bound.ownerId, Number(bound.sessionId)])
       signal.throwIfAborted()

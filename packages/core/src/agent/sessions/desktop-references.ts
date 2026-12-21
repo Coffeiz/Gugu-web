@@ -30,10 +30,10 @@ function isDroppedImageReference(ref: DesktopAgentChatReference | null): boolean
 /** 只从同一 owner 的当前运行锚点向前查找。保留原槽位，使提示与工具读取一致。 */
 export async function readDesktopTurnReferences(db: Kysely<Database>, identity: RunIdentity) {
   const owner = dataContext(identity.ownerId).ownerId.replaceAll('-', '')
-  const { rows: [current] } = await sql<{ references_json: string | null; files: string | null; conversation_seq: number }>`
-    SELECT m.references_json,m.files,m.conversation_seq FROM agent_run_admissions a
-    JOIN conversation_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
-    JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=s.id AND m.role='user'
+  const { rows: [current] } = await sql<{ references_json: string | null; files: string | null; message_seq: number }>`
+    SELECT m.references_json,m.files,m.message_seq FROM agent_run_admissions a
+    JOIN agent_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
+    JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=s.id AND m.role='user'
     WHERE a.user_id=${owner} AND a.session_id=${Number(identity.sessionId)} AND a.run_id=${identity.runId}
       AND (s.source IS NULL OR s.source='web')`.execute(db)
   if (!current) return { references: [], inherited: false }
@@ -42,11 +42,11 @@ export async function readDesktopTurnReferences(db: Kysely<Database>, identity: 
   if (references.length || current.files && current.files !== '[]') return { references, inherited: false }
 
   const { rows } = await sql<{ references_json: string }>`
-    SELECT m.references_json FROM conversation_messages m
-    JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=${owner}
-    WHERE m.session_id=${Number(identity.sessionId)} AND m.role='user' AND m.conversation_seq<${current.conversation_seq}
+    SELECT m.references_json FROM agent_messages m
+    JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=${owner}
+    WHERE m.session_id=${Number(identity.sessionId)} AND m.role='user' AND m.message_seq<${current.message_seq}
       AND json_valid(m.references_json) AND m.canonical_batch_id IS NULL
-    ORDER BY m.conversation_seq DESC LIMIT 20`.execute(db)
+    ORDER BY m.message_seq DESC LIMIT 20`.execute(db)
   for (const row of rows) {
     const previous: DesktopAgentChatReference[] = JSON.parse(row.references_json)
     if (!Array.isArray(previous)) continue
@@ -154,7 +154,7 @@ export async function resolveDesktopChatReferences(
       if (row) blocks.push(formatAgentReferenceBlock({ kind: 'canvas_note', id: id }, { 对象类别: row.kind, 标题: text(row.title, '无标题'), ...selectionReferenceFields(ref.selection) }))
     } else if (ref.type === 'conversation') {
       const row = (await sql<{ content: string; session_id: number; title: string }>`
-        SELECT m.content,m.session_id,s.title FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+        SELECT m.content,m.session_id,s.title FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
         WHERE m.id=${id} AND s.user_id=${owner} AND (s.source IS NULL OR s.source='web') AND ${desktopDisplayMessage}`.execute(db)).rows[0]
       if (row) blocks.push(formatAgentReferenceBlock({ kind: 'conversation', id: id }, { 会话ID: row.session_id, 标题: row.title, 消息内容: clip(row.content, 900) }))
     } else if (ref.type === 'scheduled_task') {

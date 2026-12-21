@@ -158,9 +158,9 @@ export function createDesktopSessionRuns(options: {
     // 独占恢复时，只重新入队尚未建立检查点的投递。已启动的运行由常规恢复处理。
     await db.transaction().execute(async tx => {
       const { rows } = await sql<{ target_session_id: number; target_run_id: string }>`
-        UPDATE conversation_session_send_receipts AS r SET dispatch='queued'
+        UPDATE agent_session_send_receipts AS r SET dispatch='queued'
         WHERE r.dispatch='started'
-          AND EXISTS (SELECT 1 FROM conversation_sessions s WHERE s.user_id=${owner}
+          AND EXISTS (SELECT 1 FROM agent_sessions s WHERE s.user_id=${owner}
             AND s.id=r.target_session_id AND s.active_run_id=r.target_run_id)
           AND NOT EXISTS (SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=${owner}
             AND c.session_id=r.target_session_id AND c.run_id=r.target_run_id)
@@ -170,7 +170,7 @@ export function createDesktopSessionRuns(options: {
       for (const row of rows) {
         await sql`DELETE FROM agent_run_admissions WHERE user_id=${owner}
           AND session_id=${row.target_session_id} AND run_id=${row.target_run_id}`.execute(tx)
-        await sql`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle' WHERE user_id=${owner}
+        await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle' WHERE user_id=${owner}
           AND id=${row.target_session_id} AND active_run_id=${row.target_run_id}`.execute(tx)
       }
     })
@@ -179,12 +179,12 @@ export function createDesktopSessionRuns(options: {
   async function drainSessionDeliveries(signal: AbortSignal) {
     const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
     const { rows } = await sql<{ id: number; run_id: string; message_id: number; seq: number }>`
-      SELECT s.id,r.target_run_id AS run_id,m.id AS message_id,m.conversation_seq AS seq
-      FROM conversation_session_send_receipts r JOIN conversation_sessions src ON src.id=r.session_id AND src.user_id=${owner}
-      JOIN conversation_sessions s ON s.id=r.target_session_id AND s.user_id=${owner}
-      JOIN conversation_messages m ON m.id=r.message_id AND m.session_id=s.id AND m.origin='agent'
+      SELECT s.id,r.target_run_id AS run_id,m.id AS message_id,m.message_seq AS seq
+      FROM agent_session_send_receipts r JOIN agent_sessions src ON src.id=r.session_id AND src.user_id=${owner}
+      JOIN agent_sessions s ON s.id=r.target_session_id AND s.user_id=${owner}
+      JOIN agent_messages m ON m.id=r.message_id AND m.session_id=s.id AND m.origin='agent'
       WHERE r.dispatch='queued' AND ${desktopSessionDeliveryTarget}
-        AND NOT EXISTS (SELECT 1 FROM conversation_session_send_receipts earlier
+        AND NOT EXISTS (SELECT 1 FROM agent_session_send_receipts earlier
           WHERE earlier.target_session_id=s.id AND earlier.dispatch='queued' AND earlier.message_id<r.message_id)
       ORDER BY m.id LIMIT 64`.execute(db)
     for (const row of rows) {
@@ -194,7 +194,7 @@ export function createDesktopSessionRuns(options: {
       if (!state || state.identity) continue
       const identity = { ownerId, sessionId: String(row.id), runId: row.run_id }
       const prepared = await (async () => {
-        const pinned = await sql<{ model_id: string | null }>`SELECT model_id FROM conversation_sessions WHERE id=${row.id} AND user_id=${owner}`.execute(db)
+        const pinned = await sql<{ model_id: string | null }>`SELECT model_id FROM agent_sessions WHERE id=${row.id} AND user_id=${owner}`.execute(db)
         const modelId = pinned.rows[0]?.model_id
         const selected = await hostRequest('agent.sessions.deliveryModel', modelId ? { modelId } : {}, signal) as { id: string; config: ProviderConfig }
         const embedding = await hostRequest('agent.memory.resolveEmbedding', {}, signal) as RagQueryEmbeddingSettings | null
@@ -205,11 +205,11 @@ export function createDesktopSessionRuns(options: {
       try {
         const admitted = await db.transaction().execute(async tx => {
           signal.throwIfAborted()
-          const lock = await sql`UPDATE conversation_sessions AS s SET execution_state=execution_state
+          const lock = await sql`UPDATE agent_sessions AS s SET execution_state=execution_state
             WHERE id=${row.id} AND user_id=${owner} AND execution_state='idle' AND active_run_id IS NULL
               AND ${desktopSessionDeliveryTarget} RETURNING id`.execute(tx)
           if (!lock.rows.length) return false
-          const receipt = await sql`UPDATE conversation_session_send_receipts SET dispatch='started'
+          const receipt = await sql`UPDATE agent_session_send_receipts SET dispatch='started'
             WHERE target_session_id=${row.id} AND target_run_id=${row.run_id} AND dispatch='queued'
             RETURNING message_id`.execute(tx)
           if (!receipt.rows.length) return false

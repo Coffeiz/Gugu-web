@@ -33,8 +33,8 @@ export function createImVoiceTranscriptStore(options:ImVoiceTranscriptStoreOptio
     try{return await withPostgresTransaction(options.pool,async client=>{
       signal?.throwIfAborted();if(await options.authorize(signal)!==true)throw new ImVoiceTranscriptError()
       // 同一顺序锁全批锚点，防处理某条语音时原Run其他发言人/收据被换置。
-      const locked=await client.query<{id:string;files:unknown}>(`SELECT m.id::text,m.files FROM conversation_sessions s
-        JOIN conversation_messages m ON m.session_id=s.id
+      const locked=await client.query<{id:string;files:unknown}>(`SELECT m.id::text,m.files FROM agent_sessions s
+        JOIN agent_messages m ON m.session_id=s.id
         JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=s.id AND r.message_id=m.id
         WHERE s.user_id=$1 AND s.id=$2 AND m.id=ANY($3::integer[]) AND m.role='user' AND m.run_id=$4
           AND r.run_id=$4 AND r.state='dispatched' AND r.platform=$5 AND r.bot_id=$6 AND r.chat_type=$7
@@ -55,9 +55,9 @@ export function createImVoiceTranscriptStore(options:ImVoiceTranscriptStoreOptio
       if(text)card.transcript=text;else delete card.transcript
       const serialized=JSON.stringify(files)
       if(Buffer.byteLength(serialized)>16*1048576)throw new ImVoiceTranscriptError()
-      const changed=await client.query(`UPDATE conversation_messages SET files=$4::json
+      const changed=await client.query(`UPDATE agent_messages SET files=$4::json
         WHERE session_id=$2 AND id=$3 AND run_id=$5 AND role='user'
-          AND EXISTS(SELECT 1 FROM conversation_sessions s WHERE s.id=$2 AND s.user_id=$1) RETURNING id`,
+          AND EXISTS(SELECT 1 FROM agent_sessions s WHERE s.id=$2 AND s.user_id=$1) RETURNING id`,
         [identity.ownerId,identity.sessionId,messageId,serialized,identity.runId])
       if(changed.rowCount!==1)throw new ImVoiceTranscriptError()
       await proof.read();signal?.throwIfAborted()

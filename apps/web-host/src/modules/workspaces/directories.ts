@@ -144,7 +144,7 @@ async function countsForDirectories(
   const sessions = await client.query<CountRow>(
     `SELECT directory.directory_id, COUNT(session.id)::text AS count
      FROM workspaces AS directory
-     JOIN conversation_sessions AS session
+     JOIN agent_sessions AS session
        ON session.workspace_id = directory.id AND session.user_id = $1
      WHERE directory.user_id = $1 AND directory.directory_id = ANY($2::integer[])
      GROUP BY directory.directory_id`, [user, ids],
@@ -352,7 +352,7 @@ export function createPostgresWorkspaceDirectoryOperations(
           )
           terminalIds.push(...terminals.rows.map(({ id: terminalId }) => terminalId))
           await client.query(
-            `UPDATE conversation_sessions SET workspace_id = NULL
+            `UPDATE agent_sessions SET workspace_id = NULL
              WHERE user_id = $1 AND workspace_id = ANY($2::integer[])`, [user, bindingIds],
           )
           const changedTasks = await client.query<{ id: number | string } & QueryResultRow>(

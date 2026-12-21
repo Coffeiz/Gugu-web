@@ -7,7 +7,7 @@ function setup() {
   const query = async (sql: string, args: unknown[] = []) => {
     const key = JSON.stringify(args)
     if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return { rowCount: null, rows: [] }
-    if (sql.startsWith('SELECT id FROM conversation_sessions')) return { rowCount: args[0] === 'owner-a' && args[1] === 1 ? 1 : 0, rows: [] }
+    if (sql.startsWith('SELECT id FROM agent_sessions')) return { rowCount: args[0] === 'owner-a' && args[1] === 1 ? 1 : 0, rows: [] }
     if (sql.includes('INSERT INTO agent_run_startups')) { if (entries.has(key)) return { rowCount: 0, rows: [] }; entries.set(key, 'pending'); return { rowCount: 1, rows: [] } }
     if (sql.includes('UPDATE agent_run_startups')) { if (entries.get(key) !== 'pending' || checkpoint || activeLease) return { rowCount: 0, rows: [] }; entries.set(key, 'failed'); return { rowCount: 1, rows: [] } }
     if (sql.startsWith('SELECT 1 FROM agent_run_startups')) return { rowCount: entries.get(key) === 'failed' ? 1 : 0, rows: [] }

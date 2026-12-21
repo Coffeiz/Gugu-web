@@ -7,7 +7,7 @@ type Connection = Omit<InboundStorageKey, 'eventKey'>
 export function createSqliteInboundStore(tx: Kysely<Database>) {
   async function recordInbound({ ownerId: owner, platform, connectionId, eventKey, clientId, payload }:
     InboundStorageKey & { clientId: string; payload: Buffer }): Promise<InboundRecordResult> {
-    const recorded = await sql`SELECT 1 FROM desktop_im_sessions im JOIN conversation_messages m ON m.session_id=im.session_id
+    const recorded = await sql`SELECT 1 FROM desktop_im_sessions im JOIN agent_messages m ON m.session_id=im.session_id
       WHERE im.owner_id=${owner} AND im.platform=${platform} AND im.connection_id=${connectionId}
         AND m.client_message_id=${clientId}`.execute(tx)
     if (recorded.rows.length) return { status: 'duplicate' }

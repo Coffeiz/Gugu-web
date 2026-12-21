@@ -55,8 +55,8 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     // 使用真实迁移约束，调度、会话和触发消息必须属于同一个用户。
     async function selectRun(current: ShellLease) {
       const { ownerId, sessionId, runId } = current.identity
-      await pool.query('INSERT INTO conversation_sessions(id,user_id,workspace_id,active_run_id) VALUES ($1,$2,1,$3)', [sessionId, ownerId, runId])
-      await pool.query("INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content) VALUES ($1,$1,1,'user','合成任务')", [sessionId])
+      await pool.query('INSERT INTO agent_sessions(id,user_id,workspace_id,active_run_id) VALUES ($1,$2,1,$3)', [sessionId, ownerId, runId])
+      await pool.query("INSERT INTO agent_messages(id,session_id,message_seq,role,content) VALUES ($1,$1,1,'user','合成任务')", [sessionId])
       await pool.query(`INSERT INTO agent_run_dispatch(user_id,session_id,run_id,state,message_id,nonce,payload,request_expires_at,token,fence,lease_expires_at)
         VALUES ($1,$2,$3,'selected',$2,'','',now()+interval '5 minutes',$4,1,now()+interval '5 minutes')`,
       [ownerId, sessionId, runId, current.token])
@@ -119,9 +119,9 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     assert.ok(untrusted.kind === 'completed' && !untrusted.successful)
     assert.equal((await read(identity.ownerId, identity.sessionId))?.facts.fullUserSandboxWrite, false)
     assert.equal((await read.interactiveWeb(identity.ownerId, identity.sessionId))?.facts.fullUserSandboxWrite, true)
-    await pool.query("UPDATE conversation_sessions SET source='qq' WHERE user_id=$1 AND id=1", [identity.ownerId])
+    await pool.query("UPDATE agent_sessions SET source='qq' WHERE user_id=$1 AND id=1", [identity.ownerId])
     assert.equal((await read.interactiveWeb(identity.ownerId, identity.sessionId))?.facts.fullUserSandboxWrite, false)
-    await pool.query("UPDATE conversation_sessions SET source='web' WHERE user_id=$1 AND id=1", [identity.ownerId])
+    await pool.query("UPDATE agent_sessions SET source='web' WHERE user_id=$1 AND id=1", [identity.ownerId])
     fileAccess = false
     assert.equal((await read.interactiveWeb(identity.ownerId, identity.sessionId))?.facts.fullUserSandboxWrite, false)
     fileAccess = true
@@ -176,7 +176,7 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     await t.test('无绑定会话默认在个人目录在新目录打包，后续调用读取同一归档且原文件受保护', async () => {
       automaticOutput = true
       try {
-        await pool.query('UPDATE conversation_sessions SET workspace_id=NULL WHERE user_id=$1 AND id=1', [identity.ownerId])
+        await pool.query('UPDATE agent_sessions SET workspace_id=NULL WHERE user_id=$1 AND id=1', [identity.ownerId])
         const saved = await dispatch({ id: 'package', name: 'shell', input: {
           cwd: '.', output_dir: '交付',
           command: `python3 -c 'open("data.bin","wb").write(bytes(range(256))*32)' && tar -czf result.tar.gz data.bin`,
@@ -199,7 +199,7 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
         assert.equal(await readFile(personalFile, 'utf8'), 'keep\n')
       } finally {
         automaticOutput = false
-        await pool.query('UPDATE conversation_sessions SET workspace_id=1 WHERE user_id=$1 AND id=1', [identity.ownerId])
+        await pool.query('UPDATE agent_sessions SET workspace_id=1 WHERE user_id=$1 AND id=1', [identity.ownerId])
       }
     })
     const protectedWrite = await dispatch({ id: 'protected-write', name: 'shell', input: { command: 'printf other > /personal/keep.txt' } }, scope)

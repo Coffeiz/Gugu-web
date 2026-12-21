@@ -40,7 +40,7 @@ async function collectExpiredRuns(tx: Kysely<Database> | import('kysely').Transa
       AND c.updated_at_ms > 0 AND c.updated_at_ms < ${cutoff}
       AND NOT EXISTS (SELECT 1 FROM agent_run_leases l
         WHERE l.user_id=c.user_id AND l.session_id=c.session_id AND l.run_id=c.run_id AND l.expires_at_ms > ${now})
-      AND NOT EXISTS (SELECT 1 FROM conversation_sessions s
+      AND NOT EXISTS (SELECT 1 FROM agent_sessions s
         WHERE s.id=c.session_id AND s.user_id=c.user_id AND s.active_run_id=c.run_id)
   `.execute(tx)).rows
 }

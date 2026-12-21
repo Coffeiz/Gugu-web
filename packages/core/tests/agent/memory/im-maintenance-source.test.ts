@@ -10,11 +10,11 @@ async function database() {
     owner_user_id TEXT, platform TEXT, bot_id TEXT, scope_type TEXT, scope_id TEXT,
     last_message_id INTEGER, last_reflected_message_id INTEGER, updated_at TEXT
   )`.execute(db)
-  await sql`CREATE TABLE conversation_sessions (
+  await sql`CREATE TABLE agent_sessions (
     id INTEGER PRIMARY KEY, user_id TEXT, source TEXT, bot_id TEXT, chat_type TEXT, chat_id TEXT
   )`.execute(db)
-  await sql`CREATE TABLE conversation_messages (
-    id INTEGER PRIMARY KEY, session_id INTEGER, conversation_seq INTEGER, role TEXT, content TEXT,
+  await sql`CREATE TABLE agent_messages (
+    id INTEGER PRIMARY KEY, session_id INTEGER, message_seq INTEGER, role TEXT, content TEXT,
     platform_user_id TEXT, platform_user_name TEXT, created_at TEXT
   )`.execute(db)
   await sql`CREATE TABLE memory_scope_tombstones (
@@ -29,13 +29,13 @@ test('maintenance source reads bounded cursors and only matching group/member me
     await sql`INSERT INTO memory_reflection_cursors VALUES
       ('owner-a','qq','bot-a','group','g1',20,8,'2026-01-02'),
       ('owner-a','qq','bot-a','platform-user','g1:u1',20,10,'2026-01-03')`.execute(db)
-    await sql`INSERT INTO conversation_sessions VALUES
+    await sql`INSERT INTO agent_sessions VALUES
       (1,'owner-a','qq','bot-a','group','g1'),
       (2,'owner-a','qq','bot-a','group','g2'),
       (3,'owner-b','qq','bot-a','group','g1'),
       (4,'owner-a','qq','bot-b','group','g1'),
       (5,'owner-a','qq','bot-a','private','u1')`.execute(db)
-    await sql`INSERT INTO conversation_messages VALUES
+    await sql`INSERT INTO agent_messages VALUES
       (12,1,2,'user','群成员乙','u2','乙','2026-01-01'),
       (11,1,1,'user','群成员甲','u1','甲','2026-01-01'),
       (13,1,3,'assistant','助手消息',NULL,NULL,'2026-01-01'),

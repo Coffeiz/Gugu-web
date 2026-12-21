@@ -18,32 +18,32 @@ export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'pos
       const keys = await db.transaction().execute(async tx => {
         // 与 Run 获取会话执行状态及消息写入使用同一行锁。运行中的会话留给下次清理。
         const session = (await sql<{ baseline_message_seq: number | string }>`
-          SELECT baseline_message_seq FROM conversation_sessions
+          SELECT baseline_message_seq FROM agent_sessions
           WHERE id=${sessionId} AND user_id=${storedOwner} AND execution_state='idle' AND active_run_id IS NULL
           ${backend === 'postgres' ? sql`FOR UPDATE` : sql``}`.execute(tx)).rows[0]
         if (!session) return null
-        if (!started && !(await sql`SELECT 1 FROM conversation_messages WHERE session_id=${sessionId}
-          ORDER BY conversation_seq LIMIT 1 OFFSET ${retain}`.execute(tx)).rows.length) return null
+        if (!started && !(await sql`SELECT 1 FROM agent_messages WHERE session_id=${sessionId}
+          ORDER BY message_seq LIMIT 1 OFFSET ${retain}`.execute(tx)).rows.length) return null
 
         const summary = (await sql<{ covers_until_seq: number | string | null }>`
-          SELECT covers_until_seq FROM conversation_messages WHERE session_id=${sessionId} AND role='summary'
-          ORDER BY conversation_seq DESC LIMIT 1`.execute(tx)).rows[0]
+          SELECT covers_until_seq FROM agent_messages WHERE session_id=${sessionId} AND role='summary'
+          ORDER BY message_seq DESC LIMIT 1`.execute(tx)).rows[0]
         if (!summary) return null
         const baseline = integer(summary.covers_until_seq ?? 0) || integer(session.baseline_message_seq)
         if (baseline <= 0) return null
 
-        const order = sql`COALESCE(history_anchor_seq,conversation_seq)`
-        const { rows } = await sql<{ id: number }>`SELECT id FROM conversation_messages
+        const order = sql`COALESCE(history_anchor_seq,message_seq)`
+        const { rows } = await sql<{ id: number }>`SELECT id FROM agent_messages
           WHERE session_id=${sessionId} AND ${order}<=${baseline} AND role<>'summary'
             AND (run_id IS NULL OR run_id NOT LIKE ${pendingRunPrefix + '%'})
-            AND id NOT IN (SELECT id FROM conversation_messages WHERE session_id=${sessionId}
-              ORDER BY ${order} DESC,conversation_seq DESC LIMIT ${retain})
-          ORDER BY ${order},CASE WHEN history_anchor_seq IS NOT NULL THEN 0 ELSE 1 END,conversation_seq
+            AND id NOT IN (SELECT id FROM agent_messages WHERE session_id=${sessionId}
+              ORDER BY ${order} DESC,message_seq DESC LIMIT ${retain})
+          ORDER BY ${order},CASE WHEN history_anchor_seq IS NOT NULL THEN 0 ELSE 1 END,message_seq
           LIMIT ${batchSize}`.execute(tx)
         if (!rows.length) {
           await sql`DELETE FROM interaction_prompts
             WHERE session_id=${sessionId} AND user_id=${storedOwner} AND status IN ('resolved','expired','cancelled')
-              AND created_at < (SELECT min(created_at) FROM conversation_messages
+              AND created_at < (SELECT min(created_at) FROM agent_messages
                 WHERE session_id=${sessionId} AND role<>'summary')`.execute(tx)
           return null
         }
@@ -52,7 +52,7 @@ export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'pos
         const removedAttachments = backend === 'postgres' ? (await sql<{ storage_key: string }>`
           DELETE FROM chat_attachments WHERE user_id=${storedOwner} AND message_id IN (${ids})
           RETURNING storage_key`.execute(tx)).rows : []
-        await sql`DELETE FROM conversation_messages WHERE session_id=${sessionId} AND id IN (${ids})`.execute(tx)
+        await sql`DELETE FROM agent_messages WHERE session_id=${sessionId} AND id IN (${ids})`.execute(tx)
         return [...new Set(removedAttachments.map(row => row.storage_key))]
       })
       if (keys === null) return

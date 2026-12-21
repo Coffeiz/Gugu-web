@@ -14,7 +14,7 @@ export function createWebAgentMcpRunAuthorization(pool: Pick<Pool, 'query'>, lea
         || identity.ownerId !== expected.ownerId || identity.sessionId !== expected.sessionId
         || identity.runId !== expected.runId) return false
 
-      const active = await pool.query(`SELECT 1 FROM conversation_sessions s
+      const active = await pool.query(`SELECT 1 FROM agent_sessions s
         JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
         JOIN users u ON u.id=s.user_id
         WHERE s.user_id=$1 AND s.id=$2 AND s.active_run_id=$3

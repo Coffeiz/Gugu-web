@@ -88,28 +88,28 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
     validQueue(queueId)
     if (session !== undefined) validSession(session)
     return db.transaction().execute(async tx => {
-      if (dialect === 'postgres' && session !== undefined) await sql`SELECT id FROM conversation_sessions WHERE id=${session} AND user_id=${owner} FOR UPDATE`.execute(tx)
+      if (dialect === 'postgres' && session !== undefined) await sql`SELECT id FROM agent_sessions WHERE id=${session} AND user_id=${owner} FOR UPDATE`.execute(tx)
       if (dialect === 'postgres') await sql`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify([owner, queueId])}, 0))`.execute(tx)
-      else await sql`UPDATE conversation_pending_queues SET items=items WHERE user_id=${owner} AND queue_id=${queueId}`.execute(tx)
+      else await sql`UPDATE agent_pending_queues SET items=items WHERE user_id=${owner} AND queue_id=${queueId}`.execute(tx)
       return work(tx)
     })
   }
   async function owned(tx: Transaction<any>, owner: string, session: number, queueId: string) {
     const suffix = dialect === 'postgres' ? sql` FOR UPDATE` : sql``
-    const found = await sql`SELECT id FROM conversation_sessions WHERE id=${session} AND user_id=${owner}${suffix}`.execute(tx)
+    const found = await sql`SELECT id FROM agent_sessions WHERE id=${session} AND user_id=${owner}${suffix}`.execute(tx)
     if (!found.rows.length) throw new QueueSessionNotFound()
     if (queueId !== `session-${session}`) throw new QueueConflict()
   }
   async function read(tx: Db | Transaction<any>, owner: string, queueId: string, lock = false): Promise<Row | null> {
     const suffix = lock && dialect === 'postgres' ? sql` FOR UPDATE` : sql``
-    const result = await sql<{ session_id: number | null; items: unknown }>`SELECT session_id,items FROM conversation_pending_queues WHERE user_id=${owner} AND queue_id=${queueId}${suffix}`.execute(tx)
+    const result = await sql<{ session_id: number | null; items: unknown }>`SELECT session_id,items FROM agent_pending_queues WHERE user_id=${owner} AND queue_id=${queueId}${suffix}`.execute(tx)
     return row(result.rows[0])
   }
   async function write(tx: Db, owner: string, queueId: string, session: number | null, items: Item[]) {
-    if (!items.length) { await sql`DELETE FROM conversation_pending_queues WHERE user_id=${owner} AND queue_id=${queueId}`.execute(tx); return }
+    if (!items.length) { await sql`DELETE FROM agent_pending_queues WHERE user_id=${owner} AND queue_id=${queueId}`.execute(tx); return }
     const data = JSON.stringify(items), value = dialect === 'postgres' ? sql`${data}::jsonb` : sql`${data}`
     const timestamp = dialect === 'postgres' ? sql`CURRENT_TIMESTAMP` : sql`${databaseTime((options.clock ?? nowUtc)(), 'sqlite')}`
-    await sql`INSERT INTO conversation_pending_queues(user_id,queue_id,session_id,items,updated_at) VALUES (${owner},${queueId},${session},${value},${timestamp})
+    await sql`INSERT INTO agent_pending_queues(user_id,queue_id,session_id,items,updated_at) VALUES (${owner},${queueId},${session},${value},${timestamp})
       ON CONFLICT(user_id,queue_id) DO UPDATE SET session_id=excluded.session_id,items=excluded.items,updated_at=excluded.updated_at`.execute(tx)
   }
   return {
@@ -158,14 +158,14 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
       const at = dialect === 'postgres' ? sql`CURRENT_TIMESTAMP` : sql`${databaseTime((options.clock ?? nowUtc)(), 'sqlite')}`
       for (const key of selected) {
         const item = items.find(value => value.key === key && value._steer_run_id === runId)!
-        const allocation = await sql<{ last_message_seq: number | string }>`UPDATE conversation_sessions
+        const allocation = await sql<{ last_message_seq: number | string }>`UPDATE agent_sessions
           SET last_message_seq=last_message_seq+1,updated_at=${at}
           WHERE id=${session} AND user_id=${owner} RETURNING last_message_seq`.execute(tx)
         if (!allocation.rows.length) throw new QueueSessionNotFound()
         const references = JSON.stringify(item.references ?? [])
         const referenceValue = dialect === 'postgres' ? sql`${references}::jsonb` : sql`${references}`
-        const inserted = await sql<{ id: number | string }>`INSERT INTO conversation_messages
-          (session_id,conversation_seq,role,content,client_message_id,run_id,references_json,created_at,sent_at)
+        const inserted = await sql<{ id: number | string }>`INSERT INTO agent_messages
+          (session_id,message_seq,role,content,client_message_id,run_id,references_json,created_at,sent_at)
           VALUES(${session},${allocation.rows[0]!.last_message_seq},'user',${String(item.text)},${`steer:${runId}:${key}`},${runId},${referenceValue},${at},${at})
           RETURNING id`.execute(tx)
         const attachments = z.array(pendingQueueAttachmentSchema).parse(item.attachments ?? [])
@@ -177,7 +177,7 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
           const cards = await claimAttachments(messageId, ids as string[])
           const encoded = JSON.stringify(cards)
           const files = dialect === 'postgres' ? sql`${encoded}::jsonb` : sql`${encoded}`
-          await sql`UPDATE conversation_messages SET files=${files} WHERE session_id=${session} AND id=${messageId}`.execute(tx)
+          await sql`UPDATE agent_messages SET files=${files} WHERE session_id=${session} AND id=${messageId}`.execute(tx)
         }
       }
       await write(tx, owner, queueId, session, remaining)
@@ -199,7 +199,7 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
     },
     async readImportedDrafts(owner: string) {
       owner = ownerKey(owner)
-      const result = await sql<{ queue_id: string; items: unknown }>`SELECT queue_id,items FROM conversation_pending_queues WHERE user_id=${owner} AND session_id IS NULL AND queue_id LIKE 'import-%' ORDER BY updated_at,queue_id`.execute(db)
+      const result = await sql<{ queue_id: string; items: unknown }>`SELECT queue_id,items FROM agent_pending_queues WHERE user_id=${owner} AND session_id IS NULL AND queue_id LIKE 'import-%' ORDER BY updated_at,queue_id`.execute(db)
       const time = now()
       return result.rows.map(item => ({ queueId: item.queue_id, items: visiblePendingQueueItems(item.queue_id, null, decode(item.items), time), projected: true as const }))
     },

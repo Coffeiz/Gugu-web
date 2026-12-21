@@ -119,7 +119,6 @@ import { createInteractionResumeEnqueuer } from '../modules/agent/interactions/r
 import { createPostgresSecretInteraction } from '../modules/agent/interactions/secrets.js'
 import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
 import { createPostgresAgentExecutionPhaseReader, createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
-import { createAgentSessionHistoryReadPort } from '../modules/agent/tools/sessions.js'
 import { bindWebImageGeneration } from '../modules/agent/tools/image-generation.js'
 import { createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
 import { adapterFor, type ProviderRuntimeOptions } from '@gugu/core/providers'
@@ -253,7 +252,6 @@ export async function createAgentServices(options: AgentDependencies) {
   const ownerResources = {
     projects: projectCreateRuntime,
     search: globalSearch,
-    sessionHistory: createAgentSessionHistoryReadPort(pool),
     workspaces: agentWorkspaces,
     workspaceMutations: createWorkspaceMutationPort(core),
     fileOverview: createProjectFileOverviewPort(pool, config.storageLocalPath),
@@ -1070,7 +1068,7 @@ export async function createAgentServices(options: AgentDependencies) {
       if (!config.workspaceRuntimeSettings.automaticModeEnabled) return false
       const { rows: [row] } = await pool.query<{ automatic: boolean }>(`
         SELECT p.data_json::jsonb->'automatic_mode_enabled' = 'true'::jsonb AS automatic
-        FROM conversation_sessions s
+        FROM agent_sessions s
         JOIN user_preferences p ON p.user_id=s.user_id
         WHERE s.user_id=$1 AND s.id=$2`, [parent.ownerId, parent.sessionId])
       return row?.automatic === true
@@ -1228,7 +1226,7 @@ export async function createAgentServices(options: AgentDependencies) {
     const inbox = createAgentInbox(core.db, config.secretKey, { onMessageCommitted: notifySubagent })
     async function readSubagentParent(identity: RunIdentity, includeCancelled = false) {
       const { rows: [row] } = await pool.query<{ nonce: Buffer; payload: Buffer; source: string }>(`SELECT d.nonce,d.payload,s.source FROM agent_run_dispatch d
-        JOIN conversation_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
+        JOIN agent_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
         WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3 AND ($4 OR NOT d.cancel_requested)`,
       [identity.ownerId, identity.sessionId, identity.runId, includeCancelled])
       if (!row) return null

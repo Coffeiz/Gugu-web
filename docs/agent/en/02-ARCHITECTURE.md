@@ -10,7 +10,7 @@ A Session owns messages, pins, and a pending queue. Each Run can span multiple t
 
 In GuguChat, [useChatSession](../../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSession.ts) coordinates the active session, [useChatSessions](../../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSessions.ts) manages the list and switching, and [run](../../../apps/ui/src/shared/components/common/gugu-chat/run/useChatStream.ts) handles streaming and recovery. Presentation and actions live in [messages](../../../apps/ui/src/shared/components/common/gugu-chat/messages/).
 
-Core separates [session directory and delivery](../../../packages/core/src/agent/tools/sessions/directory.ts) from [history and search](../../../packages/core/src/agent/tools/sessions/index.ts). IM Conversation identifies an external chat that maps to a Session. Database names, sequence mappings, retrieval source types, exports, and public tool names remain stable.
+Core separates [session directory and delivery](../../../packages/core/src/agent/tools/sessions/directory.ts) from [cross-session search](../../../packages/core/src/agent/tools/sessions/index.ts). IM Conversation identifies an external chat that maps to a Session. Migration 0080 renames the session tables and maps `agent_messages.message_seq` to `messageSeq`. Use `session_list`, `session_search`, `session_read` and `session_send`. Retrieval source types and export formats remain stable.
 
 ## Request boundaries
 

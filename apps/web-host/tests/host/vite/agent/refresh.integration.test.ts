@@ -35,7 +35,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 认证刷新 owner 会话快�
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 3 })
   pools.push(pool)
   await pool.query(`
-    CREATE TABLE conversation_sessions (
+    CREATE TABLE agent_sessions (
       id integer PRIMARY KEY, user_id uuid NOT NULL, context_epoch integer NOT NULL,
       session_context jsonb, snapshot_hash varchar(64), session_info_hash varchar(64),
       snapshot_expires_at timestamptz, updated_at timestamptz NOT NULL
@@ -43,7 +43,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 认证刷新 owner 会话快�
   `)
   const context = { snapshot_context: '旧快照正文保留', system_prompt: '系统提示保留', context_revision: 6 }
   await pool.query(`
-    INSERT INTO conversation_sessions
+    INSERT INTO agent_sessions
       (id,user_id,context_epoch,session_context,snapshot_hash,session_info_hash,snapshot_expires_at,updated_at)
     VALUES
       (7,$1,4,$2::jsonb,'own-snapshot','own-info','2026-12-01T00:00:00Z','2026-11-01T00:00:00Z'),
@@ -105,7 +105,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 认证刷新 owner 会话快�
       id: number; user_id: string; context_epoch: number; session_context: unknown
       snapshot_hash: string; snapshot_expires_at: Date; updated_at: Date
     }>(`SELECT id,user_id,context_epoch,session_context,snapshot_hash,snapshot_expires_at,updated_at
-        FROM conversation_sessions ORDER BY id`)
+        FROM agent_sessions ORDER BY id`)
     assert.equal(rows.rows[0]?.user_id, ownerId)
     assert.equal(rows.rows[0]?.context_epoch, 5)
     assert.deepEqual(rows.rows[0]?.session_context, context)

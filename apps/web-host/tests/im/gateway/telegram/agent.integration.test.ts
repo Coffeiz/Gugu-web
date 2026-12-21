@@ -43,9 +43,9 @@ test('Telegram解析经可信身份、实际上下文加载与Agent Provider再�
   for (const item of cases) {
     const identity = { ownerId: bot.ownerId, sessionId: item.name, runId: `run-${item.name}` }
     const persisted = [
-      { ...identity, id: `${item.name}-1`, conversationSeq: 1, role: 'user', content: `${item.name}历史问题` },
-      { ...identity, id: `${item.name}-2`, conversationSeq: 2, role: 'assistant', content: `${item.name}历史回答` },
-      { ...identity, id: `${item.name}-3`, conversationSeq: 3, role: 'user', content: `${item.name}当前问题` },
+      { ...identity, id: `${item.name}-1`, messageSeq: 1, role: 'user', content: `${item.name}历史问题` },
+      { ...identity, id: `${item.name}-2`, messageSeq: 2, role: 'assistant', content: `${item.name}历史回答` },
+      { ...identity, id: `${item.name}-3`, messageSeq: 3, role: 'user', content: `${item.name}当前问题` },
     ]
     histories.set(memoryKey(identity), persisted)
     memories.set(memoryKey(identity), { scope: `telegram:${bot.id}:${item.chatId}`, text: `${item.name}范围记忆` })

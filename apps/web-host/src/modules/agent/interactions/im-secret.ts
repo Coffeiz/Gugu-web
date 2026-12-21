@@ -20,13 +20,13 @@ export class ImSecretInputError extends Error {
 /** 已持有会话锁；只用真实持久 session 建立私聊暂存，群/Web 不生成 stage。 */
 export async function stageImSecretPromptLocked(client: PoolClient, identity: RunIdentity, promptId: number, serverId: string): Promise<boolean> {
   const session = (await client.query<{ source: string; bot_id: string | null; chat_type: string | null; chat_id: string | null; platform_user_id: string | null }>(
-    'SELECT source,bot_id,chat_type,chat_id,platform_user_id FROM conversation_sessions WHERE id=$1 AND user_id=$2', [identity.sessionId, identity.ownerId])).rows[0]
+    'SELECT source,bot_id,chat_type,chat_id,platform_user_id FROM agent_sessions WHERE id=$1 AND user_id=$2', [identity.sessionId, identity.ownerId])).rows[0]
   if (!session || !platforms.includes(session.source) || session.chat_type !== 'c2c' || session.chat_id || !session.bot_id || !session.platform_user_id) return false
   if (!uuid.test(serverId)) throw new ImSecretInputError()
   const inserted = await client.query(`INSERT INTO mcp_secret_inputs
     (prompt_id,user_id,server_id,session_id,platform,bot_id,chat_id,chat_type,platform_user_id,status,next_field_index,consumed_event_ids,encrypted_payload,payload_nonce,encrypted_data_key,key_version,expires_at,created_at,updated_at)
     SELECT p.id,p.user_id,m.id,p.session_id,s.source,s.bot_id,NULL,'c2c',s.platform_user_id,'pending_choice',0,'[]'::json,'','','',1,p.expires_at,clock_timestamp(),clock_timestamp()
-    FROM interaction_prompts p JOIN conversation_sessions s ON s.id=p.session_id AND s.user_id=p.user_id
+    FROM interaction_prompts p JOIN agent_sessions s ON s.id=p.session_id AND s.user_id=p.user_id
     JOIN user_mcp_servers m ON m.id=$4 AND m.user_id=p.user_id AND m.scope='user'
     JOIN user_bots b ON b.id::text=s.bot_id AND b.user_id=p.user_id AND b.platform=s.source AND b.enabled IS TRUE
     JOIN users u ON u.id=p.user_id AND u.is_active IS TRUE AND COALESCE(u.account_status,'active')='active'
@@ -58,7 +58,7 @@ const stageSql = `SELECT i.id,i.prompt_id,i.session_id,i.server_id,i.status,i.ne
       WHERE b.prompt_id=p.id AND b.user_id=p.user_id AND d.cancel_requested IS TRUE)) AS ended
   FROM mcp_secret_inputs i JOIN interaction_prompts p ON p.id=i.prompt_id AND p.user_id=i.user_id AND p.session_id=i.session_id
   JOIN agent_interaction_bindings owned ON owned.prompt_id=p.id AND owned.user_id=p.user_id AND owned.session_id=p.session_id
-  JOIN conversation_sessions s ON s.id=i.session_id AND s.user_id=i.user_id AND s.source=i.platform
+  JOIN agent_sessions s ON s.id=i.session_id AND s.user_id=i.user_id AND s.source=i.platform
     AND s.bot_id=i.bot_id AND s.chat_type='c2c' AND s.chat_id IS NULL AND s.platform_user_id=i.platform_user_id
   JOIN user_bots bot ON bot.id::text=i.bot_id AND bot.user_id=i.user_id AND bot.platform=i.platform AND bot.enabled IS TRUE
   JOIN users u ON u.id=p.user_id AND u.is_active IS TRUE AND COALESCE(u.account_status,'active')='active'
@@ -167,7 +167,7 @@ export function createPostgresImSecretInput(pool: Pick<Pool, 'connect'>, ports: 
         const expected = await readReference(scope, inspectedReference)
         if (native && expected.prompt !== native.promptId) throw new ImSecretInputError()
         // 与激活/替换及Web完成保持会话→prompt→stage锁顺序，防旧prompt被新输入复活。
-        await client.query('SELECT id FROM conversation_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE', [expected.session, scope.ownerId])
+        await client.query('SELECT id FROM agent_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE', [expected.session, scope.ownerId])
         await client.query('SELECT id FROM interaction_prompts WHERE id=$1 AND user_id=$2 FOR UPDATE', [expected.prompt, scope.ownerId])
         const row = (await client.query<StageRow>(`${stageSql} AND i.id=$6 FOR UPDATE OF i`, [...parameters(scope), expected.id])).rows[0]
         if (!row) throw new ImSecretInputError()

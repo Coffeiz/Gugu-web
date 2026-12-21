@@ -19,9 +19,9 @@ export async function writeBackgroundWakeAnchor(tx: Kysely<Database>, identity: 
   const timestamp = databaseTime(now, backend)
   const createdAt = backend === 'postgres' ? sql`${timestamp}::timestamp` : sql`${timestamp}`
   const { rows: [row] } = await sql<{ id: number | string }>`
-    INSERT INTO conversation_messages (session_id,conversation_seq,role,content,content_json,created_at,run_id)
+    INSERT INTO agent_messages (session_id,message_seq,role,content,content_json,created_at,run_id)
     SELECT id,${sequence},'system','',${contentJson},${createdAt},${identity.runId}
-    FROM conversation_sessions WHERE id=${identity.sessionId} AND user_id=${ownerKey}
+    FROM agent_sessions WHERE id=${identity.sessionId} AND user_id=${ownerKey}
       AND active_run_id IS NULL AND execution_state='idle' AND last_message_seq < ${sequence}
     RETURNING id
   `.execute(tx)

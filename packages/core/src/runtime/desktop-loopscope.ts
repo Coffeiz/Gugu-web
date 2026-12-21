@@ -70,7 +70,7 @@ export function createDesktopLoopScope(env: Readonly<NodeJS.ProcessEnv>, db: Kys
     if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== sessionId) return undefined
     const owner = ownerId.replaceAll('-', '')
     const { rows: [session] } = await sql<{ title: string | null; platform: string | null }>`
-      SELECT s.title, im.platform FROM conversation_sessions s
+      SELECT s.title, im.platform FROM agent_sessions s
       LEFT JOIN desktop_im_sessions im ON im.session_id = s.id AND im.owner_id = s.user_id
       WHERE s.id = ${id} AND s.user_id = ${owner}
     `.execute(db)

@@ -17,7 +17,7 @@ test('真实PG跨会话IM顺序：同peer先入队先领取，其他Bot/群/peer
  let count=0
  const guard=createImDispatchOrder({secretKey:f.secretKey}),dispatch=createPostgresAgentDispatch(f.pool,f.secretKey,30000,['im'],{beforeClaim:guard.beforeClaim})
  async function setup(peer='202',group:string|null=null,botId=f.botId){
-  const web=group?null:await f.insert('conversation_sessions',{user_id:f.ownerId,title:'合成独立目标',source:'web',summary:''})
+  const web=group?null:await f.insert('agent_sessions',{user_id:f.ownerId,title:'合成独立目标',source:'web',summary:''})
   const bound={...binding,botId}
   const store=createPostgresImConversationStore({pool:f.pool,secretKey:f.secretKey,attachments:{mode:'text-only'},ownerSession:async()=>web?Number(web.id):null,
    authorize:async(client,b,p)=>!!await createPostgresImAccess({query:(q,a)=>client.query(q,a),supportedPlatforms:()=>['telegram']}).resolveActor(imActorInputFromPayload(b,p)),classify:async()=> 'reply'})
@@ -62,7 +62,7 @@ test('真实PG跨会话IM顺序：同peer先入队先领取，其他Bot/群/peer
    const result=await fixture.store.persistBatch(fixture.bound,[{eventId:'1700000000001-1',payload:p1},{eventId:'1700000000001-2',payload:p2}],{mode:'dispatch',batchId:'synthetic-order',
     onDispatch:async(client,segment)=>fixture.onDispatch(p1)(client,segment.anchors.at(-1)!,{batchKey:segment.batchKey,segmentKey:segment.segmentKey,messageIds:segment.anchors.map(a=>a.messageId)})})
    const segment=result.segments[0]!,identity={ownerId:f.ownerId,sessionId:String(segment.anchors[0]!.sessionId),runId:segment.runId!}
-   assert.ok(segment.anchors[0]!.conversationSeq>segment.anchors[1]!.conversationSeq)
+   assert.ok(segment.anchors[0]!.messageSeq>segment.anchors[1]!.messageSeq)
    const originals=(await f.pool.query('SELECT message_id,fingerprint FROM gugu_im_inbound_receipts WHERE run_id=$1',[identity.runId])).rows
    await f.pool.query("UPDATE gugu_im_inbound_receipts SET fingerprint=repeat('0',64) WHERE run_id=$1",[identity.runId])
    await assert.rejects(dispatch.claim(f.ownerId,identity.sessionId),/执行顺序暂不可用/)
@@ -86,7 +86,7 @@ test('微信顺序校验按原生事件核对收据，并保留独立回复令�
  const codec=createImInboundEnvelope(secretKey)
  const second={...payload,platform_event_id:'message:2'}
  const rows=[payload,second].map((source,index)=>({
-  id:index+1,platform_user_id:source.platform_user_id,im_platform_message_id:null,conversation_seq:String(index+1),
+  id:index+1,platform_user_id:source.platform_user_id,im_platform_message_id:null,message_seq:String(index+1),
   scope_hash:scopeHash,event_hash:eventHash(source),fingerprint:imConversationFingerprint(secretKey,scopeHash,source,[]),
   sealed_payload:codec.seal(binding,source),
  }))

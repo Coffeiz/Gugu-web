@@ -84,7 +84,7 @@ export async function restoreDesktopRelatedRecord(
           item.attachment_portable_id ? [item.attachment_portable_id] : [])),
         references: [],
       }))))
-      id = (await sql<{ id: number }>`INSERT INTO conversation_pending_queues(user_id,queue_id,session_id,items,updated_at)
+      id = (await sql<{ id: number }>`INSERT INTO agent_pending_queues(user_id,queue_id,session_id,items,updated_at)
         VALUES(${owner},${queueId},${session_id},${body},${updated}) RETURNING id`.execute(tx)).rows[0]!.id
       break
     }
@@ -92,7 +92,7 @@ export async function restoreDesktopRelatedRecord(
       const session = z.object({ title: z.string(), title_locked: z.boolean().optional(), summary: z.string().nullish() }).parse(fields)
       // 历史 IM 消息以普通会话恢复。归档没有可信的 Bot 和收件人绑定。
       relations.delete('workspace')
-      id = (await sql<{ id: number }>`INSERT INTO conversation_sessions
+      id = (await sql<{ id: number }>`INSERT INTO agent_sessions
         (user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
         VALUES(${owner},${session.title},${Number(session.title_locked ?? false)},${session.summary ?? ''},'web',0,${created},${updated})
         RETURNING id`.execute(tx)).rows[0]!.id
@@ -102,7 +102,7 @@ export async function restoreDesktopRelatedRecord(
       const batch = z.object({ version: z.union([z.string(), z.number()]), round_id: z.string().nullish() }).parse(fields)
       const session_id = await ref('session', 'conversation', true)
       const digest = createHash('sha256').update(JSON.stringify([record.portable_id, session_id])).digest('hex')
-      id = (await sql<{ id: number }>`INSERT INTO conversation_batches(session_id,version,round_id,digest,created_at)
+      id = (await sql<{ id: number }>`INSERT INTO agent_message_batches(session_id,version,round_id,digest,created_at)
         VALUES(${session_id},${String(batch.version)},${batch.round_id ?? null},${digest},${created}) RETURNING id`.execute(tx)).rows[0]!.id
       break
     }
@@ -111,16 +111,16 @@ export async function restoreDesktopRelatedRecord(
         quoted_text: optionalText, sent_at: z.string().nullish() }).parse(fields)
       const session_id = await ref('session', 'conversation', true)
       const canonical_batch_id = await ref('batch', 'conversation_batch')
-      if (canonical_batch_id !== null && !(await sql`SELECT 1 FROM conversation_batches
+      if (canonical_batch_id !== null && !(await sql`SELECT 1 FROM agent_message_batches
         WHERE id=${canonical_batch_id} AND session_id=${session_id}`.execute(tx)).rows.length)
         throw new CoreError('invalid_request', '归档消息和批次不在同一会话')
-      const session = (await sql<{ last_message_seq: number }>`UPDATE conversation_sessions
+      const session = (await sql<{ last_message_seq: number }>`UPDATE agent_sessions
         SET last_message_seq=last_message_seq+1 WHERE id=${session_id} AND user_id=${owner}
         RETURNING last_message_seq`.execute(tx)).rows[0]
       if (!session) throw new CoreError('invalid_request', '归档消息关联的会话不存在')
       const sentAt = message.sent_at ? databaseTime(message.sent_at, 'sqlite') : null
-      id = (await sql<{ id: number }>`INSERT INTO conversation_messages
-        (session_id,canonical_batch_id,conversation_seq,role,content,quoted_text,sent_at,created_at)
+      id = (await sql<{ id: number }>`INSERT INTO agent_messages
+        (session_id,canonical_batch_id,message_seq,role,content,quoted_text,sent_at,created_at)
         VALUES(${session_id},${canonical_batch_id},${session.last_message_seq},${message.role},${message.content ?? ''},
           ${message.quoted_text},${sentAt},${created}) RETURNING id`.execute(tx)).rows[0]!.id
       break

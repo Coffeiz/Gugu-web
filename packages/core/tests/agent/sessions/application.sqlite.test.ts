@@ -16,8 +16,8 @@ test('正式 SQLite 会话改名、消息定位和 owner 隔离', async () => {
     await initializeSqlite(path); const { runtime, ownerId } = await openSqliteRuntime(path)
     try {
       const owner = ownerId.replaceAll('-', '')
-      await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (1,${owner},'旧',0,'','web',1,'2026-01-01 00:00:00.000000','2026-01-01 00:00:00.000000')`.execute(runtime.db)
-      await sql`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,content_json,created_at) VALUES (1,1,1,'user','',NULL,'2026-01-01 00:00:00.000000'),(2,1,2,'assistant','合成隐藏模型消息','[]','2026-01-01 00:00:00.000000'),(3,1,3,'summary','合成内部摘要',NULL,'2026-01-01 00:00:00.000000'),(5,1,5,'assistant','','null','2026-01-01 00:00:00.000000'),(6,1,6,'user','合成引用','[]','2026-01-01 00:00:00.000000')`.execute(runtime.db)
+      await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (1,${owner},'旧',0,'','web',1,'2026-01-01 00:00:00.000000','2026-01-01 00:00:00.000000')`.execute(runtime.db)
+      await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,content_json,created_at) VALUES (1,1,1,'user','',NULL,'2026-01-01 00:00:00.000000'),(2,1,2,'assistant','合成隐藏模型消息','[]','2026-01-01 00:00:00.000000'),(3,1,3,'summary','合成内部摘要',NULL,'2026-01-01 00:00:00.000000'),(5,1,5,'assistant','','null','2026-01-01 00:00:00.000000'),(6,1,6,'user','合成引用','[]','2026-01-01 00:00:00.000000')`.execute(runtime.db)
       const app = createAgentSessionApplication(createSqlAgentSessionRepository(runtime.db, 'sqlite'))
       assert.deepEqual(await app.rename(ownerId, 1, `  ${'😀'.repeat(300)}  `), { id: 1, title: '😀'.repeat(300), title_locked: true })
       await assert.rejects(app.rename(ownerId, 1, '😀'.repeat(301)), /标题过长/)
@@ -49,7 +49,7 @@ test('隔离缺表库明确要求升级', async () => {
   try {
     await initializeSqlite(path); const { runtime } = await openSqliteRuntime(path)
     try {
-      await sql`DROP TABLE conversation_messages`.execute(runtime.db)
+      await sql`DROP TABLE agent_messages`.execute(runtime.db)
       const app = createAgentSessionApplication(createSqlAgentSessionRepository(runtime.db, 'sqlite'))
       await assert.rejects(app.locate(randomUUID(), 1), (error: unknown) => error instanceof Error && 'code' in error && error.code === 'schema_upgrade_required')
     } finally { await runtime.close() }

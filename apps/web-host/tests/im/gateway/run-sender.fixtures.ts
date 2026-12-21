@@ -85,9 +85,9 @@ export async function temporary(work: (root: string) => Promise<void>) {
 export function fakeDatabase(c = context()) {
   let sequence = 3, scopeKey = imAttachmentScopeKey(c.scope), key = stored, queries = 0
   const pool = { async query(sql: string) { queries++
-    if (sql.includes('gugu_im_inbound_receipts')) return { rows: [{ id: '11', conversation_seq: '3', ...receipt(c) }] }
+    if (sql.includes('gugu_im_inbound_receipts')) return { rows: [{ id: '11', message_seq: '3', ...receipt(c) }] }
     if (sql.includes('FROM chat_attachments')) return { rows: [{ name: '合成报告', ext: 'txt', mime: 'text/plain', size: data.length,
-      storage_key: key, extra: { im_ingress_scope: scopeKey }, conversation_seq: sequence }] }
+      storage_key: key, extra: { im_ingress_scope: scopeKey }, message_seq: sequence }] }
     throw new Error('synthetic-private-unexpected-query')
   } } as unknown as Pool
   return { pool, queries: () => queries, later() { sequence = 4 }, wrongScope() { scopeKey = 'another-group' }, otherOwner() { key = `${other}/private.txt` } }

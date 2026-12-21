@@ -6,7 +6,7 @@ import { stableJson } from '../context/history/canonical-history.js'
 
 export interface ProviderCacheDiagnostics {
   readonly cache_supported: boolean
-  readonly conversation_messages: number
+  readonly agent_messages: number
   readonly cache_anchor_count: number
   readonly cache_anchor_indices: readonly number[]
   readonly cache_anchor_last_index: number | null
@@ -41,7 +41,7 @@ export function providerCacheDiagnostics(request: JsonObject, digest: (value: un
   const volatile = rows.findIndex(inlineImage), boundary = Math.max(0, Math.min(rows.length, options.stableRowCount ?? rows.length, volatile < 0 ? rows.length : volatile))
   const tools = Array.isArray(request.tools) ? request.tools : []
   const latest = anchors.at(-1) ?? null
-  return { cache_supported: options.cacheSupported === true, conversation_messages: rows.length,
+  return { cache_supported: options.cacheSupported === true, agent_messages: rows.length,
     cache_anchor_count: anchors.length, cache_anchor_indices: anchors, cache_anchor_last_index: latest,
     cache_prefix_digest: digest({ system: request.system ?? request.instructions ?? null, tools, rows: rows.slice(0, latest === null ? 0 : latest + 1) }),
     stable_prefix_digest: digest(rows.slice(0, boundary)), volatile_image_present: volatile >= 0, volatile_image_first_index: volatile < 0 ? null : volatile,

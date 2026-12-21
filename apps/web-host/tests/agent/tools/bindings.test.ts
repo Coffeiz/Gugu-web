@@ -25,15 +25,15 @@ test('Web Run 从同一授权 registry 发现并分派 RAG 工具', async () => 
     const runLease = { identity }
     const identityForPreparation = { ...preparationIdentity, ownerId: identity.ownerId }
     const fixtureDb = runtime.db as unknown as {
-      insertInto(table: 'conversation_sessions' | 'conversation_messages'): { values(row: Record<string, unknown>): { execute(): Promise<unknown> } }
+      insertInto(table: 'agent_sessions' | 'agent_messages'): { values(row: Record<string, unknown>): { execute(): Promise<unknown> } }
     }
-    await fixtureDb.insertInto('conversation_sessions').values({
+    await fixtureDb.insertInto('agent_sessions').values({
       id: 41, user_id: identity.ownerId.replaceAll('-', ''), title: '部署复盘', title_locked: 0,
       summary: '上次发布', source: 'web', chat_type: null, context_epoch: 0, baseline_message_seq: 0,
       created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T03:04:00Z',
     }).execute()
-    await fixtureDb.insertInto('conversation_messages').values({
-      session_id: 41, conversation_seq: 1, role: 'user', content: '请查找上次部署复盘。', created_at: '2026-01-02T03:00:00Z',
+    await fixtureDb.insertInto('agent_messages').values({
+      session_id: 41, message_seq: 1, role: 'user', content: '请查找上次部署复盘。', created_at: '2026-01-02T03:00:00Z',
     }).execute()
 
     let authorizedIdentity: unknown
@@ -43,7 +43,6 @@ test('Web Run 从同一授权 registry 发现并分派 RAG 工具', async () => 
     const actualRegistry = createAgentToolRegistry({
       core: runtime,
       sessionSearch: {
-        recent: (...args) => conversationPort.recent(...args),
         async search(...args) { searchCalls++; return conversationPort.search(...args) },
         resolve: (...args) => conversationPort.resolve(...args),
       },
@@ -58,7 +57,7 @@ test('Web Run 从同一授权 registry 发现并分派 RAG 工具', async () => 
         ownerId: current.ownerId,
         subject: { kind: 'session', id: current.sessionId },
         workspaceId: null,
-      }, source: 'web', toolNames: ['search_conversations'] }),
+      }, source: 'web', toolNames: ['session_search'] }),
       capabilities: {
         workspaceSupported: false,
         filterConfigured: async names => names,
@@ -72,9 +71,9 @@ test('Web Run 从同一授权 registry 发现并分派 RAG 工具', async () => 
 
     assert.notEqual(ports.tools, actualRegistry.tools)
     assert.equal(typeof ports.tools.dispatch, 'function')
-    const definitions = await ports.preparation.discover({ identity: identityForPreparation, toolNames: ['search_conversations', 'read_knowledge'] }, new AbortController().signal)
-    assert.deepEqual(definitions.map(definition => definition.name), ['search_conversations'])
-    const result = await ports.tools.dispatch({ id: 'search', name: 'search_conversations', input: { query: '部署复盘' } }, {
+    const definitions = await ports.preparation.discover({ identity: identityForPreparation, toolNames: ['session_search', 'read_knowledge'] }, new AbortController().signal)
+    assert.deepEqual(definitions.map(definition => definition.name), ['session_search'])
+    const result = await ports.tools.dispatch({ id: 'search', name: 'session_search', input: { query: '部署复盘' } }, {
       identity,
       roundId: 'round-1',
       signal: new AbortController().signal,
@@ -87,9 +86,9 @@ test('Web Run 从同一授权 registry 发现并分派 RAG 工具', async () => 
     assert.deepEqual(authorizedIdentity, identity)
 
     authorized = false
-    const deniedDefinitions = await ports.preparation.discover({ identity: identityForPreparation, toolNames: ['search_conversations'] }, new AbortController().signal)
+    const deniedDefinitions = await ports.preparation.discover({ identity: identityForPreparation, toolNames: ['session_search'] }, new AbortController().signal)
     assert.deepEqual(deniedDefinitions, [])
-    const deniedCall = await ports.tools.dispatch({ id: 'denied-search', name: 'search_conversations', input: { query: '部署复盘' } }, {
+    const deniedCall = await ports.tools.dispatch({ id: 'denied-search', name: 'session_search', input: { query: '部署复盘' } }, {
       identity, roundId: 'round-2', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('只读 RAG 工具不应调用 Executor') },
     })
@@ -98,7 +97,7 @@ test('Web Run 从同一授权 registry 发现并分派 RAG 工具', async () => 
 
     const cancelled = new AbortController()
     cancelled.abort(new Error('cancelled'))
-    await assert.rejects(ports.preparation.discover({ identity: identityForPreparation, toolNames: ['search_conversations'] }, cancelled.signal))
+    await assert.rejects(ports.preparation.discover({ identity: identityForPreparation, toolNames: ['session_search'] }, cancelled.signal))
     assert.equal(searchCalls, 1)
   } finally {
     await runtime?.close()

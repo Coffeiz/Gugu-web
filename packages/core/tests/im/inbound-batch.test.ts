@@ -47,9 +47,9 @@ describe('IM 批次隔离和平台顺序', () => {
     const payload = { owner_user_id: 'owner', platform: 'qq', bot_id: '7', channel_id: '7', chat_type: 'group', chat_id: 'g' }
     const input = [
       { eventId: '1-0', payload: { ...payload, platform_user_id: 'owner-speaker', platform_user_name: '小北', message_id: 'first',
-        text: '第一条', quoted_text: '合成引用', attachments: ['attach-a'] }, anchor: { messageId: 9, conversationSeq: 9 } },
+        text: '第一条', quoted_text: '合成引用', attachments: ['attach-a'] }, anchor: { messageId: 9, messageSeq: 9 } },
       { eventId: '2-0', payload: { ...payload, platform_user_id: 'member-speaker', platform_user_name: '小南', message_id: 'last',
-        text: '第二条', attachments: ['attach-b'] }, anchor: { messageId: 8, conversationSeq: 8 } },
+        text: '第二条', attachments: ['attach-b'] }, anchor: { messageId: 8, messageSeq: 8 } },
     ]
     const merged = aggregateImInboundPayloads(input)
     expect(merged.text).toBe('第一条\n第二条')
@@ -69,8 +69,8 @@ describe('IM 批次隔离和平台顺序', () => {
 
   it('聚合不能借用另一owner/Bot/群锚点，QQ表情标记不重复进入合并正文', () => {
     const first = { eventId: '1-0', payload: { owner_user_id: 'owner', platform: 'qq', bot_id: '7', chat_type: 'group',
-      chat_id: 'g', platform_user_id: 'member', text: '[QQ表情]', qq_face_marker: true, attachments: ['face-a'] }, anchor: { messageId: 1, conversationSeq: 1 } }
-    const last = { ...first, eventId: '2-0', payload: { ...first.payload, text: '后续正文', qq_face_marker: false }, anchor: { messageId: 2, conversationSeq: 2 } }
+      chat_id: 'g', platform_user_id: 'member', text: '[QQ表情]', qq_face_marker: true, attachments: ['face-a'] }, anchor: { messageId: 1, messageSeq: 1 } }
+    const last = { ...first, eventId: '2-0', payload: { ...first.payload, text: '后续正文', qq_face_marker: false }, anchor: { messageId: 2, messageSeq: 2 } }
     expect(aggregateImInboundPayloads([first, last]).text).toBe('后续正文')
     expect((aggregateImInboundPayloads([first, last])._batch_messages as Record<string, unknown>[])[0]!.text).toBe('[QQ表情]')
     for (const patch of [{ owner_user_id: 'other-owner' }, { bot_id: '8' }, { chat_id: 'other-group' }])

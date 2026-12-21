@@ -54,8 +54,8 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
   const streamAbort = new AbortController()
   const background: Promise<unknown>[] = []
   try {
-    await pool.query(`CREATE TABLE users (id uuid PRIMARY KEY); CREATE TABLE conversation_pending_queues(user_id uuid,queue_id text,session_id integer,items jsonb,updated_at timestamptz,PRIMARY KEY(user_id,queue_id))`)
-    await pool.query(`CREATE TABLE conversation_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL,source text DEFAULT 'web',bot_id text,chat_type text,chat_id text,platform_user_id text, execution_state text NOT NULL DEFAULT 'idle', active_run_id text, session_context jsonb, context_epoch integer NOT NULL DEFAULT 0, snapshot_hash text, session_info_hash text, snapshot_expires_at timestamptz, baseline_message_seq integer NOT NULL DEFAULT 0, baseline_message_hash text)`)
+    await pool.query(`CREATE TABLE users (id uuid PRIMARY KEY); CREATE TABLE agent_pending_queues(user_id uuid,queue_id text,session_id integer,items jsonb,updated_at timestamptz,PRIMARY KEY(user_id,queue_id))`)
+    await pool.query(`CREATE TABLE agent_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL,source text DEFAULT 'web',bot_id text,chat_type text,chat_id text,platform_user_id text, execution_state text NOT NULL DEFAULT 'idle', active_run_id text, session_context jsonb, context_epoch integer NOT NULL DEFAULT 0, snapshot_hash text, session_info_hash text, snapshot_expires_at timestamptz, baseline_message_seq integer NOT NULL DEFAULT 0, baseline_message_hash text)`)
     await pool.query(`CREATE TABLE agent_run_startups (user_id uuid, session_id integer, run_id text, status text, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id,session_id,run_id))`)
     await pool.query(`CREATE TABLE agent_run_leases (user_id uuid, session_id integer, run_id text, token text, fence bigint, expires_at timestamptz, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id,session_id))`)
     await pool.query(`CREATE TABLE agent_run_checkpoints (user_id uuid, session_id integer, run_id text, version bigint, sequence bigint, status text, phase text, nonce bytea, payload bytea, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id,session_id,run_id))`)
@@ -63,7 +63,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
     await pool.query(`CREATE TABLE agent_run_events (user_id uuid, session_id integer, run_id text, event_id text, sequence bigint, nonce bytea, payload bytea, created_at timestamptz, acknowledged_at timestamptz, PRIMARY KEY(user_id,session_id,run_id,event_id), UNIQUE(user_id,session_id,run_id,sequence))`)
     await pool.query(`CREATE TABLE agent_run_interaction_receipts (user_id uuid, session_id integer, run_id text, receipt text, created_at timestamptz, PRIMARY KEY(user_id,session_id,run_id,receipt))`)
     await pool.query('INSERT INTO users VALUES ($1), ($2)', [owner, other])
-    await pool.query('INSERT INTO conversation_sessions (id,user_id) VALUES (1,$1),(2,$1),(3,$1),(4,$1),(5,$1),(6,$1),(7,$1),(8,$1),(9,$1)', [owner])
+    await pool.query('INSERT INTO agent_sessions (id,user_id) VALUES (1,$1),(2,$1),(3,$1),(4,$1),(5,$1),(6,$1),(7,$1),(8,$1),(9,$1)', [owner])
     const context: CanonicalContextPorts = {
       digest, nextId: randomUUID,
       load: async (id: RunIdentity) => ({ modelIdentity: 'synthetic-model', contextWindow: 10000, accessScopeHash: 'scope', capabilities: { toolNames: [], tools: [] },
@@ -292,7 +292,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
           ($3,$6,'user','合成服务','',now(),now()),
           ($4,$5,'system','合成服务','',now(),now())`, [removedMcpId, cancelledMcpId, foreignMcpId, systemMcpId, owner, other])
       await pool.query("INSERT INTO user_mcp_tool_schema_snapshots(user_id,config_digest,refreshed_at) VALUES ($1,'owner',now()),($2,'other',now())", [owner, other])
-      await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES (10,$1),(11,$1),(12,$1),(13,$1),(14,$1),(15,$1),(16,$1),(17,$1),(18,$1),(19,$1)', [owner])
+      await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES (10,$1),(11,$1),(12,$1),(13,$1),(14,$1),(15,$1),(16,$1),(17,$1),(18,$1),(19,$1)', [owner])
       const core = await createPostgresRuntime({ url: databaseUrl!, schema })
       const root = await mkdtemp(join(tmpdir(), 'gugu-knowledge-confirm-'))
       try {
@@ -497,7 +497,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
           const accessVersion = 'a'.repeat(64)
           const lease = { identity, token: randomUUID(), fence: 1, mode: 'start' as const, cancelRequested: false,
             input: { v: 2 as const, source: 'web' as const, userMessageId: 1, locale: null, origin: null, accessVersion } }
-          await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES (23,$1)', [owner])
+          await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES (23,$1)', [owner])
           await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,23,$2,'selected',$3,1,now()+interval '5 minutes')", [owner, identity.runId, lease.token])
           const authority = createWebAgentConfirmationAuthorization({ pool, lease, async accessVersion() { return accessVersion } })
           const confirmation = createWebAgentToolConfirmation({ pool, lease, intents, action: 'create_scheduled_task', ...authority,
@@ -589,7 +589,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
               const accessVersion = 'a'.repeat(64)
               const lease = { identity, token: randomUUID(), fence: 1, mode: 'start' as const, cancelRequested: false,
                 input: { v: 2 as const, source: 'web' as const, userMessageId: 1, locale: null, origin: null, accessVersion } }
-              await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES ($1,$2)', [sessionId, owner])
+              await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES ($1,$2)', [sessionId, owner])
               await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,$2,$3,'selected',$4,1,now()+interval '5 minutes')", [owner, sessionId, identity.runId, lease.token])
               const authority = createWebAgentConfirmationAuthorization({ pool, lease, async accessVersion() { return accessVersion } })
               const confirmation = createWebAgentToolConfirmation({ pool, lease, intents, action: `${operation}_mcp_server`, ...authority,

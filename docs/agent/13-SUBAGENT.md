@@ -23,7 +23,7 @@ flowchart TB
 
 ## 身份与授权
 
-- `childId` 是父会话内唯一的短 ID。它首次生成于子执行 UUID，之后沿用。每次启动或续聊都有自己的执行 ID，父会话通过 `agent_subagent_conversations` 找到该短 ID 对应的子会话和最新执行。
+- `childId` 是父会话内唯一的短 ID。它首次生成于子执行 UUID，之后沿用。每次启动或续聊都有自己的执行 ID，父会话通过 `agent_subagent_bindings` 找到该短 ID 对应的子会话和最新执行。
 - 子 Agent 继承父 Run 的模型绑定。可使用的工具由角色预设和宿主运行时共同决定。Searcher 使用只读研究工具，文件读取依赖可验证的授权引用，Shell 可用时遵循宿主的确认规则。Web Host 的 IM 附件目前未接入 Searcher 文件引用。
 - Web、Desktop 和授权的 IM 主人私聊共用委派工具和目录提示词。IM 群聊和非主人私聊没有派单权限。子任务只收到委派输入、授权引用及自己的历史。
 

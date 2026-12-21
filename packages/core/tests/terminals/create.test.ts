@@ -17,9 +17,9 @@ function setup() {
     network_profile TEXT NOT NULL,last_sequence INTEGER NOT NULL,output_chars INTEGER NOT NULL,
     pty_pid INTEGER,pty_sandbox_id TEXT,pty_cols INTEGER,pty_rows INTEGER,
     created_at TEXT NOT NULL,updated_at TEXT NOT NULL,closed_at TEXT
-  ); CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
+  ); CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
   CREATE TABLE workspaces(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL,enabled INTEGER NOT NULL);`)
-  native.prepare('INSERT INTO conversation_sessions VALUES(?,?)').run(71, owner.replaceAll('-', ''))
+  native.prepare('INSERT INTO agent_sessions VALUES(?,?)').run(71, owner.replaceAll('-', ''))
   native.prepare('INSERT INTO workspaces VALUES(?,?,?)').run(41, owner.replaceAll('-', ''), 1)
   return { native, db }
 }
@@ -51,7 +51,7 @@ test('终端创建按 owner 校验绑定、权限和模式，持久化 DTO 并�
 test('终端创建拒绝跨 owner 会话/工作区、停用工作区和缺少 Shell/PTY 权限', async () => {
   const state = setup()
   try {
-    state.native.prepare('INSERT INTO conversation_sessions VALUES(?,?)').run(72, other.replaceAll('-', ''))
+    state.native.prepare('INSERT INTO agent_sessions VALUES(?,?)').run(72, other.replaceAll('-', ''))
     state.native.prepare('INSERT INTO workspaces VALUES(?,?,?)').run(42, other.replaceAll('-', ''), 1)
     state.native.prepare('INSERT INTO workspaces VALUES(?,?,?)').run(43, owner.replaceAll('-', ''), 0)
     const create = createTerminalCreator(state.db, 'sqlite', async () => {}, { workspaceSupported: true })

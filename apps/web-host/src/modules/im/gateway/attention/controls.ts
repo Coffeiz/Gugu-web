@@ -99,7 +99,7 @@ export function createPostgresImControls(options: {
             return withPostgresTransaction(options.pool, async client => {
               const session = await options.resetContext?.readOwnerSession(client, scope)
               const selected = session == null ? undefined : (await client.query<{ model_id: string | null }>(
-                'SELECT model_id FROM conversation_sessions WHERE id=$1 AND user_id=$2', [session, scope.ownerId],
+                'SELECT model_id FROM agent_sessions WHERE id=$1 AND user_id=$2', [session, scope.ownerId],
               )).rows[0]?.model_id
               return { ...models, defaultId: selected === 'platform' ? '' : selected ?? models.defaultId }
             })
@@ -109,7 +109,7 @@ export function createPostgresImControls(options: {
             await withPostgresTransaction(options.pool, async client => {
               const session = await options.resetContext?.readOwnerSession(client, scope)
               if (session == null) throw new Error('会话不存在')
-              await client.query('UPDATE conversation_sessions SET model_id=$3 WHERE id=$1 AND user_id=$2',
+              await client.query('UPDATE agent_sessions SET model_id=$3 WHERE id=$1 AND user_id=$2',
                 [session, scope.ownerId, id || 'platform'])
             })
           },
@@ -129,14 +129,14 @@ export function createPostgresImControls(options: {
         const fields = 'id,session_context,active_run_id'
         type Session = { id: number; session_context: unknown; active_run_id: string | null }
         const { rows: [session] } = bound
-          ? await client.query<Session>(`SELECT ${fields} FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE`, [scope.ownerId, bound])
-          : await client.query<Session>(`SELECT ${fields} FROM conversation_sessions WHERE ${imSessionScopeSql} ORDER BY updated_at DESC,id DESC LIMIT 1 FOR UPDATE`,
+          ? await client.query<Session>(`SELECT ${fields} FROM agent_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE`, [scope.ownerId, bound])
+          : await client.query<Session>(`SELECT ${fields} FROM agent_sessions WHERE ${imSessionScopeSql} ORDER BY updated_at DESC,id DESC LIMIT 1 FOR UPDATE`,
             [scope.ownerId, scope.platform, scope.botId, scope.chatId, scope.platformUserId])
         if (!session) return { reply: '当前会话没有进行中的目标任务。' }
         const context = readAgentSessionContext(session.session_context, 'postgres')
         const interrupt = (action === 'pause' || action === 'cancel') && projectAgentSessionGoal(context).goalActive ? session.active_run_id : null
         const result = applyAgentGoalCommand(context, action)
-        if (result.changed) await client.query('UPDATE conversation_sessions SET session_context=$3::jsonb WHERE user_id=$1 AND id=$2',
+        if (result.changed) await client.query('UPDATE agent_sessions SET session_context=$3::jsonb WHERE user_id=$1 AND id=$2',
           [scope.ownerId, session.id, JSON.stringify(context)])
         return { reply: result.text, interrupt: interrupt ? { ownerId: scope.ownerId, sessionId: String(session.id), runId: interrupt } : null }
       }, fail)
@@ -157,7 +157,7 @@ export function createPostgresImControls(options: {
         if (!bot || resolveImAccess(scope, bot).role !== 'owner') return { reply: '只有绑定 Bot 的用户可以开启新对话。' }
         const bound = await reset.readOwnerSession(client, scope)
         const session = bound ?? (await client.query<{ id: number }>(
-          `SELECT id FROM conversation_sessions WHERE ${imSessionScopeSql} ORDER BY updated_at DESC,id DESC LIMIT 1 FOR UPDATE`,
+          `SELECT id FROM agent_sessions WHERE ${imSessionScopeSql} ORDER BY updated_at DESC,id DESC LIMIT 1 FOR UPDATE`,
           [scope.ownerId, scope.platform, scope.botId, scope.chatId, scope.platformUserId])).rows[0]?.id
         if (!session) return { reply: '当前还没有可重置的对话。' }
         const keys = await resetPostgresImSessionLocked(client, scope.ownerId, session)
@@ -253,7 +253,7 @@ export function createPostgresImControls(options: {
       const selected = await options.resetContext?.readOwnerSession(client, scope)
       if (selected !== undefined && selected !== null) return selected
       const { rows: [session] } = await client.query<{ id: number }>(
-        `SELECT id FROM conversation_sessions WHERE ${imSessionScopeSql} ORDER BY updated_at DESC,id DESC LIMIT 1`,
+        `SELECT id FROM agent_sessions WHERE ${imSessionScopeSql} ORDER BY updated_at DESC,id DESC LIMIT 1`,
         [scope.ownerId, scope.platform, scope.botId, scope.chatId, scope.platformUserId])
       return session?.id
     }, fail)
@@ -322,7 +322,7 @@ export function createPostgresImControls(options: {
     const ids=im.batch?.messageIds??[input.userMessageId]
     const messages=(await client.query(`SELECT m.id,m.platform_user_id,m.chat_type,m.created_at<=$4::timestamptz AS admitted,
         r.platform,r.bot_id,r.chat_type AS receipt_chat_type,r.state,r.scope_hash,r.event_hash,r.sealed_payload
-      FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=$1
+      FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=$1
       LEFT JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=m.session_id AND r.message_id=m.id AND r.run_id=m.run_id
       WHERE m.session_id=$2 AND m.run_id=$3 AND m.role='user' ORDER BY m.id`,
     [scope.ownerId,target.identity.sessionId,target.identity.runId,scope.admissionCutoff])).rows

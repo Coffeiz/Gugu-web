@@ -13,9 +13,9 @@
 | 当前会话、列表与切换 | [useChatSession](../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSession.ts) 编排状态，[useChatSessions](../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSessions.ts) 管理列表与切换 |
 | 发送、停止、恢复与事件消费 | [run](../../apps/ui/src/shared/components/common/gugu-chat/run/useChatStream.ts) 消费 Run 事件，消息展示与用户操作归入 [messages](../../apps/ui/src/shared/components/common/gugu-chat/messages/) |
 | 会话目录与跨会话投递 | [SessionDirectoryPort](../../packages/core/src/agent/tools/sessions/directory.ts) 对应 session_list、session_read、session_send |
-| 历史消息与搜索 | [SessionHistoryReadPort 与 SessionSearchPort](../../packages/core/src/agent/tools/sessions/index.ts) 对应 read_conversation、search_conversations；[检索适配器](../../packages/core/src/agent/rag/adapters/sessions.ts) 生成索引文档 |
+| 历史消息与搜索 | [SessionSearchPort](../../packages/core/src/agent/tools/sessions/index.ts) 对应 session_search；[检索适配器](../../packages/core/src/agent/rag/adapters/sessions.ts) 生成索引文档 |
 
-IM 的 [ImConversationScope](../../packages/gateway/src/ir/inbound.ts) 表示平台私聊或群聊，宿主通过绑定定位内部 Session。数据库的 `conversation_*`、消息序号映射 `conversationSeq`、检索来源 `conversation`、导出格式和工具组标识均沿用既有契约。
+IM 的 [ImConversationScope](../../packages/gateway/src/ir/inbound.ts) 表示平台私聊或群聊，宿主通过绑定定位内部 Session。[迁移 0080](../prds/PRD-AGENT-10-会话命名与存储迁移.md) 统一会话表与消息序号。消息按 `agent_messages.message_seq` 排序，在 Core 中映射为 `messageSeq`。检索来源 `conversation` 和导出格式保持稳定。
 
 ## 一条请求经过哪些边界
 

@@ -69,7 +69,7 @@ it('桌面会话绑定持久化目录身份、可读取和解除，且拒绝跨 
     })
     const user = ownerId.replaceAll('-', '')
     const persisted = await sql<{ session_context: string; context_epoch: number }>`SELECT session_context,context_epoch
-      FROM conversation_sessions WHERE id=${session.id} AND user_id=${user}`.execute(runtime.db)
+      FROM agent_sessions WHERE id=${session.id} AND user_id=${user}`.execute(runtime.db)
     expect(JSON.parse(persisted.rows[0]!.session_context).workspace_binding.directory_id).toBe(available[0]!.id)
     expect(persisted.rows[0]!.context_epoch).toBe(1)
     await expect(manageDesktopSessionWorkspace(runtime.db, owner, session.id, 'show', undefined, list))
@@ -78,7 +78,7 @@ it('桌面会话绑定持久化目录身份、可读取和解除，且拒绝跨 
     await manageDesktopSessionWorkspace(runtime.db, ownerId, session.id, 'unlink', undefined, list)
     await expect(manageDesktopSessionWorkspace(runtime.db, ownerId, session.id, 'show', undefined, list))
       .resolves.toEqual({ workspace: null })
-    await sql`UPDATE conversation_sessions SET chat_type='group' WHERE user_id=${user} AND id=${session.id}`.execute(runtime.db)
+    await sql`UPDATE agent_sessions SET chat_type='group' WHERE user_id=${user} AND id=${session.id}`.execute(runtime.db)
     await expect(manageDesktopSessionWorkspace(runtime.db, ownerId, session.id, 'bind', available[0]!.id, list))
       .resolves.toMatchObject({ workspace: { directory_id: available[0]!.id } })
     await expect(manageDesktopSessionWorkspace(runtime.db, ownerId, session.id, 'bind', available[0]!.id, list, { platform: 'qq', connectionId: 'wrong' }))

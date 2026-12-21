@@ -113,7 +113,7 @@ export function createDesktopSubagentRuntime(options: {
 
   async function parentWorkspace(parent: RunIdentity, reader = db) {
     const owner = dataContext(parent.ownerId).ownerId.replaceAll('-', '')
-    const { rows: [session] } = await sql<{ session_context: string | null }>`SELECT session_context FROM conversation_sessions
+    const { rows: [session] } = await sql<{ session_context: string | null }>`SELECT session_context FROM agent_sessions
       WHERE user_id=${owner} AND id=${Number(parent.sessionId)} AND (source IS NULL OR source='web')`.execute(reader)
     if (!session) throw new CoreError('not_found', '父会话不存在')
     const binding = readAgentSessionContext(session.session_context, 'sqlite').workspace_binding
@@ -140,7 +140,7 @@ export function createDesktopSubagentRuntime(options: {
       async parentBinding(identity) {
         if (identity.ownerId !== ownerId) return null
         const { rows } = await sql`SELECT 1 FROM agent_run_admissions a
-          JOIN conversation_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
+          JOIN agent_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
           WHERE a.user_id=${dataContext(ownerId).ownerId.replaceAll('-', '')} AND a.session_id=${Number(identity.sessionId)}
             AND a.run_id=${identity.runId} AND (s.source IS NULL OR s.source='web')
             AND (COALESCE(s.chat_type,'c2c')='c2c' OR NOT EXISTS(

@@ -248,11 +248,11 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     try {
       db.prepare(`INSERT INTO user_skills(owner_id,skill_id,name,description_short,description_long,category,body,related_tools,source,managed_by,enabled,content_digest,created_at,updated_at)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(owner.replaceAll('-', ''), 'U7', '旧技能', '旧描述', null, 'personal', '原正文', '[]', 'user', 'user', 0, 'digest', '2026-01-01', '2026-01-01')
-      db.prepare(`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
+      db.prepare(`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
         VALUES(1,?,'合成会话',0,'',0,'2026-01-01','2026-01-01')`).run(owner.replaceAll('-', ''))
-      db.prepare(`INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,references_json,created_at)
+      db.prepare(`INSERT INTO agent_messages(id,session_id,message_seq,role,content,references_json,created_at)
         VALUES(1,1,1,'user','问题',?,'2026-01-01')`).run(JSON.stringify([{ type: 'skill', id: 'U7', label: '旧技能' }]))
-      db.prepare(`INSERT INTO conversation_pending_queues(user_id,queue_id,session_id,items,updated_at)
+      db.prepare(`INSERT INTO agent_pending_queues(user_id,queue_id,session_id,items,updated_at)
         VALUES(?,'session-1',1,?,'2026-01-01')`).run(owner.replaceAll('-', ''), JSON.stringify([{ key: 1, text: '待发送', references: [{ type: 'skill', id: 'U7', label: '旧技能' }] }]))
     } finally { db.close() }
     const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
@@ -267,8 +267,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const check = new DatabaseSync(database)
     try {
       expect(check.prepare("SELECT source FROM user_skills WHERE skill_id='U7'").get()).toMatchObject({ source: 'migrated' })
-      const message = check.prepare('SELECT references_json FROM conversation_messages WHERE id=1').get() as { references_json: string }
-      const queue = check.prepare("SELECT items FROM conversation_pending_queues WHERE queue_id='session-1'").get() as { items: string }
+      const message = check.prepare('SELECT references_json FROM agent_messages WHERE id=1').get() as { references_json: string }
+      const queue = check.prepare("SELECT items FROM agent_pending_queues WHERE queue_id='session-1'").get() as { items: string }
       expect(JSON.parse(message.references_json)[0].id).toBe('u7')
       expect(JSON.parse(queue.items)[0].references[0].id).toBe('u7')
     }
@@ -628,7 +628,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       if (scenario === '旧版序号未同步的会话') {
         await host.close()
         const writer = new DatabaseSync(database)
-        try { writer.prepare('UPDATE conversation_sessions SET last_message_seq=0 WHERE id=?').run(id) }
+        try { writer.prepare('UPDATE agent_sessions SET last_message_seq=0 WHERE id=?').run(id) }
         finally { writer.close() }
         host = await launchCoreHost(process.execPath, entry, database)
       }
@@ -1551,7 +1551,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     } finally { await runtime.close() }
     const seed = new DatabaseSync(database)
     try {
-      seed.prepare("UPDATE conversation_sessions SET chat_type='c2c' WHERE id=?").run(contracts[0]!.sessionId)
+      seed.prepare("UPDATE agent_sessions SET chat_type='c2c' WHERE id=?").run(contracts[0]!.sessionId)
       seed.prepare("INSERT INTO desktop_im_sessions(owner_id,platform,connection_id,session_id) VALUES(?,'telegram',?,?)")
         .run(owner, connectionId, contracts[0]!.sessionId)
       const statement = seed.prepare(`INSERT INTO desktop_agent_reflection_jobs
@@ -1703,7 +1703,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await host.close()
       const db = new DatabaseSync(database, { readOnly: true })
       try {
-        const summary = db.prepare("SELECT content, covers_until_seq FROM conversation_messages WHERE session_id=? AND role='summary'").get(id)
+        const summary = db.prepare("SELECT content, covers_until_seq FROM agent_messages WHERE session_id=? AND role='summary'").get(id)
         expect(summary?.content).toContain('合成历史摘要')
         expect(summary?.covers_until_seq).toBeGreaterThan(0)
         expect(summary?.covers_until_seq).toBeLessThan(24)
@@ -1881,8 +1881,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await host.close()
       const db = new DatabaseSync(database, { readOnly: true })
       try {
-        expect(db.prepare('SELECT title_locked FROM conversation_sessions WHERE id=?').get(kept.id)).toMatchObject({ title_locked: 1 })
-        expect(db.prepare('SELECT count(*) AS count FROM conversation_messages WHERE session_id=?').get(removed.id)).toMatchObject({ count: 0 })
+        expect(db.prepare('SELECT title_locked FROM agent_sessions WHERE id=?').get(kept.id)).toMatchObject({ title_locked: 1 })
+        expect(db.prepare('SELECT count(*) AS count FROM agent_messages WHERE session_id=?').get(removed.id)).toMatchObject({ count: 0 })
       } finally { db.close() }
     } finally { await host.close() }
   })

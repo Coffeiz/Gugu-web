@@ -18,7 +18,7 @@ test('凭据取消正式 PG 事务、owner、到期、并发、回滚与等待�
  const owner=randomUUID(),other=randomUUID(),server=randomUUID(),schemaJson={secret_fields:[{name:'key',label:'Key',type:'secret'}],context:{secret_target:{kind:'mcp_credentials',server_id:server}},retained:'history'}
  try{
   await initializeTestDatabase(pool,owner,other)
-  await pool.query("INSERT INTO conversation_sessions(id,user_id,source,chat_type) VALUES(1,$1,'feishu','group')",[owner])
+  await pool.query("INSERT INTO agent_sessions(id,user_id,source,chat_type) VALUES(1,$1,'feishu','group')",[owner])
   await insertTestMcpServer(pool,owner,server)
   for(let id=1;id<=13;id++){
    await pool.query("INSERT INTO interaction_prompts(id,user_id,session_id,kind,title,body,schema_json,status,expires_at,created_at) VALUES($1,$2,1,'form','补全凭据','合成正文',$3::json,'active',clock_timestamp()+interval '1 hour',clock_timestamp())",[id,owner,JSON.stringify(schemaJson)])

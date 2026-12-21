@@ -23,7 +23,7 @@ export function createSqlPostgresHistoryImages(db: Kysely<any>): HistoryImageRea
       if (!ids.length) return new Map()
       try {
         const result = await sql<{ id: string; bytes: number }>`SELECT m.id::text AS id, octet_length(m.provider_image_content::text) AS bytes
-          FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+          FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
           WHERE s.user_id=${owner} AND s.id=${session} AND m.role='user' AND m.id::text = ANY(${ids}::text[])
             AND m.provider_image_content IS NOT NULL`.execute(db)
         return new Map(result.rows.map(row => [row.id, Number(row.bytes)]))
@@ -36,7 +36,7 @@ export function createSqlPostgresHistoryImages(db: Kysely<any>): HistoryImageRea
       try {
         const result = await sql<{ id: string | null; oversized: boolean; payload: unknown }>`WITH candidates AS MATERIALIZED (
           SELECT m.id,m.provider_image_content,octet_length(m.provider_image_content::text) AS bytes
-          FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+          FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
           WHERE s.user_id=${owner} AND s.id=${session} AND m.role='user' AND m.id::text = ANY(${ids}::text[])
             AND m.provider_image_content IS NOT NULL
         ), budget AS (SELECT COALESCE(SUM(bytes),0)>${maxBytes} AS oversized FROM candidates)

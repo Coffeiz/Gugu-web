@@ -78,7 +78,7 @@ function fakePool() {
         }
         return { rows: [], rowCount: null }
       }
-      if (sql.startsWith('SELECT id FROM conversation_sessions')) return { rows: [{ id: 71 }], rowCount: 1 }
+      if (sql.startsWith('SELECT id FROM agent_sessions')) return { rows: [{ id: 71 }], rowCount: 1 }
       if (sql.startsWith('SELECT 1 FROM agent_run_startups')) return { rows: [], rowCount: 0 }
       if (sql.includes('FROM agent_run_leases'))
         return { rows: state.leaseValid ? [{ '?column?': 1 }] : [], rowCount: state.leaseValid ? 1 : 0 }
@@ -188,21 +188,21 @@ test('隔离 PostgreSQL 的跨身份密文复制及事件篡改不能通过认�
   const admin = new Pool({ connectionString: url }); await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid);
+    await pool.query(`CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id))`)
     const otherOwner = randomUUID(), other = { ownerId: otherOwner, sessionId: '92', runId: 'other-run' }
-    await pool.query("INSERT INTO conversation_sessions VALUES (91,$1),(92,$2)", [ownerId, otherOwner])
+    await pool.query("INSERT INTO agent_sessions VALUES (91,$1),(92,$2)", [ownerId, otherOwner])
     await pool.query("INSERT INTO agent_run_leases VALUES ($1,91,$2,$3,$4,clock_timestamp()+interval '1 minute')", [ownerId, identity.runId, lease.token, lease.fence])
     const store = createPostgresAgentRunStore(pool, 'synthetic-secret-key', { async writeHistory() {} })
     await store.create(checkpoint(0, 1, null), lease, [event(1)])
     const interactionClient = await pool.connect(), concurrent = await pool.connect()
     try {
       await interactionClient.query('BEGIN')
-      await interactionClient.query('SELECT id FROM conversation_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE', [91, ownerId])
+      await interactionClient.query('SELECT id FROM agent_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE', [91, ownerId])
       assert.equal((await store.readForUpdate(interactionClient, identity))?.sequence, 1)
       await concurrent.query('BEGIN')
       await concurrent.query("SET LOCAL lock_timeout='100ms'")
@@ -332,14 +332,14 @@ test('PostgreSQL 长任务升级旧检查点后复用上下文，并从已确认
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid);
+    await pool.query(`CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,
         nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,
         created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id));
       CREATE TABLE synthetic_history(body text)`)
-    await pool.query('INSERT INTO conversation_sessions VALUES (91,$1),(92,$1)', [ownerId])
+    await pool.query('INSERT INTO agent_sessions VALUES (91,$1),(92,$1)', [ownerId])
     await pool.query("INSERT INTO agent_run_leases VALUES ($1,91,$2,$3,$4,clock_timestamp()+interval '1 minute')",
       [ownerId, identity.runId, lease.token, lease.fence])
     const secret = 'synthetic-checkpoint-delta'
@@ -376,7 +376,7 @@ test('PostgreSQL 长任务升级旧检查点后复用上下文，并从已确认
         lastEvents.push(frame)
       }
       if (round === 47) {
-        const [run, other] = await Promise.all([store.readState(identity), pool.query('SELECT id FROM conversation_sessions WHERE id=92')])
+        const [run, other] = await Promise.all([store.readState(identity), pool.query('SELECT id FROM agent_sessions WHERE id=92')])
         assert.deepEqual(run, { status: 'running', sequence: 141 })
         assert.deepEqual(other.rows, [{ id: 92 }])
       }
@@ -414,7 +414,7 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
   const secondOwner = '00000000-0000-4000-8000-000000000092'
   try {
     await pool.query('CREATE TABLE users (id uuid PRIMARY KEY)')
-    await pool.query(`CREATE TABLE conversation_sessions (
+    await pool.query(`CREATE TABLE agent_sessions (
       id integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id),
       title text, title_locked boolean, summary text, source text, context_epoch integer, last_message_seq bigint,
       created_at timestamptz, updated_at timestamptz, execution_state text NOT NULL DEFAULT 'idle', active_run_id text
@@ -448,7 +448,7 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
       FOREIGN KEY (user_id, session_id, run_id) REFERENCES agent_run_checkpoints(user_id, session_id, run_id) ON DELETE CASCADE
     )`)
     await pool.query('INSERT INTO users (id) VALUES ($1), ($2)', [ownerId, secondOwner])
-    await pool.query('INSERT INTO conversation_sessions (id, user_id) VALUES ($1, $2)', [91, ownerId])
+    await pool.query('INSERT INTO agent_sessions (id, user_id) VALUES ($1, $2)', [91, ownerId])
     await pool.query(`INSERT INTO agent_run_leases (user_id, session_id, run_id, token, fence, expires_at)
       VALUES ($1, $2, $3, $4, $5, clock_timestamp() + interval '1 minute')`, [ownerId, 91, identity.runId, lease.token, lease.fence])
 
@@ -471,14 +471,14 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     await store.create(checkpoint(0, 1, { privateContext: 'private-run-text' }), lease, [event(1)])
     assert.equal((await store.read(identity))?.context && (await store.read(identity))?.version, 0)
     assert.deepEqual((await store.pendingEvents(identity)).map((item) => item.id), ['event-1'])
-    await pool.query('CREATE TABLE conversation_messages (id integer PRIMARY KEY)')
+    await pool.query('CREATE TABLE agent_messages (id integer PRIMARY KEY)')
     await pool.query(imGatewaySql.conversation)
     await pool.query(subagentDeliverySchema('bytea'))
     assert.equal(await subagentSessions.apply(pool), 'applied')
     assert.equal(await subagentLaunches.apply(pool), 'applied')
     assert.equal(await subagentConversations.apply(pool), 'applied')
     assert.equal(await subagentContinuations.apply(pool), 'applied')
-    await pool.query('INSERT INTO conversation_sessions (id, user_id) VALUES ($1, $2)', [95, ownerId])
+    await pool.query('INSERT INTO agent_sessions (id, user_id) VALUES ($1, $2)', [95, ownerId])
     await pool.query("INSERT INTO agent_subagent_sessions VALUES ('legacy-synthetic',95)")
     await pool.query("INSERT INTO agent_subagent_launches VALUES ('legacy-synthetic',$1,$2)", [Buffer.from([1]), Buffer.from([2])])
     await pool.query("INSERT INTO agent_subagent_continuations VALUES ('followup-synthetic',95,$1,$2)", [Buffer.from([3]), Buffer.from([4])])
@@ -528,7 +528,7 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     const competing = await pool.connect()
     await competing.query('BEGIN')
     await competing.query("SET LOCAL lock_timeout = '2s'")
-    await competing.query('SELECT id FROM conversation_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE', [91, ownerId])
+    await competing.query('SELECT id FROM agent_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE', [91, ownerId])
     const commit = store.commit({
       identity, expectedVersion: 0, lease, checkpoint: checkpoint(1, 2, { final: true }),
       events: [event(2)], history: { outcome: 'success', context: { final: true }, text: 'synthetic history' },

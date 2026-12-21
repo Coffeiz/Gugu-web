@@ -16,11 +16,11 @@ function setup() {
     network_profile TEXT NOT NULL,last_sequence INTEGER NOT NULL,output_chars INTEGER NOT NULL,
     pty_pid INTEGER,pty_sandbox_id TEXT,pty_cols INTEGER,pty_rows INTEGER,
     created_at TEXT NOT NULL,updated_at TEXT NOT NULL,closed_at TEXT
-  ); CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
+  ); CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
   CREATE TABLE terminal_events(id INTEGER PRIMARY KEY AUTOINCREMENT,terminal_id TEXT,run_id TEXT,sequence INTEGER,
     event_type TEXT,source TEXT,command TEXT,stdout TEXT,stderr TEXT,exit_code INTEGER,occurred_at TEXT);
-  INSERT INTO conversation_sessions VALUES(71,'${owner.replaceAll('-', '')}');
-  INSERT INTO conversation_sessions VALUES(72,'${other.replaceAll('-', '')}');
+  INSERT INTO agent_sessions VALUES(71,'${owner.replaceAll('-', '')}');
+  INSERT INTO agent_sessions VALUES(72,'${other.replaceAll('-', '')}');
   INSERT INTO terminal_sessions VALUES('term-clean','${owner.replaceAll('-', '')}',71,41,'run-1','清理终端','user','interactive-pty','running','sandbox','none',4,27,321,'pty-handle',120,32,'2026-11-01T00:00:00+00:00','2026-11-02T00:00:00+00:00',NULL);`)
   native.prepare(`INSERT INTO terminal_events(terminal_id,run_id,sequence,event_type,source,command,stdout,stderr,exit_code,occurred_at)
     VALUES('term-clean','run-1',4,'command','user','echo keep','kept output','',0,'2026-11-02T00:00:00+00:00')`).run()

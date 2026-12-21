@@ -39,7 +39,7 @@ const agentMessageBlock = `CASE WHEN message.role='user' AND message.content_jso
   THEN message.content_json->0 ELSE NULL END`
 
 type MessageRow = AgentMessageProjectionRow & {
-  conversation_seq: string
+  message_seq: string
   time_key?: string
 }
 
@@ -58,7 +58,7 @@ interface SessionRow {
 
 interface CursorRow {
   time_key: string
-  conversation_seq: string
+  message_seq: string
 }
 
 const hasDisplayTimeline = "(message.display_timeline IS NOT NULL AND message.display_timeline::jsonb <> 'null'::jsonb)"
@@ -95,7 +95,7 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
         `SELECT session.id, session.source, session.title, session.title_locked, session.chat_type,
                 session.workspace_id, workspace.name AS workspace_name, session.session_context,
                 session.execution_state, session.pending_message_count, session.bot_id
-         FROM conversation_sessions AS session
+         FROM agent_sessions AS session
          LEFT JOIN workspaces AS workspace ON workspace.id = session.workspace_id AND workspace.user_id = session.user_id AND workspace.enabled IS TRUE
          WHERE session.id = $1 AND session.user_id = $2 AND session.source IS DISTINCT FROM 'subagent'`,
         [sessionId, ownerId],
@@ -107,7 +107,7 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
       const [activeStatuses, pendingQueue, bot] = await Promise.all([
         runtime.activeStatuses?.([sessionId], ownerId) ?? Promise.resolve(new Map<number, boolean>()),
         pool.query<{ items: unknown }>(
-          `SELECT items FROM conversation_pending_queues
+          `SELECT items FROM agent_pending_queues
            WHERE user_id = $1 AND queue_id = $2 LIMIT 1`,
           [ownerId, `session-${sessionId}`],
         ),
@@ -148,20 +148,20 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
       let cursorSequence: string | null = null
       if (cursorId !== undefined) {
         const cursor = await pool.query<CursorRow>(
-          `SELECT ${timeKey}::text AS time_key, message.conversation_seq::text AS conversation_seq
-           FROM conversation_messages AS message WHERE message.id = $1 AND message.session_id = $2`,
+          `SELECT ${timeKey}::text AS time_key, message.message_seq::text AS message_seq
+           FROM agent_messages AS message WHERE message.id = $1 AND message.session_id = $2`,
           [cursorId, sessionId],
         )
         if (cursor.rows[0]) {
           cursorTime = cursor.rows[0].time_key
-          cursorSequence = cursor.rows[0].conversation_seq
+          cursorSequence = cursor.rows[0].message_seq
           params.push(cursorTime, cursorSequence)
           const comparator = forward ? '>' : '<'
           const cursorParam = params.length - 1
           const sequenceParam = params.length
           filters.push(`(
             ${timeKey} ${comparator} $${cursorParam}::numeric OR
-            (${timeKey} = $${cursorParam}::numeric AND message.conversation_seq ${comparator} $${sequenceParam}::bigint)
+            (${timeKey} = $${cursorParam}::numeric AND message.message_seq ${comparator} $${sequenceParam}::bigint)
           )`)
           if (options.throughId !== undefined) {
             params.push(cursorId)
@@ -188,11 +188,11 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
                 CASE WHEN pg_column_size(message.display_timeline) > 1048576 THEN NULL
                      ELSE message.display_timeline END AS display_timeline,
                 ${hasDisplayTimeline} AS has_display_timeline,
-                message.files, message.conversation_seq::text,
+                message.files, message.message_seq::text,
                 message.run_id, message.round_id, message.created_at
-         FROM conversation_messages AS message
+         FROM agent_messages AS message
          WHERE ${filters.join(' AND ')}
-         ORDER BY ${timeKey} ${direction}, message.conversation_seq ${direction}
+         ORDER BY ${timeKey} ${direction}, message.message_seq ${direction}
          LIMIT $${params.length}`,
         params,
       )
@@ -203,12 +203,12 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
       if (messages.length) {
         const edge = forward ? messages.at(-1)! : messages[0]!
         const edgeTime = await pool.query<{ time_key: string }>(
-          `SELECT ${timeKey}::text AS time_key FROM conversation_messages AS message
+          `SELECT ${timeKey}::text AS time_key FROM agent_messages AS message
            WHERE message.id = $1 AND message.session_id = $2`, [edge.id, sessionId],
         )
-        const edgeParams: unknown[] = [sessionId, edgeTime.rows[0]?.time_key, edge.conversation_seq]
-        const older = `((${timeKey} < $2::numeric) OR (${timeKey} = $2::numeric AND message.conversation_seq < $3::bigint))`
-        const newer = `((${timeKey} > $2::numeric) OR (${timeKey} = $2::numeric AND message.conversation_seq > $3::bigint))`
+        const edgeParams: unknown[] = [sessionId, edgeTime.rows[0]?.time_key, edge.message_seq]
+        const older = `((${timeKey} < $2::numeric) OR (${timeKey} = $2::numeric AND message.message_seq < $3::bigint))`
+        const newer = `((${timeKey} > $2::numeric) OR (${timeKey} = $2::numeric AND message.message_seq > $3::bigint))`
         const probe = async (predicate: string) => {
           const probeParams = [...edgeParams]
           const probeFilters = [
@@ -222,7 +222,7 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
           }
           probeFilters.push(predicate)
           const result = await pool.query(
-            `SELECT 1 FROM conversation_messages AS message WHERE ${probeFilters.join(' AND ')} LIMIT 1`,
+            `SELECT 1 FROM agent_messages AS message WHERE ${probeFilters.join(' AND ')} LIMIT 1`,
             probeParams,
           )
           return Boolean(result.rowCount)

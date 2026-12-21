@@ -171,9 +171,9 @@ test('隔离PostgreSQL：真实锁互斥、重启恢复、attempt和scope隔离'
     await admin.query(`CREATE SCHEMA "${schema}"`)
     pool = createPostgresPool(Pool, { connectionString: pgUrl, options: `-c search_path=${schema}` })
     // 合成前置表只表达当前生产字段类型，绝不读取真实用户会话。
-    await pool.query('CREATE TABLE users(id uuid PRIMARY KEY); CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id))')
+    await pool.query('CREATE TABLE users(id uuid PRIMARY KEY); CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id))')
     await pool.query('INSERT INTO users(id) VALUES($1),($2)', [identity.ownerId, '00000000-0000-4000-8000-000000000022'])
-    await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES(21,$1),(22,$2)', [identity.ownerId, '00000000-0000-4000-8000-000000000022'])
+    await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES(21,$1),(22,$2)', [identity.ownerId, '00000000-0000-4000-8000-000000000022'])
     await pool.query(imGatewaySql.delivery)
     const database = pool
     await withPostgresImDeliveryStore(database, identity, async receipts => {

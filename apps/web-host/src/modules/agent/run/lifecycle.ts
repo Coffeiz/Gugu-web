@@ -63,7 +63,7 @@ export function createWebAgentRunLifecycle(options: {
   const runAgent = options.runAgent ?? createSerialWorker()
   async function isChild(owner: string, session: string) {
     if (!options.reconstructChild) return false
-    const result = await options.pool.query("SELECT 1 FROM conversation_sessions WHERE user_id=$1 AND id=$2 AND source='subagent'", [owner, session])
+    const result = await options.pool.query("SELECT 1 FROM agent_sessions WHERE user_id=$1 AND id=$2 AND source='subagent'", [owner, session])
     return result.rowCount === 1
   }
   const backgroundWaitDb = options.db
@@ -73,7 +73,7 @@ export function createWebAgentRunLifecycle(options: {
     const pin = await options.pin?.(identity)
     const accessVersion = pin?.accessVersion ?? await options.accessVersion(identity)
     await withPostgresTransaction(options.pool, async client => {
-      const session = await client.query<{ last_message_seq: string }>(`SELECT last_message_seq FROM conversation_sessions
+      const session = await client.query<{ last_message_seq: string }>(`SELECT last_message_seq FROM agent_sessions
         WHERE user_id=$1 AND id=$2 AND source='web' AND execution_state='idle' AND active_run_id IS NULL
         FOR UPDATE`, [identity.ownerId, identity.sessionId])
       if (!session.rows[0]) return
@@ -86,7 +86,7 @@ export function createWebAgentRunLifecycle(options: {
         return writeBackgroundWakeAnchor(tx, identity, sequence, new Date().toISOString(), 'postgres')
       })
       if (anchor === null) return
-      await client.query('UPDATE conversation_sessions SET last_message_seq=$3 WHERE user_id=$1 AND id=$2',
+      await client.query('UPDATE agent_sessions SET last_message_seq=$3 WHERE user_id=$1 AND id=$2',
         [identity.ownerId, identity.sessionId, sequence])
       if (!await registerAgentRunStartupLocked(client, identity)) throw new Error('后台唤醒启动登记失败')
       await enqueueAgentRunLocked(client, options.secretKey, identity, {

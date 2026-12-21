@@ -10,7 +10,7 @@ export function agentContextSubject(kind: 'chat' | 'scheduled_task', identity: H
     throw new TypeError(scheduled ? '定时任务身份无效' : '会话身份无效')
   return {
     id,
-    from: scheduled ? '(SELECT id,user_id FROM scheduled_tasks WHERE enabled=TRUE)' : 'conversation_sessions',
+    from: scheduled ? '(SELECT id,user_id FROM scheduled_tasks WHERE enabled=TRUE)' : 'agent_sessions',
     missing: scheduled ? '定时任务不存在' : '会话不存在',
   }
 }

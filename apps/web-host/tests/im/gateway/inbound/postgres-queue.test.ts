@@ -78,7 +78,7 @@ test('PostgreSQL 收件跨 worker 重启续接，过期领取不能确认且原�
     await worker.start()
     await until(async () => (await pool.query('SELECT settled_at FROM gugu_im_inbound_queue WHERE id=$1', [rowId])).rows[0]?.settled_at != null)
     assert.deepEqual((await pool.query('SELECT run_id FROM agent_run_dispatch')).rows, originalRuns)
-    assert.equal((await pool.query("SELECT count(*)::int AS n FROM conversation_messages WHERE role='user'")).rows[0].n, 1)
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM agent_messages WHERE role='user'")).rows[0].n, 1)
 
     await worker.stop()
     worker = undefined
@@ -88,7 +88,7 @@ test('PostgreSQL 收件跨 worker 重启续接，过期领取不能确认且原�
     assert.equal(await reopened.enqueue(binding, envelope.sealAdmitted(binding, payload)), null)
     await pool.query("UPDATE user_bots SET group_chat_enabled=true WHERE id=71")
     const groupId = 'synthetic-group'
-    const session = await pool.query<{ id: number }>(`INSERT INTO conversation_sessions (user_id,source,bot_id,chat_id,chat_type)
+    const session = await pool.query<{ id: number }>(`INSERT INTO agent_sessions (user_id,source,bot_id,chat_id,chat_type)
       VALUES($1,'qq','71',$2,'group') RETURNING id`, [ownerId, groupId])
     const history = { ...payload, chat_type: 'group', chat_id: groupId, message_id: 'history-event', platform_message_id: 'history-message' }
     const historyId = await reopened.enqueue(binding, envelope.sealAdmitted(binding, history))

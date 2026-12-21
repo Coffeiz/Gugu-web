@@ -6,7 +6,7 @@ import type { WorkspaceDeletionRuntime } from './workspace-delete.js'
 /** 声明最小读取面；表结构和外键生命周期由平台schema维护，不在此建表。 */
 export interface WorkspaceDeletionTables {
   workspaces: { id: number; user_id: string }
-  conversation_sessions: { id: number; user_id: string; workspace_id: number | null }
+  agent_sessions: { id: number; user_id: string; workspace_id: number | null }
   scheduled_tasks: { id: number; user_id: string | null; workspace_id: number | null; event_id: number | null; enabled: boolean | number }
 }
 
@@ -23,7 +23,7 @@ export function createKyselyWorkspaceDeletionTransaction(db: Kysely<WorkspaceDel
       return Boolean(await query.executeTakeFirst())
     },
     async detachSessions(ownerId: string, workspaceId: number) {
-      await db.updateTable('conversation_sessions').set({ workspace_id: null })
+      await db.updateTable('agent_sessions').set({ workspace_id: null })
         .where('user_id', '=', owner(ownerId)).where('workspace_id', '=', workspaceId).execute()
     },
     async disableOrdinaryTasks(ownerId: string, workspaceId: number) {

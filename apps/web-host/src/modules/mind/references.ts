@@ -86,8 +86,8 @@ export function createPostgresMindReferenceSuggestionPorts(pool: Pool, dataRoot?
     recent: (ownerId: string, limit: number) => recent(pool, ownerId, limit, dataRoot),
     async matchingMessages(ownerId: string, query: string, limit: number) {
       const result = await pool.query<Row>(
-        `SELECT m.id, m.content, s.title AS session_title FROM conversation_messages m
-         JOIN conversation_sessions s ON s.id=m.session_id
+        `SELECT m.id, m.content, s.title AS session_title FROM agent_messages m
+         JOIN agent_sessions s ON s.id=m.session_id
          WHERE s.user_id=$1 AND m.content_json IS NULL AND m.role <> 'summary' AND m.content ILIKE $2
          ORDER BY m.created_at DESC LIMIT $3`,
         [ownerId, `%${query}%`, limit],

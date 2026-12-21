@@ -92,7 +92,7 @@ export function createPostgresImAcceptedFactsReader(options: { pool: Pick<Pool,'
             WHEN b.platform IN ('qq','telegram') THEN b.group_chat_enabled IS TRUE ELSE FALSE END)`,[scope.ownerId,scope.botId,scope.platform])
       if (auth.rows.length !== 1) throw failure()
       // 未升级的旧外层投递收据没有可验证phase/证据，不能宣称完整；内部飞书网络操作不算外层消息。
-      const legacy = await options.pool.query(`SELECT 1 FROM gugu_im_delivery_receipts r JOIN conversation_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
+      const legacy = await options.pool.query(`SELECT 1 FROM gugu_im_delivery_receipts r JOIN agent_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
         LEFT JOIN gugu_im_accepted_delivery_facts f ON f.user_id=r.user_id AND f.session_id=r.session_id AND f.run_id=r.run_id AND f.delivery_key=r.delivery_key
         WHERE r.user_id=$1 AND s.source=$3 AND s.bot_id=$2::text AND s.chat_type='group' AND s.chat_id=$4
           AND r.delivery_key NOT LIKE 'feishu:%' AND (r.state IN ('pending','unknown')

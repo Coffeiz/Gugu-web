@@ -62,8 +62,8 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
     await admin.query(`CREATE SCHEMA "${schema}"`)
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),platform text,enabled boolean,owner_platform_user_id text,owner_bound_at timestamptz,group_allowed_tools json,group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),source text,bot_id text,chat_type text,chat_id text,platform_user_id text,updated_at timestamptz DEFAULT clock_timestamp(),execution_state text DEFAULT 'idle',active_run_id text,pending_message_count integer DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer REFERENCES conversation_sessions(id),role text,run_id text,platform_user_id text,chat_type text,conversation_seq bigint,im_platform_message_id text,created_at timestamptz DEFAULT clock_timestamp(),content_json jsonb);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),source text,bot_id text,chat_type text,chat_id text,platform_user_id text,updated_at timestamptz DEFAULT clock_timestamp(),execution_state text DEFAULT 'idle',active_run_id text,pending_message_count integer DEFAULT 0);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer REFERENCES agent_sessions(id),role text,run_id text,platform_user_id text,chat_type text,message_seq bigint,im_platform_message_id text,created_at timestamptz DEFAULT clock_timestamp(),content_json jsonb);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz DEFAULT clock_timestamp(),updated_at timestamptz DEFAULT clock_timestamp());
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id varchar(128),state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id));
       CREATE UNIQUE INDEX selected ON agent_run_dispatch(user_id,session_id) WHERE state='selected';
@@ -83,10 +83,10 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
       CREATE TABLE invalidations(owner_id uuid,server_id uuid);`)
     for(const file of ['conversation','bindingConsume','shortcut','admission','nativeInteraction'] as const)await pool.query(imGatewaySql[file])
     async function reset(){
-      await pool.query(`TRUNCATE gugu_im_native_prompt_messages,gugu_im_native_deliveries,gugu_im_gateway_admissions,invalidations,user_mcp_servers,mcp_secret_inputs,agent_interaction_resumes,agent_interaction_bindings,interaction_actions,interaction_prompts,gugu_im_shortcut_controls,gugu_im_binding_consumptions,gugu_im_inbound_segments,gugu_im_inbound_receipts,agent_run_checkpoints,agent_run_events,agent_run_leases,agent_run_interaction_receipts,agent_run_dispatch,agent_run_startups,conversation_messages,conversation_sessions,user_bots,users CASCADE`)
+      await pool.query(`TRUNCATE gugu_im_native_prompt_messages,gugu_im_native_deliveries,gugu_im_gateway_admissions,invalidations,user_mcp_servers,mcp_secret_inputs,agent_interaction_resumes,agent_interaction_bindings,interaction_actions,interaction_prompts,gugu_im_shortcut_controls,gugu_im_binding_consumptions,gugu_im_inbound_segments,gugu_im_inbound_receipts,agent_run_checkpoints,agent_run_events,agent_run_leases,agent_run_interaction_receipts,agent_run_dispatch,agent_run_startups,agent_messages,agent_sessions,user_bots,users CASCADE`)
       await pool.query("INSERT INTO users VALUES($1,true,'active')",[owner])
       await pool.query("INSERT INTO user_bots VALUES($1,$2,'telegram',true,'8181',NULL,'[]',false,true,NULL)",[keyId,owner])
-      await pool.query("INSERT INTO conversation_sessions(id,user_id,source,bot_id,chat_type,platform_user_id)VALUES(1,$1,'telegram',$2,'c2c','8181')",[owner,String(keyId)])
+      await pool.query("INSERT INTO agent_sessions(id,user_id,source,bot_id,chat_type,platform_user_id)VALUES(1,$1,'telegram',$2,'c2c','8181')",[owner,String(keyId)])
       replies.length=0;cancelled.clear();wakes=0;beforeDecrypt=async()=>{}
     }
     async function run(kind:'question'|'credential'|'confirmation',current=scope,toolName='ask_user_question'){
@@ -94,9 +94,9 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
       const payload={owner_user_id:owner,platform:current.platform,bot_id:String(keyId),channel_id:String(keyId),chat_type:current.chatType,chat_id:current.chatId,
         platform_user_id:current.platformUserId,message_id:current.platform==='wechat'?'synthetic-private-reply-context':'31',
         ...(current.platform==='wechat'?{context_token:'synthetic-private-reply-context'}:{platform_message_id:'31'}),text:'合成消息',bot_mentioned:false,mentions_other_bot:false}
-      await pool.query('UPDATE conversation_sessions SET source=$1,chat_type=$2,chat_id=$3,platform_user_id=$4 WHERE id=1',[current.platform,current.chatType,current.chatId,current.platformUserId])
+      await pool.query('UPDATE agent_sessions SET source=$1,chat_type=$2,chat_id=$3,platform_user_id=$4 WHERE id=1',[current.platform,current.chatType,current.chatId,current.platformUserId])
       await pool.query('UPDATE user_bots SET platform=$1 WHERE id=$2',[current.platform,keyId])
-      await pool.query("INSERT INTO conversation_messages(id,session_id,role,run_id,platform_user_id,chat_type,conversation_seq,im_platform_message_id)VALUES(1,1,'user',$1,$2,$3,1,$4)",[identity.runId,current.platformUserId,current.chatType,current.platform==='wechat'?null:'31'])
+      await pool.query("INSERT INTO agent_messages(id,session_id,role,run_id,platform_user_id,chat_type,message_seq,im_platform_message_id)VALUES(1,1,'user',$1,$2,$3,1,$4)",[identity.runId,current.platformUserId,current.chatType,current.platform==='wechat'?null:'31'])
       const scopeHash=createHmac('sha256',secretKey).update('gugu-im-conversation-v1\0').update(stableJson([owner,current.platform,String(keyId),current.chatType,current.chatId??current.platformUserId])).digest('hex')
       await pool.query(`INSERT INTO gugu_im_inbound_receipts VALUES($1,$2,$3,$4,$5,$6,$7,1,1,'dispatched',$8,$9)`,[owner,current.platform,String(keyId),current.chatType,scopeHash,
         imConversationDigest(secretKey,[scopeHash,current.platformUserId,payload.message_id]),imConversationFingerprint(secretKey,scopeHash,payload,[]),identity.runId,JSON.stringify(createImInboundEnvelope(secretKey).seal(binding,payload))])
@@ -135,7 +135,7 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
       await reset();await run('question')
       assert.equal(await preflight('1'),'consumed')
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_interaction_resumes')).rows[0].n,1)
-      assert.equal((await pool.query('SELECT count(*)::int AS n FROM conversation_messages')).rows[0].n,1)
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_messages')).rows[0].n,1)
       assert.equal(wakes,1);assert.equal(replies.length,1)
       assert.equal(await preflight('1'),'consumed');assert.equal(replies.length,1)
     })
@@ -156,7 +156,7 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
       await run('credential',scope,'mcp_connect')
       await pool.query("UPDATE user_bots SET owner_platform_user_id='9191'")
       assert.equal(await preflight('synthetic-revoked-secret',{...scope,eventId:'revoked-value'}),'consumed')
-      assert.equal((await pool.query('SELECT count(*)::int AS n FROM conversation_messages')).rows[0].n,1)
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_messages')).rows[0].n,1)
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_interaction_resumes')).rows[0].n,0)
       assert.doesNotMatch(JSON.stringify(replies),/synthetic-revoked-secret/)
       await reset();await pool.query('UPDATE user_bots SET owner_platform_user_id=NULL')

@@ -25,8 +25,8 @@ export function createSqlRagSessionSource(db:Kysely<any>,backend:'postgres'|'sql
   const condition=mode==='AND'?sql`${hits}=${terms.length}`:sql`${hits}>0`
   const result=await sql<Row>`WITH candidates AS (
    SELECT m.id AS message_id,m.session_id,m.role,m.content,m.created_at,s.title,s.summary,s.source AS session_source,s.updated_at AS session_updated_at,
-    ${hits} AS match_count,ROW_NUMBER() OVER (PARTITION BY s.id ORDER BY ${hits} DESC,m.conversation_seq DESC) AS session_rank
-   FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+    ${hits} AS match_count,ROW_NUMBER() OVER (PARTITION BY s.id ORDER BY ${hits} DESC,m.message_seq DESC) AS session_rank
+   FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
    WHERE s.user_id=${ownerKey} AND (s.chat_type IS NULL OR s.chat_type<>'group') AND m.role IN ('user','assistant') AND m.content IS NOT NULL AND m.content<>'' AND ${condition}
   ) SELECT * FROM candidates WHERE session_rank=1 ORDER BY match_count DESC,created_at DESC,message_id DESC LIMIT ${Math.min(limit,50)}`.execute(db)
   signal?.throwIfAborted()

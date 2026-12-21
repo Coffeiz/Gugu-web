@@ -28,10 +28,10 @@ test('隔离PG：冻结mode/版本、仅@和只读切换、账户及群撤权、
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean,
         group_requires_at boolean,group_read_enabled boolean,group_attention_mode text,group_attention_config_version integer);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text)`)
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text)`)
     await pool.query("INSERT INTO users VALUES($1,true,'active')",[ownerId])
     await pool.query("INSERT INTO user_bots VALUES(1,$1,'telegram',true,true,NULL,false,false,'natural',7)",[ownerId])
-    await pool.query("INSERT INTO conversation_sessions VALUES(21,$1,'telegram','1','group','synthetic-group')",[ownerId])
+    await pool.query("INSERT INTO agent_sessions VALUES(21,$1,'telegram','1','group','synthetic-group')",[ownerId])
     const db=pool,guard=createPostgresImAttentionPolicyGuard({pool:db,identity,input,record})
     assert.equal(await guard(),true)
     for(const sql of ["group_requires_at=true","group_read_enabled=true","group_attention_mode='quiet'","group_attention_config_version=8","group_chat_enabled=false","enabled=false"]){
@@ -49,7 +49,7 @@ test('隔离PG：冻结mode/版本、仅@和只读切换、账户及群撤权、
     // 与原runtime相同：未知旧mode规范化为autonomous；飞书nullable群开关允许，QQ/TG必须true。
     await db.query("UPDATE user_bots SET group_attention_mode='legacy-value'")
     assert.equal(await createPostgresImAttentionPolicyGuard({pool:db,identity,input,record:{...record,mode:'autonomous'}})(),true)
-    await db.query("UPDATE user_bots SET platform='feishu',group_chat_enabled=false,feishu_group_chat_enabled=NULL;UPDATE conversation_sessions SET source='feishu'")
+    await db.query("UPDATE user_bots SET platform='feishu',group_chat_enabled=false,feishu_group_chat_enabled=NULL;UPDATE agent_sessions SET source='feishu'")
     assert.equal(await createPostgresImAttentionPolicyGuard({pool:db,identity,input:{...input,platform:'feishu'},record:{...record,mode:'autonomous'}})(),true)
     await db.query('UPDATE user_bots SET feishu_group_chat_enabled=false')
     assert.equal(await createPostgresImAttentionPolicyGuard({pool:db,identity,input:{...input,platform:'feishu'},record:{...record,mode:'autonomous'}})(),false)

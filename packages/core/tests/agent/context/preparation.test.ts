@@ -92,7 +92,7 @@ describe('Harness 准备编排保持短事务、身份与提示词边界', () =>
     expect(stableJson(prepared.area.requestPrefix.filter(message => message.role !== 'system'))).not.toContain('Shell 状态')
     expect(stableJson(prepared.area.messages)).not.toContain('不能带入的交互RAG')
     expect(loaded.input.systemPrompt).toContain('合成本轮 Shell 状态')
-    await expect(prepareContext({ ...loaded.input, history: [{ ...owner, id: 'old', conversationSeq: 1, role: 'user', content: '旧会话' }] }, { ...services, buildRag })).rejects.toThrow('不能继承')
+    await expect(prepareContext({ ...loaded.input, history: [{ ...owner, id: 'old', messageSeq: 1, role: 'user', content: '旧会话' }] }, { ...services, buildRag })).rejects.toThrow('不能继承')
   })
   it('独立发现和RAG召回同时开始，完成后返回各自结果', async () => {
     let started = false

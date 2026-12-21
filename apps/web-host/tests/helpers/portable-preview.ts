@@ -8,10 +8,10 @@ export async function seedPreview(pool: Pool, owner: string, other: string) {
   await pool.query("INSERT INTO clients(user_id,name,notes,created_at) VALUES ($1,'合成联系人','',now())", [owner])
   const messages: number[] = []
   for (const user of [owner, other]) {
-    const session = (await pool.query("INSERT INTO conversation_sessions(user_id,source) VALUES ($1,'web') RETURNING id", [user])).rows[0].id
-    const message = (await pool.query("INSERT INTO conversation_messages(session_id,conversation_seq,role,content) VALUES ($1,1,'user','合成消息') RETURNING id", [session])).rows[0].id
+    const session = (await pool.query("INSERT INTO agent_sessions(user_id,source) VALUES ($1,'web') RETURNING id", [user])).rows[0].id
+    const message = (await pool.query("INSERT INTO agent_messages(session_id,message_seq,role,content) VALUES ($1,1,'user','合成消息') RETURNING id", [session])).rows[0].id
     messages.push(message)
-    await pool.query(`INSERT INTO conversation_pending_queues(user_id,queue_id,session_id,items) VALUES ($1,'pending',$2,$3)`,
+    await pool.query(`INSERT INTO agent_pending_queues(user_id,queue_id,session_id,items) VALUES ($1,'pending',$2,$3)`,
       [user, session, JSON.stringify([{ attachments: [{ attach_id: 'pending-' + user }] }])])
     await pool.query(`INSERT INTO chat_attachments(attach_id,user_id,storage_key,state,message_id,size) VALUES
       ('sent-' || $1::uuid::text,$1,'synthetic-sent','attached',$2,3),

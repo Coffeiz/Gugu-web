@@ -31,9 +31,9 @@ async function setup() {
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,owner_platform_user_id text,
         group_allowed_tools json,group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text,
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text,
         active_run_id text,execution_state text DEFAULT 'idle',pending_message_count integer DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,chat_type text,platform_user_id text,im_platform_message_id varchar(512),content_json jsonb);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,chat_type text,platform_user_id text,im_platform_message_id varchar(512),content_json jsonb);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,
         request_expires_at timestamptz,token text,fence bigint,lease_expires_at timestamptz,cancel_requested boolean DEFAULT false,
         PRIMARY KEY(user_id,session_id,run_id));`)
@@ -45,15 +45,15 @@ async function setup() {
       chat_id: 'oc_synthetic', platform_user_id: 'ou_owner', message_id: 'om_synthetic', platform_message_id: 'om_synthetic', text: '合成问题', bot_mentioned: true }
     await pool.query(`INSERT INTO users VALUES($1,true,'active')`, [identity.ownerId])
     await pool.query(`INSERT INTO user_bots VALUES(7,$1,'feishu',true,'ou_owner','[]',false,true,true)`, [identity.ownerId])
-    await pool.query(`INSERT INTO conversation_sessions(id,user_id,source,bot_id,chat_type,chat_id,active_run_id) VALUES(1,$1,'feishu',7,'group','oc_synthetic',$2)`, [identity.ownerId, identity.runId])
-    await pool.query(`INSERT INTO conversation_messages VALUES(1,1,'user',$1,'group','ou_owner','om_synthetic')`, [identity.runId])
+    await pool.query(`INSERT INTO agent_sessions(id,user_id,source,bot_id,chat_type,chat_id,active_run_id) VALUES(1,$1,'feishu',7,'group','oc_synthetic',$2)`, [identity.ownerId, identity.runId])
+    await pool.query(`INSERT INTO agent_messages VALUES(1,1,'user',$1,'group','ou_owner','om_synthetic')`, [identity.runId])
     await pool.query(`INSERT INTO gugu_im_inbound_receipts VALUES($1,'feishu','7','group',$2,$2,$2,1,1,'dispatched',$3,$4)`,
       [identity.ownerId, 'a'.repeat(64), identity.runId, createImInboundEnvelope(secretKey).seal(binding, payload)])
     const lease: AgentDispatchLease = { identity, token: 'synthetic-lease', fence: 1, mode: 'start', cancelRequested: false,
       input: { v: 3, source: 'im', userMessageId: 1, accessVersion: 'b'.repeat(64), locale: null, origin: null,
         im: { platform: 'feishu', botId: '7', chatType: 'group', chatId: 'oc_synthetic', platformUserId: 'ou_owner' } } }
     await withPostgresTransaction(pool, async client => {
-      await client.query('SELECT 1 FROM conversation_sessions WHERE id=1 FOR UPDATE')
+      await client.query('SELECT 1 FROM agent_sessions WHERE id=1 FOR UPDATE')
       await enqueueAgentRunLocked(client, secretKey, identity, lease.input, 3600)
       await client.query(`UPDATE agent_run_dispatch SET token='synthetic-lease',fence=1,lease_expires_at=clock_timestamp()+interval '1 hour'`)
     })
@@ -138,11 +138,11 @@ test('真实PG/平台client：reaction正式注册/执行/恢复、防重放与�
     assert.equal(await f.port.react({ ...f.call(), identity: { ...f.identity, runId: 'foreign-run' } }), 'unknown')
     for (const [bad, restore] of [
       ['UPDATE agent_run_dispatch SET fence=2', 'UPDATE agent_run_dispatch SET fence=1'],
-      ["UPDATE conversation_sessions SET chat_id='oc_other'", "UPDATE conversation_sessions SET chat_id='oc_synthetic'"],
-      ['UPDATE conversation_sessions SET bot_id=8', 'UPDATE conversation_sessions SET bot_id=7'],
+      ["UPDATE agent_sessions SET chat_id='oc_other'", "UPDATE agent_sessions SET chat_id='oc_synthetic'"],
+      ['UPDATE agent_sessions SET bot_id=8', 'UPDATE agent_sessions SET bot_id=7'],
       ["UPDATE gugu_im_inbound_receipts SET state='passive',run_id=NULL", "UPDATE gugu_im_inbound_receipts SET state='dispatched',run_id='synthetic-react-run'"],
       ['UPDATE agent_run_dispatch SET cancel_requested=true', 'UPDATE agent_run_dispatch SET cancel_requested=false'],
-      ["UPDATE conversation_messages SET platform_user_id='ou_other'", "UPDATE conversation_messages SET platform_user_id='ou_owner'"],
+      ["UPDATE agent_messages SET platform_user_id='ou_other'", "UPDATE agent_messages SET platform_user_id='ou_owner'"],
     ]) {
       await f.pool.query(bad!); assert.equal(await f.port.react(f.call()), 'rejected'); await f.pool.query(restore!)
     }
@@ -168,11 +168,11 @@ test('真实PG/平台client：reaction正式注册/执行/恢复、防重放与�
     assert.equal(lease.input.v, 3)
     if (lease.input.v !== 3) throw new Error('fixture必须是真实IM v3')
     lease.input.im.chatType = 'c2c'; lease.input.im.chatId = null
-    await f.pool.query(`UPDATE conversation_sessions SET source='web',bot_id=NULL,chat_type=NULL,chat_id=NULL;
-      UPDATE conversation_messages SET chat_type='c2c'; DELETE FROM agent_run_dispatch`)
+    await f.pool.query(`UPDATE agent_sessions SET source='web',bot_id=NULL,chat_type=NULL,chat_id=NULL;
+      UPDATE agent_messages SET chat_type='c2c'; DELETE FROM agent_run_dispatch`)
     await f.pool.query(`UPDATE gugu_im_inbound_receipts SET chat_type='c2c',sealed_payload=$1`, [createImInboundEnvelope(f.options.secretKey).seal(f.binding, payload)])
     await withPostgresTransaction(f.pool, async client => {
-      await client.query('SELECT 1 FROM conversation_sessions WHERE id=1 FOR UPDATE')
+      await client.query('SELECT 1 FROM agent_sessions WHERE id=1 FOR UPDATE')
       await enqueueAgentRunLocked(client, f.options.secretKey, f.identity, lease.input, 3600)
       await client.query(`UPDATE agent_run_dispatch SET token='synthetic-lease',fence=1,lease_expires_at=clock_timestamp()+interval '1 hour'`)
     })
@@ -180,14 +180,14 @@ test('真实PG/平台client：reaction正式注册/执行/恢复、防重放与�
     const actor = snapshot.actor(imActorInputFromPayload(f.binding, payload))
     const port = createPostgresImReaction({ ...f.options, lease, actor, bot: snapshot.bot })
     assert.equal(await port.react(f.call()), 'accepted')
-    await f.pool.query(`UPDATE conversation_messages SET platform_user_id='ou_other'`)
+    await f.pool.query(`UPDATE agent_messages SET platform_user_id='ou_other'`)
     assert.equal(await port.react(f.call('other-speaker')), 'rejected')
     assert.equal(f.state.sends, 1)
   }))
   await t.test('真实persistBatch全量收据证明：同发言人批次只回应最后锚点，缺任一成员不继续回应', () => fixture(async f => {
-    await f.pool.query(`ALTER TABLE conversation_sessions ADD platform_user_id text,ADD updated_at timestamptz DEFAULT clock_timestamp(),ADD last_message_seq bigint DEFAULT 1;
+    await f.pool.query(`ALTER TABLE agent_sessions ADD platform_user_id text,ADD updated_at timestamptz DEFAULT clock_timestamp(),ADD last_message_seq bigint DEFAULT 1;
       CREATE SEQUENCE synthetic_message_ids START 2;
-      ALTER TABLE conversation_messages ALTER id SET DEFAULT nextval('synthetic_message_ids'),ADD conversation_seq bigint DEFAULT 1,
+      ALTER TABLE agent_messages ALTER id SET DEFAULT nextval('synthetic_message_ids'),ADD message_seq bigint DEFAULT 1,
         ADD content text DEFAULT '',ADD client_message_id text,ADD files jsonb,ADD quoted_text text,ADD platform_user_name text,ADD platform_bot_user_id text,
         ADD im_reply_to_message_id text,ADD im_reply_target_sender_id text,ADD im_reply_target_is_bot boolean,ADD im_sender_is_bot boolean,
         ADD im_event_received_ms bigint,ADD im_platform_sent_ms bigint,ADD created_at timestamptz DEFAULT clock_timestamp(),ADD sent_at timestamptz;
@@ -211,7 +211,7 @@ test('真实PG/平台client：reaction正式注册/执行/恢复、防重放与�
       },
     })
     assert.equal(result.segments.length, 1); assert.equal(result.segments[0]!.anchors.length, 2); assert.ok(lease)
-    await f.pool.query('UPDATE conversation_sessions SET active_run_id=$1', [secondIdentity.runId])
+    await f.pool.query('UPDATE agent_sessions SET active_run_id=$1', [secondIdentity.runId])
     await f.pool.query(`UPDATE agent_run_dispatch SET token='synthetic-lease',fence=1,lease_expires_at=clock_timestamp()+interval '1 hour'`)
     const route = await store.readRoute(secondIdentity), input = imActorInputFromPayload(route.binding, route.payload)
     const snapshot = await f.options.access.snapshot(input), actor = snapshot.actor(input)

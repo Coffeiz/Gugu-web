@@ -17,7 +17,7 @@ test('历史文件技能引用通过当前用户目录恢复，不能读取其�
     const pool = { async query() { return { rows: [{ id: '9', references_json: [{ type: 'skill', id: 'example', label: '示例' }] }] } } } as unknown as Pick<Pool, 'query'>
     const base: HistoryReaderPort = { async read() { throw new Error('不应读取') } }
     const history = withAgentHistoryReferences(pool, base, root)
-    const row = { ownerId: owner, sessionId: '1', id: '9', conversationSeq: 1, role: 'user' as const, content: '问题' }
+    const row = { ownerId: owner, sessionId: '1', id: '9', messageSeq: 1, role: 'user' as const, content: '问题' }
     const result = await history.hydrateReferences!({ ownerId: owner, sessionId: '1' }, [row])
     const content = JSON.stringify(result[0]?.contentJson)
     assert.match(content, /示例技能/u)

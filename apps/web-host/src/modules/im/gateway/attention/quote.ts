@@ -37,8 +37,8 @@ export async function assertImQuotedVoiceSource(options:{pool:Pick<Pool,'query'>
   const rows=(await options.pool.query(`SELECT a.attach_id,a.storage_key,a.ext,a.mime,a.kind,a.size,a.duration,a.extra,
     m.id,m.run_id AS message_run_id,m.platform_user_id,m.im_platform_message_id,m.content,m.quoted_text,
     r.scope_hash,r.event_hash,r.fingerprint,r.sealed_payload,r.state,r.run_id
-    FROM chat_attachments a JOIN conversation_messages m ON m.id=a.message_id
-    JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
+    FROM chat_attachments a JOIN agent_messages m ON m.id=a.message_id
+    JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
     JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=s.id AND r.message_id=m.id
     WHERE a.user_id=$1 AND a.platform=$2 AND a.state='attached' AND a.extra->>'im_ingress_scope'=$3
       AND a.extra->>'im_ingress_source'=$4 AND a.storage_key=$5
@@ -84,17 +84,17 @@ export function createImQuotedVoiceProof(options:{pool:Pick<Pool,'query'>;secret
      ||old.scope.ownerId!==proof.scope.ownerId||old.scope.platform!==proof.scope.platform||old.scope.botId!==proof.scope.botId
      ||old.scope.chatType!==proof.scope.chatType||old.scope.chatId!==proof.scope.chatId
      ||proof.scope.chatType==='c2c'&&old.scope.platformUserId!==proof.scope.platformUserId||!old.messageIds.includes(input.messageId))throw invalid()
-    const rows=(await options.pool.query<{id:string;conversation_seq:string;run_id:string;receipt_run_id:string;state:string}>(`SELECT m.id::text,m.conversation_seq::text,m.run_id,r.run_id AS receipt_run_id,r.state
-      FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=$1
+    const rows=(await options.pool.query<{id:string;message_seq:string;run_id:string;receipt_run_id:string;state:string}>(`SELECT m.id::text,m.message_seq::text,m.run_id,r.run_id AS receipt_run_id,r.state
+      FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=$1
       JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=s.id AND r.message_id=m.id
       WHERE s.id=$2 AND m.id=ANY($3::integer[]) AND m.role='user' AND r.platform=$4 AND r.bot_id=$5 AND r.chat_type=$6`,
      [proof.identity.ownerId,proof.identity.sessionId,[...proof.messageIds,input.messageId],proof.scope.platform,proof.scope.botId,proof.scope.chatType])).rows
     const target=rows.find(row=>row.id===input.messageId),current=proof.messageIds.map(id=>rows.find(row=>row.id===id))
     if(rows.length!==proof.messageIds.length+1||!target||target.run_id!==old.identity.runId||target.receipt_run_id!==old.identity.runId||target.state!=='dispatched'
-     ||!/^[1-9]\d*$/.test(target.conversation_seq)||current.some(row=>!row||row.run_id!==proof.identity.runId||row.receipt_run_id!==proof.identity.runId
-       ||row.state!=='dispatched'||!/^[1-9]\d*$/.test(row.conversation_seq)||BigInt(target.conversation_seq)>=BigInt(row.conversation_seq)))throw invalid()
-    const oldAnchors=(await options.pool.query<{id:string}>(`SELECT m.id::text FROM conversation_messages m
-      JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=$1
+     ||!/^[1-9]\d*$/.test(target.message_seq)||current.some(row=>!row||row.run_id!==proof.identity.runId||row.receipt_run_id!==proof.identity.runId
+       ||row.state!=='dispatched'||!/^[1-9]\d*$/.test(row.message_seq)||BigInt(target.message_seq)>=BigInt(row.message_seq)))throw invalid()
+    const oldAnchors=(await options.pool.query<{id:string}>(`SELECT m.id::text FROM agent_messages m
+      JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=$1
       JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=s.id AND r.message_id=m.id
       WHERE s.id=$2 AND m.run_id=$3 AND r.run_id=$3 AND m.role='user' AND r.state='dispatched'
         AND r.platform=$4 AND r.bot_id=$5 AND r.chat_type=$6`,
@@ -107,8 +107,8 @@ export function createImQuotedVoiceProof(options:{pool:Pick<Pool,'query'>;secret
    }
    const facts=Array.isArray(proof.payload._batch_messages)?proof.payload._batch_messages:[proof.payload],payload=facts[index]
    if(index<0||!object(payload)||!attachmentIds(payload).includes(input.attachId))throw invalid()
-   const rows=(await options.pool.query(`SELECT a.* FROM chat_attachments a JOIN conversation_messages m ON m.id=a.message_id
-     JOIN conversation_sessions s ON s.id=m.session_id WHERE a.user_id=$1 AND s.user_id=$1 AND s.id=$2
+   const rows=(await options.pool.query(`SELECT a.* FROM chat_attachments a JOIN agent_messages m ON m.id=a.message_id
+     JOIN agent_sessions s ON s.id=m.session_id WHERE a.user_id=$1 AND s.user_id=$1 AND s.id=$2
        AND m.id=$3 AND m.run_id=$4 AND a.attach_id=$5 AND a.state='attached' AND a.platform=$6`,
     [proof.identity.ownerId,proof.identity.sessionId,input.messageId,proof.identity.runId,input.attachId,proof.scope.platform])).rows
    if(rows.length!==1)throw invalid()

@@ -69,7 +69,7 @@ export async function loadGroupMentionNames(input: LoadGroupMentionNamesInput): 
     const unresolved = [...candidateIds].filter(id => !names.has(id))
     if (unresolved.length) {
       const known = await pool.query<{ id: string }>(`SELECT DISTINCT m.platform_bot_user_id AS id
-        FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+        FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
         WHERE s.id=$1 AND s.user_id=$2 AND s.source='qq' AND s.chat_type='group'
           AND m.platform_bot_user_id=ANY($3::text[])`, [sessionId, ownerId, unresolved])
       for (const { id } of known.rows) names.set(id, '咕咕')

@@ -527,11 +527,11 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
       await expect(failing.prepare(ownerId, input)).rejects.toThrow('合成绑定失败')
       const admission = createSqliteAgentAdmission(runtime.db)
       expect(await admission.active(ownerId, session.id)).toEqual({ identity: null, executionState: 'idle' })
-      expect((await sql`SELECT id FROM conversation_messages WHERE session_id=${session.id}`.execute(runtime.db)).rows).toEqual([])
+      expect((await sql`SELECT id FROM agent_messages WHERE session_id=${session.id}`.execute(runtime.db)).rows).toEqual([])
       expect((await sql`SELECT client_id FROM agent_chat_receipts WHERE session_id=${session.id}`.execute(runtime.db)).rows).toEqual([])
       await expect(admission.prepare(randomUUID(), input)).rejects.toMatchObject({ code: 'not_found' })
 
-      await sql`UPDATE conversation_sessions SET session_context=${JSON.stringify({
+      await sql`UPDATE agent_sessions SET session_context=${JSON.stringify({
         goal_text: '合成目标', goal_mode: true, goal_status: 'active',
       })} WHERE id=${session.id}`.execute(runtime.db)
       const source = createSqliteAgentSessionSource(runtime.db)
@@ -594,7 +594,7 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
               lease, events: [], history: null, interactionReceipt: null,
             })).rejects.toThrow('会话快照已变化')
             expect(await source.readSnapshot(identity)).toEqual(snapshot)
-            await sql`UPDATE conversation_sessions SET session_context=${JSON.stringify({ goal_mode: false })}
+            await sql`UPDATE agent_sessions SET session_context=${JSON.stringify({ goal_mode: false })}
               WHERE id=${session.id}`.execute(runtime.db)
             await store.commit({
               identity, expectedVersion: 0, checkpoint: { ...checkpoint, version: 1, sequence: 2, status: 'completed', context, files: [], displayTimeline: [] },
@@ -621,7 +621,7 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
       expect(resumed && await collect(resumed)).toEqual(first.slice(1))
       expect(await service.resume(randomUUID(), session.id, undefined, runId)).toBeNull()
       const rows = await sql<{ content: string; history_anchor_seq: number | null }>`
-        SELECT content,history_anchor_seq FROM conversation_messages WHERE session_id=${session.id} ORDER BY conversation_seq`.execute(runtime.db)
+        SELECT content,history_anchor_seq FROM agent_messages WHERE session_id=${session.id} ORDER BY message_seq`.execute(runtime.db)
       expect(rows.rows).toEqual([
         { content: '合成问题', history_anchor_seq: null },
         { content: '合成召回', history_anchor_seq: 1 },
@@ -854,7 +854,7 @@ it('独占重启结算遗留运行，保留事件并允许会话再次发送', a
       const { identity } = accepted
       const early = await admission.prepare(ownerId, { ...input, session_id: queued.id })
       const owner = ownerId.replaceAll('-', '')
-      await sql`UPDATE conversation_sessions SET execution_state='baseline_updating',baseline_message_hash='已保存摘要指纹'
+      await sql`UPDATE agent_sessions SET execution_state='baseline_updating',baseline_message_hash='已保存摘要指纹'
         WHERE user_id=${owner} AND id=${compacting.id}`.execute(runtime.db)
       for (const job of [accepted, early]) {
         const isExhausted = job.identity.runId === early.identity.runId
@@ -929,7 +929,7 @@ it('独占重启结算遗留运行，保留事件并允许会话再次发送', a
         ])
         const state = createSqliteAgentRunCoordination(runtime.db, store).readState
         expect(await state(early.identity)).toMatchObject({ status: 'startup_failed' })
-        const compacted = await sql`SELECT execution_state,baseline_message_hash FROM conversation_sessions
+        const compacted = await sql`SELECT execution_state,baseline_message_hash FROM agent_sessions
           WHERE user_id=${owner} AND id=${compacting.id}`.execute(runtime.db)
         expect(compacted.rows).toEqual([{ execution_state: 'idle', baseline_message_hash: '已保存摘要指纹' }])
         await expect(admission.prepare(ownerId, { ...input, session_id: compacting.id })).resolves.toHaveProperty('userMessageId')
@@ -1059,10 +1059,10 @@ it.each([
       const db = runtime.db
       const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
       const at = '2026-01-01 00:00:00'
-      await sql`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,run_id,round_id,created_at)
+      await sql`INSERT INTO agent_messages(session_id,message_seq,role,content,run_id,round_id,created_at)
         VALUES(${session.id},1,'user','旧历史','older','round-1',${at}),
           (${session.id},2,'assistant','保留的上一轮','previous','round-12',${at})`.execute(db)
-      await sql`UPDATE conversation_sessions SET last_message_seq=2 WHERE id=${session.id}`.execute(db)
+      await sql`UPDATE agent_sessions SET last_message_seq=2 WHERE id=${session.id}`.execute(db)
       const { identity } = await createSqliteAgentAdmission(db).prepare(ownerId, {
         session_id: session.id, message: '当前问题', client_message_id: 'synthetic-compaction',
       })
@@ -1100,7 +1100,7 @@ it.each([
           history: { outcome: status === 'completed' ? 'success' : 'interruption', context, text: '当前回答' },
         })
         expect(await store.readEventsAfter(identity, 0)).toEqual([final])
-        expect((await sql`SELECT execution_state, active_run_id FROM conversation_sessions WHERE id=${session.id}`.execute(db)).rows)
+        expect((await sql`SELECT execution_state, active_run_id FROM agent_sessions WHERE id=${session.id}`.execute(db)).rows)
           .toEqual([{ execution_state: 'idle', active_run_id: null }])
       } finally { await leases.release(identity, lease) }
       const next = await source.historyReader.read({ ownerId: identity.ownerId, sessionId: identity.sessionId })
@@ -1108,7 +1108,7 @@ it.each([
       const restored = selectSessionHistory(identity, next.rows, next.baselineSeq).rows
       expect(restored[0]).toMatchObject({ role: 'summary', coversUntilSeq: 1 })
       expect(restored[0]!.content).toContain(exactCoverage ? inlineSummary : '旧历史')
-      const original = await sql`SELECT content FROM conversation_messages WHERE session_id=${session.id} AND conversation_seq=1`.execute(db)
+      const original = await sql`SELECT content FROM agent_messages WHERE session_id=${session.id} AND message_seq=1`.execute(db)
       expect(original.rows).toEqual([{ content: '旧历史' }])
       expect(restored[0]!.content).not.toMatch(/本轮临时摘要|保留的上一轮|当前问题/)
       const reply = status === 'cancelled' ? '当前回答\n\n[本轮已中止，以上内容未完成]' : '当前回答'
@@ -1138,7 +1138,7 @@ it('桌面只引用文件技能时仍可准入并冻结可信引用信息', asyn
       const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '测试会话'))
       const admission = createSqliteAgentAdmission(runtime.db, { skillDataRoot: directory })
       await admission.prepare(ownerId, { session_id: session.id, message: '', references: [{ type: 'skill', id: 'demo', label: '伪造' }] })
-      const { rows: [row] } = await sql<{ content_json: string }>`SELECT content_json FROM conversation_messages WHERE session_id=${session.id}`.execute(runtime.db)
+      const { rows: [row] } = await sql<{ content_json: string }>`SELECT content_json FROM agent_messages WHERE session_id=${session.id}`.execute(runtime.db)
       expect(row).toBeDefined()
       expect(row!.content_json).toContain('文件技能')
       expect(row!.content_json).not.toContain('秘密正文')

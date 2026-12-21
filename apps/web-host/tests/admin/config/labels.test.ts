@@ -16,7 +16,7 @@ test('Admin 状态标签目录需要管理员认证并返回特殊状态和工�
     },
     read: () => ({
       special: [{ key: '_thinking', default: '', custom: '想一想', label: '想一想' }],
-      tools: [{ key: 'search_conversations', default: '搜索对话', custom: '', label: '搜索对话' }],
+      tools: [{ key: 'session_search', default: '搜索对话', custom: '', label: '搜索对话' }],
     }),
     update: async overrides => ({ ok: true, count: Object.keys(overrides).length }),
   })
@@ -24,7 +24,7 @@ test('Admin 状态标签目录需要管理员认证并返回特殊状态和工�
     assert.equal((await app.inject({ url: '/api/v1/admin/agent/state-labels' })).statusCode, 401)
     const response = await app.inject({ url: '/api/v1/admin/agent/state-labels', headers: { authorization: 'admin' } })
     assert.equal(response.statusCode, 200)
-    assert.equal(response.json().tools[0].key, 'search_conversations')
+    assert.equal(response.json().tools[0].key, 'session_search')
   } finally { await app.close() }
 })
 

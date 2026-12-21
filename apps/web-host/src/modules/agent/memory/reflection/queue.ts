@@ -180,8 +180,8 @@ export function createWebAgentReflectionFinalizer(options: {
     if (!anchor?.persistedMessageId) return
     try {
       const result = await options.pool.query<{ content: string }>(
-        `SELECT m.content FROM conversation_messages m
-         JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=$1
+        `SELECT m.content FROM agent_messages m
+         JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=$1
          WHERE s.id=$2 AND m.id=$3 AND m.role='user' AND m.run_id=$4`,
         [identity.ownerId, identity.sessionId, anchor.persistedMessageId, identity.runId],
       )

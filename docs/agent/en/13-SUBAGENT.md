@@ -19,7 +19,7 @@ flowchart TB
 
 Use [cross-session tools](05-TOOLS-AND-SKILLS.md#cross-session-tools) to hand text to an existing ordinary conversation. Delegate independent research with `agent_message` and action `spawn`. Reuse a report or send a follow-up to the same child for related work.
 
-A child belongs to one owner and parent session. Its eight-character lowercase hexadecimal `childId` identifies the conversation within that scope. Each execution has a separate Run ID. The mapping in `agent_subagent_conversations` points to the current execution. A child ID cannot replace a session ID in `session_read` or `session_send`.
+A child belongs to one owner and parent session. Its eight-character lowercase hexadecimal `childId` identifies the conversation within that scope. Each execution has a separate Run ID. The mapping in `agent_subagent_bindings` points to the current execution. A child ID cannot replace a session ID in `session_read` or `session_send`.
 
 ## Permissions and isolation
 

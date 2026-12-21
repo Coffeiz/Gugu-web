@@ -50,7 +50,7 @@ describe('共享 Agent 自动 RAG 上下文构建器', () => {
 
     const contentHash = createHash('sha256').update(content.trim()).digest('hex')
     const excluded = await build({ ...input, history: [{
-      ...identity, id: 'history-1', conversationSeq: 1, role: 'user', content: [],
+      ...identity, id: 'history-1', messageSeq: 1, role: 'user', content: [],
       contentJson: [{ type: 'knowledge-context', content_hashes: [contentHash] }],
     }] })
     expect(excluded.injected).toBe(false)
@@ -141,7 +141,7 @@ describe('共享 Agent 自动 RAG 上下文构建器', () => {
     const { runtime, ownerId } = await openSqliteRuntime(path)
     cleanups.push(async () => { await runtime.close(); await rm(directory, { recursive: true, force: true }) })
     const owner = ownerId.replaceAll('-', ''), timestamp = '2026-11-20 00:00:00.000000'
-    await sql`INSERT INTO conversation_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
+    await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
       VALUES (1,${owner},'Desktop chat',0,'','desktop',1,${timestamp},${timestamp})`.execute(runtime.db)
     await sql`INSERT INTO desktop_agent_memory(user_id,target,body)
       VALUES (${owner},'profile',${JSON.stringify([{ text: 'The desktop owner prefers concise project status updates.' }])})`.execute(runtime.db)

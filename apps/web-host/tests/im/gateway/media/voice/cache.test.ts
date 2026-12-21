@@ -25,8 +25,8 @@ test('真实隔离PG：attention ASR原子收据/未知不重发/同事务Run绑
   try{
     await admin.query(`CREATE SCHEMA "${schema}"`);pool=new Pool({connectionString:pgUrl,options:`-c search_path=${schema} -c lock_timeout=2000`,max:8})
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text,content_json jsonb);
+      CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
+      CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,run_id text,role text,chat_type text,platform_user_id text,message_seq integer,im_platform_message_id text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id varchar(128),chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb);
       CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,state text,platform text,extra jsonb)`)
     await pool.query(imGatewaySql.voiceCache)
@@ -36,8 +36,8 @@ test('真实隔离PG：attention ASR原子收据/未知不重发/同事务Run绑
     const eventHash=imConversationDigest(c.secretKey,[scopeHash,payload.platform_user_id,payload.message_id])
     const fingerprint=imConversationFingerprint(c.secretKey,scopeHash,payload,['voice-a'])
     const sealed=createImInboundEnvelope(c.secretKey).seal({ownerId:owner,platform:c.scope.platform,botId:c.scope.botId},payload)
-    await db.query("INSERT INTO conversation_sessions VALUES(91,$1,'web',NULL,NULL,NULL)",[owner])
-    await db.query("INSERT INTO conversation_messages VALUES(11,91,NULL,'user','c2c','202',3,'31')")
+    await db.query("INSERT INTO agent_sessions VALUES(91,$1,'web',NULL,NULL,NULL)",[owner])
+    await db.query("INSERT INTO agent_messages VALUES(11,91,NULL,'user','c2c','202',3,'31')")
     await db.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,91,11,NULL,'started','telegram','91','c2c',$2,$3,$4,$5)",[owner,scopeHash,eventHash,fingerprint,sealed])
     await db.query("INSERT INTO chat_attachments VALUES('voice-a',$1,11,'attached','telegram',$2)",[owner,JSON.stringify({im_ingress_scope:imAttachmentScopeKey(c.scope)})])
     let authorized=true,version='a'.repeat(64),calls=0,answer:string|null='合成语音正文',request:(source:ImAttentionVoiceSource)=>Promise<string|null>=async()=>answer
@@ -50,7 +50,7 @@ test('真实隔离PG：attention ASR原子收据/未知不重发/同事务Run绑
       input:{bytes:new Uint8Array([1,2,3]),mime:'audio/wav',ext:'wav',duration:1,attachId:'voice-a'},mayRequest:true,async assertCurrent(signal){signal.throwIfAborted();if(!authorized)throw Error('synthetic-private-revocation')}}
     const proof:ImVoiceRunProof={...c,payload,messageIds:['11'],authorize:async()=>authorized}
     const reset=async()=>{await db.query('DELETE FROM gugu_im_voice_run_bindings');await db.query('DELETE FROM gugu_im_voice_cache');calls=0;authorized=true;version='a'.repeat(64);answer='合成语音正文';request=async()=>answer}
-    const dispatch=async()=>{await db.query('UPDATE conversation_messages SET run_id=$1',[c.identity.runId]);await db.query("UPDATE gugu_im_inbound_receipts SET run_id=$1,state='dispatched'",[c.identity.runId])}
+    const dispatch=async()=>{await db.query('UPDATE agent_messages SET run_id=$1',[c.identity.runId]);await db.query("UPDATE gugu_im_inbound_receipts SET run_id=$1,state='dispatched'",[c.identity.runId])}
     const bind=async(p=proof)=>{const client=await db.connect();try{await client.query('BEGIN');await cache.bindRunLocked(client,p);await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}}
     await t.test('首次真实请求前requesting已提交，重放/重启复用密文结果，DB不含正文或原生消息ID',async()=>{
       request=async()=>{const state=(await db.query('SELECT state FROM gugu_im_voice_cache')).rows[0].state;assert.equal(state,'requesting');return answer}
@@ -88,10 +88,10 @@ test('真实隔离PG：attention ASR原子收据/未知不重发/同事务Run绑
         const dispatcher=await db.connect(),reader=await db.connect()
         let reading:Promise<unknown>|undefined
         try{
-          await dispatcher.query('BEGIN');await dispatcher.query('SELECT id FROM conversation_messages WHERE id=11 FOR UPDATE')
+          await dispatcher.query('BEGIN');await dispatcher.query('SELECT id FROM agent_messages WHERE id=11 FOR UPDATE')
           await reader.query('BEGIN')
           // 来源读取在独立连接等待原消息；派发事务必须能继续取缓存锁并提交。
-          reading=reader.query('SELECT id FROM conversation_messages WHERE id=11 FOR SHARE')
+          reading=reader.query('SELECT id FROM agent_messages WHERE id=11 FOR SHARE')
           await dispatcher.query('SELECT source_key FROM gugu_im_voice_cache FOR UPDATE')
           await dispatcher.query('COMMIT');await reading;await reader.query('COMMIT')
         }finally{

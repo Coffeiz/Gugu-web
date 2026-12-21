@@ -20,10 +20,10 @@ function setup() {
     network_profile TEXT NOT NULL,last_sequence INTEGER NOT NULL,output_chars INTEGER NOT NULL,
     pty_pid INTEGER,pty_sandbox_id TEXT,pty_cols INTEGER,pty_rows INTEGER,
     created_at TEXT NOT NULL,updated_at TEXT NOT NULL,closed_at TEXT
-  ); CREATE TABLE conversation_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
+  ); CREATE TABLE agent_sessions(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL);
   CREATE TABLE terminal_events(id INTEGER PRIMARY KEY AUTOINCREMENT,terminal_id TEXT,run_id TEXT,sequence INTEGER,
     event_type TEXT,source TEXT,command TEXT,stdout TEXT,stderr TEXT,exit_code INTEGER,occurred_at TEXT);
-  INSERT INTO conversation_sessions VALUES(71,'${owner}');
+  INSERT INTO agent_sessions VALUES(71,'${owner}');
   INSERT INTO terminal_sessions VALUES
     ('term-reset','${owner}',71,41,'run-1','重置终端','user','interactive-pty','running','sandbox','none',4,27,321,'term-reset:321',120,32,'2026-11-01T00:00:00+00:00','2026-11-02T00:00:00+00:00',NULL),
     ('term-stop','${owner}',71,NULL,'run-2','停止终端','user','interactive-pty','running','sandbox','none',2,9,322,'term-stop:322',100,24,'2026-11-01T00:00:00+00:00','2026-11-02T00:00:00+00:00',NULL);

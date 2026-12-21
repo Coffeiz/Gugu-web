@@ -51,7 +51,7 @@ export function createSqliteAgentRunCoordination(
     async request(identity) {
       const { owner, session, run } = sqliteAgentRunScope(identity)
       await sql`INSERT INTO agent_run_controls(user_id,session_id,run_id,cancel_requested)
-        SELECT user_id,id,${run},1 FROM conversation_sessions WHERE id=${session} AND user_id=${owner}
+        SELECT user_id,id,${run},1 FROM agent_sessions WHERE id=${session} AND user_id=${owner}
         ON CONFLICT(user_id,session_id,run_id) DO UPDATE SET cancel_requested=1`.execute(db)
     },
     notify: cancellationSignals.notify,
@@ -66,14 +66,14 @@ export function createSqliteAgentRunCoordination(
       const { owner, session, run } = sqliteAgentRunScope(identity)
       await db.transaction().execute(async tx => {
         const { rows } = await sql`INSERT INTO agent_run_controls(user_id,session_id,run_id,startup_failed)
-          SELECT user_id,id,${run},1 FROM conversation_sessions WHERE id=${session} AND user_id=${owner}
+          SELECT user_id,id,${run},1 FROM agent_sessions WHERE id=${session} AND user_id=${owner}
             AND NOT EXISTS(SELECT 1 FROM agent_run_checkpoints WHERE user_id=${owner} AND session_id=${session} AND run_id=${run})
             AND NOT EXISTS(SELECT 1 FROM agent_run_leases WHERE user_id=${owner} AND session_id=${session}
               AND expires_at_ms > ${Date.now()})
           ON CONFLICT(user_id,session_id,run_id) DO UPDATE SET startup_failed=1
           RETURNING run_id`.execute(tx)
         if (rows.length)
-          await sql`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle'
+          await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'
             WHERE id=${session} AND user_id=${owner} AND active_run_id=${run}`.execute(tx)
       })
     },

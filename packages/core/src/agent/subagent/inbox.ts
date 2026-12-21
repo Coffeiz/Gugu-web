@@ -76,7 +76,7 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
         if (replayOnly) return null
         const relation = 'childId' in target
           ? sql`d.parent_session_id=${sender.sessionId} AND EXISTS (
-            SELECT 1 FROM agent_subagent_conversations c
+            SELECT 1 FROM agent_subagent_bindings c
             WHERE c.owner_id=d.owner_id AND c.parent_session_id=d.parent_session_id
               AND c.child_id=${target.childId} AND c.current_run_id=d.child_run_id
               AND c.child_session_id=s.child_session_id

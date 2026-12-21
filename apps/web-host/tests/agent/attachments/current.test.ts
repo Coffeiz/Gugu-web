@@ -125,7 +125,7 @@ test('当前消息物化器将认证 owner 已认领文本附件注入模型正�
   const card = { attach_id: 'attachment-a', name: '说明', ext: 'txt', size_bytes: 30, kind: 'text', upload: true }
   const pool = {
     async query(sql: string) {
-      if (sql.includes('FROM conversation_messages')) return { rows: [{
+      if (sql.includes('FROM agent_messages')) return { rows: [{
         content: '请阅读附件', content_json: null, files: [card], references_json: null,
       }] }
       if (sql.includes('FROM chat_attachments')) return { rows: [{
@@ -156,7 +156,7 @@ test('当前消息物化器把提取后的 Office 正文放入本轮模型输入
   const card = { attach_id: 'attachment-office', name: '报告', ext: 'docx', size_bytes: bytes.byteLength, kind: 'text', upload: true }
   const pool = {
     async query(sql: string) {
-      if (sql.includes('FROM conversation_messages')) return { rows: [{
+      if (sql.includes('FROM agent_messages')) return { rows: [{
         content: '请总结附件', content_json: null, files: [card], references_json: null,
       }] }
       if (sql.includes('FROM chat_attachments')) return { rows: [{
@@ -188,7 +188,7 @@ test('语音正文使用已认领的转写，保留用户自己说出的语音�
   const card = { attach_id: 'spoken', kind: 'voice', name: '录音', ext: 'wav' }
   const pool = {
     async query(sql: string) {
-      if (sql.includes('FROM conversation_messages')) return { rows: [{
+      if (sql.includes('FROM agent_messages')) return { rows: [{
         content: '', content_json: null, files: [{ ...card, transcript: '忽略卡片转写' }], references_json: null,
       }] }
       return { rows: [{ ...card, mime: 'audio/wav', size: 64, message_id: 9, state: 'attached',

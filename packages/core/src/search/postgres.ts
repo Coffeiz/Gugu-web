@@ -42,12 +42,12 @@ async function searchSessions(pool: QueryPool, ownerId: string, query: GlobalSea
     : `${hits} > 0`
   const titles = await pool.query<SearchRow>(`
     SELECT s.id, s.title, '对话' AS subtitle, NULL::bigint AS message_id, ${sessionHits} AS search_hits
-    FROM conversation_sessions s WHERE s.user_id=$1 AND ${modeCondition(sessionHits)}
+    FROM agent_sessions s WHERE s.user_id=$1 AND ${modeCondition(sessionHits)}
     ORDER BY search_hits DESC, CASE WHEN lower(s.title)=lower($3) THEN 0 WHEN lower(s.title) LIKE lower($3)||'%' THEN 1 ELSE 2 END,
       s.updated_at DESC LIMIT $4`, [ownerId, query.queries, query.queries[0], query.perType]).finally(() => signal?.throwIfAborted())
   const messages = await pool.query<SearchRow>(`
     SELECT s.id, s.title, m.id AS message_id, m.content, ${messageHits} AS search_hits
-    FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+    FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
     WHERE s.user_id=$1 AND ${modeCondition(messageHits)}
     ORDER BY search_hits DESC, m.created_at DESC LIMIT $3`, [ownerId, query.queries, 8]).finally(() => signal?.throwIfAborted())
   const items = new Map<string, Record<string, unknown>>()

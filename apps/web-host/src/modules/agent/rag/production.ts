@@ -108,7 +108,7 @@ export function createWebAgentProductionToolRegistry(options: Omit<AgentToolRegi
 /**
  * 为同一条 Web Run 一次性装配自动 RAG 和按需 RAG 工具。
  * 两条路径共享 owner、dispatch lease、embedding 解析及配置身份，避免 Host
- * 将自动注入和 search_conversations/search_memory 接到不同授权快照。
+ * 将自动注入和 session_search/search_memory 接到不同授权快照。
  */
 export function createWebAgentProductionRagRunPorts(options: Omit<AgentToolRegistryOptions, 'sessionSearch' | 'memorySearch'> & {
   core: Pick<SqlDataRuntime, 'db' | 'backend'>
@@ -138,7 +138,6 @@ export function createWebAgentProductionRagRunPorts(options: Omit<AgentToolRegis
 export function createAuthorizedWebAgentProductionRagRunPorts(options: Omit<Parameters<typeof createWebAgentProductionRagRunPorts>[0], 'authorize' | 'preparation'> & {
   enabledPins?: boolean
   enabledUnpin?: boolean
-  enabledSessionHistoryRead?: boolean
   enabledSessions?: boolean
   enabledSessionSend?: boolean
   enabledTime?: boolean

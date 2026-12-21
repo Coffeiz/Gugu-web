@@ -108,11 +108,11 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
         enabled boolean NOT NULL DEFAULT TRUE, end_at timestamptz, schedule_kind varchar(16) NOT NULL DEFAULT 'cron',
         interval_minutes integer, updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
-      CREATE TABLE conversation_sessions (
+      CREATE TABLE agent_sessions (
         id bigserial PRIMARY KEY, user_id uuid NOT NULL, title varchar(300) NOT NULL,source text DEFAULT 'web',
         updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
-      CREATE TABLE conversation_messages (
+      CREATE TABLE agent_messages (
         id bigserial PRIMARY KEY, session_id bigint NOT NULL, role varchar(20) NOT NULL,
         content text NOT NULL DEFAULT '', content_json jsonb, created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
@@ -174,12 +174,12 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
     )
     const eventId = Number(eventResult.rows[0]?.id)
     const conversation = await pool.query<{ id: number | string }>(
-      'INSERT INTO conversation_sessions (user_id, title) VALUES ($1, $2) RETURNING id',
+      'INSERT INTO agent_sessions (user_id, title) VALUES ($1, $2) RETURNING id',
       [ownerId, '引用消息会话'],
     )
     const conversationId = Number(conversation.rows[0]?.id)
     const message = await pool.query<{ id: number | string }>(
-      `INSERT INTO conversation_messages (session_id, role, content, content_json)
+      `INSERT INTO agent_messages (session_id, role, content, content_json)
        VALUES ($1, 'assistant', '消息包含定位短语', NULL) RETURNING id`,
       [conversationId],
     )

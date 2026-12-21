@@ -301,7 +301,7 @@ export function createImProductionResources(options: ImProductionResourcesOption
           if(!await authorizeCurrent())throw unavailable()
           // 旧身份来自同会话真实消息/附件/收据；不能用当前actor拼出一个假的旧单条Run。
           const rows=(await options.pool.query(`SELECT r.run_id FROM chat_attachments a
-            JOIN conversation_messages m ON m.id=a.message_id JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
+            JOIN agent_messages m ON m.id=a.message_id JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
             JOIN gugu_im_inbound_receipts r ON r.user_id=s.user_id AND r.session_id=s.id AND r.message_id=m.id AND r.run_id=m.run_id
             WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3 AND a.attach_id=$4 AND a.state='attached' AND r.state='dispatched'
               AND r.platform=$5 AND r.bot_id=$6 AND r.chat_type=$7`,
