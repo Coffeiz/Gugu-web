@@ -33,7 +33,7 @@ export async function projectAgentRunEvent(event: RunEvent, ports: AgentRunEvent
   } else if (event.type === 'compaction') {
     events.push({ type: '_context_compaction', phase: payload.phase, reason: payload.reason, applied: payload.applied })
   } else if (event.type === 'retry') {
-    events.push({ type: 'retry', attempt: payload.attempt, max_retries: payload.maxRetries, next_retry_in: typeof payload.nextRetryMs === 'number' ? payload.nextRetryMs / 1000 : undefined })
+    events.push({ type: 'retry', ...(payload.errorCode === 'stream_recovery' ? { recovering: true } : {}), attempt: payload.attempt, max_retries: payload.maxRetries, next_retry_in: typeof payload.nextRetryMs === 'number' ? payload.nextRetryMs / 1000 : undefined })
   } else if (event.type === 'final') {
     if (Array.isArray(payload.sealedTools)) {
       for (const item of payload.sealedTools) events.push({ type: 'display_event', item })

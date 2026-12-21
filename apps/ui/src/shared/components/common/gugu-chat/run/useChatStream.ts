@@ -566,7 +566,7 @@ export function useChatStream(options: {
             if (live()) {
               options.setStatus({
                 kind: 'text',
-                label: i18n.global.t('chatUi.retrying', {
+                label: evt.recovering === true ? i18n.global.t('chatUi.streamRecovery') : i18n.global.t('chatUi.retrying', {
                   n: Number(evt.attempt) || 0,
                   max: Number(evt.max_retries) || 0,
                   seconds: Number(evt.next_retry_in) || 0,

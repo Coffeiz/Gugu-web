@@ -146,8 +146,12 @@ it.each([
   expect(value.sent).toHaveLength(requests)
   expect(value.sent.map(request => (request.body as Record<string, unknown> | undefined)?.stream === true)).toEqual(requests === 2 ? [true, false] : [true])
   expect(result.events.some(event => event.type === 'tool_call')).toBe(false)
+  const retry = write.mock.calls.map(([entry]) => entry).find(entry => entry.event === 'agent.provider.retry')
+  if (withTool) expect(retry).toBeUndefined()
+  else expect(retry?.attributes).toMatchObject({ errorCode: 'stream_recovery', hasText: true, hasToolDraft: false, recoveryAttempted: true })
   const logged = write.mock.calls.map(([entry]) => entry).find(entry => entry.event === 'agent.provider.error')
   if (status === 'failed') {
+    expect(logged?.attributes).toMatchObject({ hasText: true, hasToolDraft: withTool, recoveryAttempted: !withTool })
     expect(logged?.attributes).toMatchObject(withTool
       ? { upstreamType: 'api_error', providerErrorCode: 'upstream', outputStarted: true, retryable: false }
       : { protocolDetail: 'recovery_content_mismatch', outputStarted: true, retryable: false })

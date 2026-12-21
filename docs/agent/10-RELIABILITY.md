@@ -31,6 +31,16 @@ flowchart TD
 | 工具执行中断 | 检查点、调用 ID、持久回执和实际目标 | 只读查询按取消状态处理。写入结果未知时先核实，不能自动重复付款、发送或写入。 |
 | IM 未收到结果 | 入站回执、运行终态、出站游标与渠道响应 | 排查投递阶段，不能只因平台超时重跑业务。 |
 
+## Anthropic 响应流中断
+
+HTTP 200 只表明请求已被接收。流开始后遇到 `api_error` 或 HTTP 200 连接重置时，共享驱动按当前轮的输出决定能否以非流式请求恢复一次。
+
+- 没有显示正文时，丢弃未提交的思考和工具草稿，只交付恢复响应中的完整调用。
+- 已显示正文且没有工具草稿时，恢复内容只允许文本和思考块。正文必须以前文开头，界面只追加剩余部分。
+- 正文和工具草稿同时存在时停止。取消、前缀冲突或恢复请求失败时也不再自动重发。此前轮次已完成的工具不参与重放。
+
+用同一 Run、轮次的 `agent.provider.retry` 和 `agent.provider.error` 排查。`stream_recovery` 表示尝试恢复，`hasText`、`hasToolDraft`、`recoveryAttempted` 记录判断条件。日志不包含正文和参数。
+
 ## 取消与恢复
 
 [运行层](../../packages/core/src/agent/run/)的 `lifecycle.ts`、`cancellation.ts`、`dispatch-worker.ts`、`checkpoint-worker.ts`、`reconstruct.ts` 与 `finalization.ts` 分别管理运行推进、取消、派发、检查点、重建与收束。宿主实现数据库和平台操作。执行权丢失后，旧执行者不能继续提交结果。进程退出要停止接收新工作、处理尚在执行的任务并释放资源。

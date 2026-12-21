@@ -401,16 +401,20 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
       && error.options.stage === 'stream' && error.options.upstreamType === 'api_error'
     const textOnlyRecovery = Boolean(visible) && missingBlock && error.eventType === 'content_block_stop'
       && [...blocks.values()].every(({ block }) => block.type === 'text')
-    // 上游主动终止流时允许重新生成尚未发布的思考，已有工具草稿时保留原失败。
-    const serverErrorRecovery = serverStreamError && started && [...blocks.values()].every(({ block }) => block.type !== 'tool_use')
-    // 工具参数只在 complete 后提交。没有展示正文时，可丢弃本轮草稿并重新生成。
-    const networkRecovery = connectionReset && started
-      && (!visible || [...blocks.values()].every(({ block }) => block.type !== 'tool_use'))
-    const recoverVisible = Boolean(visible) && (textOnlyRecovery || serverErrorRecovery || networkRecovery)
-    if ((missingBlock && !visible && !partialOutput) || textOnlyRecovery || serverErrorRecovery || networkRecovery) {
+    // 仅 complete 交付工具。未展示正文时可整轮丢弃草稿，已展示正文则禁止改变工具计划。
+    const hasToolDraft = [...blocks.values()].some(({ block }) => block.type === 'tool_use')
+    const interrupted = serverStreamError || connectionReset
+    const streamRecovery = interrupted && started && (!visible || !hasToolDraft)
+    const recoveryAttempted = (missingBlock && !visible && !partialOutput) || textOnlyRecovery || streamRecovery
+    const interruption = { hasText: Boolean(visible), hasToolDraft, recoveryAttempted }
+    const recoverVisible = Boolean(visible) && (textOnlyRecovery || streamRecovery)
+    if (recoveryAttempted) {
       try {
+        if (streamRecovery) yield { type: 'retry', attempt: 1, maxRetries: 1, nextRetryMs: 0, errorCode: 'stream_recovery', interruption }
+        input.signal.throwIfAborted()
         const message = await requestJson(dependencies, anthropicRequest(input, false), input.signal)
-        const recoveryBlockTypes = serverErrorRecovery || networkRecovery ? ['text', 'thinking', 'redacted_thinking'] : ['text']
+        input.signal.throwIfAborted()
+        const recoveryBlockTypes = streamRecovery ? ['text', 'thinking', 'redacted_thinking'] : ['text']
         if (recoverVisible && (!Array.isArray(message.content)
           || message.content.some(block => !recoveryBlockTypes.includes(text(record(block).type)))
           || !message.content.map(record).filter(block => block.type === 'text').map(block => text(block.text)).join('').startsWith(visible))) {
@@ -424,12 +428,12 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
         return
       } catch (recoveryError) {
         if (input.signal.aborted) throw new ProviderError('cancelled')
-        observe(() => dependencies.diagnose?.('anthropic_nonstream_recovery_failed', recoveryError))
-        throw recoveryError instanceof ProviderError ? new ProviderError(recoveryError.code, { ...recoveryError.options, outputStarted: partialOutput || recoverVisible || recoveryError.options.outputStarted, retryable: false })
-          : new ProviderError('protocol', { requestStarted: true, outputStarted: partialOutput || recoverVisible, retryable: false })
+        observe(() => dependencies.diagnose?.('anthropic_nonstream_recovery_failed', { code: recoveryError instanceof ProviderError ? recoveryError.code : 'protocol' }))
+        throw recoveryError instanceof ProviderError ? new ProviderError(recoveryError.code, { ...recoveryError.options, interruption, outputStarted: partialOutput || recoverVisible || recoveryError.options.outputStarted, retryable: false })
+          : new ProviderError('protocol', { interruption, requestStarted: true, outputStarted: partialOutput || recoverVisible, retryable: false })
       }
     }
-    if (error instanceof ProviderError) throw new ProviderError(error.code, { ...error.options, outputStarted: error.options.outputStarted || !!visible || partialOutput,
+    if (error instanceof ProviderError) throw new ProviderError(error.code, { ...error.options, ...(interrupted ? { interruption } : {}), outputStarted: error.options.outputStarted || !!visible || partialOutput,
       ...(error.options.status === 400 && input.policy.name === 'minimax' && request
         ? { videoWireProbe: videoWireProbe(request.body) } : {}),
       ...(error.code === 'protocol' && !error.options.stage ? { streamEvent, streamBlockIndex } : {}) })

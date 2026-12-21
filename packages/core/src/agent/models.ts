@@ -781,6 +781,7 @@ export type ProviderEvent = {
   readonly data: unknown
 } | {
   readonly type: 'retry'
+  readonly interruption?: { hasText: boolean; hasToolDraft: boolean; recoveryAttempted: boolean }
   readonly attempt: number
   readonly maxRetries: number
   readonly nextRetryMs: number

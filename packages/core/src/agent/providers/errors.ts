@@ -11,6 +11,7 @@ export type ProviderFailureStage = 'prepare' | 'transport' | 'http' | 'decode' |
 /** 可见消息是固定文案；原始响应、请求和凭据不能成为 Error 字段或 cause。 */
 export class ProviderError extends Error {
   constructor(readonly code: ProviderErrorCode, readonly options: {
+    readonly interruption?: { hasText: boolean; hasToolDraft: boolean; recoveryAttempted: boolean }
     readonly status?: number
     readonly videoWireProbe?: { topLevel: number; nested: number; fileRefs: number; inline: number; toolResults: number; unmatched: number }
     readonly upstreamCode?: string
@@ -38,6 +39,8 @@ export class ProviderError extends Error {
 
 /** 连接测试与本机聊天共用固定错误文案，只附带已校验的 HTTP 状态。 */
 export function providerErrorMessage(error: ProviderError): string {
+  if (error.options.interruption && ['upstream', 'network', 'protocol', 'stream_incomplete'].includes(error.code))
+    return '模型响应中断，未能安全续接。此前已完成的操作仍然有效，请核对后继续。'
   const video = error.options.videoWireProbe
   if (error.code === 'input_rejected' && error.options.status === 400 && video
     && video.topLevel + video.nested > 0)
@@ -82,6 +85,8 @@ export function providerFailureFields(error: unknown) {
   const probe = options.videoWireProbe
   return {
     providerErrorCode: code,
+    ...(options.interruption ? { hasText: options.interruption.hasText, hasToolDraft: options.interruption.hasToolDraft,
+      recoveryAttempted: options.interruption.recoveryAttempted } : {}),
     ...(probe ? { videoWireTopLevel: probe.topLevel, videoWireNested: probe.nested,
       videoWireFileRefs: probe.fileRefs, videoWireInline: probe.inline, videoWireToolResults: probe.toolResults,
       videoWireUnmatched: probe.unmatched } : {}),

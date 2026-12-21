@@ -1122,8 +1122,8 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             else if (item.type === 'retry') {
               if (!Number.isSafeInteger(item.attempt) || item.attempt < 1 || !Number.isSafeInteger(item.maxRetries) || item.maxRetries < item.attempt || !Number.isSafeInteger(item.nextRetryMs) || item.nextRetryMs < 0)
                 throw new AgentRunError('invalid_state', '模型重试事件无效')
-              const errorCode = ['rate_limited', 'timeout', 'transport', 'upstream_busy'].includes(item.errorCode) ? item.errorCode : 'unknown'
-              logRun(identity, 'info', 'agent.provider.retry', state.round, { attempt: item.attempt, maxRetries: item.maxRetries, nextRetryMs: item.nextRetryMs, errorCode })
+              const errorCode = ['rate_limited', 'timeout', 'transport', 'upstream_busy', 'stream_recovery'].includes(item.errorCode) ? item.errorCode : 'unknown'
+              logRun(identity, 'info', 'agent.provider.retry', state.round, { ...item.interruption, attempt: item.attempt, maxRetries: item.maxRetries, nextRetryMs: item.nextRetryMs, errorCode })
               yield* flushPendingToken(cursor)
               yield (await commit(streamPatch(), 'retry', { attempt: item.attempt, maxRetries: item.maxRetries, nextRetryMs: item.nextRetryMs, errorCode }))!
             }

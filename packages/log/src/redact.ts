@@ -1,5 +1,5 @@
 const enums = new Map(Object.entries({
-  errorCode: ['upstream_failed', 'tool_failed', 'invalid_arguments', 'result_unknown', 'provider_error', 'rate_limited', 'timeout', 'transport', 'upstream_busy', 'unknown', 'cancelled'],
+  errorCode: ['upstream_failed', 'tool_failed', 'invalid_arguments', 'result_unknown', 'provider_error', 'rate_limited', 'timeout', 'transport', 'upstream_busy', 'stream_recovery', 'unknown', 'cancelled'],
   providerErrorCode: ['cancelled', 'timeout', 'authentication', 'rate_limit', 'busy', 'network', 'input_rejected', 'minimax_balance_insufficient', 'context_overflow', 'unsupported', 'protocol', 'stream_incomplete', 'upstream'],
   streamBlockType: ['text', 'tool_use', 'thinking', 'redacted_thinking', 'unknown'],
   streamDeltaType: ['text_delta', 'input_json_delta', 'thinking_delta', 'signature_delta', 'citations_delta', 'unknown'],
@@ -28,7 +28,7 @@ const counters = new Set([
   'calls', 'succeeded', 'failed', 'cancelled', 'deferred', 'waiting', 'unknown',
   'used', 'limit', 'toolCallCount', 'toolCallsUsed', 'outputTokens', 'count', 'revision', 'contextInput',
 ])
-const flags = new Set(['retryable', 'outputStarted', 'requestStarted', 'protocolIncompatible', 'executed', 'mutated', 'contextOverflow', 'hasText', 'requiresTools', 'goalMode', 'applied'])
+const flags = new Set(['retryable', 'outputStarted', 'requestStarted', 'protocolIncompatible', 'executed', 'mutated', 'contextOverflow', 'hasText', 'hasToolDraft', 'recoveryAttempted', 'requiresTools', 'goalMode', 'applied'])
 const phases = new Set(['prepare', 'idle', 'provider', 'tools', 'decision'])
 const runErrors = new Set(['not_found', 'conflict', 'lease_lost', 'invalid_state', 'cancelled', 'persistence_unknown', 'model_unavailable', 'closed',
   'SQLITE_BUSY', 'SQLITE_BUSY_SNAPSHOT', 'SQLITE_LOCKED'])

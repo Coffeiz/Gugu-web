@@ -194,17 +194,15 @@ describe('Anthropic真实HTTP协议边界', () => {
     }
   })
 
-  it('流内 api_error 发生在工具草稿期间时不重放请求或交付该草稿', async () => {
-    const f = fixture([{ events: [start(), blockStart(0, { type: 'tool_use', id: 'synthetic', name: 'lookup', input: {} }),
-      delta(0, { type: 'input_json_delta', partial_json: '{"q":' }), { type: 'error', error: { type: 'api_error' } }] }])
-    const events: ProviderEvent[] = []
-    const input = invocation()
+  it('恢复前取消不会发出第二个请求', async () => {
+    const controller = new AbortController()
+    const f = fixture([{ events: [start(), blockStart(0, { type: 'tool_use', id: 'draft', name: 'lookup', input: {} }),
+      { type: 'error', error: { type: 'api_error' } }] }])
     await expect((async () => {
-      for await (const event of streamWithRetry(() => anthropicDriver.stream(input, f.dependencies), input.signal)) events.push(event)
-    })()).rejects.toMatchObject({ code: 'upstream', options: { outputStarted: true, retryable: false } })
-    expect(events.some(event => event.type === 'complete' || event.type === 'retry')).toBe(false)
+      for await (const event of anthropicDriver.stream({ ...invocation(), signal: controller.signal }, f.dependencies))
+        if (event.type === 'retry') controller.abort()
+    })()).rejects.toMatchObject({ code: 'cancelled' })
     expect(f.requests).toHaveLength(1)
-    expect(f.closed).toEqual([0])
   })
 
   it.each([
@@ -219,10 +217,11 @@ describe('Anthropic真实HTTP协议边界', () => {
     expect(f.requests).toHaveLength(2)
   })
 
-  it('连接重置时丢弃未展示的工具草稿，只提交恢复后的完整调用', async () => {
+  it.each([true, false])('丢弃未展示的工具草稿，只提交恢复后的完整调用（连接重置 %s）', async reset => {
     const f = fixture([
       { events: [start(), blockStart(0, { type: 'tool_use', id: 'draft', name: 'lookup', input: {} }),
-        delta(0, { type: 'input_json_delta', partial_json: '{"q":' })], reset: true },
+        delta(0, { type: 'input_json_delta', partial_json: '{"q":' }),
+        ...(!reset ? [{ type: 'error', error: { type: 'api_error' } }] : [])], reset },
       { json: { content: [{ type: 'tool_use', id: 'recovered', name: 'lookup', input: { q: '合成' } }],
         stop_reason: 'tool_use' } },
     ])

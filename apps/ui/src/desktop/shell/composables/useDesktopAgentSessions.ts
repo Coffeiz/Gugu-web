@@ -9,7 +9,7 @@ import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messages
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 
 type DisplayEvent = NonNullable<DesktopAgentMessage['toolTimeline']>[number]
-type StreamStatus = { type: 'retry'; attempt: number; maxRetries: number; seconds: number }
+type StreamStatus = { type: 'retry'; recovering: boolean; attempt: number; maxRetries: number; seconds: number }
   | { type: 'compaction'; active: boolean }
   | { type: 'tool'; item: DisplayEvent }
 
@@ -23,7 +23,7 @@ function applyStreamEvent(event: { type: string; [key: string]: unknown },
   if (event.type === 'display_event' && event.item && typeof event.item === 'object') {
     display(event.item as DisplayEvent)
   } else if (event.type === 'retry') {
-    status({ type: 'retry', attempt: Number(event.attempt), maxRetries: Number(event.max_retries), seconds: Number(event.next_retry_in) })
+    status({ type: 'retry', recovering: event.recovering === true, attempt: Number(event.attempt), maxRetries: Number(event.max_retries), seconds: Number(event.next_retry_in) })
   } else if (event.type === '_context_compaction') {
     status({ type: 'compaction', active: event.phase === 'started' })
   } else if (event.type === 'done' || event.type === 'error') {
@@ -64,7 +64,7 @@ export function useDesktopAgentSessions(beforeHistoryMerge: () => void) {
       const { toolName, toolLabelOverride } = status.item
       return localizedToolStatusLabel({ name: toolName, custom: toolLabelOverride })
     }
-    if (status?.type === 'retry') return t('chatUi.retrying', { n: status.attempt, max: status.maxRetries, seconds: status.seconds })
+    if (status?.type === 'retry') return status.recovering ? t('chatUi.streamRecovery') : t('chatUi.retrying', { n: status.attempt, max: status.maxRetries, seconds: status.seconds })
     return status?.type === 'compaction' && status.active ? t('chatUi.contextCompacting') : ''
   })
   function detachResumedRun() {
