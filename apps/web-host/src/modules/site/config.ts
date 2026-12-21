@@ -1,13 +1,9 @@
 export interface PublicSiteConfig {
-  icpNumber: string
-  icpUrl: string
   passwordResetEnabled: boolean
   registrationVerificationEnabled: boolean
 }
 
 export interface SiteConfigSettings {
-  icpNumber: string
-  icpUrl: string
   smtpHost: string
   smtpUser: string
   smtpPassword: string
@@ -17,8 +13,6 @@ export interface SiteConfigSettings {
 }
 
 export const DEFAULT_PUBLIC_SITE_CONFIG: PublicSiteConfig = Object.freeze({
-  icpNumber: '',
-  icpUrl: 'https://beian.miit.gov.cn/',
   passwordResetEnabled: false,
   registrationVerificationEnabled: false,
 })
@@ -37,8 +31,6 @@ export function createPublicSiteConfig(settings: SiteConfigSettings): PublicSite
     && isPlainEmailAddress(senderAddress)
 
   return {
-    icpNumber: settings.icpNumber.trim(),
-    icpUrl: settings.icpUrl.trim() || DEFAULT_PUBLIC_SITE_CONFIG.icpUrl,
     passwordResetEnabled: emailAvailable,
     registrationVerificationEnabled: settings.registrationVerificationEnabled && emailAvailable,
   }

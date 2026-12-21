@@ -24,8 +24,6 @@ test('loadConfig supplies stable local defaults and keeps the database URL priva
     port: 9595,
     postgresPoolMax: 10,
     publicSiteConfig: {
-      icpNumber: '',
-      icpUrl: 'https://beian.miit.gov.cn/',
       passwordResetEnabled: false,
       registrationVerificationEnabled: false,
     },
@@ -140,8 +138,6 @@ test('loadConfig reflects public email capabilities without exposing SMTP secret
   const config = loadConfig({
     GUGU_WEBUI_DATABASE_URL: 'postgres://synthetic:synthetic-only@db.invalid/gugu_test',
     SECRET_KEY: 'synthetic-secret',
-    GUGU_SITE_ICP_NUMBER: '  京ICP备00000000号  ',
-    GUGU_SITE_ICP_URL: '   ',
     SMTP__HOST: ' smtp.example.test ',
     SMTP__USER: 'mailer@example.test',
     SMTP__PASSWORD: 'secret-smtp-password',
@@ -149,8 +145,6 @@ test('loadConfig reflects public email capabilities without exposing SMTP secret
   })
 
   assert.deepEqual(config.publicSiteConfig, {
-    icpNumber: '京ICP备00000000号',
-    icpUrl: 'https://beian.miit.gov.cn/',
     passwordResetEnabled: true,
     registrationVerificationEnabled: true,
   })

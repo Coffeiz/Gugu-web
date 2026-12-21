@@ -18,8 +18,6 @@ test('Node WebUI serves both Vite entries, SPA history paths, and keeps missing 
     isReady: async () => true,
     staticRoot: root,
     publicSiteConfig: {
-      icpNumber: '',
-      icpUrl: 'https://beian.miit.gov.cn/',
       passwordResetEnabled: false,
       registrationVerificationEnabled: false,
     },
@@ -45,7 +43,8 @@ test('Node WebUI serves both Vite entries, SPA history paths, and keeps missing 
 
     const siteConfig = await app.inject({ method: 'GET', url: '/api/v1/site-config' })
     assert.equal(siteConfig.statusCode, 200)
-    assert.equal(siteConfig.json().icpUrl, 'https://beian.miit.gov.cn/')
+    assert.equal('icpUrl' in siteConfig.json(), false)
+    assert.equal('icpNumber' in siteConfig.json(), false)
 
     const health = await app.inject({ method: 'GET', url: '/health' })
     assert.equal(health.statusCode, 200)

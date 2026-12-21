@@ -8,8 +8,6 @@ test('GET /api/v1/site-config is public and preserves defaults', async () => {
     const response = await app.inject({ method: 'GET', url: '/api/v1/site-config' })
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json(), {
-      icpNumber: '',
-      icpUrl: 'https://beian.miit.gov.cn/',
       passwordResetEnabled: false,
       registrationVerificationEnabled: false,
     })
@@ -23,8 +21,6 @@ test('GET /api/v1/site-config exposes configured public fields without requiring
     appName: 'Gugu',
     isReady: async () => true,
     publicSiteConfig: {
-      icpNumber: '京ICP备00000000号',
-      icpUrl: 'https://beian.example.test/',
       passwordResetEnabled: true,
       registrationVerificationEnabled: true,
     },
@@ -33,8 +29,6 @@ test('GET /api/v1/site-config exposes configured public fields without requiring
     const response = await app.inject({ method: 'GET', url: '/api/v1/site-config' })
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json(), {
-      icpNumber: '京ICP备00000000号',
-      icpUrl: 'https://beian.example.test/',
       passwordResetEnabled: true,
       registrationVerificationEnabled: true,
     })

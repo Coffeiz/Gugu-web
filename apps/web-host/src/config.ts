@@ -227,8 +227,6 @@ export function loadConfig(env: NodeJS.ProcessEnv, configOverridePath: string | 
       'GUGU_WEBUI_PG_POOL_MAX 连接池参数无效',
     ),
     publicSiteConfig: createPublicSiteConfig({
-      icpNumber: env.GUGU_SITE_ICP_NUMBER ?? '',
-      icpUrl: env.GUGU_SITE_ICP_URL ?? 'https://beian.miit.gov.cn/',
       smtpHost: smtp.host,
       smtpUser: smtp.user,
       smtpPassword: smtp.password,

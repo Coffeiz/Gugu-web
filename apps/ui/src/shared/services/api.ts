@@ -20,8 +20,8 @@ export interface FileSummaryResponse {
 }
 
 export interface SiteConfig {
-  icpNumber: string
-  icpUrl: string
+  icpNumber?: string
+  icpUrl?: string
   passwordResetEnabled: boolean
   registrationVerificationEnabled: boolean
 }
