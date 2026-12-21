@@ -6,7 +6,8 @@
 
 ### 本地优先，内置 AI Agent 的开源个人工作空间。
 
-项目、文件、笔记和 AI 记忆都可以保存在自己的电脑上，按需开启自部署同步。
+把项目、文件、笔记和日程放在一起。
+让 AI 帮你整理资料、跟进进度，留更多时间给创作。
 
 [![Desktop: macOS and Windows](https://img.shields.io/badge/Desktop-macOS%20%C2%B7%20Windows-625657?style=flat-square)](https://github.com/Coffeiz/gugu-workspace/releases)
 [![Self-host: Docker](https://img.shields.io/badge/Self--host-Docker-54728a?style=flat-square&logo=docker&logoColor=white)](docs/quick-deploy.md)

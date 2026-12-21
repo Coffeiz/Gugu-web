@@ -1,110 +1,116 @@
-# Web Host
+# 咕咕 Web Host
 
-`@gugu/web-host` 是基于 Node.js 26 和 Fastify 的 Web 宿主，负责 HTTP/SSE、账号、管理后台、共享业务装配、后台任务和 IM 消费。静态资源来自 `apps/ui/dist`。Web 使用 PostgreSQL，部署时应配套独立 Redis。详细边界见[后端概览](../../docs/backend/OVERVIEW.md)。
+把咕咕部署在自己的服务器或 NAS 上，就能从浏览器打开工作空间，也能让桌面端通过这台服务器同步数据。
 
-Web、Admin 和 Desktop 共用仓库根 `package.json` 的产品版本。Web Host 可单独发布镜像。刷新页面后查看 DevTools 的 GUGU 横幅，或访问 `/version.json` 核对当前静态构建。详见[发布规范](../../docs/ops/release.md#3-版本号与-changelog)。
-
-[首次部署](../../docs/quick-deploy.md) · [部署手册](../../docs/ops/deploy.md) · [数据库迁移](../../packages/database/README.md) · [测试](../../docs/testing/README.md)
-
-配置 Redis 时，Admin 认证版本和登录限流在实例间共享；Redis 认证版本不可用时返回 503。未配置 Redis 时使用单进程内存版本和限流，Host 重启会使旧 Admin token 失效，因此该模式只适用于单实例。Admin 审计写入失败不阻断登录。业务 API 需要 PostgreSQL；数据库不可用时只开放 Admin 配置界面和连接测试。未配置 Redis 时，注册的 fail-closed 限流和验证码能力不可用。
-
-### 桌面账号接入
-
-在桌面登录弹层选择「自定义服务器」，填写部署方提供的 WebHost 根地址。登录前，桌面读取 `GET /api/v1/auth/capabilities`，据此显示注册入口、邮箱验证码及可用的同步功能。
-
-| 接口 | 桌面请求与响应 |
+| 你想做什么 | 从这里开始 |
 | --- | --- |
-| `GET /api/v1/auth/capabilities` | 无需登录，返回协议版本、`self-hosted` 类型、注册方式与同步能力 |
-| `POST /api/v1/auth/registration-code` | 邮箱验证码模式提交 `email` |
-| `POST /api/v1/auth/register` | 提交 `username`、`email`、`password`，验证码模式附带 `verificationCode`。桌面发送 `X-Auth-Transport: bearer`，成功返回公开账号资料 |
-| `POST /api/v1/auth/login` | 提交 `username`（也可填邮箱）、`password`，请求头附带 `X-Auth-Transport: bearer` 和 `X-Device-ID`（UUID） |
-| `GET /api/v1/auth/me` / `POST /api/v1/auth/logout` | 使用 Bearer 会话查询账号或撤销当前设备的会话 |
+| 第一次部署 | 按 [Docker 快速部署](../../docs/quick-deploy.md) 启动一个容器，里面已包含网页端、管理后台、PostgreSQL 和 Redis |
+| 已经有服务器地址 | [连接桌面端](#连接桌面端) |
+| 升级或迁移服务器 | 先看[备份与恢复](../../docs/ops/deploy.md#升级备份与恢复)，再按[部署手册](../../docs/ops/deploy.md)操作 |
+| 修改代码 | [从源码运行](#从源码运行) |
 
-WebHost 在管理员启用注册邮箱验证且系统 SMTP 可用时声明 `email-code`。Redis 保存验证码摘要并处理冷却和尝试次数。账号创建成功后消费验证码。桌面注册成功后回到登录表单，以独立设备会话打开对应工作区。
+## 连接桌面端
 
+1. 在桌面端登录窗口选择「自定义服务器」。
+2. 填写浏览器打开工作台时使用的根地址，例如 `https://gugu.example.org`。不要附加 `/admin` 或 `/api`。
+3. 用这台服务器上的账号登录。如果服务器开放注册，也可以先注册，再登录。
+4. 打开「隐私与同步」，选择是否开启自动同步。
 
-## Worker 默认值
+**哪些内容会同步？** 项目、联系人、日历活动、普通笔记和画布可以跨设备同步。工作文件和附件留在原设备。个人记忆与对话由「记忆同步」单独控制，默认关闭。
 
-每个 Web Host 进程只执行一个 Web 或 IM 对话 Run，交互确认恢复共用同一个席位。任务排队时由持久队列保管，轮到执行时再认领租约。IM 入站消费和历史维护分别以并发 1 运行。HTTP 请求、SSE 连接及各自串行的定时任务、索引和清理 Worker 继续独立运行。
+## 管理服务器
 
-## 浏览器后台提醒
+默认管理入口是 `/admin`。如果改过 `ADMIN_SECURITY_PATH`，请使用[自定义入口](../../docs/ops/deploy.md#后台安全入口)。
 
-Web 和日历提醒仍会进入站内通知中心。要让关闭网页的用户也能收到通知，请通过 HTTPS 提供 Web 站点，应用数据库迁移，并为同一部署的所有实例配置同一组 VAPID 密钥。用 `corepack pnpm --filter ./apps/web-host exec web-push generate-vapid-keys` 生成一次密钥，然后通过部署的密钥管理配置：
+| 场景 | 要检查的设置 |
+| --- | --- |
+| 网页能打开，但无法读取项目 | 检查 PostgreSQL 连接和迁移状态。数据库不可用时，仍可进入后台检查连接配置 |
+| 需要注册邮箱验证 | 先配置 SMTP 并测试发信，再开启「注册邮箱验证」。注册限流和验证码都需要 Redis |
+| 接入聊天软件 | 只在一个实例设置 `IM__RUNTIME_OWNER=node`。默认值 `disabled` 不处理传入消息 |
+| 需要执行终端命令 | 在后台检查 Linux 沙盒状态。原生 Linux 部署需先运行 [Bubblewrap 安装器](deploy/bubblewrap/README.md) |
+| 核对网页版本 | 打开 `/version.json`，查看当前静态资源的构建版本 |
 
-- `GUGU_WEB_PUSH_PUBLIC_KEY` 和 `GUGU_WEB_PUSH_PRIVATE_KEY` 使用生成的公私钥。更换密钥后，浏览器需要重新订阅。
-- `GUGU_WEB_PUSH_SUBJECT` 使用运维联系邮箱（`mailto:`）或 HTTPS 联系地址。
+**迁移前请备份数据、配置和凭据主密钥。** 一体化镜像需要保留 `/data` 和 `/config` 两个挂载目录。如果用 `CREDENTIALS_MASTER_KEY_FILE` 单独指定了主密钥文件，也要一并备份。更换主密钥后，原有的模型凭据将无法解密。
 
-Web Host 需要能访问浏览器提供的公网推送服务。iOS 和 iPadOS 用户先将站点添加到主屏幕，再从主屏幕打开并启用推送。通知横幅只显示通用提示，正文需登录后在通知中心查看。浏览器或系统禁用通知时，可继续在站内查看提醒。
+<details>
+<summary>关闭网页后也想收到提醒</summary>
 
-## Linux 沙盒
+站内通知无需额外配置。要启用浏览器后台推送，站点需使用 HTTPS，数据库需完成迁移，服务器需能访问浏览器的推送服务。
 
-站内主会话由管理员设置和账号归属决定文件访问范围。会话工作区决定默认目录，未选择时使用 `/personal`。普通模式在持久写入前确认，自动模式仍校验目录归属。聊天无需额外授予长期权限。IM 和定时任务单独核验授权。
+在仓库根目录生成一次 VAPID 密钥，同一部署的所有实例共用一组。
 
-桌面与 WebUI 的授权职责和审批策略见 [Agent 权限与审批设计](../../docs/architecture/PERMISSIONS.md)。
+```sh
+corepack pnpm --filter ./apps/web-host exec web-push generate-vapid-keys
+```
 
-Web 及 IM 的沙盒命令、交互终端和 MCP stdio 共用 [Bubblewrap 实现](../../packages/sandbox/README.md)。MCP stdio 仅挂载所属账号的默认工作区，始终断网。
+- 将公钥和私钥分别配置到 `GUGU_WEB_PUSH_PUBLIC_KEY` 和 `GUGU_WEB_PUSH_PRIVATE_KEY`。更换密钥后需要重新订阅。
+- 将 `GUGU_WEB_PUSH_SUBJECT` 设为运维联系邮箱（`mailto:`）或 HTTPS 联系地址。
 
-一体化镜像内含独立 Debian 根，Web 服务、数据库、缓存和沙盒在同一容器运行。按[首次部署](../../docs/quick-deploy.md)检查资源限制和专用策略，启动后在管理后台核实沙盒状态。
+用户在浏览器中允许通知后即可接收提醒。iPhone 和 iPad 用户需先把站点添加到主屏幕，再从主屏幕打开。通知横幅只显示通用提示，登录后可查看正文。
 
-原生 Linux 部署使用专用服务账号。管理员运行一次 [Bubblewrap 安装器](deploy/bubblewrap/README.md) 构建同一套工具环境。Web Host 自动检查只读运行根、目录授权和隔离能力。默认断网，用户终端策略为「自动」。
+</details>
 
-咕咕聊天和命令式终端执行单条 `rm` 时，使用现有危险命令权限和一次性确认，将授权路径移入磁盘回收站。支持字面量文件路径、`--` 与短选项 `-r`、`-R`、`-f`，回收项可恢复并沿用 30 天保留期。请用文件库回收站执行永久删除。
+<details>
+<summary>配置文件和日志在哪里？</summary>
 
-咕咕可用 `delete_file(path)` 按沙盒映射路径回收文件。工具成功后返回回收项路径。使用 `list_trash` 查看磁盘回收站，再将返回的 `/trash/<回收项 UUID>` 路径传给 `restore_file`、`restore_folder` 或 `permanent_delete(path)`。永久删除也支持 `paths`（最多 50 项）和 `all=true`（清空）。确认期间回收项变化时，需要重新确认。写操作均需逐次确认，删除和恢复受会话挂载权限约束。工作区文件按授权目录和相对路径解析。
+| 内容 | 从源码运行 | 一体化镜像 |
+| --- | --- | --- |
+| 运行配置 | `apps/web-host/config.override.json` | `/config/config.override.json` |
+| 日志目录 | `apps/web-host/logs/` | `/data/logs/` |
 
-脚本、解释器和无法识别为普通写入的组合命令使用只读挂载。可识别的普通写入（如 `mkdir`、`touch` 和工作目录内的重定向）仍可写入授权目录。交互式终端中的受管目录为只读。
+可用 `GUGU_CONFIG_OVERRIDE_FILE` 指定配置文件，用 `GUGU_LOG_FILE` 指定日志文件。后台保存配置前，目标文件必须是有效的 JSON。全新安装可从 `{}` 开始，已有配置请勿覆盖。
 
-系统 Shell 由 Web Host 管理，管理员与用户均开启后，模型可用 `scope=system` 申请以 Web Host 服务账号执行。普通模式首次确认后，同一会话在 30 分钟内可直接执行。自动模式与系统 Shell 同时开启时跳过逐条确认，管理员和用户的命令权限继续生效。临时授权保存在当前进程，重启后需要重新确认。
+排查问题先看 `gugu.log`，网关事件看 `gugu-gateway.log`。运维人员可用同一个 `incident` 在受限的 `gugu-diag.log` 中查找详情。不要公开诊断日志。
 
-## Docker 一体化部署
+</details>
 
-Web 对话、定时任务和 IM 使用随 `@gugu/core` 版本发布的 `resources/prompts/`。用户可以在个人设置中配置 Persona，定制自己的对话风格。升级后，历史 `.agent-prompts/` 覆盖文件不再生效。
+## 从源码运行
 
-运行配置默认位于 Web Host 包目录的 `config.override.json`，可用 `GUGU_CONFIG_OVERRIDE_FILE` 指定。镜像使用 /config/config.override.json。管理员保存需要部署预先提供合法的配置文件，首次配置可从空 JSON 对象开始。Web Host 默认追加写入包目录的 `logs/gugu.log`，部署可用 `GUGU_LOG_FILE` 指定固定路径。一体化镜像将日志放在持久卷的 `/data/logs/`。常规日志与同目录下仅供服务器运维查看的 `gugu-diag.log` 各按 10 MiB 轮转并保留最近 10 份归档。Debug 页可以分页和搜索常规归档。Agent Run 与 Desktop 共用 `@gugu/log` 的 JSONL 事件、字段白名单和诊断格式。Run 失败时，常规和诊断记录通过同一 Run 指纹关联。 Node Gateway 的常规事件写入 `gugu-gateway.log`，Sandbox 和宿主生命周期事件写入 `gugu.log`。同一运行故障的常规记录与私有诊断通过 `incident` 关联。迁移时可将旧日志复制到同目录，以 `gugu.log.history-<13 位毫秒时间戳>-<64 位十六进制唯一标识>` 命名，自动轮转会保留这些迁移归档。BYOK 优先使用显式主密钥或工作区外的 `CREDENTIALS_MASTER_KEY_FILE`。Linux Web Host 默认读取 `GUGU_DATA_DIR/.byok-master-key`，未配置数据目录时使用 `$XDG_STATE_HOME/gugu/.byok-master-key`，再默认到 `~/.local/state/gugu/.byok-master-key`。首次保存凭据时自动创建，迁移已有凭据时须把原主密钥放入默认路径或显式指定原文件。
+需要 Node.js 26.13 或更新的 26.x、pnpm 10.15.0、PostgreSQL 15+ 和 Redis。已有开发环境时，直接在两个终端分别启动服务端和网页端。
 
-按[部署手册](../../docs/ops/deploy.md)挂载 `/data` 和 `/config`。镜像内置 PostgreSQL 19 与 Redis，启动时自动迁移。
+<details>
+<summary>首次开发：配置环境、安装依赖和初始化数据库</summary>
 
-启用 IM 时仅在一个实例设置 `IM__RUNTIME_OWNER=node`，保留 PostgreSQL 消费归属锁。默认 `disabled` 不消费 IM。检查运行状态并用合成账号确认消息不重复，重启后验证文件和模型凭据仍可用。
+参照 [环境变量示例](.env.example) 为启动进程设置以下变量。开发时请使用专用数据库和存储目录，避免改动已有工作空间。
 
-## 本地运行
+| 变量 | 用途 |
+| --- | --- |
+| `SECRET_KEY` | 服务密钥 |
+| `GUGU_WEBUI_DATABASE_URL` | PostgreSQL 连接地址，迁移和启动必须指向同一个数据库及 schema |
+| `GUGU_WEBUI_REDIS_URL` | Redis 连接地址 |
+| `STORAGE__LOCAL_PATH` | 本地文件存储目录 |
+| `ADMIN_PASSWORD` | 需要登录管理后台时设置 |
 
-使用 Node 26.13 或更新的 26.x 与 pnpm 10.15.0。在安全环境中按 [.env.example](.env.example) 向进程提供 `SECRET_KEY`、`GUGU_WEBUI_DATABASE_URL`、`GUGU_WEBUI_REDIS_URL` 和独立存储目录。需要管理员登录时设置 `ADMIN_PASSWORD`。默认从 `/admin` 进入，可用 `ADMIN_SECURITY_PATH` 配置[自定义入口](../../docs/ops/deploy.md#后台安全入口)。优先使用专用开发数据库。首次准备在仓库根目录执行以下命令。
+在仓库根目录安装依赖并初始化数据库。
 
 ```sh
 corepack pnpm install --filter '{./apps/web-host}...' --filter '{./apps/ui}...' --frozen-lockfile
 corepack pnpm --filter ./apps/web-host build
 corepack pnpm --filter ./apps/web-host migrate apply
 corepack pnpm --filter ./apps/web-host migrate check
-corepack pnpm --filter ./apps/web-host dev
 ```
 
-另开终端运行 `corepack pnpm dev:web`。要验证生产静态资源，先 `corepack pnpm build:web`，再用 `corepack pnpm --filter ./apps/web-host start` 启动已编译的宿主。
+`apply` 会写入数据库，`check` 只检查状态。如果看到 `pending`，请核对连接目标和[数据库迁移说明](../../packages/database/README.md)。
 
-### 服务端目录
+</details>
 
-- `src/main.ts` 处理进程启动和退出信号，`src/startup/server.ts` 负责服务启动、就绪检查与资源关闭顺序。
-- `src/app.ts` 创建 Fastify 应用并注册公共 HTTP 能力。用户路由由 `src/http/routes.ts` 装配，附件、会话、文件和管理端分别在所属模块注册。
-- `src/modules/agent/` 按职责组织。会话在 `sessions/`，消息和队列在 `chat/`，运行与恢复在 `run/`，交互在 `interactions/`。附件、LLM、上下文、记忆、检索和工具各有目录。
-- `src/modules/auth/` 按会话、注册、账号管理和用量拆为 `session/`、`registration/`、`account/`、`quota/`。路由和存储实现随业务归位。
-- `src/startup/` 组合进程级依赖，包括登录、Agent 运行时、Mind 服务和后台任务。共享业务规则位于 Core。
-
-### 开发监听
-
-日常开发执行 `corepack pnpm --filter ./apps/web-host dev`。该命令监听 Web Host 源码，以及 Core、Database、FS、Sandbox 的增量编译产物，并在变化后重启 Host；重启会中断正在执行的请求。首次缺少依赖制品时按命令提示初始化。启动时沿用进程已有环境变量，运行配置由开发者通过既有安全方式提供，不会改写配置文件。
-
-共享包编译失败时先修复错误，旧制品不代表新代码；内置技能 Markdown 资源修改后需运行 Core 的资源构建脚本。部署和生产验收仍使用完整构建。
-
-### Node Web Host 数据库迁移
-
-使用 PostgreSQL 15 或更新版本。构建 Web Host 后，将 `GUGU_WEBUI_DATABASE_URL` 指向新数据库或新 schema。启动 Host 时使用同一个目标库和 schema。
+在仓库根目录执行以下命令。
 
 ```sh
-corepack pnpm --filter ./apps/web-host migrate apply
-corepack pnpm --filter ./apps/web-host migrate check
+# 终端 1，启动服务端
+corepack pnpm --filter ./apps/web-host dev
+
+# 终端 2，启动网页端，打开终端显示的地址
+corepack pnpm dev:web
 ```
 
-`check` 只读，待迁移时输出 `pending` 并退出 2。`apply` 按编号在同一事务执行，重复执行返回 `unchanged`。缺少登记的业务表、迁移记录异常或结构漂移会报错。已有开发库需要保留时，给 2.0 使用新的数据库或 schema。完整目录和扩展约定见 [数据库迁移](../../packages/database/README.md)。
+服务端代码或共享包编译产物变化时，Web Host 会重启，正在处理的请求可能中断。
 
-## 回归测试
+### 验证修改
 
-快速检查用 `corepack pnpm --filter ./apps/web-host test:fast`。包含 PostgreSQL、Redis、FFmpeg 和主进程的完整集成测试需要隔离环境，具体变量与运行条件见 [测试手册](../../docs/testing/README.md)。禁止复用用户数据库、运行配置或业务 Redis。
+- 快速测试用 `corepack pnpm --filter ./apps/web-host test:fast`。完整集成测试需要隔离环境，见[测试手册](../../docs/testing/README.md)。
+- 验证生产静态资源时，先执行 `corepack pnpm build:web`，再运行 `corepack pnpm --filter ./apps/web-host start`。
+
+## 继续阅读
+
+[后端架构与请求处理](../../docs/backend/OVERVIEW.md) · [Agent 权限与审批](../../docs/architecture/PERMISSIONS.md) · [沙盒与文件访问](../../packages/sandbox/README.md) · [Docker 环境变量](../../docs/ops/deploy.md#docker-环境变量)

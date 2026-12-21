@@ -27,10 +27,8 @@
     #preview-boot:is(:target, [data-boot-active]) { display: flex; }
     #preview-boot .fpw-skeleton-title { flex: 1; min-width: 0; }
     #preview-boot .fpw-skeleton-name { display: block; width: min(40%, 180px); height: 12px; border-radius: var(--radius-sm, 8px); background: var(--surface-soft-hover, light-dark(#dcdde275, #ffffff23)); }
-    #preview-boot .fpw-body { display: grid; place-items: center; color: var(--text-secondary, light-dark(#595b65, #bdc0cb)); }
+    #preview-boot .fpw-body { background: light-dark(rgba(220, 222, 232, 0.5), #242424); display: grid; place-items: center; color: var(--text-secondary, light-dark(#595b65, #bdc0cb)); }
     #preview-boot .fpw-boot-loading { display: grid; justify-items: center; gap: 8px; font: 13px system-ui, sans-serif; }
-    #preview-boot .desktop-boot-icon { inline-size: 48px; block-size: 48px; }
-    #preview-boot .desktop-boot-icon::before { inline-size: 32px; block-size: 32px; }
     #preview-boot:has([role="alert"]) .fpw-boot-loading { display: none; }
     .desktop-project-boot { display: none; }
     .desktop-project-boot:is(:target, [data-boot-active]) {

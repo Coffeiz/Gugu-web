@@ -4,9 +4,10 @@
 
 # Gugu
 
-### An open-source, agent-native personal workspace.
+### An open-source, local-first, agent-native personal workspace.
 
-Local-first by design. Organize projects, manage files, and work with an AI agent that remembers how you work.
+Bring your projects, files, notes, and calendar together.
+Let AI organize your materials and track progress, so you have more time to create.
 
 [![Desktop: macOS and Windows](https://img.shields.io/badge/Desktop-macOS%20%C2%B7%20Windows-625657?style=flat-square)](https://github.com/Coffeiz/gugu-workspace/releases)
 [![Self-host: Docker](https://img.shields.io/badge/Self--host-Docker-54728a?style=flat-square&logo=docker&logoColor=white)](docs/quick-deploy_en.md)
