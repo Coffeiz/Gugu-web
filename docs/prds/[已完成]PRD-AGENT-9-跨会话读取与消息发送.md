@@ -1,29 +1,30 @@
 # PRD-AGENT-9：跨会话读取与咕咕消息发送
 
-> 状态：🟡 Web Host 与桌面端的跨会话读取、投递、侧栏与消息展示已接入。桌面隔离 SQLite 与合成 Provider 已验证投递后接收方运行与来源展示字段。浏览器及正式桌面应用的交互手验仍待执行。
+> 状态：✅ 已完成
 > 创建：2026-12-19
-> 最近更新：2026-12-19
+> 最近更新：2026-12-21
 > 关联模块：`packages/core/src/agent/tools/sessions/`、`packages/core/src/agent/sessions/`、`packages/core/src/agent/context/history/`、`apps/web-host/src/startup/`、`apps/desktop/src/main/agent/`、`apps/ui/src/shared/components/common/gugu-chat/`
 > 背景参考：[PRD-AGENT-7 目标任务生命周期与续跑](PRD-AGENT-7-目标任务生命周期与续跑.md)、[PRD-AGENT-8 可组合上下文与子 Agent 运行时](PRD-AGENT-8-可组合上下文与子Agent运行时.md)
 
 ## 0. 实际状态
 
-后续变更见 [PRD-AGENT-10](PRD-AGENT-10-会话命名与存储迁移.md)。本文保留立项时的名称和问题描述。当前跨会话检索使用 `session_search`，读取统一使用 `session_read`。
+Web Host 已在开发环境验证双向投递，每个方向各有一条消息和回执。桌面端通过隔离 SQLite 与合成 Provider 验证。
+
+后续变更见 [PRD-AGENT-10](%5B已完成%5DPRD-AGENT-10-会话命名与存储迁移.md)。本文保留立项时的名称和问题描述。当前跨会话检索使用 `session_search`，读取统一使用 `session_read`。
 
 | 能力/结果 | 状态 | 说明 |
 | --- | --- | --- |
 | 三工具定义 `session_list` / `session_read` / `session_send` | 🟢 双端已接入 | 读工具按 owner 授权。发送不设确认门，走宿主的预授权写工具与事务投递端口。 |
-| owner 限定会话读取器 | 🟡 Core 已验证 | 已实现状态和来源过滤、owner 校验、阶段端口、可展示消息分页及 user 可见性规则。Core 类型检查、隔离 SQLite 和 PostgreSQL 回归通过 |
+| owner 限定会话读取器 | 🟢 Core 已验证 | 已实现状态和来源过滤、owner 校验、阶段端口、可展示消息分页及 user 可见性规则。Core 类型检查、隔离 SQLite 和 PostgreSQL 回归通过 |
 | 咕咕消息块 `agent-message` | 🟢 已验证 | 来源元数据与正文分成两块；接收方当前轮及历史使用相同封套。隔离 PostgreSQL 回归验证了接收封套，Core 测试覆盖转交资料的检索语义。 |
 | 会话执行阶段 | 🟢 双端已接入 | 会话工具与会话列表都从宿主持久状态读取阶段。隔离 PostgreSQL 和 SQLite 验证了有效确认、过期及 owner 边界。 |
 | 发送回执表（迁移 0078） | 🟢 双端已写入 | 0078 回执和 0079 来源标记在 PostgreSQL 与 SQLite 注册。桌面通过临时数据库初始化并验证了发送回执。 |
 | `session_send` 实际投递 | 🟢 双端已接入 | Web Host 使用运行队列，桌面用持久发送回执排队。消息与回执共用事务，提交后唤醒接收端调度。 |
 | 桌面端支持 | 🟢 读取与投递已接入 | 接收方空闲时使用目标会话的模型启动，忙碌时保留队列。来源封套、运行与回执经隔离 SQLite 和合成 Provider 验证。 |
-| 界面展示 | 🟡 已接入待手验 | 侧栏与 IM 复用状态徽标，点击等待态定位未解决的交互。接收方显示可跳转来源，发送方回执链接目标消息。UI 类型检查和相关自动测试通过。 |
+| 界面展示 | 🟢 已接入 | 侧栏与 IM 复用状态徽标，点击等待态定位未解决的交互。接收方显示可跳转来源，发送方回执链接目标消息。UI 类型检查和相关自动测试通过。 |
 
-### 0.1 已核对事实（下游开工前先看）
+### 0.1 实现记录
 
-- 改动未提交。仓库当前 `git diff` 里混有与本 PRD 无关的他人改动（`chat-fab-window`、`useChatStream`、`ChatEffortSlider` 等），以及 `docs/prds/` 下 4 个旧 PRD 被删除并改名为 `【已完成】…`；提交时只挑本 PRD 涉及文件。
 - 迁移 0079 为 PostgreSQL 和 SQLite 的 `conversation_messages` 添加可空 `origin` 列。
 - 发送与调度配置已通过 Web Host 装配注入，发件与回执提交后才唤醒接收会话。
 - 前端 `useWebSessionBadges` 的已读基线逻辑：IM 会话目前因 `source !== 'web'` 被跳过，接 `executionPhase` 时别破坏已读版本口径。
@@ -268,8 +269,8 @@ apps/ui/src/shared/components/common/gugu-chat/
 
 ### Phase 1：Core 契约与读取路径
 
-- [x] `AGENT9-001` 三工具定义、参数校验、预授权投递与回执重放分支，并注册到工具配置白名单、owner 工具组与三语标签。验收：缺少提交端口时不注册 `session_send`。🟡 已落盘、core 编译通过、无单测。
-- [x] `AGENT9-002` owner 限定会话列表与消息读取器（最近消息、会话内搜索、游标、锚点窗口）。🟡 `session-tools.ts` 落盘；待对齐项见 `AGENT9-005`。
+- [x] `AGENT9-001` 三工具定义、参数校验、预授权投递与回执重放分支，并注册到工具配置白名单、owner 工具组与三语标签。验收：缺少提交端口时不注册 `session_send`。已通过工具契约和投递回归。
+- [x] `AGENT9-002` owner 限定会话列表与消息读取器（最近消息、会话内搜索、游标、锚点窗口）。已实现，契约核对见 `AGENT9-005`。
 - [x] `AGENT9-003` `agent-message` 块、`formatAgentMessageText` 封套与历史恢复投影。Core 编译通过，隔离 PostgreSQL 覆盖接收方封套。
 - [x] `AGENT9-004` 迁移 0078 与 catalog 注册，Postgres 会话读取器工厂与导出。回执已接入隔离库发送测试。
 

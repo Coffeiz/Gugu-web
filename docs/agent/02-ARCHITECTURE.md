@@ -15,7 +15,7 @@
 | 会话目录与跨会话投递 | [SessionDirectoryPort](../../packages/core/src/agent/tools/sessions/directory.ts) 对应 session_list、session_read、session_send |
 | 历史消息与搜索 | [SessionSearchPort](../../packages/core/src/agent/tools/sessions/index.ts) 对应 session_search；[检索适配器](../../packages/core/src/agent/rag/adapters/sessions.ts) 生成索引文档 |
 
-IM 的 [ImConversationScope](../../packages/gateway/src/ir/inbound.ts) 表示平台私聊或群聊，宿主通过绑定定位内部 Session。[迁移 0080](../prds/PRD-AGENT-10-会话命名与存储迁移.md) 统一会话表与消息序号。消息按 `agent_messages.message_seq` 排序，在 Core 中映射为 `messageSeq`。检索来源 `conversation` 和导出格式保持稳定。
+IM 的 [ImConversationScope](../../packages/gateway/src/ir/inbound.ts) 表示平台私聊或群聊，宿主通过绑定定位内部 Session。[迁移 0080](../prds/%5B已完成%5DPRD-AGENT-10-会话命名与存储迁移.md) 统一会话表与消息序号。消息按 `agent_messages.message_seq` 排序，在 Core 中映射为 `messageSeq`。检索来源 `conversation` 和导出格式保持稳定。
 
 ## 一条请求经过哪些边界
 

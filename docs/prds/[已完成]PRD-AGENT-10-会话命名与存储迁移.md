@@ -1,10 +1,10 @@
 # Agent 会话命名与存储迁移 PRD
 
-> 状态：代码已迁移，部署按环境单独验收
+> 状态：✅ 已完成
 > 创建：2026-12-21
 > 最近更新：2026-12-21
 > 所属层：共享 UI、Core、Database、Sync、Desktop、Web Host
-> 关联文档：[会话架构](../agent/02-ARCHITECTURE.md) · [跨会话投递](PRD-AGENT-9-跨会话读取与消息发送.md) · [数据库](../../packages/database/README.md)
+> 关联文档：[会话架构](../agent/02-ARCHITECTURE.md) · [跨会话投递](%5B已完成%5DPRD-AGENT-9-跨会话读取与消息发送.md) · [数据库](../../packages/database/README.md)
 
 ## 1. 背景与目标
 
@@ -71,4 +71,4 @@ Session 是持久会话，Run 是一次执行，Message 是一条消息。一次
 
 - SQLite 与 PostgreSQL 均验证了从 0079 升级的路径，覆盖消息、置顶关联和序号保留。共享迁移入口验证了空库初始化、账本检查和重复执行。
 - Core 会话、交互与权限定向回归 184 项通过，桌面 Agent 运行测试 35 项通过。IM 集成测试 61 项通过，依赖 Redis 的 2 项未执行。
-- 本次验证使用临时数据库。目标环境仍需按第 5 节完成备份、停写、迁移和业务验收。
+- Web Host 开发环境已完成备份、0080 升级和账本复查。已验证跨会话检索和双向投递。其他环境按第 5 节独立部署。
