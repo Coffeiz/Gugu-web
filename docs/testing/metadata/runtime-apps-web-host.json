@@ -2959,6 +2959,14 @@
     "keyBehavior": "路径引用接口校验认证、批量和路径层级；路径压缩接口从认证上下文取用户并拒绝非法输入；路径批量下载校验认证并使用当前用户",
     "ci": "web-host"
   },
+  "apps/web-host/tests/workspaces/workspace-lifecycle.postgres.test.ts": {
+    "domain": "workspaces",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "packages/database/src/postgres/migrate.ts；packages/database/src/migrations/0081_workspace_lifecycle.ts",
+    "keyBehavior": "原位升级保留工作区和任务关联，只暂停原停用工作区绑定的任务，重复迁移不再次暂停任务",
+    "ci": "web-host"
+  },
   "apps/web-host/tests/workspaces/workspace-list-host.test.ts": {
     "domain": "workspaces",
     "layer": "L0",
