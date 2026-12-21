@@ -35,10 +35,19 @@ jobs:
         id: target
         env:
           TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git merge-base --is-ancestor HEAD origin/main
-          test "$(git cat-file -t "$TAG")" = tag
+          # checkout@v4 对 refs/tags/* 用 commit === revParse(ref) 判断 ref 是否匹配，
+          # annotated tag 的 revParse 返回 tag 对象 SHA 而非 commit SHA，会触发
+          # +<commit>:refs/tags/<tag> 的定向 refetch，把本地 annotated tag 覆盖成 lightweight tag。
+          # 因此改为直接向 GitHub 查询远端 tag 对象类型，并核对它指向的 commit 就是当前 HEAD。
+          tag_type=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.type)
+          test "$tag_type" = tag
+          tag_object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)
+          tag_commit=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object" --jq .object.sha)
+          test "$tag_commit" = "$(git rev-parse HEAD)"
           node --input-type=module <<'JS'
           import { checkRelease } from './scripts/release/version.ts'
           import { appendFileSync } from 'node:fs'
