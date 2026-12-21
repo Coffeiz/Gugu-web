@@ -28,6 +28,7 @@ function countLabel(item: Folder) {
     role="button" tabindex="0" @click.stop="$emit('open')"
     @keydown.enter.self.prevent="$emit('open')" @keydown.space.self.prevent="$emit('open')">
     <template #icon>
+      <slot name="status" />
       <Icon v-if="item.type === 'workspace'" name="file.folder-chart" class="fd-big-icon" :size="92" />
       <component v-else :is="folderListIcon(item)" class="fd-big-icon" :size="92" />
     </template>
@@ -41,6 +42,7 @@ function countLabel(item: Folder) {
       <Icon v-if="item.type === 'workspace'" name="file.folder-chart" class="lr-folder-icon" :size="16" />
       <component v-else :is="folderListIcon(item)" class="lr-folder-icon" :size="16"
         :style="{ color: folderAccentColor(item) }" />
+      <slot name="status" />
       <span class="lr-filename" :title="item.displayName"><slot name="name">{{ item.displayName }}</slot></span>
     </span>
     <span class="lr-type-text">{{ t(item.type === 'workspace' ? 'workspaceUi.workspaceDirectories' : 'filesUi.folderType') }}</span>
