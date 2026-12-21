@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { createRuntimeLog } from '@gugu/log/runtime'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { inspect } from 'node:util'
+import { errorFrames } from '@gugu/log/runtime'
 import { createLogWriter as fileWriter } from '@gugu/log/file'
 
 const defaultLogDirectory = fileURLToPath(new URL('../../logs/', import.meta.url))
@@ -20,23 +21,19 @@ export function configureDiagnosticLog(webPath: string): void {
   writeDiagnostic = createLogWriter(join(dirname(webPath), 'gugu-diag.log'))
 }
 
-export function diagLog(where: string, error: unknown): void {
-  if (!(error instanceof Error)) {
-    diagLogRaw(where, inspect(error, { colors: false, customInspect: false, depth: 4, maxStringLength: 2000 }))
-    return
-  }
-  const chain: string[] = []
-  const seen = new Set<unknown>()
-  let current: unknown = error
+export function diagLog(where: string, error: unknown): string {
+  // 上游异常、嵌套 cause 和非 Error 对象可能携带请求头或正文。只取经过筛选的代码位置。
+  const chain: string[][] = []
+  const seen = new Set<Error>()
+  let current = error
   while (current instanceof Error && !seen.has(current) && chain.length < 4) {
     seen.add(current)
-    const stack = current.stack?.split('\n').slice(1, 9).join('\n')
-    chain.push(`${current.name}: ${current.message}${stack ? `\n${stack}` : ''}`)
-    current = (current as Error & { cause?: unknown }).cause
+    chain.push(errorFrames(current))
+    current = current.cause
   }
-  if (current !== undefined && chain.length < 4 && !seen.has(current))
-    chain.push(inspect(current, { colors: false, customInspect: false, depth: 2, maxStringLength: 1000 }))
-  diagLogRaw(where, chain.join('\nCaused by: '))
+  const incident = randomUUID()
+  diagLogRaw(where, JSON.stringify({ incident, frames: chain }))
+  return incident
 }
 
 export function appendDiagnosticLine(line: string): void {

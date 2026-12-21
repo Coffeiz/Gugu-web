@@ -73,3 +73,21 @@ test('schema 校验错误统一成 422 detail，其他可见 HTTP 错误保留�
     await app.close()
   }
 })
+
+test('上游伪装异常名、字段名或错误码时不会通过控制台泄露凭据', async t => {
+  const app = Fastify()
+  installHttpErrorHandler(app)
+  const output: string[] = []
+  t.mock.method(console, 'error', (...args: unknown[]) => output.push(args.join(' ')))
+  app.get('/test-provider', async () => {
+    throw Object.assign(new Error('synthetic-secret'), {
+      name: 'synthetic-private', code: 'synthetic_key', table: 'synthetic_token', column: 'synthetic_body',
+    })
+  })
+  try {
+    const result = await app.inject({ method: 'GET', url: '/test-provider' })
+    assert.equal(result.statusCode, 500)
+    assert.match(output.join(''), /incident=/)
+    assert.doesNotMatch(result.body + output.join(''), /synthetic/)
+  } finally { await app.close() }
+})

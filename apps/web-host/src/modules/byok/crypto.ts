@@ -1,7 +1,7 @@
 import type { ByokCredential } from './store.js'
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { link, mkdir, open, realpath, stat, unlink } from 'node:fs/promises'
-import { constants } from 'node:fs'
+import { constants, realpathSync, openSync, readFileSync, fstatSync, closeSync } from 'node:fs'
 import { basename, dirname, resolve, relative, isAbsolute, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
@@ -40,6 +40,11 @@ export function resolveByokKeyFile(env:NodeJS.ProcessEnv):string{
  * 此路径绝不创建目录/文件、改权限或补写密钥；缺少文件时返回空集供调用方 fail closed。
  */
 export async function readConfiguredByokMasterKeys(env:NodeJS.ProcessEnv):Promise<Readonly<Record<string,string>>>{
+ return readModelMasterKeys(env)
+}
+
+// 配置快照在同步文件锁内解析，与 BYOK 采用相同的路径、权限和版本校验。
+export function readModelMasterKeys(env:NodeJS.ProcessEnv):Readonly<Record<string,string>>{
  const versionText=env.CREDENTIALS_MASTER_KEY_VERSION??'1'
  if(!/^[+-]?\d+$/.test(versionText.trim()))throw new Error('凭据主密钥版本无效')
  const version=Number(versionText)
@@ -59,17 +64,17 @@ export async function readConfiguredByokMasterKeys(env:NodeJS.ProcessEnv):Promis
   const within=(base:string,target:string)=>{const rel=relative(base,target);return rel===''||(!rel.startsWith('..'+sep)&&rel!=='..'&&!isAbsolute(rel))}
   if(within(root,path))throw new Error('凭据主密钥路径不能位于同步工作区')
   try{
-   const parent=await realpath(dirname(path))
+   const parent=realpathSync(dirname(path))
    const anchored=resolve(parent,basename(path))
-   if(within(await realpath(root),anchored))throw new Error('凭据主密钥路径不能位于同步工作区')
+   if(within(realpathSync(root),anchored))throw new Error('凭据主密钥路径不能位于同步工作区')
    if(anchored!==path)throw new Error('凭据主密钥目录不可安全解析')
-   const file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW)
+   const file=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW)
    try{
-    const metadata=await file.stat()
+    const metadata=fstatSync(file)
     if(!metadata.isFile()||metadata.size>4096||(metadata.mode&0o077)!==0)throw new Error('凭据主密钥文件权限或格式无效')
-    current=(await file.readFile('ascii')).trim()
+    current=(readFileSync(file,'ascii')).trim()
     if(!current)throw new Error('凭据主密钥文件为空')
-   }finally{await file.close()}
+   }finally{closeSync(file)}
   }catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')current=undefined;else throw error}
  }
  const previous=env.CREDENTIALS_MASTER_KEY_PREVIOUS
@@ -142,6 +147,7 @@ export function createByokEnvelope(options:ByokEnvelopeOptions){
   return key(previous||await current(create))
  }
  return {
+  async ensureCurrentKey(){ await current(true) },
   async encrypt(plaintext:string,allowEmpty=false):Promise<ByokEnvelope>{if(!plaintext&&!allowEmpty)throw new Error('凭据不能为空');const data=randomBytes(32),nonce=randomBytes(12),wrap=randomBytes(12);return {ciphertext:encrypt(data,nonce,Buffer.from(plaintext),info).toString('base64'),nonce:nonce.toString('base64'),encryptedDataKey:Buffer.concat([wrap,encrypt(await versionKey(options.version,true),wrap,data,`b'${info}':${options.version}`)]).toString('base64'),keyVersion:options.version}},
   async decrypt(row:ByokEnvelope):Promise<string>{const wrapped=Buffer.from(row.encryptedDataKey,'base64');const data=decrypt(await versionKey(row.keyVersion,false),wrapped.subarray(0,12),wrapped.subarray(12),`b'${info}':${row.keyVersion}`);return decrypt(data,Buffer.from(row.nonce,'base64'),Buffer.from(row.ciphertext,'base64'),info).toString('utf8')},
  }

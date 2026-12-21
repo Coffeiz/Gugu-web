@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { readConfigOverride } from '../../../adapters/config/config-override-file.js'
 import { basename, dirname, join } from 'node:path'
 import { stableJson, type RunIdentity } from '@gugu/core/agent'
 import { createModelSelector, type ModelSettingsSnapshot } from './selection.js'
@@ -33,11 +34,8 @@ function assertJson(value: unknown, seen = new Set<object>()): void {
   seen.delete(value)
 }
 function readDocument(path: string): Record<string, unknown> {
-  try {
-    const value: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error()
-    return value as Record<string, unknown>
-  } catch (error) { throw new Error('模型配置不存在或格式无效', { cause: error }) }
+  if (!existsSync(path)) throw new Error('模型配置不存在')
+  return readConfigOverride(path)
 }
 /** 实现内容版本，而非单调 revision；A→B→A 会恢复同一版本。 */
 export function createFileModelSnapshotBoundary(options: FileModelBoundaryOptions): ModelSnapshotBoundary {

@@ -1,3 +1,4 @@
+import { bindModelSecrets } from '../../../../src/adapters/config/model-secrets.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises'
@@ -5,8 +6,9 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import Fastify from 'fastify'
 import {createVoicePresetFileMutations,registerVoicePresetMutationRoutes} from '../../../../src/modules/admin/voice.js'
-test('语音预设CRUD持久化、目的地密钥隔离、失败回滚及停用删除活动项',async()=>{
+test('语音预设CRUD持久化、目的地密钥隔离、失败回滚及停用删除活动项',async t=>{
  const root=await mkdtemp(join(tmpdir(),'voice-mutate-')),path=join(root,'override.json'),app=Fastify(),headers={authorization:'admin'}
+  t.after(bindModelSecrets(path, { CREDENTIALS_MASTER_KEY: 'synthetic-test-key' }))
  registerVoicePresetMutationRoutes(app,{requireAdmin:async(request,reply)=>{if(request.headers.authorization!=='admin')return reply.code(401).send({detail:'未登录'})},operations:createVoicePresetFileMutations(path)})
  const request=(method:'POST'|'PUT'|'DELETE',suffix:string,payload?:unknown)=>app.inject({method,url:`/api/v1/admin/agent/voice-presets${suffix}`,headers,...(payload?{payload}: {})})
  try{
@@ -14,7 +16,7 @@ test('语音预设CRUD持久化、目的地密钥隔离、失败回滚及停用�
   assert.equal((await app.inject({method:'POST',url:'/api/v1/admin/agent/voice-presets',payload:{}})).statusCode,401)
   const first=await request('POST','',{name:' 测试语音 ',provider:'qwen',api_key:'synthetic-test-key',base_url:'https://voice.example.test',model:'qwen3-asr-flash',api_format:'dashscope'})
   assert.equal(first.statusCode,200,first.body);const id=first.json().item.id;assert.equal(first.json().active_id,id);assert.equal(Object.hasOwn(first.json().item,'name'),false);assert.equal(Object.hasOwn(JSON.parse(await readFile(path,'utf8')).voice_presets.items[0],'name'),false);assert.equal(first.json().item.dashscope_service,'qwen3-asr');assert.equal(first.body.includes('synthetic-test-key'),false)
-  const before=await readFile(path,'utf8');assert.equal((await request('PUT',`/${id}`,{base_url:'https://other.example.test',api_key:''})).statusCode,422);assert.equal(await readFile(path,'utf8'),before)
+  const before=await readFile(path,'utf8');assert.doesNotMatch(before,/synthetic-test-key/);assert.equal((await request('PUT',`/${id}`,{base_url:'https://other.example.test',api_key:''})).statusCode,422);assert.equal(await readFile(path,'utf8'),before)
   const updated=await request('PUT',`/${id}`,{model:'fun-asr-flash',api_key:''});assert.equal(updated.statusCode,200);assert.equal(updated.json().item.dashscope_service,'fun-asr');assert.equal(updated.json().item.has_api_key,true)
   assert.equal((await request('POST','/deactivate')).statusCode,200);assert.equal(JSON.parse(await readFile(path,'utf8')).voice_presets.active_id,'')
   assert.equal((await request('POST',`/${id}/activate`)).json().active_id,id)

@@ -38,18 +38,8 @@ export function installHttpErrorHandler(app: FastifyInstance): void {
     if (statusCode >= 400 && statusCode < 500)
       return sendDetail(reply, statusCode, error.message)
 
-    const safeDatabaseField = (field: unknown): string =>
-      typeof field === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(field)
-        ? field
-        : 'unknown'
-    const databaseCode = 'code' in fastifyError && typeof fastifyError.code === 'string'
-      && /^[A-Za-z0-9_-]{1,32}$/.test(fastifyError.code)
-      ? fastifyError.code
-      : 'none'
-    const databaseTable = 'table' in fastifyError ? safeDatabaseField(fastifyError.table) : 'unknown'
-    const databaseColumn = 'column' in fastifyError ? safeDatabaseField(fastifyError.column) : 'unknown'
-    diagLog(`http.${request.method} ${route}`, error)
-    console.error(`gugu-webui request failed method=${request.method} route=${route} error=${error.name} code=${databaseCode} table=${databaseTable} column=${databaseColumn}`)
+    const incident = diagLog(`http.${request.method} ${route}`, error)
+    console.error(`请求处理失败 method=${request.method} route=${route} incident=${incident}`)
 
     return sendDetail(reply, 500, INTERNAL_ERROR_DETAIL)
   })

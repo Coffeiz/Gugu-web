@@ -1,7 +1,8 @@
+import { writeConfigOverrideLocked } from '../../adapters/config/config-override-file.js'
 import { modelNetwork } from '@gugu/model-gateway'
-import { closeSync,existsSync,fsyncSync,openSync,renameSync,unlinkSync,writeFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 
-import { createHash,randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 
 import { basename,dirname,join } from 'node:path'
 
@@ -43,24 +44,6 @@ function initialize(document: ConfigDocument): void {
     api_key: ai.api_key ?? '', base_url: ai.base_url ?? '', model: ai.model ?? '', thinking: ai.thinking ?? 'disabled',
     reasoning_persistence: ai.reasoning_persistence ?? 'off', ollama_mode: ai.ollama_mode ?? 'local' }] }
 }
-function writeAtomic(path: string, document: ConfigDocument): void {
-  const directory = dirname(path), temporary = `${path}.${process.pid}.${randomUUID()}.tmp`
-  let fd: number | undefined
-  try {
-    fd = openSync(temporary, 'wx', 0o600)
-    writeFileSync(fd, `${JSON.stringify(document, null, 2)}\n`, 'utf8')
-    fsyncSync(fd); closeSync(fd); fd = undefined
-    renameSync(temporary, path)
-    const dir = openSync(directory, 'r')
-    try { fsyncSync(dir) } finally { closeSync(dir) }
-  } catch {
-    if (fd !== undefined) closeSync(fd)
-    try { unlinkSync(temporary) } catch { /* 临时文件可能已发布。 */ }
-    throw new Error('用户运行配置保存失败')
-  }
-}
-
-/** 只在显式注入的跨进程锁内更新预设和 ai，其他配置段保持读取时的原值。 */
 export function createAgentLlmConfigService(path: string, lock: ConfigFileLock, options: { allowCreate?: boolean } = {}): Pick<AdminLlmPresetOptions, 'read' | 'mutate'> {
   if (!path || !lock || typeof lock.exclusive !== 'function') throw new Error('缺少配置文件跨进程锁')
   const lockPath = join(dirname(path), `.${basename(path)}.lock`)
@@ -79,7 +62,7 @@ export function createAgentLlmConfigService(path: string, lock: ConfigFileLock, 
         const result = change(draft as ReturnType<AdminLlmPresetOptions['read']>)
         document.ai_presets = draft.ai_presets
         if ('ai' in draft) document.ai = draft.ai
-        writeAtomic(path, document)
+        writeConfigOverrideLocked(path, document)
         return result
       })
     },

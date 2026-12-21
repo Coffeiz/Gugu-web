@@ -1,3 +1,4 @@
+import { bindModelSecrets } from '../../src/adapters/config/model-secrets.js'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -22,9 +23,10 @@ function fakePool() {
   return { pool: { async connect() { return client } } as unknown as Pick<Pool, 'connect'>, statements }
 }
 
-test('Web provider binding snapshots synthetic config and credential versions and rejects stale recovery', async () => {
+test('Web provider binding snapshots synthetic config and credential versions and rejects stale recovery', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-web-provider-binding-'))
   const path = join(directory, 'config.override.json')
+  t.after(bindModelSecrets(path, { CREDENTIALS_MASTER_KEY: 'synthetic-master-key' }))
   const identity = { ownerId: 'synthetic-owner', sessionId: '17', runId: 'synthetic-run' }
   const { pool, statements } = fakePool()
   const baseConfig: ProviderConfig = { provider: 'openai', api_format: 'openai', api_key: 'synthetic-platform-key', base_url: 'https://provider.example.test', model: 'model-a', context_tokens: 128_000 }

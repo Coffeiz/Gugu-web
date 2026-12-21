@@ -1,3 +1,4 @@
+import { bindModelSecrets } from '../../../../src/adapters/config/model-secrets.js'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -58,7 +59,7 @@ test('已保存预设媒体探测先鉴权与校验维度，并将明确结论�
   assert.equal(invalidated, 1)
 })
 
-test('单维度已保存预设探测经过生产 App、Core 和受控本地 Provider', async () => {
+test('单维度已保存预设探测经过生产 App、Core 和受控本地 Provider', async t => {
   const received: { path?: string; authorization?: string } = {}
   const upstream = createServer((request, response) => {
     received.path = request.url
@@ -71,6 +72,7 @@ test('单维度已保存预设探测经过生产 App、Core 和受控本地 Prov
   const directory = await mkdtemp(join(tmpdir(), 'gugu-llm-media-probe-'))
   tempDirs.push(directory)
   const configPath = join(directory, 'config.override.json')
+  t.after(bindModelSecrets(configPath, { CREDENTIALS_MASTER_KEY: 'synthetic-test-key' }))
   const item = { id: 'vision', provider: 'local', api_format: 'openai', model: 'synthetic-model', base_url: `http://127.0.0.1:${address.port}/v1`, api_key: 'synthetic-key', image: false }
   const document = { ai_presets: { active_id: 'vision', items: [item] } }
   await writeFile(configPath, `${JSON.stringify(document)}\n`, 'utf8')

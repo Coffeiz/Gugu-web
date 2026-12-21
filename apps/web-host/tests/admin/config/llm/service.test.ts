@@ -1,3 +1,4 @@
+import { bindModelSecrets } from '../../../../src/adapters/config/model-secrets.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,6 +8,7 @@ import { createAgentLlmConfigService, createAdminProviderModelFetcher } from '..
 
 test('预设修改在注入锁内读取最新配置并原子发布，仅改变 ai 相关字段', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gugu-llm-config-')), path = join(dir, 'config.json')
+  const release = bindModelSecrets(path, { CREDENTIALS_MASTER_KEY: 'synthetic-test-key' })
   try {
     writeFileSync(path, JSON.stringify({ ai: { provider: 'openai', model: 'old', api_key: 'synthetic-key' }, db: { password: 'synthetic-db' }, extra: { value: 1 } }))
     let locked = false, lockPath = ''
@@ -35,7 +37,7 @@ test('预设修改在注入锁内读取最新配置并原子发布，仅改变 a
     const explicitSave = createAgentLlmConfigService(path, { exclusive: (_target, work) => work() }, { allowCreate: true })
     explicitSave.mutate(config => { config.ai = { model: 'synthetic' } })
     assert.equal(JSON.parse(readFileSync(path, 'utf8')).ai.model, 'synthetic')
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+  } finally { release(); rmSync(dir, { recursive: true, force: true }) }
 })
 
 test('模型目录使用 Provider 传输、去重排序且不回传密钥', async () => {

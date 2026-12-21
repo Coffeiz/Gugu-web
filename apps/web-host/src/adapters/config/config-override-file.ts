@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+import { hasPlainKeys, prepareModelWrite, sealModels, unlockModels } from './model-secrets.js'
 import { closeSync, chmodSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -15,6 +17,10 @@ export function resolveConfigOverridePath(env: NodeJS.ProcessEnv): string {
 }
 
 export function readConfigOverride(path: string): ConfigDocument {
+  return unlockModels(path, readStored(path))
+}
+
+function readStored(path: string): ConfigDocument {
   try {
     if (!existsSync(path)) return {}
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
@@ -46,19 +52,48 @@ export async function updateConfigOverride(path: string, patch: ConfigDocument, 
   if (!lock || typeof lock.withExclusive !== 'function') throw new Error('配置跨进程锁不可用')
   return lock.withExclusive(join(dirname(path), `.${basename(path)}.lock`), async () => {
     if (!options.allowCreate && !existsSync(path)) throw new MissingConfigOverrideError()
-    return writeConfigOverrideLocked(path, patch)
+    const stored = readStored(path)
+    const original = unlockModels(path, structuredClone(stored))
+    return publish(path, stored, original, merge(original, patch))
   })
 }
 
-function writeConfigOverrideLocked(path: string, patch: ConfigDocument, replaceDocument = false): ConfigDocument {
-  const document = replaceDocument ? patch : merge(readConfigOverride(path), patch)
+const modelSections = ['ai', 'voice', 'embedding', 'ai_presets', 'voice_presets']
+
+async function publish(path: string, stored: ConfigDocument, original: ConfigDocument, document: ConfigDocument) {
+  if (modelSections.some(name => !isDeepStrictEqual(original[name], document[name]))) {
+    await prepareModelWrite(path, hasPlainKeys(document) ? document : original)
+    return writeConfigOverrideLocked(path, document, stored)
+  }
+  // 非模型修改沿用磁盘上的原字段，不触发迁移、换钥或密钥创建。
+  const saved = { ...document }
+  for (const name of modelSections) if (Object.hasOwn(stored, name)) saved[name] = stored[name]
+  return atomicPublish(path, document, saved)
+}
+
+export function writeConfigOverrideLocked(path: string, document: ConfigDocument, previous = readStored(path)): ConfigDocument {
+  const saved = sealModels(path, document)
+  // 旧配置只在显式保存时迁移。先生成可恢复的加密备份，不额外留下明文副本。
+  if (hasPlainKeys(previous)) {
+    const original = unlockModels(path, previous)
+    const backup = sealModels(path, original)
+    const copy = path + '.' + Date.now() + '.' + randomUUID() + '.bak'
+    writeFileSync(copy, JSON.stringify(backup, null, 2), { mode: 0o600, flag: 'wx', flush: true })
+    if (!isDeepStrictEqual(unlockModels(path, readStored(copy)), original)) throw new Error('模型配置备份校验失败')
+  }
+  return atomicPublish(path, document, saved)
+}
+
+function atomicPublish(path: string, document: ConfigDocument, saved: ConfigDocument) {
   const directory = dirname(path)
   const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`
   let fd: number | undefined
   try {
     fd = openSync(temporaryPath, 'wx', 0o600)
-    writeFileSync(fd, `${JSON.stringify(document, null, 2)}\n`, 'utf8')
+    writeFileSync(fd, `${JSON.stringify(saved, null, 2)}\n`, 'utf8')
     fsyncSync(fd)
+    if (!isDeepStrictEqual(unlockModels(path, readStored(temporaryPath)), JSON.parse(JSON.stringify(document))))
+      throw new Error('配置写入校验失败')
     closeSync(fd)
     fd = undefined
     chmodSync(temporaryPath, 0o600)
@@ -78,8 +113,11 @@ export async function mutateConfigOverride<T>(path:string,mutate:(document:Confi
   if(!lock || typeof lock.withExclusive!=='function')throw new Error('配置跨进程锁不可用')
   return lock.withExclusive(join(dirname(path),`.${basename(path)}.lock`),async()=>{
     if(!options.allowCreate && !existsSync(path))throw new MissingConfigOverrideError()
-    const document=readConfigOverride(path),result=mutate(document)
-    writeConfigOverrideLocked(path,document,true)
+    const stored = readStored(path)
+    const original = unlockModels(path, structuredClone(stored))
+    const document = structuredClone(original)
+    const result = mutate(document)
+    await publish(path, stored, original, document)
     return result
   })
 }

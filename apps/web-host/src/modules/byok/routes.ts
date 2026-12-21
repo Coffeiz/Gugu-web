@@ -107,7 +107,7 @@ export function registerCredentialTestPreviewRoute(app: FastifyInstance, options
       const current = error as { statusCode?: unknown; code?: unknown }
       const status = Number(current.statusCode) || (current.code === 'not_found' ? 404 : 0)
       if (status === 403 || status === 404 || status === 422)
-        return reply.code(status).send({ detail: error instanceof Error ? error.message : '请求无效' })
+        return reply.code(status).send({ detail: status === 404 ? '凭据不存在' : status === 403 ? '无权使用此凭据' : '凭据参数无效' })
       return reply.code(502).send({ detail: '凭据测试失败，请检查配置' })
     }
   })
@@ -119,7 +119,7 @@ export function registerCredentialTestPreviewRoute(app: FastifyInstance, options
       const current = error as { statusCode?: unknown; code?: unknown }
       const status = Number(current.statusCode) || (current.code === 'not_found' ? 404 : 0)
       if (status === 403 || status === 404 || status === 422)
-        return reply.code(status).send({ detail: error instanceof Error ? error.message : '请求无效' })
+        return reply.code(status).send({ detail: status === 404 ? '凭据不存在' : status === 403 ? '无权使用此凭据' : '凭据参数无效' })
       return reply.code(502).send({ detail: '凭据测试失败，请检查配置' })
     }
   })
@@ -140,7 +140,7 @@ export function registerByokMediaCapabilityProbeRoute(app: FastifyInstance, opti
       const current = error as { statusCode?: unknown; code?: unknown }
       const status = Number(current.statusCode) || (current.code === 'not_found' ? 404 : 0)
       if (status === 403 || status === 404 || status === 422)
-        return reply.code(status).send({ detail: error instanceof Error ? error.message : '请求无效' })
+        return reply.code(status).send({ detail: status === 404 ? '凭据不存在' : status === 403 ? '无权使用此凭据' : '凭据参数无效' })
       return reply.code(502).send({ detail: '多模态能力检测失败，请检查配置' })
     }
   })

@@ -1,3 +1,4 @@
+import { bindModelSecrets } from '../../../../src/adapters/config/model-secrets.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises'
@@ -28,8 +29,9 @@ test('人工能力覆盖校验白名单、替换、清指纹、保留独立配�
   if(status===200){assert.equal(invalidated,1)}else{assert.deepEqual(document,base);assert.equal(invalidated,0)}
  }
 })
-test('持久化预设能力覆盖，失效失败时文件仍已提交',async()=>{
+test('持久化预设能力覆盖，失效失败时文件仍已提交',async t=>{
  const root=await mkdtemp(join(tmpdir(),'gugu-capability-override-')),path=join(root,'config.json')
+  t.after(bindModelSecrets(path, { CREDENTIALS_MASTER_KEY: 'synthetic-test-key' }))
  try{
   await writeFile(path,JSON.stringify({ai:{obsolete_field:'old',capability_overrides:{audio:true}},ai_presets:{active_id:'a',items:[{id:'a',provider:'openai',base_url:'https://example.invalid/v1',api_key:'synthetic-key',model:'synthetic-model',api_format:'openai',capability_checked_at:'old',capability_fingerprint:'old'}]},other:{keep:true}}))
   const set=createLlmCapabilityOverrideSetter(createLlmStrategyFileMutator(path),async()=>{throw new Error('synthetic state failure')})

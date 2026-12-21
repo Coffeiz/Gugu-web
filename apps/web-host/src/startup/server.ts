@@ -1,3 +1,4 @@
+import { bindModelSecrets } from '../adapters/config/model-secrets.js'
 import { shutdownStep } from '../shared/shutdown.js'
 import { drainHttpConnections } from '../http/drain.js'
 import { createWebRuntimeLog, diagLog } from '../shared/log-files.js'
@@ -49,6 +50,17 @@ export async function startScheduledTaskWorker(env: NodeJS.ProcessEnv = process.
 }
 
 async function startHost(env: NodeJS.ProcessEnv, schedulerOnly: boolean) {
+  const release = bindModelSecrets(resolveConfigOverridePath(env), env)
+  try {
+    const host = await openHost(env, schedulerOnly)
+    return { ...host, close: () => host.close().finally(release) }
+  } catch (error) {
+    release()
+    throw error
+  }
+}
+
+async function openHost(env: NodeJS.ProcessEnv, schedulerOnly: boolean) {
   const configOverridePath = resolveConfigOverridePath(env)
   const config = loadConfig(env, configOverridePath)
   const report = createWebRuntimeLog(config.logFile)
