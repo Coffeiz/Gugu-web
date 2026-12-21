@@ -23,6 +23,7 @@ test('隔离PG：首个非quoted语音消息级聚合、幂等/状态清理与�
   try{
     await admin.query(`CREATE SCHEMA "${schema}"`);pool=new Pool({connectionString:pgUrl,options:`-c search_path=${schema} -c lock_timeout=2000`,max:5})
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY);
+      CREATE TABLE user_model_presets(user_id uuid,capability text,preset_id text NOT NULL,PRIMARY KEY(user_id,capability));
       CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
       CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,run_id text,role text,chat_type text,platform_user_id text,message_seq integer,im_platform_message_id text,files json,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id varchar(128),chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb)`)

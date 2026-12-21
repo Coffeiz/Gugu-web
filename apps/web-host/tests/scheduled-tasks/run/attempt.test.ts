@@ -35,8 +35,9 @@ test('定时执行按任务 owner 绑定 BYOK，并为每次尝试生成独立�
       provider text,api_format text,base_url text,model text,encrypted_value text,nonce text,encrypted_data_key text,key_version integer,
       max_tokens integer,context_tokens integer,thinking text,reasoning_effort text,reasoning_persistence text,image boolean,
       video boolean,audio boolean,image_detail text,web_search_enabled boolean,updated_at timestamptz DEFAULT now());
+      CREATE TABLE user_model_presets(user_id uuid,capability text,preset_id text NOT NULL,PRIMARY KEY(user_id,capability));
       CREATE TABLE user_provider_bindings(user_id uuid,capability text,credential_id int,PRIMARY KEY(user_id,capability));
-      CREATE TABLE users(id uuid PRIMARY KEY, timezone text, token_limit_6h integer, quota_window_started_at timestamptz);
+      CREATE TABLE users(id uuid PRIMARY KEY, timezone text);
       CREATE TABLE scheduled_tasks(id int PRIMARY KEY,user_id uuid,enabled boolean,
         schedule_kind text NOT NULL DEFAULT 'cron',end_at timestamptz,last_run_failed boolean);
       CREATE TABLE user_preferences(user_id uuid,data_json text);
