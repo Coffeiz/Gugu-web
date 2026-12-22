@@ -1,5 +1,6 @@
 import type { ByokCredential } from './store.js'
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { deriveMasterKey } from '@gugu/core/shared/master-key'
 import { link, mkdir, open, realpath, stat, unlink } from 'node:fs/promises'
 import { constants, realpathSync, openSync, readFileSync, fstatSync, closeSync } from 'node:fs'
 import { basename, dirname, resolve, relative, isAbsolute, sep } from 'node:path'
@@ -15,12 +16,6 @@ const info='gugu-byok-envelope-v1'
 const keyLoads=new Map<string,Promise<string>>()
 
 async function readExisting(path:string):Promise<string>{const file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW);try{const raw=(await file.readFile('ascii')).trim();if(!raw)throw new Error('凭据主密钥文件为空');await file.chmod(0o600);return raw}finally{await file.close()}}
-
-function key(raw:string):Buffer {
- if(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(raw)){const b=Buffer.from(raw,'base64');if(b.length===32)return b}
- if(/^[0-9a-f]{64}$/i.test(raw))return Buffer.from(raw,'hex')
- return createHash('sha256').update(raw).digest()
-}
 
 function encrypt(key:Buffer,nonce:Buffer,plain:Buffer,aad:string):Buffer{const cipher=createCipheriv('aes-256-gcm',key,nonce);cipher.setAAD(Buffer.from(aad));return Buffer.concat([cipher.update(plain),cipher.final(),cipher.getAuthTag()])}
 
@@ -144,7 +139,7 @@ export function createByokEnvelope(options:ByokEnvelopeOptions){
  }
  async function versionKey(version:number,create:boolean){
   const previous=version===options.version-1?await options.previousKey:undefined
-  return key(previous||await current(create))
+  return deriveMasterKey(previous||await current(create))
  }
  return {
   async ensureCurrentKey(){ await current(true) },
@@ -158,13 +153,13 @@ export function encryptByokEnvelope(plaintext: string, rawKey: string, keyVersio
   if (!plaintext || !rawKey || !Number.isSafeInteger(keyVersion) || keyVersion < 1) throw new TypeError('凭据加密参数无效')
   const dataKey = randomBytes(32), nonce = randomBytes(12), wrapNonce = randomBytes(12)
   return { ciphertext: encrypt(dataKey, nonce, Buffer.from(plaintext), 'gugu-byok-envelope-v1').toString('base64'), nonce: nonce.toString('base64'),
-    encryptedDataKey: Buffer.concat([wrapNonce, encrypt(key(rawKey), wrapNonce, dataKey, `b'gugu-byok-envelope-v1':${keyVersion}`)]).toString('base64'), keyVersion }
+    encryptedDataKey: Buffer.concat([wrapNonce, encrypt(deriveMasterKey(rawKey), wrapNonce, dataKey, `b'gugu-byok-envelope-v1':${keyVersion}`)]).toString('base64'), keyVersion }
 }
 /** 读取 BYOK 信封。密钥由宿主显式提供，不读取或生成用户配置。 */
 export function decryptByokCredential(row: Pick<ByokCredential, 'encrypted_value' | 'nonce' | 'encrypted_data_key' | 'key_version'>, keyForVersion: (version: number) => string): string {
   const raw = keyForVersion(row.key_version)
   if (!raw) throw new Error('凭据主密钥不可用')
   const wrapped = Buffer.from(row.encrypted_data_key, 'base64')
-  const dataKey = decrypt(key(raw), wrapped.subarray(0, 12), wrapped.subarray(12), `b'gugu-byok-envelope-v1':${row.key_version}`)
+  const dataKey = decrypt(deriveMasterKey(raw), wrapped.subarray(0, 12), wrapped.subarray(12), `b'gugu-byok-envelope-v1':${row.key_version}`)
   return decrypt(dataKey, Buffer.from(row.nonce, 'base64'), Buffer.from(row.encrypted_value, 'base64'), 'gugu-byok-envelope-v1').toString('utf8')
 }

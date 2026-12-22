@@ -131,6 +131,7 @@
     "./mcp/desktop-agent-runtime": "./dist/mcp/desktop-agent-runtime.js",
     "./maintenance/admin-status": "./dist/maintenance/admin-status.js",
     "./shared/secret-mask": "./dist/shared/secret-mask.js",
+    "./shared/master-key": "./dist/shared/master-key.js",
     "./agent/config/voice-presets-mutate": "./dist/agent/config/voice-presets-mutate.js",
     "./agent/config/llm-strategy": "./dist/agent/config/llm-strategy.js",
     "./agent/config/llm-preset-selection": "./dist/agent/config/llm-preset-selection.js",
