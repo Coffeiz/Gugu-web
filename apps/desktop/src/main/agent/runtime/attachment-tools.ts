@@ -5,6 +5,7 @@ import { dataContext } from '#core-source/contracts/index.js'
 import type { RunIdentity, ToolCall, ToolResult } from '#core-source/agent/models.js'
 import type { ToolScope } from '#core-source/agent/tools/contracts.js'
 import { createSqliteToolConfirmation } from '#core-source/agent/interactions/sqlite-confirmation.js'
+import { workspaceFileReferenceId } from '#core-source/agent/sessions/desktop-references.js'
 import type { SqlDataRuntime } from '#core-source/data/runtime.js'
 import { createImSendFileTool, type ImSendFilePort } from '#core-source/agent/tools/files/send-file.js'
 import { createSaveAttachmentTool } from '#core-source/agent/tools/files/index.js'
@@ -52,26 +53,31 @@ export function createDesktopAttachmentTools(options: {
         const pathKind = classifyHostFilePath(filePath)
         if (pathKind === 'invalid') return { status: 'failed', message: '文件路径无效' }
         if (pathKind === 'host' && options.isHostFilePath?.(filePath)) {
-          if (!options.authorizeHostFile || !options.sendItemConfirmation || !context)
-            return { status: 'failed', message: '当前会话未启用宿主机文件访问' }
-          const auth = await options.authorizeHostFile(filePath, { path: filePath }, context.scope, context.call, options.sendItemConfirmation)
-          if ('kind' in auth) return auth
-          if ('error' in auth) return { status: 'failed', message: auth.error }
-          hostTarget = auth.target
+          const libraryRef = filePath.length <= 4096
+            ? await hostRequest('agent.files.libraryFileReference', { path: filePath }, signal).catch(() => null)
+            : null
+          signal.throwIfAborted()
+          if (!(typeof libraryRef === 'string' && workspaceFileReferenceId.test(libraryRef))) {
+            if (!options.authorizeHostFile || !options.sendItemConfirmation || !context)
+              return { status: 'failed', message: '当前会话未启用宿主机文件访问' }
+            const auth = await options.authorizeHostFile(filePath, { path: filePath }, context.scope, context.call, options.sendItemConfirmation)
+            if ('kind' in auth) return auth
+            if ('error' in auth) return { status: 'failed', message: auth.error }
+            hostTarget = auth.target
+          }
         }
       }
       signal.throwIfAborted()
-      const deliverySource = hostTarget?.path ?? source
-      const attempt = await desktopImAttachmentDelivery(db, identity, deliverySource, 'begin')
+      const attempt = await desktopImAttachmentDelivery(db, identity, source, 'begin')
       if (!attempt) return { status: 'failed', message: '无法创建文件投递记录' }
       if (attempt.state !== 'new') return attempt.state === 'accepted' ? 'sent' : attempt.state === 'rejected' ? 'failed' : 'unknown'
       let outcome: 'accepted' | 'rejected' | 'unknown' = 'unknown'
       try {
-        const payload = hostTarget ? { ...attempt, hostIdentity: hostTarget.identity } : attempt
+        const payload = hostTarget ? { ...attempt, filePath: hostTarget.path, hostIdentity: hostTarget.identity } : attempt
         const result = await hostRequest('agent.im.sendAttachment', payload, signal)
         if (result === 'accepted' || result === 'rejected') outcome = result
       } catch { /* 已占位的请求失去结果时保留未知。 */ }
-      const receipt = await desktopImAttachmentDelivery(db, identity, deliverySource, outcome)
+      const receipt = await desktopImAttachmentDelivery(db, identity, source, outcome)
       return receipt?.state === 'accepted' ? 'sent'
         : receipt?.state === 'rejected' ? { status: 'failed', message: '文件无法读取、超过大小限制或被平台拒绝发送' }
         : 'unknown'

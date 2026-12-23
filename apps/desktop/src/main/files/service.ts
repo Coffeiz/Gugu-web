@@ -1960,12 +1960,19 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     },
     async agentReadSendFile(path: string, signal: AbortSignal, maxBytes = maxUpload, options?: { hostIdentity?: string }) {
       signal.throwIfAborted()
+      const hostIdentity = options?.hostIdentity
+      if (hostIdentity !== undefined) {
+        if (!isAbsolute(path) || hasUnsafeHostFilePathChars(path)) return null
+        const actual = await realpath(path).catch(() => null)
+        if (!actual || actual !== path) return null
+        const info = await lstat(actual, { bigint: true }).catch(() => null)
+        if (!info || !info.isFile() || identityOf(info) !== hostIdentity) return null
+      }
       const resolveLibrary = async () => isLibraryLogicalPath(path)
         ? (await resolveAgentFile(path))?.previewFile
-        : resolveAuthorizedAbsoluteFile(path)
+        : resolveAuthorizedAbsoluteFile(path, hostIdentity)
       const resolved = await resolveLibrary()
       if (!resolved) {
-        const hostIdentity = options?.hostIdentity
         if (!hostIdentity || !isAbsolute(path) || hasUnsafeHostFilePathChars(path)) return null
         const actual = await realpath(path).catch(() => null)
         if (!actual || actual !== path) return null
