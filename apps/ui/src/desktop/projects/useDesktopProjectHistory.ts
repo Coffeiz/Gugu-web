@@ -1,6 +1,6 @@
 import { desktopData } from '@desktop/bridge/bridge'
 import { DESKTOP_PROJECTS_UNDO_CONTEXT } from '@gugu/core/desktop'
-import { showAppNotice } from '@/composables/core/useAppToast'
+import { showAppError, showAppNotice } from '@/composables/core/useAppToast'
 import { i18n } from '@/i18n'
 import { useProjectStore } from '@/stores/projects'
 
@@ -22,6 +22,10 @@ export function useDesktopProjectHistory() {
     const apply = mode === 'undo' ? desktopData.undoApply : desktopData.undoRedo
     await apply(DESKTOP_PROJECTS_UNDO_CONTEXT, entry.operation_id, requestId)
     await projectStore.fetchProjects()
+    if (projectStore.error) {
+      showAppError(projectStore.error)
+      return
+    }
     if (projectStore.deletedLoaded) await projectStore.fetchDeletedProjects()
     showAppNotice(t(mode === 'undo' ? 'errors.undoCompleted' : 'errors.redoCompleted'))
   }

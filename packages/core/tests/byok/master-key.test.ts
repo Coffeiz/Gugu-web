@@ -11,4 +11,6 @@ it('凭据主密钥派生兼容 base64、十六进制与任意口令', () => {
     createHash('sha256').update('arbitrary-passphrase').digest('hex'),
   )
   expect(deriveMasterKey('arbitrary-passphrase').length).toBe(32)
+  expect(() => deriveMasterKey('')).toThrow()
+  expect(() => deriveMasterKey('   ')).toThrow()
 })

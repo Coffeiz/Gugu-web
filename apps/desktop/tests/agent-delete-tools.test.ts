@@ -202,4 +202,49 @@ describe('桌面删除工具与 Web 共用同一份契约', () => {
     const { rows: [record] } = await sql<{ deleted_at: string | null }>`SELECT deleted_at FROM projects WHERE id=${projectId}`.execute(runtime.db)
     expect(record?.deleted_at).toBe(time)
   })
+
+  it('delete_item 批量确认正文超过 1000 字符时保留全部目标路径', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-delete-long-body-'))
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    cleanups.push(async () => { await runtime.close(); await rm(directory, { recursive: true, force: true }) })
+    const { createDesktopAgentSession } = await import('../../../packages/core/src/agent/sessions/desktop.js')
+    const { createSqliteAgentAdmission } = await import('../../../packages/core/src/agent/run/sqlite-admission.js')
+    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('../../../packages/core/src/agent/run/sqlite-store.js')
+    const { loadSqliteAgentRunSecret } = await import('../../../packages/core/src/agent/run/sqlite-secret.js')
+    const { createSqliteToolConfirmation } = await import('../../../packages/core/src/agent/interactions/sqlite-confirmation.js')
+    const { createSqliteInteractionActivator } = await import('../../../packages/core/src/agent/interactions/sqlite-activate.js')
+    const { sql } = await import('kysely')
+    const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成长路径会话'))
+    const { identity } = await createSqliteAgentAdmission(runtime.db).prepare(ownerId, {
+      session_id: session.id, message: '批量删除长路径',
+    })
+    const secret = await loadSqliteAgentRunSecret(runtime.db, path)
+    const lease = await createSqliteAgentRunLeasePort(runtime.db).acquire(identity)
+    if (!lease) throw new Error('未获得运行租约')
+    await createSqliteAgentRunStore(runtime.db, secret, { async writeHistory() {} }).create(
+      { identity, version: 0, sequence: 0, status: 'running', phase: 'provider', context: null } as never, lease, [])
+    const firstPath = `/personal/${'a'.repeat(600)}.txt`
+    const secondPath = `/personal/${'b'.repeat(600)}.txt`
+    const confirmation = createSqliteToolConfirmation(runtime.db, async () => true, 'delete_item')
+    const call = { id: 'call-long', name: 'delete_item', input: { items: [
+      { kind: 'file', path: firstPath },
+      { kind: 'file', path: secondPath },
+    ] } }
+    const prepared = await confirmation.gate.prepare(
+      call,
+      { identity, roundId: 'round-long', signal: AbortSignal.timeout(10_000), resolution: null,
+        async execute(): Promise<never> { throw new Error('不应执行 Shell') } },
+      'args-digest-long',
+      { targetsDigest: 'targets-long', versionsDigest: 'versions-long' },
+    )
+    expect(prepared.ok).toBe(true)
+    if (!prepared.ok) return
+    await createSqliteInteractionActivator(runtime.db, { describe: confirmation.describe })
+      .activate(identity, prepared.value, AbortSignal.timeout(10_000))
+    const { rows: [prompt] } = await sql<{ body: string }>`SELECT body FROM interaction_prompts`.execute(runtime.db)
+    expect(prompt?.body).toContain(firstPath)
+    expect(prompt?.body).toContain(secondPath)
+  })
 })

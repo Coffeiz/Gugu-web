@@ -202,6 +202,22 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
   const clearedBatch = await call('permanent_delete', { all: true }, 'clear-batch', true)
   assert.ok(clearedBatch.kind === 'completed' && clearedBatch.successful)
 
+  // 同批包含文件夹与其子文件时，只移走父文件夹，避免子文件报 not_found 掩盖删除结果。
+  await mkdir(join(storageRoot, root, '嵌套目录'), { recursive: true })
+  await writeFile(join(storageRoot, root, '嵌套目录', '子文件.txt'), 'nested')
+  const nestedInput = { items: [
+    { path: '/personal/嵌套目录', kind: 'folder' },
+    { path: '/personal/嵌套目录/子文件.txt', kind: 'file' },
+  ] }
+  assert.equal((await call('delete_item', nestedInput, 'nested-delete')).kind, 'waiting')
+  const nestedDeleted = await call('delete_item', nestedInput, 'nested-delete', true)
+  assert.ok(nestedDeleted.kind === 'completed' && nestedDeleted.successful && nestedDeleted.mutated)
+  assert.equal((nestedDeleted.value as { deleted_count: number }).deleted_count, 1)
+  await assert.rejects(readFile(join(storageRoot, root, '嵌套目录', '子文件.txt')), { code: 'ENOENT' })
+  assert.equal((await call('permanent_delete', { all: true }, 'clear-nested')).kind, 'waiting')
+  const clearedNested = await call('permanent_delete', { all: true }, 'clear-nested', true)
+  assert.ok(clearedNested.kind === 'completed' && clearedNested.successful)
+
   const first = await recycle('小北.txt', 'recycle-first')
   assert.equal((await call('permanent_delete', { all: true }, 'clear-stale')).kind, 'waiting')
   const late = await recycle('小南.txt', 'recycle-late')
