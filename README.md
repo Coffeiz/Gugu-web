@@ -149,7 +149,7 @@ Once `/health/ready` returns HTTP 200, open `/admin/login` on your server to con
 
 **Report a bug or suggest an improvement.** Search [existing issues](https://github.com/Coffeiz/gugu-workspace/issues) first. For bugs, include the version, platform, steps to reproduce, and expected and actual results. Remove credentials and private data from screenshots and logs. For a feature request, describe the task you want to complete and where you get stuck.
 
-**Run Gugu locally.** Fork and clone the repository. With Node.js 26.13+ (26.x) and pnpm 10.15.0, run these commands from the repository root to start the desktop app on a supported platform.
+**Run Gugu locally.** Fork and clone the repository. With Node.js 26.13+ (26.x) and pnpm 12.30.1, run these commands from the repository root to start the desktop app on a supported platform.
 
 ```sh
 pnpm --filter './apps/desktop...' --filter './apps/ui' install --frozen-lockfile

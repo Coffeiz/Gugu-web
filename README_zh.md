@@ -149,7 +149,7 @@
 
 **反馈问题或提出建议。** 先搜索[已有 Issue](https://github.com/Coffeiz/gugu-workspace/issues)。报告问题时，请写明版本、运行平台、复现步骤、预期结果和实际表现，分享截图与日志前请移除凭据和隐私数据。提出功能建议时，可以从你想完成的工作和遇到的困难说起。
 
-**在本地运行。** Fork 仓库并克隆到本地，准备 Node.js 26.13 及以上的 26.x 版本和 pnpm 10.15.0。在支持的桌面平台上，从仓库根目录执行以下命令启动桌面端。
+**在本地运行。** Fork 仓库并克隆到本地，准备 Node.js 26.13 及以上的 26.x 版本和 pnpm 12.30.1。在支持的桌面平台上，从仓库根目录执行以下命令启动桌面端。
 
 ```sh
 pnpm --filter './apps/desktop...' --filter './apps/ui' install --frozen-lockfile

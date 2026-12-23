@@ -33,10 +33,10 @@ Agent 业务工具注册通过 `@gugu/core/tools/owner` 共用。宿主传入可
 
 ## 开发与验证
 
-使用 Node 26.13+ 的 26 LTS 和 pnpm 10.15.0。从仓库根执行：
+使用 Node 26.13+ 的 26 LTS 和 pnpm 12.30.1。从仓库根执行：
 
 ```bash
-npm install --global pnpm@10.15.0
+npm install --global pnpm@12.30.1
 corepack pnpm --filter @gugu/core... install --frozen-lockfile
 pnpm --filter @gugu/core test
 ```

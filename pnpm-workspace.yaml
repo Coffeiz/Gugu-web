@@ -24,12 +24,25 @@ packages:
   - "loopscope/frontend"
   - "loopscope/apps/*"
   - "loopscope/packages/*"
+# 仓库要求 Node 26。pnpm 12 只从 .npmrc 读取认证、仓库、TLS、代理等少数设置，
+# engine-strict 不在其中，必须在这里声明才会真正生效，否则换用 Node 24 也能装上依赖。
+engineStrict: true
+
 # pnpm 10+ 默认禁止依赖跑安装脚本；pnpm 12 用 allowBuilds 显式放行（布尔值）。
-# 这三个包需要编译/装平台二进制：better-sqlite3(node-gyp)、esbuild(平台二进制)、vue-demi(接口切换)。
+# pnpm 12 起未列入的包按「未审阅」处理，strictDepBuilds 默认开启会直接让安装失败，
+# 因此每个带构建脚本的依赖都必须显式表态。
+# 需要编译/装平台二进制：better-sqlite3(node-gyp)、esbuild(平台二进制)、vue-demi(接口切换)。
+# 原生绑定：node-pty(PTY 绑定)、koffi(FFI 绑定)，缺少构建产物会在运行时无法加载。
+# protobufjs 只生成 pbjs/pbts 命令，放行以保持工具链完整。
+# electron-winstaller 是 electron-builder 的遗留依赖，nsis 目标已改用 app-builder，放行无意义。
 allowBuilds:
   better-sqlite3: true
   esbuild: true
   vue-demi: true
+  node-pty: true
+  koffi: true
+  protobufjs: true
+  electron-winstaller: false
 
 overrides:
   '@tanstack/vue-virtual>@tanstack/virtual-core': 3.19.2

@@ -66,7 +66,7 @@ corepack pnpm --filter ./apps/web-host exec web-push generate-vapid-keys
 
 ## 从源码运行
 
-需要 Node.js 26.13 或更新的 26.x、pnpm 10.15.0、PostgreSQL 15+ 和 Redis。已有开发环境时，直接在两个终端分别启动服务端和网页端。
+需要 Node.js 26.13 或更新的 26.x、pnpm 12.30.1、PostgreSQL 15+ 和 Redis。已有开发环境时，直接在两个终端分别启动服务端和网页端。
 
 <details>
 <summary>首次开发：配置环境、安装依赖和初始化数据库</summary>

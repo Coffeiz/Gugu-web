@@ -2,7 +2,7 @@
 FROM node:26.13.1-bookworm-slim AS node-runtime
 FROM node-runtime AS build
 WORKDIR /workspace
-RUN npm install --global pnpm@10.15.0
+RUN npm install --global pnpm@12.30.1
 # 构建依赖只存在于临时工作区，缓存中只保留生产制品和 pnpm 下载缓存。
 RUN --mount=type=bind,target=/workspace,rw \
     --mount=type=cache,id=gugu-pnpm,target=/pnpm/store \

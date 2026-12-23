@@ -53,7 +53,7 @@ Web UI 在 `apps/ui/src/web/` 接入 HTTP、SSE 与鉴权，Desktop 在 `apps/ui
 
 ## 启动与排障
 
-在仓库根使用 Node.js 26.13+ 的 26.x 和 pnpm 10.15.0。开发前按 [Web Host 说明](../../apps/web-host/README.md) 提供专用服务连接、持久化目录和运行配置。首次编译后使用 `corepack pnpm --filter ./apps/web-host dev` 监听，另起 `corepack pnpm dev:web`。共享包变更可能触发宿主重启。
+在仓库根使用 Node.js 26.13+ 的 26.x 和 pnpm 12.30.1。开发前按 [Web Host 说明](../../apps/web-host/README.md) 提供专用服务连接、持久化目录和运行配置。首次编译后使用 `corepack pnpm --filter ./apps/web-host dev` 监听，另起 `corepack pnpm dev:web`。共享包变更可能触发宿主重启。
 
 - 进程无法启动时，检查连接、迁移状态和目录权限。应用启动前先对目标库执行 `migrate check`，有待迁移时备份后执行 `migrate apply` 再检查。
 - `/health` 检查服务存活，`/health/ready` 检查就绪。静态入口、登录和业务 API 还需独立验收。
