@@ -366,7 +366,7 @@ async function handleDownload() {
       anchor.click()
       anchor.remove()
       setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
-    } else if (file.attach_id) {
+    } else if (file.attach_id || file.readContent) {
       const BASE_URL = import.meta.env.VITE_API_URL ?? '/api/v1'
       const res = file.readContent ? new Response(await file.readContent())
         : await fetch(`${BASE_URL}/agent/attachment/${file.attach_id}/download`, { credentials: 'include' })

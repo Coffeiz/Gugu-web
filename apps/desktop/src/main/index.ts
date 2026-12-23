@@ -1107,7 +1107,25 @@ else {
           if (typeof path !== 'string') throw new DesktopError('invalid_request', '文件路径无效')
           return droppedReferences.create(path, undefined, allowFolder === true)
         },
-        [DESKTOP_CHANNELS.openDroppedFileReference]: droppedReferences.open,
+        [DESKTOP_CHANNELS.openDroppedFileReference]: async (id: unknown) => {
+          const file = await droppedReferences.resolve(id, true)
+          if (!file) throw new DesktopError('not_found', '文件已移动或无法访问')
+          const extension = extname(file.path)
+          const ext = extension.slice(1)
+          const name = basename(file.path, extension)
+          // 与 Agent 本机文件展示保持一致：非文件夹且用户偏好为预览时，走桌面独立文件预览窗口。
+          if (file.type !== 'folder' && previewWindows && !shouldOpenFileInSystem(fileOpenPreference, ext)) {
+            await previewWindows.openExternal({ displayName: name, ext },
+              range => files.hostPresentationContent(file.path, file.fileIdentity, range),
+              async () => {
+                await files.resolveHostPresentation(file.path, file.fileIdentity)
+                shell.showItemInFolder(file.path)
+              })
+            return null
+          }
+          if (await shell.openPath(file.path)) throw new DesktopError('unsupported', '系统无法打开此文件')
+          return null
+        },
         ...workspaceHandlers(host, () => sandboxDiagnostics(host, report), files.globalFileSearch, async id => {
           const file = id.startsWith('drop-') ? await droppedReferences.resolve(id) : await files.resolveWorkspaceReference(id)
           return file && file.type !== 'folder' ? Array.from(basename(file.path)).slice(0, 255).join('') : null
