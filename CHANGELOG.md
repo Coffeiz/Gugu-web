@@ -22,7 +22,7 @@ The first entry covers the first 2.0 prerelease, `v2.0.0-beta.2`. It is still a 
 
 #### Fixes
 
-- [Desktop] Show a readable error with a retry action when listing or sending mail fails, instead of an empty list or a raw transport error.
+- [Desktop] Show readable errors when listing or sending mail fails, with a retry action for mailbox-list failures, instead of an empty list or a raw transport error.
 - [Desktop] Mail titles containing non-ASCII characters can now be searched by keyword.
 - Improve the Gugu floating button icon contrast in dark mode.
 
@@ -38,7 +38,7 @@ The first entry covers the first 2.0 prerelease, `v2.0.0-beta.2`. It is still a 
 
 #### 修复
 
-- [Desktop] 邮件读取或发送失败时显示可读错误与重试入口，不再只给空列表或原始传输错误。
+- [Desktop] 邮件读取或发送失败时显示可读错误（邮件列表失败提供重试入口），不再只给空列表或原始传输错误。
 - [Desktop] 支持按关键词搜索含非 ASCII 字符的邮件标题。
 - 改善咕咕球在暗色模式下的图标辨识度。
 

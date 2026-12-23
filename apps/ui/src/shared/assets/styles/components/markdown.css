@@ -2,7 +2,7 @@
 :is(.md-view, .tv-md, .privacy-body.md-content, .md-preview, .ne-body .ProseMirror) code:not(pre code) {
   font-family: var(--font-mono, var(--font-family-mono));
   font-size: 0.88em;
-  color: color-mix(in srgb, var(--action-primary) 78%, var(--content-primary));
+  color: color-mix(in srgb, var(--action-primary) 55%, var(--content-primary));
   background: color-mix(in srgb, var(--content-primary) 6%, var(--surface-panel));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--content-primary) 12%, transparent);
   border-radius: 5px; padding: 1px 6px;

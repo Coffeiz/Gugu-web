@@ -182,10 +182,12 @@ async function chooseAccount(id: string, unread = false) {
 }
 
 function retryMailbox() {
+  const preserveList = Boolean(visibleMessages.value?.length)
   error.value = ''
   refreshError.value = ''
   if (!accounts.value.length) return loadAccounts()
-  return loadMessages()
+  if (accountId.value && !folder.value) return chooseAccount(accountId.value)
+  return preserveList ? refreshMailbox() : loadMessages()
 }
 
 async function refreshMailbox() {
