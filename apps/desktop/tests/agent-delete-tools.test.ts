@@ -247,4 +247,55 @@ describe('桌面删除工具与 Web 共用同一份契约', () => {
     expect(prompt?.body).toContain(firstPath)
     expect(prompt?.body).toContain(secondPath)
   })
+
+  it('delete_project 批量确认正文超过 1000 字符时保留全部项目名称', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-delete-project-long-'))
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    cleanups.push(async () => { await runtime.close(); await rm(directory, { recursive: true, force: true }) })
+    const create = createProjectCreator(createKyselyProjectCreateRuntime({
+      db: runtime.db, backend: 'sqlite', async publishProjectCreated() {},
+    }))
+    const projectIds: number[] = []
+    let lastProjectName = ''
+    for (let index = 1; index <= 20; index++) {
+      const name = `批量长项目-${String(index).padStart(2, '0')}-${'甲'.repeat(50)}`
+      lastProjectName = name
+      const created = await create(ownerId, { name, start_date: '2026-01-01', deadline: '2026-02-01' } as never)
+      projectIds.push(created.project.id)
+    }
+    const { createDesktopAgentSession } = await import('../../../packages/core/src/agent/sessions/desktop.js')
+    const { createSqliteAgentAdmission } = await import('../../../packages/core/src/agent/run/sqlite-admission.js')
+    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('../../../packages/core/src/agent/run/sqlite-store.js')
+    const { loadSqliteAgentRunSecret } = await import('../../../packages/core/src/agent/run/sqlite-secret.js')
+    const { createSqliteToolConfirmation } = await import('../../../packages/core/src/agent/interactions/sqlite-confirmation.js')
+    const { createSqliteInteractionActivator } = await import('../../../packages/core/src/agent/interactions/sqlite-activate.js')
+    const { sql } = await import('kysely')
+    const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成长项目批量会话'))
+    const { identity } = await createSqliteAgentAdmission(runtime.db).prepare(ownerId, {
+      session_id: session.id, message: '批量删除长名项目',
+    })
+    const secret = await loadSqliteAgentRunSecret(runtime.db, path)
+    const lease = await createSqliteAgentRunLeasePort(runtime.db).acquire(identity)
+    if (!lease) throw new Error('未获得运行租约')
+    await createSqliteAgentRunStore(runtime.db, secret, { async writeHistory() {} }).create(
+      { identity, version: 0, sequence: 0, status: 'running', phase: 'provider', context: null } as never, lease, [])
+    const confirmation = createSqliteToolConfirmation(runtime.db, async () => true, 'delete_project')
+    const call = { id: 'call-long-projects', name: 'delete_project', input: { project_ids: projectIds } }
+    const prepared = await confirmation.gate.prepare(
+      call,
+      { identity, roundId: 'round-long-projects', signal: AbortSignal.timeout(10_000), resolution: null,
+        async execute(): Promise<never> { throw new Error('不应执行 Shell') } },
+      'args-digest-long-projects',
+      { targetsDigest: 'targets-long-projects', versionsDigest: 'versions-long-projects' },
+    )
+    expect(prepared.ok).toBe(true)
+    if (!prepared.ok) return
+    await createSqliteInteractionActivator(runtime.db, { describe: confirmation.describe })
+      .activate(identity, prepared.value, AbortSignal.timeout(10_000))
+    const { rows: [prompt] } = await sql<{ body: string }>`SELECT body FROM interaction_prompts`.execute(runtime.db)
+    expect(prompt?.body.length).toBeGreaterThan(1000)
+    expect(prompt?.body).toContain(lastProjectName)
+  })
 })

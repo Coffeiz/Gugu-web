@@ -21,12 +21,12 @@ export function useDesktopProjectHistory() {
     const requestId = crypto.randomUUID()
     const apply = mode === 'undo' ? desktopData.undoApply : desktopData.undoRedo
     await apply(DESKTOP_PROJECTS_UNDO_CONTEXT, entry.operation_id, requestId)
-    await projectStore.fetchProjects()
-    if (projectStore.error) {
-      showAppError(projectStore.error)
+    const refreshed = await projectStore.fetchProjects()
+    if (projectStore.deletedLoaded) await projectStore.fetchDeletedProjects()
+    if (!refreshed) {
+      showAppError(t(mode === 'undo' ? 'errors.undoCompletedRefreshFailed' : 'errors.redoCompletedRefreshFailed'))
       return
     }
-    if (projectStore.deletedLoaded) await projectStore.fetchDeletedProjects()
     showAppNotice(t(mode === 'undo' ? 'errors.undoCompleted' : 'errors.redoCompleted'))
   }
 }

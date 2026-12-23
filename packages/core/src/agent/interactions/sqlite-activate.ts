@@ -50,8 +50,9 @@ export function createSqliteInteractionActivator(
                   AND x.child_run_id=${identity.runId} AND d.status IN ('queued','running')))
           LIMIT 1`.execute(tx)).rows[0]
         : undefined
-      // 批量删除确认必须完整保留全部目标路径，避免执行端删除确认框里被截断的目标。
-      const body = request.kind === 'confirmation' && (request.toolCall.name === 'shell' || request.toolCall.name === 'delete_item')
+      // 批量删除确认必须完整保留全部目标路径或项目名，避免执行端删除确认框里被截断的目标。
+      const body = request.kind === 'confirmation'
+        && (request.toolCall.name === 'shell' || request.toolCall.name === 'delete_item' || request.toolCall.name === 'delete_project')
         ? spec.body : spec.body.slice(0, 1000)
       const expiresAt = expiry.toISOString()
       await sql`UPDATE interaction_prompts SET status='cancelled', resolved_at=${createdAt}

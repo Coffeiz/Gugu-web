@@ -130,7 +130,12 @@ export function createAgentDiskTrashTools(options: {
             return failure('文件操作权限或目标已变化')
           signal.throwIfAborted()
           applying = true
-          return success(await plan.apply(), true)
+          const applied = await plan.apply()
+          const partialFailed = Array.isArray((applied as { failed?: unknown }).failed)
+            && (applied as { failed: unknown[] }).failed.length > 0
+          return partialFailed
+            ? { kind: 'completed', successful: false, mutated: true, executed: true, value: applied }
+            : success(applied, true)
         } catch (error) {
           signal.throwIfAborted()
           if (error instanceof CoreError && error.code !== 'storage_error') return failure(error.message)
@@ -190,23 +195,32 @@ export function createAgentDiskTrashTools(options: {
               prepared.push({ kind: item.kind, directory: target.directory, relative: target.relative,
                 root: target.root, absolute: target.absolute, version, target: item })
             }
-            // 同批若包含文件夹与其子项，仅保留父文件夹，避免子项移走后报 not_found 掩盖已发生的删除。
+            // 同批若包含文件夹与其子项，仅移动父文件夹；但确认快照保留全部选中目标的版本，以便检测子项确认后变化。
             const folders = prepared.filter(item => item.kind === 'folder')
             const effective = prepared.filter(item => !folders.some(folder =>
               folder !== item && folder.root === item.root && item.relative.startsWith(folder.relative + '/')))
             const summary = `${describeDeleteItemTargets(effective.map(item => item.target))}（30 天内可恢复）`
             return { path: effective.length === 1 ? effective[0]!.absolute : effective.map(item => item.absolute),
-              version: effective.length === 1 ? effective[0]!.version : effective.map(item => item.version), summary,
+              version: prepared.length === 1 ? prepared[0]!.version : prepared.map(item => item.version), summary,
               apply: async () => {
                 const entries = []
+                const failed: Array<{ path: string; error: string }> = []
                 for (const item of effective) {
                   signal.throwIfAborted()
                   try {
                     entries.push(publicEntry(await files.trashPath(ownerId, item.directory, item.relative, item.root), item.absolute))
                   } catch (error) {
                     if (entries.length === 0) throw error
+                    if (error instanceof CoreError && error.code !== 'storage_error') {
+                      failed.push({ path: item.target.path, error: error.message })
+                      continue
+                    }
                     throw new CoreError('storage_error', '部分文件已移入回收站，需重新查看目录')
                   }
+                }
+                if (failed.length) {
+                  return { deleted_count: entries.length, items: entries, failed,
+                    error: failed.map(item => `${item.path}：${item.error}`).join('；') }
                 }
                 return { deleted_count: entries.length, items: entries, ...(entries.length === 1 ? { path: entries[0]!.path } : {}) }
               } }
