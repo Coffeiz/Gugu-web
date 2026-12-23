@@ -159,10 +159,10 @@ export function createSqliteToolConfirmation(
         const input = request.toolCall.input
         const projects = services(tx, owner(identity), 'sqlite', nowUtc).projects
         const ids: number[] = []
-        if (input && typeof input === 'object' && Array.isArray((input as { project_ids?: unknown }).project_ids))
+        if (input && typeof input === 'object' && Array.isArray((input as { project_ids?: unknown }).project_ids)) {
           for (const id of (input as { project_ids: unknown[] }).project_ids)
             if (typeof id === 'number' && Number.isSafeInteger(id)) ids.push(id)
-        else if (input && typeof input === 'object' && typeof (input as { project_id?: unknown }).project_id === 'number')
+        } else if (input && typeof input === 'object' && typeof (input as { project_id?: unknown }).project_id === 'number')
           ids.push((input as { project_id: number }).project_id)
         const rows = []
         for (const id of ids) {

@@ -758,6 +758,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const automaticDeletion = async () => !scheduled && (await readDesktopShellPreferences()).automaticMode
     const calendarConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_event')
     const clientDeleteConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_client')
+    const projectDeleteConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_project')
     const skillDeleteConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_skill',
       (_tx, identity, input, snapshot) => describeFileSkillDeleteTarget(knowledgeRoot, identity.ownerId, input, snapshot))
     const knowledgeConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_knowledge',
@@ -1149,6 +1150,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           : request.toolCall.name === 'unpin_message' ? unpinConfirmation
           : request.toolCall.name === 'delete_knowledge' ? knowledgeConfirmation
           : request.toolCall.name === 'delete_skill' ? skillDeleteConfirmation
+          : request.toolCall.name === 'delete_project' ? projectDeleteConfirmation
           : canonicalAgentToolName(request.toolCall.name) === 'delete_contact' ? clientDeleteConfirmation : confirmation
         return handler.describe(tx, identity, request)
       },

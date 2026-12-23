@@ -187,6 +187,9 @@ describe('桌面删除工具与 Web 共用同一份契约', () => {
     await createSqliteInteractionActivator(runtime.db, { describe: confirmation.describe }).activate(identity, pending.interaction, scope.signal)
     const { rows: [form] } = await sql<{ id: number }>`SELECT id FROM interaction_prompts`.execute(runtime.db)
     if (!form) throw new Error('未生成确认表单')
+    // 单个 project_id 的确认摘要必须能解析出项目名，而不是“目标未能解析”。
+    const { rows: prompts } = await sql`SELECT * FROM interaction_prompts`.execute(runtime.db)
+    expect(JSON.stringify(prompts)).toContain('待删项目')
     const token = 'synthetic-project-delete'
     await sql`UPDATE interaction_actions SET token_hash=${createHash('sha256').update(token).digest('hex')}
       WHERE prompt_id=${form.id} AND option_id='confirm'`.execute(runtime.db)

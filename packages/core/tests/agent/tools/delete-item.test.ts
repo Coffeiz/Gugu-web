@@ -33,7 +33,16 @@ describe('删除工具共享契约', () => {
     const parameters = deleteItemParameters() as unknown as SchemaLike
     expect(parameters.oneOf).toEqual([{ required: ['kind', 'path'] }, { required: ['items'] }])
     expect(describeDeleteItemTargets([{ kind: 'file', path: '/a' }], '系统废纸篓')).toContain('系统废纸篓')
-    expect(describeDeleteItemTargets([{ kind: 'file', path: '/a' }, { kind: 'folder', path: '/b' }])).toContain('1 个文件和 1 个文件夹')
+    const batch = describeDeleteItemTargets([{ kind: 'file', path: '/a' }, { kind: 'folder', path: '/b' }])
+    expect(batch).toContain('1 个文件和 1 个文件夹')
+    // 批量确认必须让用户看到具体路径，而不只是计数。
+    expect(batch).toContain('/a')
+    expect(batch).toContain('/b')
+  })
+
+  it('批量请求不得夹带单个目标字段', () => {
+    expect(deleteItemInputSchema.safeParse({ kind: 'file', items: [{ kind: 'file', path: '/a' }] }).success).toBe(false)
+    expect(deleteItemInputSchema.safeParse({ path: '/a', items: [{ kind: 'file', path: '/a' }] }).success).toBe(false)
   })
 })
 

@@ -24,8 +24,10 @@ export const deleteItemInputSchema = z.object({
 }).strict().refine(value => {
   const single = value.path !== undefined && value.kind !== undefined
   const batch = value.items !== undefined
-  return (single ? 1 : 0) + (batch ? 1 : 0) === 1
-    && (value.items === undefined || value.items.every(item => item.path && item.kind))
+  // 批量请求不得夹带单目标字段；单目标必须 path 与 kind 成对出现。
+  const partialSingle = (value.path !== undefined) !== (value.kind !== undefined)
+  if (batch) return !single && !partialSingle && value.items!.every(item => item.path && item.kind)
+  return single
 }, '删除参数必须提供 path 与 kind，或提供 items 数组')
 
 export type DeleteItemInput = z.infer<typeof deleteItemInputSchema>
@@ -76,7 +78,7 @@ export function deleteItemParameters(): Json {
   }
 }
 
-/** 确认摘要：单个直接给路径，批量给类型计数；回收站名称由宿主按实际实现给出。 */
+/** 确认摘要：单个直接给路径，批量给类型计数并逐项列出路径；回收站名称由宿主按实际实现给出。 */
 export function describeDeleteItemTargets(targets: readonly DeleteItemTarget[], place = '回收站'): string {
   if (targets.length === 1) {
     const target = targets[0]!
@@ -84,5 +86,7 @@ export function describeDeleteItemTargets(targets: readonly DeleteItemTarget[], 
   }
   const files = targets.filter(target => target.kind === 'file').length
   const folders = targets.length - files
-  return `将 ${files} 个文件和 ${folders} 个文件夹移入${place}（含每个文件夹的所有子项）`
+  const listed = targets.slice(0, DELETE_ITEM_BATCH_MAX)
+    .map(target => `- ${target.kind === 'folder' ? '文件夹' : '文件'}：${target.path}`).join('\n')
+  return `将 ${files} 个文件和 ${folders} 个文件夹移入${place}（含每个文件夹的所有子项）：\n${listed}`
 }

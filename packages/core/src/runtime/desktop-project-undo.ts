@@ -134,9 +134,8 @@ async function applyProjectDelete(
     try { await directory.move(metadata, mode === 'undo' ? 'park' : 'restore') }
     catch { throw new UndoAdapterConflict('undo.conflict', '项目目录恢复失败，数据库已回滚，请检查项目目录') }
     if (error instanceof UndoAdapterConflict || error instanceof UndoAdapterUnsupported) throw error
-    // 保留底层失败原因，便于用户定位是数据库约束还是触发器拦截。
-    const reason = error instanceof Error ? error.message : String(error)
-    throw new UndoAdapterConflict('undo.conflict', `项目撤销未生效，数据库已回滚：${reason}`)
+    // 底层异常可能含数据库细节，不进入用户可见结果。
+    throw new UndoAdapterConflict('undo.conflict', '项目撤销未生效，数据库已回滚')
   }
 }
 
