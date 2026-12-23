@@ -28,8 +28,10 @@ const { t } = useI18n()
 const accountAvailable = hasRemoteAccountBridge()
 const accountState = ref<RemoteAccountState>()
 let accountVersion = 0
+let refreshSeq = 0
 function setAccountState(state: RemoteAccountState | undefined) {
   accountVersion += 1
+  refreshSeq += 1
   accountState.value = state
 }
 const canLogout = computed(() => accountAvailable && accountState.value?.state !== 'signed-out' && accountState.value?.state !== 'expired')
@@ -83,9 +85,10 @@ const signingOut = ref(false)
 async function refreshSecurityAccount() {
   if (!accountAvailable || accountState.value?.state === 'connected') return
   const requestVersion = accountVersion
+  const seq = ++refreshSeq
   try {
     const result = await desktopRemoteAccount.status()
-    if (props.show && !signingOut.value && accountVersion === requestVersion) setAccountState(result)
+    if (props.show && !signingOut.value && accountVersion === requestVersion && seq === refreshSeq) accountState.value = result
   } catch { /* 无法确认账号时仍可退出。 */ }
 }
 watch(() => props.show, (show, _previous, onCleanup) => {
@@ -93,10 +96,11 @@ watch(() => props.show, (show, _previous, onCleanup) => {
   setAccountState(accountAvailable ? desktopRemoteAccount.cachedStatus() : undefined)
   if (!accountAvailable) return
   const requestVersion = accountVersion
+  const seq = ++refreshSeq
   let current = true
   onCleanup(() => { current = false })
   void desktopRemoteAccount.status().then(state => {
-    if (current && !signingOut.value && accountVersion === requestVersion) setAccountState(state)
+    if (current && !signingOut.value && accountVersion === requestVersion && seq === refreshSeq) accountState.value = state
   }).catch(() => { /* 无法确认账号时仍可退出。 */ })
 }, { immediate: true })
 

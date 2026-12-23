@@ -705,7 +705,7 @@ else {
           const { queries, mode, perType } = params
           if (!Array.isArray(queries) || queries.length > 8
             || queries.some(term => typeof term !== 'string' || !term.trim() || [...term].length > 64)
-            || (mode !== 'OR' && mode !== 'AND') || typeof perType !== 'number' || !Number.isInteger(perType) || perType < 1 || perType > 20)
+            || (mode !== 'OR' && mode !== 'AND') || typeof perType !== 'number' || !Number.isInteger(perType) || perType < 1 || perType > 200)
             throw new DesktopError('invalid_request', '文件搜索参数无效')
           return files.globalFileSearch(queries, mode, perType, signal)
         },

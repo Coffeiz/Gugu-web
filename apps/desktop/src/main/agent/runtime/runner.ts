@@ -1037,7 +1037,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         canvasDelete: createCanvasDeletePort(core, publishMindChanged, canvasConfirmations.canvas_delete),
       } : {}),
       canvasPlaceableSearch: createAgentPlaceableSearch(db, 'sqlite', async (_owner, query, limit, signal) => {
-        const result = await hostRequest('agent.files.globalSearch', { ...buildPlaceableFileSearchQuery(query, limit) }, signal)
+        const result = await hostRequest('agent.files.globalSearch', { ...buildPlaceableFileSearchQuery(query, limit, 200) }, signal)
         const references = mapGlobalSearchResultToPlaceableReferences(result, limit)
         if (!references) throw new CoreError('storage_error', '本机文件搜索结果无效')
         return references
