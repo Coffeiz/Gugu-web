@@ -53,7 +53,7 @@ const imMediaErrors = new Set(['qq_media_address', 'qq_media_download', 'qq_medi
 
 export function failureCode(error: unknown) {
   const code = error instanceof Error && 'code' in error ? error.code : null
-  return typeof code === 'string' && (runErrors.has(code) || enums.get('providerErrorCode')?.has(code) || imMediaErrors.has(code) || /^(?:\d{2}|P0|XX)[0-9A-Z]{3}$/.test(code))
+  return typeof code === 'string' && (runErrors.has(code) || enums.get('providerErrorCode')?.has(code) || imMediaErrors.has(code) || /^SQLITE_[A-Z0-9_]{1,48}$/.test(code) || /^(?:\d{2}|P0|XX)[0-9A-Z]{3}$/.test(code))
     ? code : 'internal_error'
 }
 

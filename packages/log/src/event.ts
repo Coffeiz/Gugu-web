@@ -75,8 +75,10 @@ export function createAgentLog({ regular, diagnostic, fingerprint, now = Date.no
       const run = runId(failure.identity)
       const attributes = { phase: runPhase(failure.phase), errorCode: failureCode(failure.error) }
       const entry = { time, level: 'error', event: 'agent.run.failure', run, attributes }
+      const cause = failure.error instanceof Error && failure.error.cause instanceof Error ? failure.error.cause : null
       writeLogRecord(regular, entry)
-      writeLogRecord(diagnostic, { ...entry, frames: errorFrames(failure.error) })
+      writeLogRecord(diagnostic, { ...entry, frames: errorFrames(failure.error),
+        ...(cause ? { causeCode: failureCode(cause), causeFrames: errorFrames(cause) } : {}) })
     },
   }
 }

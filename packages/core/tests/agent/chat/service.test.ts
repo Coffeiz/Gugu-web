@@ -69,4 +69,27 @@ describe('Core Agent Chat service', () => {
     expect(cancellation).toHaveBeenCalledWith(identity)
     expect(result).toEqual({ ok: true, active: true, recovered: false, cancelled_locally: false, outcome: 'requested' })
   })
+
+  it('reports finalization failures when direct-mode drive and failStart both throw', async () => {
+    const settleError = new Error('settlement failed')
+    const diagnose = vi.fn()
+    const fixture = ports({
+      dispatch: undefined,
+      harness: {
+        async *start() { throw new Error('persistence_unknown') },
+        async cancel() { return false },
+      },
+      async failStart() { throw settleError },
+      diagnose,
+    })
+    const service = createAgentChatService(fixture.value)
+    const stream = await service.start(identity.ownerId, {}, 'desktop')
+    await Array.fromAsync(stream)
+
+    expect(diagnose).toHaveBeenCalledWith('finalization_hook_failed', {
+      identity,
+      phase: 'idle',
+      error: settleError,
+    })
+  })
 })
