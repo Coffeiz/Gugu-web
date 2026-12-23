@@ -85,7 +85,7 @@ async function refreshSecurityAccount() {
   const requestVersion = accountVersion
   try {
     const result = await desktopRemoteAccount.status()
-    if (props.show && !signingOut.value && accountVersion === requestVersion) accountState.value = result
+    if (props.show && !signingOut.value && accountVersion === requestVersion) setAccountState(result)
   } catch { /* 无法确认账号时仍可退出。 */ }
 }
 watch(() => props.show, (show, _previous, onCleanup) => {
@@ -96,7 +96,7 @@ watch(() => props.show, (show, _previous, onCleanup) => {
   let current = true
   onCleanup(() => { current = false })
   void desktopRemoteAccount.status().then(state => {
-    if (current && !signingOut.value && accountVersion === requestVersion) accountState.value = state
+    if (current && !signingOut.value && accountVersion === requestVersion) setAccountState(state)
   }).catch(() => { /* 无法确认账号时仍可退出。 */ })
 }, { immediate: true })
 

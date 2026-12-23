@@ -488,6 +488,8 @@ export function createCanvasBatchPort(core:import('../../../data/runtime.js').Sq
     try{
       resolvedFileRef=await preloadCanvasFileReferences(context.ownerId,input.args,input.signal,resolveFileReference)
     }catch(error){
+      const replay=await reconcile(input)
+      if(replay.kind==='completed')return replay
       if(input.signal.aborted)throw error
       return {kind:'completed',successful:false,mutated:false,value:{error:error instanceof Error?error.message:'无法解析引用文件',request_id:input.args.request_id,rolled_back:true}}
     }
@@ -579,6 +581,8 @@ export function createCanvasEditPort(core: import('../../../data/runtime.js').Sq
     try{
       resolvedFileRef=await preloadCanvasFileReferences(key.context.ownerId,input.intent,input.signal,resolveFileReference)
     }catch(error){
+      const replay=await recover(input)
+      if(replay.kind==='completed')return replay
       if(input.signal.aborted)throw error
       return {kind:'completed',successful:false,mutated:false,value:{error:error instanceof Error?error.message:'无法解析引用文件'}}
     }

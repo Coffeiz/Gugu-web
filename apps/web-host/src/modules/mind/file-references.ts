@@ -12,7 +12,7 @@ export function createMindFileReferences(pool: Pool, storageRoot: string, includ
   return async (owner: string, query: string, limit: number, signal?: AbortSignal) => {
     if (!query) return []
     const types = includeFolders ? ['file', 'folder'] as const : ['file'] as const
-    const search = { q: query, types, ...buildPlaceableFileSearchQuery(query, limit) } as const
+    const search = { q: query, types, ...buildPlaceableFileSearchQuery(query, limit, null) } as const
     const hits = (await Promise.all(sources.filter(source => includeFolders || source.type === 'file').map(async source =>
       (await source.search(owner, search, signal)).map(hit => ({ hit, type: source.type }))
     ))).flat()

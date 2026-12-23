@@ -87,6 +87,7 @@ export async function stageDesktopProjectDirectory(
     await rename(from, to)
   }
   return {
+    moved: Boolean(from),
     async rollback() {
       if (!from) return
       if (await directoryExists(from)) throw new DesktopError('conflict', '项目目录恢复目标已存在')

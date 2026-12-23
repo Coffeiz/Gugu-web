@@ -19,9 +19,10 @@ export type GlobalFileSearchHitLike = {
   } | null
 }
 
-/** 构造画布可放置文件搜索复用的全局文件搜索参数（上限钳制到 1..20）。 */
-export function buildPlaceableFileSearchQuery(query: string, limit: number): GlobalFileSearchQuery {
-  const perType = Number.isFinite(limit) ? Math.min(Math.max(1, Math.trunc(limit)), 20) : 20
+/** 构造画布可放置文件搜索复用的全局文件搜索参数；默认将 perType 钳制到 1..20，内部探测场景可传 null 保留完整探测上限。 */
+export function buildPlaceableFileSearchQuery(query: string, limit: number, maxPerType: number | null = 20): GlobalFileSearchQuery {
+  const normalized = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : (maxPerType ?? 20)
+  const perType = maxPerType === null ? normalized : Math.min(normalized, maxPerType)
   return { queries: [query], mode: 'OR', perType }
 }
 

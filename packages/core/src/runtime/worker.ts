@@ -1184,17 +1184,14 @@ try {
                     externalCompensation: true,
                     directory: {
                       move: async (project, direction) => {
-                        const snapshot = await tx.selectFrom('projects').select(['deleted_at'])
-                          .where('user_id', '=', ownerId.replaceAll('-', ''))
-                          .where('id', '=', project.id)
-                          .executeTakeFirst()
-                        await hostRequest('agent.projects.restoreDirectory', {
+                        const movedResult = await hostRequest('agent.projects.restoreDirectory', {
                           id: project.id, direction, name: project.name,
                           start_date: project.startDate, created_at: project.createdAt,
                         })
+                        if (movedResult && typeof movedResult === 'object' && 'moved' in movedResult && movedResult.moved === false) return
                         pendingRollback = {
                           projectId: project.id,
-                          beforeDeletedAt: snapshot?.deleted_at ?? null,
+                          beforeDeletedAt: project.deletedAt ?? null,
                           revert: async () => {
                             await hostRequest('agent.projects.restoreDirectory', {
                               id: project.id,

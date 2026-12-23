@@ -1882,8 +1882,12 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         signal?.throwIfAborted()
         const staged = await stageDesktopProjectDirectory(root, id, { ...project, deletedAt: null },
           direction === 'restore' ? 'restore' : 'delete')
+        if (signal?.aborted) {
+          await staged.rollback()
+          signal.throwIfAborted()
+        }
         await staged.finish()
-        return { moved: true }
+        return { moved: staged.moved }
       })
     },
     execute,

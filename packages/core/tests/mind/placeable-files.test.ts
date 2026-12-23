@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { buildPlaceableFileSearchQuery, mapGlobalSearchResultToPlaceableReferences } from '../../src/mind/placeable-files.js'
 
 describe('placeable-files 共享文件搜索策略', () => {
-  it('统一构造 global_search 查询并将 perType 钳制在 1..20', () => {
+  it('统一构造 global_search 查询并将 perType 钳制在 1..20，传 null 时保留完整探测上限', () => {
     expect(buildPlaceableFileSearchQuery('生成式日常', 0)).toEqual({ queries: ['生成式日常'], mode: 'OR', perType: 1 })
     expect(buildPlaceableFileSearchQuery('生成式日常', 5)).toEqual({ queries: ['生成式日常'], mode: 'OR', perType: 5 })
     expect(buildPlaceableFileSearchQuery('生成式日常', 99)).toEqual({ queries: ['生成式日常'], mode: 'OR', perType: 20 })
+    expect(buildPlaceableFileSearchQuery('生成式日常', 21, null)).toEqual({ queries: ['生成式日常'], mode: 'OR', perType: 21 })
   })
 
   it('从 file 分组抽取并编码合法文件引用，跳过无效项并按 limit 截断', () => {

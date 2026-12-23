@@ -10,7 +10,7 @@ type Items = Record<string, Snapshot>
 
 /** 宿主负责在项目原目录与回收区之间搬移目录；Core 只声明方向，不感知主进程。 */
 export interface DesktopProjectDirectoryPort {
-  move(project: { id: number; name: string; startDate: string | null; createdAt: string },
+  move(project: { id: number; name: string; startDate: string | null; createdAt: string; deletedAt?: string | null },
     direction: 'restore' | 'park'): Promise<void>
 }
 
@@ -118,6 +118,7 @@ async function applyProjectDelete(
   const metadata = {
     id, name: String(current.name), startDate: current.start_date ?? null,
     createdAt: utc(String(current.created_at)).slice(0, 10),
+    deletedAt: current.deleted_at ?? null,
   }
   await directory.move(metadata, mode === 'undo' ? 'restore' : 'park')
   try {

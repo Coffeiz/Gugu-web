@@ -118,4 +118,14 @@ it('canvas_add_node 在事务开启前预解析并去重文件引用，避免事
     ref_id:'personal/timeout.md',
   },'fail-preload'),scope())
   expect(failed).toMatchObject({kind:'completed',successful:false,mutated:false,value:{error:'宿主文件解析超时'}})
+
+  const replayRegistry=createToolRegistry({groups:[{id:'canvas',name:'画布',tools:createCanvasPlacementTools(failingPort)}],authorize:async()=>true})
+  const replay=await replayRegistry.tools.dispatch(call('canvas_add_node',{
+    canvas_id:1,
+    nodes:[
+      {ref_type:'file',ref_id:'personal/a.md',position:{x:0,y:0}},
+      {ref_type:'file',ref_id:'personal/a.md',position:{x:100,y:0}},
+    ],
+  }),scope())
+  expect(replay).toMatchObject({kind:'completed',successful:true,mutated:false})
 })
