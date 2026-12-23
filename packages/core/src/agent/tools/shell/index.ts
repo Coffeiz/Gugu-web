@@ -3,7 +3,7 @@ import { MAX_SHELL_DESCRIPTION_LENGTH, shellOperationDescription } from '../../s
 import type { ToolCall, ToolResult } from '../../models.js'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
 
-const shellTimeout = { minimum: 0.1, maximum: 300, default: 180 } as const
+const shellTimeout = { minimum: 0.1, maximum: 1800, default: 180 } as const
 
 const shellInput = z.object({
   command: z.string().trim().min(1).max(16_384).refine(value => !value.includes('\0')),

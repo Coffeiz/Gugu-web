@@ -28,7 +28,7 @@ export function runContainerSystemCommand(command: string, cwd: string, limits: 
 
 async function runCommand(start: () => ReturnType<typeof spawnBubblewrap> | ReturnType<typeof spawnContainerSystemShell>,
   limits: BubblewrapCommandLimits, signal?: AbortSignal, onOutput?: (stream: 'stdout' | 'stderr', text: string) => void) {
-  if (!Number.isInteger(limits.timeoutMs) || limits.timeoutMs < 100 || limits.timeoutMs > 300_000
+  if (!Number.isInteger(limits.timeoutMs) || limits.timeoutMs < 100 || limits.timeoutMs > 1_800_000
     || !Number.isInteger(limits.outputBytes) || limits.outputBytes < 1 || limits.outputBytes > 1_048_576)
     throw new Error('沙盒执行限额无效')
   signal?.throwIfAborted()

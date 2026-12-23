@@ -44,7 +44,7 @@ export function executionPolicy(
     request.timeoutMs < 1 ||
     !Number.isSafeInteger(grant.timeoutMs) ||
     grant.timeoutMs < request.timeoutMs ||
-    grant.timeoutMs > 300_000 ||
+    grant.timeoutMs > 1_800_000 ||
     !Number.isSafeInteger(grant.maxOutputBytes) ||
     grant.maxOutputBytes < 1 ||
     grant.maxOutputBytes > 1_048_576
