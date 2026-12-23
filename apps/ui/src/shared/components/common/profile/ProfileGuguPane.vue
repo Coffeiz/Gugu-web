@@ -10,6 +10,29 @@
         :cache-write="trends?.cache_write ?? emptySeries"
         :tokens-out="trends?.tokens_out ?? emptySeries"
       />
+      <div v-else class="ttc-skeleton" aria-busy="true" :aria-label="t('profileGuguUi.tokenTrend')">
+        <div class="ttc-skeleton-header" :class="{ 'is-visible': skeletonVisible }">
+          <span class="ttc-skeleton-bar is-title"></span>
+          <span class="ttc-skeleton-stats">
+            <span class="ttc-skeleton-bar is-stat"></span>
+            <span class="ttc-skeleton-bar is-stat"></span>
+            <span class="ttc-skeleton-bar is-stat"></span>
+            <span class="ttc-skeleton-bar is-stat"></span>
+          </span>
+        </div>
+        <div class="ttc-skeleton-chart" :class="{ 'is-visible': skeletonVisible }">
+          <div class="ttc-skeleton-yaxis">
+            <span class="ttc-skeleton-bar is-tick"></span>
+            <span class="ttc-skeleton-bar is-tick"></span>
+            <span class="ttc-skeleton-bar is-tick"></span>
+            <span class="ttc-skeleton-bar is-tick"></span>
+          </div>
+          <div class="ttc-skeleton-plot"></div>
+        </div>
+        <div class="ttc-skeleton-xaxis" :class="{ 'is-visible': skeletonVisible }">
+          <span v-for="i in 6" :key="i" class="ttc-skeleton-bar is-date"></span>
+        </div>
+      </div>
     </div>
     <div class="pm-sep"></div>
     <ProfilePersonalityPane />
@@ -34,6 +57,7 @@ import { useLocalPreferencesAccess } from '@/services/localPreferencesAccess'
 import { agentApi } from '@/services/api'
 import { authApi } from '@/api/auth'
 import { useProfileUsageStore } from '@/stores/profileUsage'
+import { useDelayedSkeleton } from '@/composables/core/useDelayedSkeleton'
 import { showAppError } from '@/composables/core/useAppToast'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import ProfilePersonalityPane from './ProfilePersonalityPane.vue'
@@ -47,6 +71,7 @@ function setReopenResume(value: boolean) { reopenResume.value = value; localStor
 
 const usageStore = useProfileUsageStore()
 const { trends, loading: usageLoading } = storeToRefs(usageStore)
+const skeletonVisible = useDelayedSkeleton(() => !trends.value && usageLoading.value)
 const emptyLabels: string[] = []
 const emptySeries: number[] = []
 async function loadUsage() {
@@ -66,3 +91,84 @@ onActivated(() => {
   void loadUsage()
 })
 </script>
+
+<style scoped>
+.ttc-skeleton {
+  border: 1px solid var(--subpanel-border);
+  border-radius: var(--radius-xs);
+  background: var(--subpanel-bg);
+  padding: var(--space-sm) var(--space-md) var(--space-sm);
+}
+.ttc-skeleton-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+.ttc-skeleton-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+.ttc-skeleton-chart {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: var(--space-sm);
+  align-items: stretch;
+  height: 158px;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+.ttc-skeleton-yaxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 2px 0;
+}
+.ttc-skeleton-plot {
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--content-primary) 5%, transparent);
+  animation: ttc-skeleton-pulse 1.5s ease-in-out infinite;
+}
+.ttc-skeleton-xaxis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-xs) 0 0 52px;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+.ttc-skeleton-header.is-visible,
+.ttc-skeleton-chart.is-visible,
+.ttc-skeleton-xaxis.is-visible {
+  opacity: 1;
+}
+.ttc-skeleton-bar {
+  display: inline-block;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--content-primary) 8%, transparent);
+  animation: ttc-skeleton-pulse 1.5s ease-in-out infinite;
+}
+.ttc-skeleton-bar.is-title { width: 84px; height: 14px; }
+.ttc-skeleton-bar.is-stat { width: 72px; height: 12px; }
+.ttc-skeleton-bar.is-tick { width: 34px; height: 10px; }
+.ttc-skeleton-bar.is-date { width: 36px; height: 10px; }
+
+@keyframes ttc-skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ttc-skeleton-plot,
+  .ttc-skeleton-bar {
+    animation: none;
+    opacity: 0.75;
+  }
+}
+</style>

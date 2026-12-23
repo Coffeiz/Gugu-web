@@ -82,13 +82,30 @@ export async function createDesktopFileTools(options: {
         return fail('当前会话无权移入废纸篓')
       scope.signal.throwIfAborted()
       const deleted: Array<{ kind: 'file' | 'folder'; path: string }> = []
+      const failed: Array<{ kind: 'file' | 'folder'; path: string; error: string }> = []
       for (const item of resolved) {
-        const moved = await hostRequest('agent.files.deleteItem', { kind: item.kind, path: item.path, expected: item.expected }, scope.signal)
-        if (moved !== true) return fail('废纸篓目标已移动或替换')
+        scope.signal.throwIfAborted()
+        let moved: unknown
+        try {
+          moved = await hostRequest('agent.files.deleteItem', { kind: item.kind, path: item.path, expected: item.expected }, scope.signal)
+        } catch (error) {
+          scope.signal.throwIfAborted()
+          failed.push({ kind: item.kind, path: item.path, error: error instanceof Error ? error.message : '废纸篓操作失败' })
+          continue
+        }
+        if (moved !== true) {
+          failed.push({ kind: item.kind, path: item.path, error: '废纸篓目标已移动或替换' })
+          continue
+        }
         deleted.push({ kind: item.kind, path: item.path })
       }
-      return { kind: 'completed', successful: true, mutated: true,
-        value: { deleted_count: deleted.length, items: deleted, ...(deleted.length === 1 ? { path: deleted[0]!.path, trashed: true } : {}) } }
+      if (failed.length && !deleted.length) return fail(failed.map(item => `${item.path}：${item.error}`).join('；'))
+      return { kind: 'completed', successful: failed.length === 0, mutated: deleted.length > 0, executed: true,
+        value: {
+          deleted_count: deleted.length, items: deleted,
+          ...(failed.length ? { failed } : {}),
+          ...(deleted.length === 1 && !failed.length ? { path: deleted[0]!.path, trashed: true } : {}),
+        } }
     },
   }
   const presentConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'open_item')

@@ -42,13 +42,16 @@ export function desktopProjectFields(value: unknown): Fields {
 
 /** 本地只软删关联活动，恢复时只恢复同一批次的活动，保留此前独立删除的记录。 */
 export async function setDesktopProjectDeleted(
-  tx: Kysely<Database>, ownerId: string, rawId: unknown, deleted: boolean, options: { syncRestore?: boolean; deletedAt?: string } = {},
+  tx: Kysely<Database>, ownerId: string, rawId: unknown, deleted: boolean,
+  options: { syncRestore?: boolean; deletedAt?: string; expectedVersion?: number } = {},
 ) {
   const id = safeInteger(rawId)
   const current = await tx.selectFrom('projects').select(['deleted_at', 'version'])
     .where('user_id', '=', ownerId).where('id', '=', id).executeTakeFirst()
   if (!current || deleted !== (current.deleted_at === null))
     throw new CoreError('not_found', '项目不存在')
+  if (options.expectedVersion !== undefined && Number(current.version || 1) !== options.expectedVersion)
+    throw new CoreError('conflict', '项目已被其他操作修改，请重新确认')
   const now = Date.now()
   const stamp = databaseTime(options.deletedAt ?? new Date(now).toISOString(), 'sqlite')
   const cutoff = databaseTime(new Date(now - PROJECT_TRASH_RETENTION_MS).toISOString(), 'sqlite')

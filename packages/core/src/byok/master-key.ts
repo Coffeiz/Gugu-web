@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
  * 因此口令强度由材料本身决定，不再强制固定长度。
  */
 export function deriveMasterKey(raw: string): Buffer {
+  // 环境变量或配置文本可能带首尾换行/空白，派生前 trim 以保持同一口令在各宿主下得到一致密钥。
   const value = raw.trim()
   if (!value) throw new Error('密钥材料为空')
   if (/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {

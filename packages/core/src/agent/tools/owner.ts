@@ -208,6 +208,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
         createListProjectsTool(options.core),
         ...(options.fileOverview ? [createGetProjectTool({ core: options.core, fileOverview: options.fileOverview })] : []),
         ...(createProject ? [createProjectTool(createProject)] : []),
+        // destructive 的 projectDelete 统一收口在下方的独立高危组（见本文件末尾），此处只放非破坏性版本，避免重复注册。
         ...(options.projectDelete && !options.projectDelete.destructive ? [options.projectDelete] : []),
         ...(options.projectMutations?.reconcile ? [...createProjectMutationTools(options.projectMutations),...createProjectStageTools(options.projectMutations)] : []),
       ] },

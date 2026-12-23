@@ -44,11 +44,14 @@ export async function readDesktopProjectDeleteSnapshot(
 /** 删除项目并在同一事务里写入撤销快照；没有撤销上下文时不写记录。 */
 export async function deleteDesktopProjectWithUndo(
   tx: Transaction<Database>, backend: Backend,
-  options: { owner: string; ownerId: string; id: number; contextId: string },
+  options: { owner: string; ownerId: string; id: number; contextId: string; expectedVersion?: number },
 ) {
   const before = options.contextId
     ? await readDesktopProjectDeleteSnapshot(tx, options.owner, options.id) : undefined
-  const project = await setDesktopProjectDeleted(tx, options.owner, options.id, true)
+  if (before && options.expectedVersion !== undefined && before.project.version !== options.expectedVersion)
+    throw new CoreError('conflict', '项目已被其他操作修改，请重新确认')
+  const project = await setDesktopProjectDeleted(tx, options.owner, options.id, true,
+    options.expectedVersion !== undefined ? { expectedVersion: options.expectedVersion } : {})
   if (before) {
     await recordForwardUndoOperation(tx, backend,
       desktopProjectDeleteUndoRecord(options.ownerId, options.contextId, before, String(project.deleted_at)))

@@ -103,6 +103,9 @@ async function applyProjectDelete(
     throw new UndoAdapterConflict('undo.conflict', '项目删除状态已变化，无法安全撤销')
   const rows = await tx.selectFrom('calendar_events').select(['id', 'version', 'deleted_at'])
     .where('user_id', '=', owner).where('project_id', '=', id).execute()
+  const batchEventIds = new Set(events.map(event => event.id))
+  if (mode === 'redo' && rows.some(item => item.deleted_at === null && !batchEventIds.has(Number(item.id))))
+    throw new UndoAdapterConflict('undo.conflict', '项目在撤销后新增了日历活动，无法安全重做删除')
   for (const event of events) {
     const item = rows.find(row => Number(row.id) === event.id)
     if (!item) throw new UndoAdapterConflict('undo.conflict', '项目活动已不存在，无法安全撤销')
@@ -122,8 +125,22 @@ async function applyProjectDelete(
       : await setDesktopProjectDeleted(tx, owner, id, true)
     const versions: Record<string, number> = { [ref]: Number(project.version) }
     for (const event of events) versions[`event:${event.id}`] = event.version + 1
+    let nextAfterState: Record<string, unknown> | undefined
+    if (mode === 'redo') {
+      // 重做会产生新的版本与 deleted_at；通过适配器返回值交给状态机统一持久化，供下一次撤销精确校验。
+      const afterState = state(row.after_state)
+      const items: Items = { ...(afterState.items ?? {}) }
+      const nextStamp = String(project.deleted_at ?? '')
+      if (items[ref]) items[ref] = { ...items[ref], version: Number(project.version), deleted_at: nextStamp }
+      for (const event of events) {
+        const key = `event:${event.id}`
+        if (items[key]) items[key] = { ...items[key], version: event.version + 1, deleted_at: nextStamp }
+      }
+      nextAfterState = { ...afterState, items }
+    }
     return {
       versions,
+      ...(nextAfterState ? { afterState: nextAfterState } : {}),
       events: [{
         resource: 'projects', operation: mode === 'undo' ? 'restore' : 'delete',
         entity_ids: [id], origin: `undo:${row.id}`,

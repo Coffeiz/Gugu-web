@@ -204,6 +204,16 @@ export const desktopRemoteAccount = {
     return call(bridge => bridge.remoteAccount(action))
   },
   capabilities: (input: Parameters<DesktopBridge['remoteCapabilities']>[0]) => call(bridge => bridge.remoteCapabilities(input)),
+  openLocalNetworkSettings: () => call(bridge => {
+    if (typeof bridge.openLocalNetworkSettings !== 'function')
+      throw new DesktopBridgeError('unsupported', '请更新桌面应用后打开系统设置')
+    return bridge.openLocalNetworkSettings()
+  }),
+  startAppBundleDrag: () => call(bridge => {
+    if (typeof bridge.startAppBundleDrag !== 'function')
+      throw new DesktopBridgeError('unsupported', '请更新桌面应用后拖拽应用图标')
+    return bridge.startAppBundleDrag()
+  }),
   sendRegistrationCode: (input: Parameters<DesktopBridge['remoteRegistrationCode']>[0]) => call(bridge => bridge.remoteRegistrationCode(input)),
   rememberedLogin: (server?: string) => call(bridge => bridge.remoteAccount({ action: 'remembered-login', server })),
   login: (input: Parameters<DesktopBridge['remoteLogin']>[0]) =>

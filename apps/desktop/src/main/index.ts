@@ -4,6 +4,7 @@ import { desktopMediaTools, desktopMediaToolsDirectory } from './agent/media-too
 import { transcribeDesktopToolAudio } from './agent/media-transcription.js'
 import { nativeTheme } from 'electron'
 import { desktopPlatform } from './platform/index.js'
+import { openMacPrivacyPane, startMacAppBundleDrag } from './platform/macos/privacy-permissions.js'
 import { publishCliConnection, publishCliLanguage, registerMacCli } from './cli-install.js'
 import { desktopCliSettings, startDesktopCli, type DesktopCliCommand } from './desktop-cli.js'
 import { desktopTrashTarget } from '../../../../packages/core/src/runtime/desktop-shell-trash.js'
@@ -838,11 +839,19 @@ else {
         'agent.projects.delete': (params, signal) => {
           const id = params.id
           if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return invalidHostRequest()
+          const expectedVersion = params.expected_version
+          if (expectedVersion !== undefined && (typeof expectedVersion !== 'number' || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1))
+            return invalidHostRequest()
           const contextId = typeof params.context_id === 'string' && params.context_id.trim()
             ? params.context_id.trim().slice(0, 128) : undefined
           signal.throwIfAborted()
+          const payload = {
+            id,
+            ...(contextId ? { context_id: contextId } : {}),
+            ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}),
+          }
           return files.changeProjectDirectory(id, 'delete',
-            () => host.request('projects.board.delete', contextId ? { id, context_id: contextId } : { id }), readLifecycleProject)
+            () => host.request('projects.board.delete', payload), readLifecycleProject)
         },
         'agent.projects.restoreDirectory': (params, signal) => {
           const id = params.id
@@ -856,7 +865,7 @@ else {
           if (startDate !== null && (typeof startDate !== 'string' || startDate.length > 32)) return invalidHostRequest()
           if (typeof createdAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(createdAt)) return invalidHostRequest()
           signal.throwIfAborted()
-          return files.moveProjectDirectory(id, direction, { name, startDate, createdAt })
+          return files.moveProjectDirectory(id, direction, { name, startDate, createdAt }, signal)
         },
         'agent.files.openFolder': (params, signal) => {
           if (!(Object.keys(params).length === 2
@@ -1107,6 +1116,10 @@ else {
           if (typeof path !== 'string') throw new DesktopError('invalid_request', '文件路径无效')
           return droppedReferences.create(path, undefined, allowFolder === true)
         },
+        [DESKTOP_CHANNELS.openLocalNetworkSettings]: async () => {
+          await openMacPrivacyPane('localNetwork')
+          return null
+        },
         [DESKTOP_CHANNELS.openDroppedFileReference]: async (id: unknown) => {
           const file = await droppedReferences.resolve(id, true)
           if (!file) throw new DesktopError('not_found', '文件已移动或无法访问')
@@ -1340,6 +1353,13 @@ else {
           files.handlers[DESKTOP_CHANNELS.files]!({ action: 'reveal', directoryId, path, identity }),
       })
       previewWindows = previewWindowManager
+      scope.ipc.handle(DESKTOP_CHANNELS.startAppBundleDrag, event => {
+        const isTrusted = !!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl)
+        return desktopReply(isTrusted, async () => {
+          await startMacAppBundleDrag(event.sender, app)
+          return null
+        })
+      })
       scope.ipc.handle(DESKTOP_CHANNELS.startFileDrag, (event, directoryId: unknown, path: unknown, preview: unknown) => {
         const isTrusted = async () => (!!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl))
           || projectWindows.trusts(event, DESKTOP_CHANNELS.startFileDrag, directoryId)

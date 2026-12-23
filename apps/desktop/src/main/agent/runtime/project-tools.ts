@@ -94,7 +94,11 @@ export function createDesktopProjectDeleteTool(options: {
         scope.signal.throwIfAborted()
         try {
           await options.hostRequest('agent.projects.delete',
-            { id: project.id, context_id: `agent:${scope.identity.sessionId}:${scope.identity.runId}`.slice(0, 128) },
+            {
+              id: project.id,
+              expected_version: project.version,
+              context_id: `agent:${scope.identity.sessionId}:${scope.identity.runId}`.slice(0, 128),
+            },
             scope.signal)
         } catch (error) {
           failed.push({ id: project.id, name: project.name, error: error instanceof Error ? error.message : '删除失败' })

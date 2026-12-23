@@ -10,7 +10,7 @@ export const PROJECT_DELETE_DESCRIPTION = '确认后将一个或多个项目及�
 export const projectDeleteInputSchema = z.object({
   project_id: z.number().int().safe().optional(),
   project: z.string().optional(),
-  project_ids: z.array(z.number().int().safe()).max(20).optional(),
+  project_ids: z.array(z.number().int().safe()).min(1).max(20).optional(),
 }).strict().refine(value => value.project_id !== undefined || value.project !== undefined || (value.project_ids?.length ?? 0) > 0,
   '项目删除参数必须提供 project_id、project 或 project_ids')
   .refine(value => value.project_ids === undefined || new Set(value.project_ids).size === value.project_ids.length,

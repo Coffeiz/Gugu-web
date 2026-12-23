@@ -1132,8 +1132,11 @@ try {
                 return projectResponse(projectRecord(project), 0)
               }
               // 删除与撤销快照同事务写入，避免出现已删除却无法撤销的中间态。
+              const expectedVersion = typeof job.params.expected_version === 'number'
+                ? job.params.expected_version : undefined
               await deleteDesktopProjectWithUndo(tx, runtime.backend,
-                { owner, ownerId, id: safeInteger(job.params.id), contextId: undoContextId })
+                { owner, ownerId, id: safeInteger(job.params.id), contextId: undoContextId,
+                  ...(expectedVersion !== undefined ? { expectedVersion } : {}) })
               return null
             }, { signal })
           result = outcome.result

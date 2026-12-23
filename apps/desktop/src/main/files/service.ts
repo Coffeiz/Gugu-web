@@ -1873,9 +1873,12 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     },
     /** 撤销删除时把项目目录搬回原位，重做删除时放回回收区；数据库状态由调用方在同一事务里处理。 */
     async moveProjectDirectory(id: number, direction: 'restore' | 'park',
-      project: { name: string; startDate: string | null; createdAt: string }) {
+      project: { name: string; startDate: string | null; createdAt: string }, signal?: AbortSignal) {
       return withDirectory(`project:${id}`, async () => {
+        // 排队等待目录锁期间请求可能已取消/超时，真正动盘前必须再次检查。
+        signal?.throwIfAborted()
         const root = (await workspaces.managedRoots()).project
+        signal?.throwIfAborted()
         const staged = await stageDesktopProjectDirectory(root, id, { ...project, deletedAt: null },
           direction === 'restore' ? 'restore' : 'delete')
         await staged.finish()
