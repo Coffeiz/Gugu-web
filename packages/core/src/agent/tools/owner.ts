@@ -208,7 +208,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
         createListProjectsTool(options.core),
         ...(options.fileOverview ? [createGetProjectTool({ core: options.core, fileOverview: options.fileOverview })] : []),
         ...(createProject ? [createProjectTool(createProject)] : []),
-        ...(options.projectDelete ? [options.projectDelete] : []),
+        ...(options.projectDelete && !options.projectDelete.destructive ? [options.projectDelete] : []),
         ...(options.projectMutations?.reconcile ? [...createProjectMutationTools(options.projectMutations),...createProjectStageTools(options.projectMutations)] : []),
       ] },
       ...(options.time && options.events ? [{ id: 'overview', name: '总览', tools: [
@@ -273,6 +273,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
       ...(options.skillDelete?.destructive ? [options.skillDelete] : []),
       ...(clientDelete?.destructive ? [clientDelete] : []),
       ...(options.sendEmail?.destructive ? [options.sendEmail] : []),
+      ...(options.projectDelete?.destructive ? [options.projectDelete] : []),
     ],
     preauthorizedDestructiveTools: [
       ...(options.sessions && options.sessionSend ? [createSessionSendTool(options.sessions, options.sessionSend)] : []),
