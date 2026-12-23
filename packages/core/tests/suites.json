@@ -124,6 +124,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/mind/placeable-files.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/tools/image-generation.test.ts": {
     "markers": [],
     "layer": "L1",

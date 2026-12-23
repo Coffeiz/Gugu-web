@@ -65,6 +65,7 @@ import { createScheduledTaskDeleteTool } from '#core-source/agent/tools/schedule
 import type { SqlDataRuntime } from '#core-source/data/runtime.js'
 import { createAgentCalendarReader } from '#core-source/calendar/application/event-read.js'
 import { createKyselyCalendarAgentReadPort, createKyselyCalendarReadPort } from '#core-source/calendar/read-store.js'
+import { buildPlaceableFileSearchQuery, mapGlobalSearchResultToPlaceableReferences } from '#core-source/mind/placeable-files.js'
 import { createAgentPlaceableSearch, createSqlMindCanvasReader } from '#core-source/mind/canvas-read.js'
 import { createAgentWorkspaceQueries } from '#core-source/workspaces/workspace-list.js'
 import { createDesktopWorkspaceReadPort, desktopWorkspaceId } from '../workspace-queries.js'
@@ -1039,10 +1040,10 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         canvasDelete: createCanvasDeletePort(core, publishMindChanged, canvasConfirmations.canvas_delete),
       } : {}),
       canvasPlaceableSearch: createAgentPlaceableSearch(db, 'sqlite', async (_owner, query, limit, signal) => {
-        const files = await hostRequest('agent.files.searchReferences', { query }, signal)
-        if (!Array.isArray(files)) throw new CoreError('storage_error', '本机文件引用搜索结果无效')
-        return files.filter((file): file is { id: string; label: string } =>
-          file && file.type === 'file' && typeof file.id === 'string' && workspaceFileReferenceId.test(file.id) && typeof file.label === 'string').slice(0, limit)
+        const result = await hostRequest('agent.files.globalSearch', { ...buildPlaceableFileSearchQuery(query, limit) }, signal)
+        const references = mapGlobalSearchResultToPlaceableReferences(result, limit)
+        if (!references) throw new CoreError('storage_error', '本机文件搜索结果无效')
+        return references
       }),
       search: createGlobalSearchOperations([
         ...createKyselySqliteGlobalSearchSources(db),

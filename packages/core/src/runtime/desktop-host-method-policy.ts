@@ -26,7 +26,6 @@ const desktopHostMethods = {
   'agent.files.resolveDroppedReference': 'worker',
   'agent.files.resolveWorkspaceReference': 'worker',
   'agent.files.saveAttachment': 'worker',
-  'agent.files.searchReferences': 'core',
   'agent.files.workspaceInstructions': 'worker',
   'agent.files.workspaceList': 'worker',
   'agent.files.workspaceRoot': 'worker',

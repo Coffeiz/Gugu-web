@@ -747,11 +747,6 @@ else {
             && typeof params.projectId === 'number' && Number.isSafeInteger(params.projectId) && params.projectId > 0)) return invalidHostRequest()
           return files.agentProjectFilePath(params.projectId)
         },
-        'agent.files.searchReferences': params => {
-          if (!(Object.keys(params).length === 1
-            && typeof params.query === 'string' && params.query.length <= 4096)) return invalidHostRequest()
-          return files.handlers[DESKTOP_CHANNELS.files]!({ action: 'search', query: params.query })
-        },
         'agent.files.workspaceRoot': params => {
           if (!(Object.keys(params).length === 1 && typeof params.directoryId === 'string')) return invalidHostRequest()
           return files.agentWorkspaceRoot(params.directoryId)

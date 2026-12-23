@@ -484,6 +484,13 @@ export function createCanvasBatchPort(core:import('../../../data/runtime.js').Sq
       claim=verified.value;confirmedTargets=targets
     }
     const context=dataContext(input.identity.ownerId),operationId=batchOperationId(context.ownerId,input.args.canvas_id,input.args.request_id)
+    let resolvedFileRef:ResolveCanvasFileReference|undefined
+    try{
+      resolvedFileRef=await preloadCanvasFileReferences(context.ownerId,input.args,input.signal,resolveFileReference)
+    }catch(error){
+      if(input.signal.aborted)throw error
+      return {kind:'completed',successful:false,mutated:false,value:{error:error instanceof Error?error.message:'无法解析引用文件',request_id:input.args.request_id,rolled_back:true}}
+    }
     let callbackError:unknown
     let events:import('../../../mind/canvas-edits.js').CanvasEditPublication[]=[]
     let mutated=false
@@ -496,7 +503,7 @@ export function createCanvasBatchPort(core:import('../../../data/runtime.js').Sq
             const current=await canvasBatchDeleteSnapshot({db:tx,backend:core.backend},owner,input.args,input.signal)
             if(!current||!confirmedTargets||current.targetsDigest!==confirmedTargets.targetsDigest||current.versionsDigest!==confirmedTargets.versionsDigest)throw new Error('画布便签删除确认已使用或目标已变化')
           }
-          const result=await applyCanvasEditBatch(tx,core.backend,context.ownerId,input.args,operationId,input.signal,resolveFileReference)
+          const result=await applyCanvasEditBatch(tx,core.backend,context.ownerId,input.args,operationId,input.signal,resolvedFileRef)
           events=result.publications;mutated=result.mutated
           return result.value
         }catch(error){callbackError=error;throw error}
@@ -510,6 +517,37 @@ export function createCanvasBatchPort(core:import('../../../data/runtime.js').Sq
       return reconcile(input)
     }
   }}
+}
+
+function collectCanvasFileReferenceIds(intent: CanvasEditIntent | CanvasBatchIntent): string[] {
+  const ids = new Set<string>()
+  if ('operations' in intent) {
+    for (const op of intent.operations) {
+      if (op.kind === 'add_node' && op.ref_type === 'file' && typeof op.ref_id === 'string') ids.add(op.ref_id)
+    }
+  } else if (intent.action === 'add') {
+    for (const entry of intent.entries) {
+      if (entry.ref_type === 'file' && typeof entry.ref_id === 'string') ids.add(entry.ref_id)
+    }
+  }
+  return [...ids]
+}
+
+async function preloadCanvasFileReferences(
+  owner: string,
+  intent: CanvasEditIntent | CanvasBatchIntent,
+  signal: AbortSignal,
+  resolveFileReference?: ResolveCanvasFileReference,
+): Promise<ResolveCanvasFileReference | undefined> {
+  if (!resolveFileReference) return undefined
+  const ids = collectCanvasFileReferenceIds(intent)
+  if (!ids.length) return resolveFileReference
+  const resolved = new Map<string, { label: string } | null>()
+  for (const id of ids) {
+    signal.throwIfAborted()
+    resolved.set(id, await resolveFileReference(owner, id, signal))
+  }
+  return async (_owner, id) => resolved.get(id) ?? null
 }
 
 /** 完整批处理工具只有在Host提供持久确认 gate 和事务内claim时才注册。 */
@@ -536,14 +574,21 @@ export function createCanvasEditPort(core: import('../../../data/runtime.js').Sq
   }
   return {reconcile:recover,async apply(input){
     input.signal.throwIfAborted()
+    const key=canvasCoordinate(input,'canvas.edit')
+    let resolvedFileRef:ResolveCanvasFileReference|undefined
+    try{
+      resolvedFileRef=await preloadCanvasFileReferences(key.context.ownerId,input.intent,input.signal,resolveFileReference)
+    }catch(error){
+      if(input.signal.aborted)throw error
+      return {kind:'completed',successful:false,mutated:false,value:{error:error instanceof Error?error.message:'无法解析引用文件'}}
+    }
     let callbackError:unknown
     let events:import('../../../mind/canvas-edits.js').CanvasEditPublication[]=[]
     let mutated=true
     try{
-      const key=canvasCoordinate(input,'canvas.edit')
       const receipt=await core.operationWithTransaction(key.context,key.operationId,'agent.canvas.edit',input.intent,async tx=>{
         try{
-          const result=await applyCanvasEdits(tx,core.backend,key.context.ownerId,input.intent,key.operationId,input.signal,resolveFileReference)
+          const result=await applyCanvasEdits(tx,core.backend,key.context.ownerId,input.intent,key.operationId,input.signal,resolvedFileRef)
           events=result.publications;mutated=result.mutated;return result.value
         }catch(error){callbackError=error;throw error}
       },{signal:input.signal})

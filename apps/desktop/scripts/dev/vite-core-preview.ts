@@ -247,9 +247,6 @@ export function desktopCorePreview(desktopRoot: string) {
               && typeof params.path === 'string' && params.path.length <= 4096 && params.referenceOnly === true
               ? files.openAgentFolder(params.path, signal) : unsupported(),
             'agent.files.globalSearch': (params, signal) => files.globalFileSearch(params.queries as string[], params.mode as "OR"|"AND", params.perType as number, signal),
-            'agent.files.searchReferences': params => Object.keys(params).length === 1
-              && typeof params.query === 'string' && params.query.length <= 4096
-              ? files.handlers[DESKTOP_CHANNELS.files]({ action: 'search', query: params.query }) : unsupported(),
             'agent.files.resolveWorkspaceReference': params => Object.keys(params).length === 1 && typeof params.id === 'string'
               ? files.resolveWorkspaceReference(params.id) : unsupported(),
             'agent.files.resolveDroppedReference': () => null,

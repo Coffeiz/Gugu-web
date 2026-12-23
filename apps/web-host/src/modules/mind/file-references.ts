@@ -1,5 +1,6 @@
 import { CoreError } from '@gugu/core'
 import { decodeFileReferenceId } from '@gugu/core/file-reference'
+import { buildPlaceableFileSearchQuery } from '@gugu/core/mind'
 import type { Pool } from 'pg'
 import { createDiskFileSearchSources } from '../search/files.js'
 import { createWorkspaceFileReads } from '../workspaces/files.js'
@@ -11,7 +12,7 @@ export function createMindFileReferences(pool: Pool, storageRoot: string, includ
   return async (owner: string, query: string, limit: number, signal?: AbortSignal) => {
     if (!query) return []
     const types = includeFolders ? ['file', 'folder'] as const : ['file'] as const
-    const search = { q: query, queries: [query], types, mode: 'OR', perType: limit } as const
+    const search = { q: query, types, ...buildPlaceableFileSearchQuery(query, limit) } as const
     const hits = (await Promise.all(sources.filter(source => includeFolders || source.type === 'file').map(async source =>
       (await source.search(owner, search, signal)).map(hit => ({ hit, type: source.type }))
     ))).flat()
