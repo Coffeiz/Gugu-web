@@ -12,7 +12,7 @@ import type { SqlDataRuntime } from '#core-source/data/runtime.js'
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { MAX_FRAME } from '#core-source/contracts/desktop.js'
-import { CoreError, dataContext } from '#core-source/contracts/index.js'
+import { CoreError, dataContext, isCoreError } from '#core-source/contracts/index.js'
 import type { Json, RunIdentity } from '#core-source/agent/models.js'
 import { createSqliteToolConfirmation } from '#core-source/agent/interactions/sqlite-confirmation.js'
 
@@ -174,8 +174,20 @@ export function createDesktopEmailTool(options: {
   const emailDelivery = emailConfirmation ? createDurableAgentEmailDelivery(core, {
     claim: emailConfirmation.claim,
     async deliver(raw, signal) {
-      const result = await hostRequest('agent.email.send', raw as Record<string, unknown>, signal)
-      if (raw && typeof raw === 'object' && 'saveDraft' in raw && raw.saveDraft === true)
+      const isDraft = Boolean(raw && typeof raw === 'object' && 'saveDraft' in raw && raw.saveDraft === true)
+      let result: unknown
+      try {
+        result = await hostRequest('agent.email.send', raw as Record<string, unknown>, signal)
+      } catch (error) {
+        signal.throwIfAborted()
+        // 明确未投递/未保存的业务或认证连接失败返回可读失败；真正不确定的发送异常保持 unknown。
+        if (isCoreError(error) && (error.code === 'conflict' || error.code === 'invalid_request' || error.code === 'not_found')) {
+          return { kind: 'completed', successful: false, mutated: false, executed: true,
+            value: { status: 'failed', error: error.message } }
+        }
+        throw error
+      }
+      if (isDraft)
         return result && typeof result === 'object' && 'ok' in result && result.ok === true
           ? { kind: 'completed', successful: true, mutated: true, value: { status: 'draft_saved', message: '草稿已保存', ...editedReceipt(raw), ...('draftRef' in result ? { draftRef: result.draftRef } : {}) } }
           : { kind: 'unknown' }
@@ -212,7 +224,7 @@ export function createDesktopEmailTool(options: {
       try { attachmentManifest = await resolveMailReferences(db, operation.identity, draft.fileRefs, signal) }
       catch (error) {
         signal.throwIfAborted()
-        return { error: error instanceof CoreError ? error.message : '本机邮件附件无法读取或已变化' }
+        return { error: isCoreError(error) ? error.message : '本机邮件附件无法读取或已变化' }
       }
       const subject = draft.subject.replace(/[\r\n]/gu, ' ')
       const displaySubject = subject.replace(/[\p{Cc}\p{Cf}]/gu, ' ')

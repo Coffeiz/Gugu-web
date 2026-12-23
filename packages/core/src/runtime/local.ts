@@ -116,8 +116,10 @@ export class LocalRuntime {
               if (!controller.signal.aborted) worker.postMessage({ event: 'host_response', requestId, result })
             })
             .catch((error: unknown) => {
-              const safe = method === 'agent.media.generateCloudImage' && error instanceof CoreError
-                && (error.code === 'invalid_request' || error.code === 'conflict')
+              const safe = (method === 'agent.media.generateCloudImage'
+                || method === 'agent.email.list' || method === 'agent.email.send')
+                && error instanceof CoreError
+                && (error.code === 'invalid_request' || error.code === 'conflict' || (method === 'agent.email.list' && error.code === 'not_found'))
               if (!controller.signal.aborted) worker.postMessage({ event: 'host_response', requestId,
                 error: safe ? { code: error.code, message: error.message }
                   : { code: 'storage_error', message: '桌面 Agent 宿主能力执行失败' } })

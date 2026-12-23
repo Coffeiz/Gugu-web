@@ -310,7 +310,8 @@ describe('桌面 Agent 邮件宿主端口', () => {
     await initializeSqlite(database)
     const { runtime, ownerId } = await openSqliteRuntime(database)
     try {
-      const { CoreError } = await import('../../../packages/core/src/contracts/index.js')
+      // 模拟桌面打包版中宿主 RPC（dist bundle）与 agent-runtime（#core-source bundle）的跨 bundle CoreError。
+      const { CoreError } = await import('@gugu/core/contracts')
       const { listMail } = createDesktopEmailTool({
         core: runtime, ownerId, enabled: true,
         authorize: async () => true, authorizeWrite: async () => true,
@@ -358,5 +359,55 @@ describe('桌面 Agent 邮件宿主端口', () => {
     const [account] = await service.listAccounts()
     await expect(service.listForAgent({ account: account!.id, limit: 5 }))
       .rejects.toMatchObject({ code: 'unsupported', message: '邮箱连接失败' })
+  })
+
+  it('send_email 保存草稿遇到跨 bundle CoreError 时返回可读失败而非 unknown', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-draft-error-'))
+    directories.push(directory)
+    const database = join(directory, 'core.db')
+    await initializeSqlite(database)
+    const { runtime, ownerId } = await openSqliteRuntime(database)
+    const db = runtime.db
+    const owner = ownerId.replaceAll('-', '')
+    const identity = { ownerId, sessionId: '1', runId: 'run-email-draft-error' }
+    const account = '00000000-0000-4000-8000-000000000001'
+    const time = new Date().toISOString()
+    try {
+      await sql`INSERT INTO agent_sessions (id,user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
+        VALUES (1,${owner},'合成会话',0,'',0,${time},${time})`.execute(db)
+      await sql`INSERT INTO agent_messages (id,session_id,message_seq,role,content,references_json,created_at)
+        VALUES (1,1,1,'user','保存草稿','[]',${time})`.execute(db)
+      await sql`INSERT INTO agent_run_admissions (user_id,session_id,run_id,user_message_id)
+        VALUES (${owner},1,${identity.runId},1)`.execute(db)
+      await sql`INSERT INTO agent_run_checkpoints (user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
+        VALUES (${owner},1,${identity.runId},1,0,'running','tools',X'00',X'00')`.execute(db)
+      const { CoreError } = await import('@gugu/core/contracts')
+      const { sendEmail } = createDesktopEmailTool({
+        core: runtime, ownerId, enabled: true, authorize: async () => true, authorizeWrite: async () => true,
+        digest: value => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
+        async hostRequest(method) {
+          if (method === 'agent.email.accounts')
+            return [{ id: account, email: 'sender@example.test', version: 'a'.repeat(64), receiveOnly: false }]
+          if (method === 'agent.email.attachments')
+            return { digest: 'b'.repeat(64), items: [] }
+          if (method === 'agent.email.send')
+            throw new CoreError('conflict', 'IMAP 操作失败，请检查邮箱连接或稍后重试')
+          return []
+        },
+      })
+      const call = { id: 'call-draft-error', name: 'send_email', input: {
+        account, subject: '测试草稿', body: '正文', draft: true, format: 'plain',
+      } }
+      const result = await sendEmail!.execute(call.input, {
+        identity, roundId: 'round-draft-error', signal: AbortSignal.timeout(10_000), resolution: null,
+        execute: async () => { throw new Error('不执行 Shell') },
+      }, call)
+      expect(result).toEqual({
+        kind: 'completed', successful: false, mutated: false, executed: true,
+        value: { status: 'failed', error: 'IMAP 操作失败，请检查邮箱连接或稍后重试' },
+      })
+    } finally {
+      await runtime.close()
+    }
   })
 })

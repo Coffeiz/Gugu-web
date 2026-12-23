@@ -258,17 +258,14 @@ export function createDesktopMailService(
           signal?.throwIfAborted()
           if (!latest || accountVersion(latest, key) !== request.accountVersion)
             throw new DesktopError('conflict', '草稿邮箱设置已变化')
-          return execute('desktop', parsed.data)
+          return await execute('desktop', parsed.data)
         }
         return await execute('desktop', parsed.data,
           candidate => accountVersion(candidate, key) === request.accountVersion)
       }
       catch (error) {
-        if (error instanceof MailError) {
-          const code = ({ 400: 'invalid_request', 404: 'not_found', 409: 'conflict', 502: 'unsupported' } as const)[error.status]
-          throw new DesktopError(code, error.message)
-        }
-        throw error
+        signal?.throwIfAborted()
+        throw mapMailError(error)
       }
     },
   }
