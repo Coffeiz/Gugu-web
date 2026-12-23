@@ -25,6 +25,7 @@ import { desktopData, DesktopBridgeError, hasDesktopTelegramGateway, requestDesk
 import { chatFabHost } from '@desktop/chat-fab/bridge'
 import { refreshNotificationPermission, requestNotificationPermission } from '@/utils/chatReplySound'
 import { useDesktopMindHistory } from '../mind/useDesktopMindHistory'
+import { useDesktopProjectHistory } from '../projects/useDesktopProjectHistory'
 import { undoShortcutMode } from '@/interaction/undo/UndoManager'
 import { desktopSkillsApi } from '../resources/transport'
 import { notifyResourceChanged } from '@/services/resourceRefreshEvents'
@@ -175,6 +176,7 @@ const { clients } = contactsPanel
 const { calendar, calendarHistory, initialLoading: calendarInitialLoading } = calendarPanel
 
 const applyMindHistory = useDesktopMindHistory()
+const applyProjectHistory = useDesktopProjectHistory()
 
 function onHistoryShortcut(event: KeyboardEvent) {
   if (personalSettingsOpen.value || uiStore.openNewProject || projectStore.modalProject) return
@@ -187,6 +189,9 @@ function onHistoryShortcut(event: KeyboardEvent) {
   } else if (section === 'notes' || section === 'canvases') {
     event.preventDefault()
     void perform(() => applyMindHistory(mode))
+  } else if (section === 'projects') {
+    event.preventDefault()
+    void perform(() => applyProjectHistory(mode))
   } else if (section === 'skills') {
     event.preventDefault()
     void desktopSkillsApi.applyFileHistory(mode).then(result => {
