@@ -155,8 +155,8 @@ async function applyProjectDelete(
       catch { throw new UndoAdapterConflict('undo.conflict', '项目目录恢复失败，数据库已回滚，请检查项目目录') }
     }
     if (error instanceof UndoAdapterConflict || error instanceof UndoAdapterUnsupported) throw error
-    // 底层异常可能含数据库细节，不进入用户可见结果。
-    throw new UndoAdapterConflict('undo.conflict', '项目撤销未生效，数据库已回滚')
+    // 底层异常可能含数据库细节，不进入用户可见结果；保持非 conflict 错误以便瞬时失败后仍可重试。
+    throw new Error('项目撤销未生效，数据库已回滚')
   }
 }
 

@@ -166,6 +166,11 @@ test('桌面项目删除写入撤销快照，撤销恢复项目与同批活动�
       const untouched = await db.selectFrom('projects').selectAll().where('id', '=', 3).executeTakeFirstOrThrow()
       assert.ok(untouched.deleted_at)
       assert.equal(Number(untouched.version), 2)
+      const retried = await machine.apply(ownerId, 'ctx-3', third.id, 'undo')
+      assert.equal(retried.error, undefined)
+      const retriedProject = await db.selectFrom('projects').selectAll().where('id', '=', 3).executeTakeFirstOrThrow()
+      assert.equal(retriedProject.deleted_at, null)
+      assert.equal(Number(retriedProject.version), 3)
     } finally { await runtime.close() }
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
