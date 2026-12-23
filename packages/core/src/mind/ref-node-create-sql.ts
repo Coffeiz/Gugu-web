@@ -42,6 +42,17 @@ export function createSqlMindRefNodeCreateRuntime(db: Kysely<Database>, backend:
           if (backend === 'postgres') query = query.forUpdate()
           const row = await query.executeTakeFirst()
           if (row) target = { title: row.name, color: null, snapshot: {} }
+        } else if (type === 'note') {
+          let query = tx.selectFrom('mind_nodes').select(['title', 'content_md', 'content_plain', 'color', 'captured_at'])
+            .where('id', '=', id).where('user_id', '=', owner).where('kind', '=', 'note').where('deleted_at', 'is', null)
+          if (backend === 'postgres') query = query.forUpdate()
+          const row = await query.executeTakeFirst()
+          if (row) {
+            const firstHeading = row.content_md.split(/\r?\n/u).find(line => line.trim())?.match(/^#{1,6}\s+(.+)$/u)?.[1]?.trim()
+            const title = (row.title?.trim() || firstHeading || row.content_plain.trim().slice(0, 60) || '未命名笔记').slice(0, 300)
+            const excerpt = row.content_plain.trim().slice(0, 160)
+            target = { title, color: row.color, snapshot: { excerpt, capturedAt: iso(row.captured_at) } }
+          }
         } else {
           const lock = sql.raw(backend === 'postgres' ? ' FOR UPDATE' : '')
           const row = (await sql<{ title: string; date: string; time: string | null; end_time: string | null }>`SELECT title, date, time, end_time FROM calendar_events WHERE id=${id} AND user_id=${owner}${lock}`.execute(tx)).rows[0]

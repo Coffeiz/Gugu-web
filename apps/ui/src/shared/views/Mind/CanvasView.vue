@@ -89,7 +89,7 @@ import {
   transferRelationRuntimeConnection as transferRuntimeConnection,
 } from './utils/relationRuntimeRegistry'
 
-type CanvasRefItem = MindRefSuggestItem & { type: 'project' | 'file' | 'event' }
+type CanvasRefItem = MindRefSuggestItem & { type: 'project' | 'file' | 'event' | 'client' | 'note' }
 
 const store = useMindStore()
 const uiStore = useUiStore()

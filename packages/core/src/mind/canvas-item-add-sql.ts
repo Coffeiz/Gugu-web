@@ -16,7 +16,12 @@ export async function canvasItemResponse(tx: Transaction<Database>, owner: strin
   const contact = node.ref_type === 'client' && node.ref_id !== null
     ? (await readCanvasContactRefs(tx, owner, [Number(node.ref_id)])).get(Number(node.ref_id))
     : undefined
-  return { id: Number(item.id), canvasId: Number(item.canvas_id), nodeId: Number(item.node_id), x: Number(item.x), y: Number(item.y), w: item.w === null ? null : Number(item.w), h: item.h === null ? null : Number(item.h), z: Number(item.z), collapsed: Boolean(item.collapsed), data: parseObject(item.data_json), refData: event ? { date: event.date, time: event.time, endTime: event.end_time, description: event.description } : contact ?? null,
+  const noteRef = node.ref_type === 'note' && node.ref_id !== null
+    ? await tx.selectFrom('mind_nodes').select(['title', 'content_plain', 'captured_at'])
+      .where('id', '=', Number(node.ref_id)).where('user_id', '=', owner).where('kind', '=', 'note').where('deleted_at', 'is', null).executeTakeFirst()
+    : undefined
+  const noteData = noteRef ? { title: noteRef.title ?? '', excerpt: noteRef.content_plain.trim().slice(0, 160), capturedAt: iso(noteRef.captured_at) } : undefined
+  return { id: Number(item.id), canvasId: Number(item.canvas_id), nodeId: Number(item.node_id), x: Number(item.x), y: Number(item.y), w: item.w === null ? null : Number(item.w), h: item.h === null ? null : Number(item.h), z: Number(item.z), collapsed: Boolean(item.collapsed), data: parseObject(item.data_json), refData: event ? { date: event.date, time: event.time, endTime: event.end_time, description: event.description } : contact ?? noteData ?? null,
     node: { id: Number(node.id), kind: node.kind, title: node.title, contentMd: node.content_md ?? '', color: node.color, capturedAt: iso(node.captured_at), version: Number(node.version), createdAt: iso(node.created_at), updatedAt: iso(node.updated_at), deletedAt: node.deleted_at === null ? null : iso(node.deleted_at), refType: node.ref_type, refId: node.ref_id === null ? null : Number(node.ref_id), refSnapshot: node.ref_snapshot === null ? null : parseObject(node.ref_snapshot) }, createdAt: iso(item.created_at), updatedAt: iso(item.updated_at) }
 }
 /** 锁定画布以串行化条目添加和恢复，并将 Undo 纳入同一事务。 */

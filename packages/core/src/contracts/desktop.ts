@@ -366,7 +366,8 @@ export interface DesktopCanvasItemNode extends DesktopNote {
   kind: string
 }
 export type CanvasContactRef = Pick<ClientSummary, 'name' | 'email' | 'phone' | 'address' | 'notes'>
-export type CanvasReferenceData = { date?: string; time?: string | null; endTime?: string | null; description?: string | null } | CanvasContactRef
+export type CanvasNoteRef = { title: string; excerpt: string; capturedAt: string }
+export type CanvasReferenceData = { date?: string; time?: string | null; endTime?: string | null; description?: string | null } | CanvasContactRef | CanvasNoteRef
 
 export interface DesktopCanvasItem {
   id: number
@@ -694,7 +695,7 @@ export interface DesktopBridge {
   bringCanvasItemToFront(canvasId: number, id: number, body: { x: number; y: number }): Promise<DesktopReply<DesktopCanvasItem>>
   createCanvasRelation(body: { canvasId: number; srcNodeId: number; dstNodeId: number; allowParallel?: boolean }): Promise<DesktopReply<unknown>>
   deleteCanvasRelation(canvasId: number, id: number): Promise<DesktopReply<null>>
-  createRefNode(refType: 'project' | 'file' | 'event' | 'client', refId: number): Promise<DesktopReply<DesktopNote>>
+  createRefNode(refType: 'project' | 'file' | 'event' | 'client' | 'note', refId: number): Promise<DesktopReply<DesktopNote>>
   canvasNoteLocation(nodeId: number): Promise<DesktopReply<{ canvasId: number } | null>>
   createCanvasNote(canvasId: number, body: { title?: string; contentMd?: string; color?: string | null; x?: number; y?: number; w?: number | null; h?: number | null; z?: number }): Promise<DesktopReply<DesktopCanvasItem>>
   updateCanvasNote(id: number, fields: { version: number; contentMd?: string; title?: string | null; color?: string | null }): Promise<DesktopReply<DesktopNote>>
