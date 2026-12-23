@@ -30,6 +30,8 @@ const desktopHostMethods = {
   'agent.files.workspaceInstructions': 'worker',
   'agent.files.workspaceList': 'worker',
   'agent.files.workspaceRoot': 'worker',
+  'agent.projects.delete': 'worker',
+  'agent.projects.restoreDirectory': 'worker',
   'agent.im.authorizeGroupTool': 'worker',
   'agent.im.readGroupMemoryContext': 'worker',
   'agent.im.sendAttachment': 'worker',

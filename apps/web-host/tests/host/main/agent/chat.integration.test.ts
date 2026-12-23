@@ -490,11 +490,11 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
                 } }] }, finish_reason: 'tool_calls' }
                 : needsRestoreFile
                   ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-restore-file', type: 'function', function: {
-                    name: 'call_tool', arguments: JSON.stringify({ tool_name: 'restore_file', arguments: { path: restoreFilePath } }),
+                    name: 'call_tool', arguments: JSON.stringify({ tool_name: 'restore_item', arguments: { path: restoreFilePath } }),
                   } }] }, finish_reason: 'tool_calls' }
                   : needsRestoreFolder
                     ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-restore-folder', type: 'function', function: {
-                      name: 'call_tool', arguments: JSON.stringify({ tool_name: 'restore_folder', arguments: { path: restoreFolderPath } }),
+                      name: 'call_tool', arguments: JSON.stringify({ tool_name: 'restore_item', arguments: { path: restoreFolderPath } }),
                     } }] }, finish_reason: 'tool_calls' }
           : needsListClients
       ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-list-clients', type: 'function', function: {
@@ -1069,8 +1069,8 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     ])
     assert.equal(trash[0]!.deleted_at, deletedAt(60))
     for (const [tool, prompt, path, contents] of [
-      ['restore_file', '恢复合成回收站文件。', '单文件恢复样本.txt', '单文件恢复正文'],
-      ['restore_folder', '恢复合成回收站目录。', '合成资料目录/合成子文件.txt', '合成文件恢复正文'],
+      ['restore_item', '恢复合成回收站文件。', '单文件恢复样本.txt', '单文件恢复正文'],
+      ['restore_item', '恢复合成回收站目录。', '合成资料目录/合成子文件.txt', '合成文件恢复正文'],
     ] as const) {
       const restoredFile = join(storageRoot, personalRoot(owner), path)
       const response = await chat(prompt, 4)

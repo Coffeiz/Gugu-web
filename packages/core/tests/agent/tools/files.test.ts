@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
 const { openLocalFile } = await import(new URL('../../../../fs/src/node.ts', import.meta.url).href)
 import type { ReadFilePorts } from '../../../src/agent/tools/files/index.js'
-import { createDeleteFileTool, createListRecentAttachmentsTool, createPresentFileTool, createOwnedTextReader, createSaveAttachmentTool } from '../../../src/agent/tools/files/index.js'
+import { createListRecentAttachmentsTool, createPresentFileTool, createOwnedTextReader, createSaveAttachmentTool } from '../../../src/agent/tools/files/index.js'
 import { createToolRegistry } from '../../../src/agent/tools/registry.js'
 
 const identity = { ownerId: '小北', sessionId: '1', runId: 'run' }
@@ -361,45 +361,6 @@ describe('聊天附件保存工具注册器行为', () => {
     authorized = false
     expect(await dispatch({ attach_id: 'attachment-4' })).toMatchObject({ successful: false, executed: false })
     expect(calls).toHaveLength(5)
-  })
-})
-
-describe('文件软删除工具注册器行为', () => {
-  it('只按 owner 解析文件库路径，并拒绝旧数字 ID、宿主路径和重复路径', async () => {
-    const calls: unknown[] = []
-    const registry = createToolRegistry({ authorize: async (current, name) => current.ownerId === identity.ownerId && name === 'delete_file',
-      tools: [createDeleteFileTool({ async resolveFilePath(current, path) {
-        calls.push(['resolve', current, path])
-        return path.startsWith('/personal/') && !path.includes('missing') ? `owner/个人文件/${path.slice('/personal/'.length)}` : null
-      }, async remove(current, path) {
-        calls.push(['remove', current, path])
-        return { kind: 'completed', successful: true, mutated: true,
-          value: { success: true, path, note: '已移入回收站，30 天内可还原' } }
-      }, async removeMany(current, paths) {
-        calls.push(['removeMany', current, paths])
-        return { kind: 'completed', successful: true, mutated: true, value: { success: true, deleted_count: paths.length } }
-      } })] })
-    const dispatch = (input: unknown) => registry.tools.dispatch({ id: 'delete-file', name: 'delete_file', input }, {
-      identity, roundId: 'round', signal: new AbortController().signal, resolution: null,
-      execute: async () => { throw new Error('文件删除不得执行宿主 Shell') },
-    })
-    expect(await dispatch({ file_id: 72 })).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-    expect(await dispatch({ file: '/personal/计划.md' })).toMatchObject({ kind: 'completed', successful: true, mutated: true,
-      value: { success: true, path: 'owner/个人文件/计划.md' } })
-    expect(await dispatch({ files: ['/personal/计划.md', '/personal/报告.md'] })).toMatchObject({ kind: 'completed', successful: true, mutated: true,
-      value: { success: true, deleted_count: 2 } })
-    expect(await dispatch({ file: '/personal/../outside.txt' })).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-    expect(await dispatch({ file: '/etc/passwd' })).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-    expect(await dispatch({ file: '/personal/missing.md' })).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-    expect(await dispatch({ files: ['/personal/计划.md', '/personal/计划.md'] })).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-    expect(calls).toEqual([
-      ['resolve', identity, '/personal/计划.md'],
-      ['remove', identity, 'owner/个人文件/计划.md'],
-      ['resolve', identity, '/personal/计划.md'],
-      ['resolve', identity, '/personal/报告.md'],
-      ['removeMany', identity, ['owner/个人文件/计划.md', 'owner/个人文件/报告.md']],
-      ['resolve', identity, '/personal/missing.md'],
-    ])
   })
 })
 

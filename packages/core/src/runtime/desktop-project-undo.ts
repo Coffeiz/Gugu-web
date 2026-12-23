@@ -1,10 +1,18 @@
 import { sql } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { databaseTime } from '../data/codec.js'
+import { setDesktopProjectDeleted } from '../projects/desktop-board.js'
+import { utc } from '../shared/timestamps.js'
 import { UndoAdapterConflict, UndoAdapterUnsupported, type UndoAdapterContext, type UndoResourceAdapter } from '../undo/state-machine.js'
 
 type Snapshot = Record<string, unknown>
 type Items = Record<string, Snapshot>
+
+/** 宿主负责在项目原目录与回收区之间搬移目录；Core 只声明方向，不感知主进程。 */
+export interface DesktopProjectDirectoryPort {
+  move(project: { id: number; name: string; startDate: string | null; createdAt: string },
+    direction: 'restore' | 'park'): Promise<void>
+}
 
 function state(value: unknown): { items?: Items; undo_versions?: Record<string, unknown> } {
   const decoded = typeof value === 'string' ? JSON.parse(value) : value
@@ -13,19 +21,41 @@ function state(value: unknown): { items?: Items; undo_versions?: Record<string, 
 }
 
 function projectTarget(row: UndoAdapterContext['row'], mode: 'undo' | 'redo') {
-  if (row.action !== 'update' && row.action !== 'create')
+  if (row.action !== 'update' && row.action !== 'create' && row.action !== 'delete')
     throw new UndoAdapterUnsupported('undo.unsupported', '桌面端暂不支持此项目操作的撤销')
   const before = state(row.before_state).items ?? {}
   const afterState = state(row.after_state)
   const after = afterState.items ?? {}
   const refs = Object.keys(after)
-  if (refs.length !== 1 || !/^project:[1-9]\d*$/u.test(refs[0] ?? '')
-    || Object.keys(before).some(ref => ref !== refs[0]))
+  const projectRefs = refs.filter(ref => /^project:[1-9]\d*$/u.test(ref))
+  if (projectRefs.length !== 1)
     throw new UndoAdapterUnsupported('undo.unsupported', '项目撤销记录包含桌面端不支持的资源')
-  const ref = refs[0]!
+  const ref = projectRefs[0]!
+  // 删除会级联同批活动，快照允许带上这些引用；其它操作仍只接受单个项目。
+  if (refs.some(other => other !== ref && !(row.action === 'delete' && /^event:[1-9]\d*$/u.test(other))))
+    throw new UndoAdapterUnsupported('undo.unsupported', '项目撤销记录包含桌面端不支持的资源')
+  const beforeRefs = Object.keys(before)
+  if (beforeRefs.length !== refs.length || beforeRefs.some(other => !refs.includes(other)))
+    throw new UndoAdapterUnsupported('undo.unsupported', '项目撤销记录包含桌面端不支持的资源')
   const target = mode === 'undo' ? before[ref] : after[ref]
   if (!target) throw new UndoAdapterConflict('undo.conflict', '项目撤销快照不完整')
   return { ref, id: Number(ref.slice('project:'.length)), target, expected: mode === 'undo' ? after[ref]?.version : afterState.undo_versions?.[ref] }
+}
+
+/** 删除撤销要复原同一批活动；活动版本与删除时间戳共同锁定这一批记录。 */
+function deleteTarget(row: UndoAdapterContext['row'], mode: 'undo' | 'redo') {
+  const { ref, id, expected } = projectTarget(row, mode)
+  const afterState = state(row.after_state)
+  const after = afterState.items ?? {}
+  const stamp = typeof after[ref]?.deleted_at === 'string' ? after[ref]!.deleted_at as string : ''
+  const events = Object.entries(after)
+    .filter(([key]) => /^event:[1-9]\d*$/u.test(key))
+    .map(([key, snapshot]) => ({
+      id: Number(key.slice('event:'.length)),
+      version: Number(mode === 'undo' ? snapshot.version : (afterState.undo_versions?.[key] ?? snapshot.version)),
+      deletedAt: mode === 'undo' ? stamp : null,
+    }))
+  return { ref, id, expected, stamp, events }
 }
 
 async function updateProjectFields(tx: UndoAdapterContext['tx'], owner: string, id: number, target: Snapshot, now: string) {
@@ -58,11 +88,64 @@ async function updateProjectCreation(tx: UndoAdapterContext['tx'], owner: string
   }).where('user_id', '=', owner).where('id', '=', id).returning(['version']).executeTakeFirst()
 }
 
+/** 删除撤销：先搬回项目目录，再恢复项目与同批活动；数据库失败时把目录搬回原处。 */
+async function applyProjectDelete(
+  tx: UndoAdapterContext['tx'], owner: string, row: UndoAdapterContext['row'], mode: 'undo' | 'redo',
+  directory: DesktopProjectDirectoryPort | undefined,
+) {
+  if (!directory) throw new UndoAdapterUnsupported('undo.unsupported', '桌面端项目删除撤销需要宿主恢复项目目录')
+  const { ref, id, expected, stamp, events } = deleteTarget(row, mode)
+  const current = await tx.selectFrom('projects').selectAll().where('user_id', '=', owner).where('id', '=', id).executeTakeFirst()
+  if (!current) throw new UndoAdapterConflict('undo.conflict', '项目不存在，无法安全撤销')
+  if (Number(current.version || 1) !== Number(expected ?? -1))
+    throw new UndoAdapterConflict('undo.conflict', '项目已被其他操作修改，无法安全撤销')
+  if (mode === 'undo' && String(current.deleted_at ?? '') !== stamp)
+    throw new UndoAdapterConflict('undo.conflict', '项目删除状态已变化，无法安全撤销')
+  const rows = await tx.selectFrom('calendar_events').select(['id', 'version', 'deleted_at'])
+    .where('user_id', '=', owner).where('project_id', '=', id).execute()
+  for (const event of events) {
+    const item = rows.find(row => Number(row.id) === event.id)
+    if (!item) throw new UndoAdapterConflict('undo.conflict', '项目活动已不存在，无法安全撤销')
+    if (Number(item.version || 1) !== Number(event.version))
+      throw new UndoAdapterConflict('undo.conflict', '项目活动已被其他操作修改，无法安全撤销')
+    if (String(item.deleted_at ?? '') !== String(event.deletedAt ?? ''))
+      throw new UndoAdapterConflict('undo.conflict', '项目活动删除状态已变化，无法安全撤销')
+  }
+  const metadata = {
+    id, name: String(current.name), startDate: current.start_date ?? null,
+    createdAt: utc(String(current.created_at)).slice(0, 10),
+  }
+  await directory.move(metadata, mode === 'undo' ? 'restore' : 'park')
+  try {
+    const project = mode === 'undo'
+      ? await setDesktopProjectDeleted(tx, owner, id, false, { syncRestore: true })
+      : await setDesktopProjectDeleted(tx, owner, id, true)
+    const versions: Record<string, number> = { [ref]: Number(project.version) }
+    for (const event of events) versions[`event:${event.id}`] = event.version + 1
+    return {
+      versions,
+      events: [{
+        resource: 'projects', operation: mode === 'undo' ? 'restore' : 'delete',
+        entity_ids: [id], origin: `undo:${row.id}`,
+      }],
+    }
+  } catch (error) {
+    // 目录已搬动但数据库写入失败：把目录搬回原处，避免留下半恢复状态。
+    try { await directory.move(metadata, mode === 'undo' ? 'park' : 'restore') }
+    catch { throw new UndoAdapterConflict('undo.conflict', '项目目录恢复失败，数据库已回滚，请检查项目目录') }
+    if (error instanceof UndoAdapterConflict || error instanceof UndoAdapterUnsupported) throw error
+    // 保留底层失败原因，便于用户定位是数据库约束还是触发器拦截。
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new UndoAdapterConflict('undo.conflict', `项目撤销未生效，数据库已回滚：${reason}`)
+  }
+}
+
 /** 桌面项目目录以 ID 固定定位；只恢复纯项目快照，不触碰 Web 文件库或本地目录。 */
-export function createDesktopProjectUndoAdapter(): UndoResourceAdapter {
+export function createDesktopProjectUndoAdapter(options: { directory?: DesktopProjectDirectoryPort } = {}): UndoResourceAdapter {
   return {
     async apply({ tx, owner: rawOwner, row, mode }: UndoAdapterContext) {
       const owner = dataContext(rawOwner).ownerId.replaceAll('-', '')
+      if (row.action === 'delete') return applyProjectDelete(tx, owner, row, mode, options.directory)
       const { ref, id, target, expected } = projectTarget(row, mode)
       const current = await tx.selectFrom('projects').selectAll().where('user_id', '=', owner).where('id', '=', id).executeTakeFirst()
       if (!current) throw new UndoAdapterConflict('undo.conflict', '项目不存在，无法安全撤销')

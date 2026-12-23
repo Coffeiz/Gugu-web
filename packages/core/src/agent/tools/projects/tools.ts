@@ -15,6 +15,7 @@ import { PROJECT_COLOR_KEYS, projectColorKey } from '../../../projects/colors.js
 import type { RunIdentity, ToolCall, ToolResult } from '../../models.js'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
 import { resolveProject, type ProjectSelector } from './selector.js'
+import { PROJECT_DELETE_DESCRIPTION, projectDeleteInputSchema, projectDeleteParameters } from './delete-project.js'
 import { length } from '../../../shared/values.js'
 import { redactToolError } from '../../core.js'
 import { enrichToolError } from '../input-errors.js'
@@ -346,10 +347,7 @@ export function createProjectStageTools(port:ProjectMutationPort):ToolDefinition
   }))
 }
 
-const projectDeleteInput = z.object({
-  project_id: z.number().int().safe().optional(), project: z.string().optional(),
-  project_ids: z.array(z.number().int().safe()).max(20).optional(),
-}).refine(input => !input.project_ids || new Set(input.project_ids).size === input.project_ids.length)
+const projectDeleteInput = projectDeleteInputSchema
 type ProjectDeleteInput = z.infer<typeof projectDeleteInput>
 type ProjectDeleteRequest = { args: ProjectDeleteInput; identity: RunIdentity; roundId: string; toolCallId: string }
 
@@ -416,7 +414,6 @@ export function createProjectDeleteTool(core: SqlDataRuntime, runtime: ProjectDe
       if (stored.kind === 'completed') return stored
     }
     let ids = args.project_ids
-    if (ids && !ids.length) return fail('project_ids 必须是 1-20 个项目 id')
     if (!ids) {
       const result = await core.transaction(context, data => resolveProject(data, args), { signal })
       if ('error' in result) return fail(result)
@@ -460,7 +457,7 @@ export function createProjectDeleteTool(core: SqlDataRuntime, runtime: ProjectDe
               const actual = projectDeleteSnapshot(current)
               if (actual.targetsDigest !== expected.targetsDigest || actual.versionsDigest !== expected.versionsDigest) throw new ProjectDeleteChanged()
               const result = await applyProjectTrashTargets(transaction, runtime.storage, owner, current,
-                { undoContextId: request.identity.sessionId }, {
+                { undoContextId: `agent:${request.identity.sessionId}:${request.identity.runId}`.slice(0, 128) }, {
                   signal,
                   addRollback: undo => compensation.push(undo),
                   beforeMove: (from, to) => journal.record(from, to),
@@ -497,11 +494,7 @@ export function createProjectDeleteTool(core: SqlDataRuntime, runtime: ProjectDe
   }
 
   return { definition: { name, schema: { type: 'function', function: {
-    name, description: '确认后将一个或多个项目及其文件移入回收站。单项传 project_id 或 project，批量传 project_ids。',
-    parameters: { type: 'object', properties: {
-      project_id: { type: 'integer' }, project: { type: 'string' },
-      project_ids: { type: 'array', items: { type: 'integer' }, uniqueItems: true, maxItems: 20 },
-    } },
+    name, description: PROJECT_DELETE_DESCRIPTION, parameters: projectDeleteParameters(),
   } } }, effect: 'write', requiresInteraction: true, confirmationReplay: true,
   validate: input => projectDeleteInput.safeParse(input),
   execute: (input, scope, call) => apply({

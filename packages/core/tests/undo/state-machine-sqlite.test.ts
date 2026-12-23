@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import { createRuntimeUndoTransactionPort, createUndoStateMachine } from '../../src/undo/state-machine.js'
+import { deleteDesktopProjectWithUndo } from '../../src/projects/desktop-delete-undo.js'
+import { createDesktopProjectUndoAdapter } from '../../src/runtime/desktop-project-undo.js'
 import { sql } from 'kysely'
 import assert from 'node:assert/strict'
 import SQLite from 'better-sqlite3'
@@ -80,6 +82,87 @@ test('正式 SQLite 写入失败回滚，通知失败发生在提交后且重试
       assert.equal(notifications, 1)
       assert.equal((await api.apply(ownerId, 'ctx', 'failure', 'undo')).idempotent, true)
       assert.equal(notifications, 1)
+    } finally { await runtime.close() }
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+
+test('桌面项目删除写入撤销快照，撤销恢复项目与同批活动，冲突与目录失败都显式报错', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-desktop-project-undo-')), path = join(dir, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    const db = runtime.db, key = ownerId.replaceAll('-', '')
+    const stamp = '2026-01-01 00:00:00.000000'
+    const insertProject = (id: number) => db.insertInto('projects').values({
+      id, user_id: key, name: `交付 ${id}`, summary: null, contact_name: null, contact_id: null, status: 'active',
+      start_date: '2026-01-01', deadline: null, color: '#000000', progress: 0, stages_json: '[]', current_stage: null,
+      priority: null, version: 1, archived: 0, done_at: null, created_at: stamp, updated_at: stamp, deleted_at: null,
+      idempotency_key: null, idempotency_fingerprint: null,
+    }).execute()
+    const insertEvent = (id: number, projectId: number, deletedAt: string | null = null, version = 1) =>
+      db.insertInto('calendar_events').values({
+        id, user_id: key, title: `活动 ${id}`, date: '2026-01-01', time: null, end_time: null, type: 'meeting',
+        contact_name: null, contact_id: null, project_id: projectId, description: null, version,
+        created_at: stamp, deleted_at: deletedAt, idempotency_key: null, idempotency_fingerprint: null,
+      }).execute()
+    try {
+      await insertProject(1)
+      await insertEvent(1, 1)
+      await insertEvent(2, 1)
+      // 用户先单独删掉的活动不属于删除批次，撤销时不应被恢复。
+      await insertEvent(3, 1, '2025-12-01 00:00:00.000000', 2)
+      await insertProject(2)
+      await insertEvent(4, 2)
+      await insertProject(3)
+      await insertEvent(5, 3)
+
+      const remove = (id: number, contextId: string) => db.transaction().execute(tx =>
+        deleteDesktopProjectWithUndo(tx, 'sqlite', { owner: key, ownerId, id, contextId }))
+      await remove(1, 'ctx-1')
+      const record = await db.selectFrom('undo_operations').selectAll().where('undo_context_id', '=', 'ctx-1').executeTakeFirstOrThrow()
+      assert.equal(record.resource, 'projects')
+      assert.equal(record.action, 'delete')
+      assert.equal(record.status, 'active')
+
+      const moves: Array<{ id: number; direction: string }> = []
+      const directory = { move: async (project: { id: number }, direction: 'restore' | 'park') => { moves.push({ id: project.id, direction }) } }
+      const machine = createUndoStateMachine(createRuntimeUndoTransactionPort(runtime), async () => {}, undefined,
+        { projects: createDesktopProjectUndoAdapter({ directory }) })
+
+      await machine.apply(ownerId, 'ctx-1', record.id, 'undo')
+      assert.deepEqual(moves, [{ id: 1, direction: 'restore' }])
+      const restored = await db.selectFrom('projects').selectAll().where('id', '=', 1).executeTakeFirstOrThrow()
+      assert.equal(restored.deleted_at, null)
+      assert.equal(Number(restored.version), 3)
+      const restoredEvents = await db.selectFrom('calendar_events').selectAll().where('project_id', '=', 1).execute()
+      assert.equal(restoredEvents.find(event => event.id === 1)?.deleted_at, null)
+      assert.equal(restoredEvents.find(event => event.id === 2)?.deleted_at, null)
+      assert.equal(restoredEvents.find(event => event.id === 3)?.deleted_at, '2025-12-01 00:00:00.000000')
+
+      await machine.apply(ownerId, 'ctx-1', record.id, 'redo')
+      assert.deepEqual(moves.at(-1), { id: 1, direction: 'park' })
+      const redone = await db.selectFrom('projects').selectAll().where('id', '=', 1).executeTakeFirstOrThrow()
+      assert.ok(redone.deleted_at)
+
+      // 目标被其他操作改动后撤销必须报冲突。
+      await remove(2, 'ctx-2')
+      const second = await db.selectFrom('undo_operations').selectAll().where('undo_context_id', '=', 'ctx-2').executeTakeFirstOrThrow()
+      await db.updateTable('projects').set({ version: 9 }).where('id', '=', 2).execute()
+      await assert.rejects(machine.apply(ownerId, 'ctx-2', second.id, 'undo'), /无法安全撤销/)
+      const conflicted = await db.selectFrom('projects').selectAll().where('id', '=', 2).executeTakeFirstOrThrow()
+      assert.ok(conflicted.deleted_at)
+
+      // 目录搬移失败时数据库保持删除后的状态。
+      await remove(3, 'ctx-3')
+      const third = await db.selectFrom('undo_operations').selectAll().where('undo_context_id', '=', 'ctx-3').executeTakeFirstOrThrow()
+      await sql.raw("CREATE TRIGGER block_project_restore BEFORE UPDATE ON projects WHEN NEW.deleted_at IS NULL BEGIN SELECT RAISE(ABORT, '合成写入失败'); END").execute(db)
+      try {
+        await assert.rejects(machine.apply(ownerId, 'ctx-3', third.id, 'undo'), /合成写入失败/)
+      } finally { await sql.raw('DROP TRIGGER block_project_restore').execute(db) }
+      const untouched = await db.selectFrom('projects').selectAll().where('id', '=', 3).executeTakeFirstOrThrow()
+      assert.ok(untouched.deleted_at)
+      assert.equal(Number(untouched.version), 2)
     } finally { await runtime.close() }
   } finally { await rm(dir, { recursive: true, force: true }) }
 })

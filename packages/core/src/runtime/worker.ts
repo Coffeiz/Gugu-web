@@ -17,7 +17,7 @@ import { clearSqliteAgentMemory, forgetSqliteAgentMemory, readSqliteAgentMemory 
 import { loadSqliteAgentRunSecret } from '../agent/run/sqlite-secret.js'
 import { readDesktopImAttachmentReference, nextDesktopQqSequence, recordDesktopImGroupMessage, readDesktopImGroupAttentionHistory, resumeDesktopImPendingAsk, readPendingDesktopImConnection, desktopImProjection, rejectDesktopImEvent, desktopImPrompt, admitDesktopImEvent, prepareDesktopImEvent, readDesktopImCancellationTarget, readDesktopImSessionId, updateDesktopImDelivery } from '../im/desktop-inbox.js'
 import { createKyselyNotificationOperations, recordLocalTaskNotice } from '../notifications/notifications.js'
-import { DESKTOP_CALENDAR_UNDO_CONTEXT, MAX_AGENT_RESPONSE } from '../contracts/desktop.js'
+import { DESKTOP_CALENDAR_UNDO_CONTEXT, DESKTOP_PROJECTS_UNDO_CONTEXT, MAX_AGENT_RESPONSE } from '../contracts/desktop.js'
 import { createDesktopMemoryFiles } from '../agent/memory/desktop-files.js'
 import { settleClosedSqliteInteraction } from '../agent/run/sqlite-recovery.js'
 import { randomUUID } from 'node:crypto'
@@ -107,6 +107,8 @@ import { createKyselyProjectCreateRuntime } from '../projects/create-store.js'
 import { applyProjectUpdateInTransaction } from '../projects/project-update.js'
 import { createKyselyProjectUpdateTransaction } from '../projects/update-store.js'
 import { desktopProjectFields, purgeDesktopProject, setDesktopProjectDeleted } from '../projects/desktop-board.js'
+import { deleteDesktopProjectWithUndo } from '../projects/desktop-delete-undo.js'
+import { createDesktopProjectUndoAdapter } from './desktop-project-undo.js'
 import { projectResponse } from '../projects/project-projection.js'
 import { projectRecord } from '../data/codec.js'
 import { createKyselyPreferenceDocumentStore } from '../preferences/document-store.js'
@@ -1098,7 +1100,7 @@ try {
             : job.method === 'projects.rename' ? { name: job.params.name }
             : create ? job.params : desktopProjectFields(job.params.fields)
           const mutate = async (tx: Transaction<Database>) => {
-            const metadata = { undoContextId: 'desktop-projects' }
+            const metadata = { undoContextId: DESKTOP_PROJECTS_UNDO_CONTEXT }
             const project = create
               ? (await createProjectCreator(createKyselyProjectCreateRuntime({
                 db: runtime.db, transaction: tx, backend: runtime.backend, async publishProjectCreated() {},
@@ -1118,14 +1120,21 @@ try {
           validateCommandParams(job.method, job.params)
           if (!job.operationId) throw new CoreError('invalid_request', '项目写入必须提供稳定操作标识')
           const deleted = job.method === 'projects.board.delete'
+          const undoContextId = typeof job.params.context_id === 'string' ? job.params.context_id.trim() : ''
           const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
             async (tx, owner) => {
               if (job.method === 'projects.board.purge') {
                 await purgeDesktopProject(tx, owner, job.params.id)
                 return null
               }
-              const project = await setDesktopProjectDeleted(tx, owner, job.params.id, deleted)
-              return deleted ? null : projectResponse(projectRecord(project), 0)
+              if (!deleted) {
+                const project = await setDesktopProjectDeleted(tx, owner, job.params.id, false)
+                return projectResponse(projectRecord(project), 0)
+              }
+              // 删除与撤销快照同事务写入，避免出现已删除却无法撤销的中间态。
+              await deleteDesktopProjectWithUndo(tx, runtime.backend,
+                { owner, ownerId, id: safeInteger(job.params.id), contextId: undoContextId })
+              return null
             }, { signal })
           result = outcome.result
         } else if (job.method === 'onboarding.desktop.get') {
@@ -1145,7 +1154,21 @@ try {
           validateCommandParams(job.method, job.params)
           if (!job.operationId) throw new CoreError('invalid_request', '撤销写入必须提供稳定操作标识')
           const { result: outcome, replayed } = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
-            tx => applyUndoInTransaction(tx, runtime.backend, ownerId, job.params.context_id as string, job.params.undo_id as string, job.method === 'undo.apply' ? 'undo' : 'redo', { adapters: { calendar: createCalendarUndoAdapter(runtime.backend) } }), { signal })
+            tx => applyUndoInTransaction(tx, runtime.backend, ownerId, job.params.context_id as string, job.params.undo_id as string, job.method === 'undo.apply' ? 'undo' : 'redo', {
+              adapters: {
+                calendar: createCalendarUndoAdapter(runtime.backend),
+                projects: createDesktopProjectUndoAdapter({
+                  directory: {
+                    move: async (project, direction) => {
+                      await hostRequest('agent.projects.restoreDirectory', {
+                        id: project.id, direction, name: project.name,
+                        start_date: project.startDate, created_at: project.createdAt,
+                      })
+                    },
+                  },
+                }),
+              },
+            }), { signal })
           if (outcome.error) throw new UndoError(outcome.error.code, outcome.error.message, outcome.error.statusCode)
           result = replayed ? { ...outcome.result!, events: [] } : outcome.result
         } else if (job.method === 'calendar.sync') {

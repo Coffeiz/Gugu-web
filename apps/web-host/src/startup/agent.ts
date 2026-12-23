@@ -482,7 +482,7 @@ export async function createAgentServices(options: AgentDependencies) {
         async describe(_binding, snapshot) {
           if (action === 'generate_image' || action === 'call_mcp_tool' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
             || action === 'session_send' || action === 'permanent_delete'
-            || action === 'delete_item' || action === 'restore_file' || action === 'restore_folder'
+            || action === 'delete_item' || action === 'restore_item'
             || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell') {
             if (!snapshot.displaySummary) throw new Error('操作确认摘要不可用')
             return { summary: snapshot.displaySummary, ...(action === 'send_email' && lease.input.source === 'web' && snapshot.emailCompose
@@ -758,13 +758,12 @@ export async function createAgentServices(options: AgentDependencies) {
           claim: (reference: Parameters<typeof confirmation.claim>[1], signal: AbortSignal) =>
             core.db.transaction().execute(tx => confirmation.claim(tx, reference, signal)) }
         : undefined
-      const deleteFile = allowsConfirmation && makeConfirmation(lease, 'delete_item', authorize)
-      const restoreFile = allowsConfirmation && makeConfirmation(lease, 'restore_file', authorize)
-      const restoreFolder = allowsConfirmation && makeConfirmation(lease, 'restore_folder', authorize)
+      const deleteItem = allowsConfirmation && makeConfirmation(lease, 'delete_item', authorize)
+      const restoreItem = allowsConfirmation && makeConfirmation(lease, 'restore_item', authorize)
       const purgeFile = allowsConfirmation && makeConfirmation(lease, 'permanent_delete', authorize)
       return createOwnerFileTools({
         shell, read, mounts: shellMounts, viewMedia: mediaTool(lease, binding.resolve, binding.selection.modelIdentity, authorize),
-        ...(process.platform === 'linux' && deleteFile && restoreFile && restoreFolder && purgeFile ? { trash: {
+        ...(deleteItem && restoreItem && purgeFile ? { trash: {
           pool, storageRoot: config.storageLocalPath,
           automatic: () => sessionAutomaticMode(lease.identity),
           async authorize(identity, signal) {
@@ -784,7 +783,7 @@ export async function createAgentServices(options: AgentDependencies) {
             const directory = target.kind === 'directory' ? target.directoryId : { projectId: target.projectId }
             return sandboxTarget(await resolveFileDirectoryRoot(pool, ownerId, directory))
           },
-          confirmations: { delete_item: deleteFile, restore_file: restoreFile, restore_folder: restoreFolder, permanent_delete: purgeFile },
+          confirmations: { delete_item: deleteItem, restore_item: restoreItem, permanent_delete: purgeFile },
           claim: (gate, reference, signal) => core.db.transaction().execute(tx => gate.claim(tx, reference, signal)),
         } } : {}),
       })

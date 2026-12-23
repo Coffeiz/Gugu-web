@@ -56,7 +56,7 @@ import { listUserSkillBundles } from '@gugu/core/skills'
 import { bindDesktopScheduledIm } from './scheduled-tasks/im.js'
 import { scheduleHandlers } from './scheduled-tasks/ipc.js'
 import { deliverLocalReminder, startLocalReminders } from './scheduled-tasks/reminders.js'
-import { DESKTOP_CHANNELS, type DesktopAppearancePreferences, type DesktopProjectDetails } from '@gugu/core/desktop'
+import { DESKTOP_CHANNELS, DESKTOP_PROJECTS_UNDO_CONTEXT, type DesktopAppearancePreferences, type DesktopProjectDetails } from '@gugu/core/desktop'
 import { allowsDesktopRequest, type ChatEvent } from './chat-runtime.js'
 import { registerChatFabWindow } from './chat-fab-window.js'
 import { registerPreviewWindows } from './preview-windows.js'
@@ -835,6 +835,29 @@ else {
           return invalidHostRequest()
         },
         'agent.files.deleteItem': (params, signal) => files.agentTrashLibraryItem(params, signal),
+        'agent.projects.delete': (params, signal) => {
+          const id = params.id
+          if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return invalidHostRequest()
+          const contextId = typeof params.context_id === 'string' && params.context_id.trim()
+            ? params.context_id.trim().slice(0, 128) : undefined
+          signal.throwIfAborted()
+          return files.changeProjectDirectory(id, 'delete',
+            () => host.request('projects.board.delete', contextId ? { id, context_id: contextId } : { id }), readLifecycleProject)
+        },
+        'agent.projects.restoreDirectory': (params, signal) => {
+          const id = params.id
+          const direction = params.direction
+          const name = params.name
+          const startDate = params.start_date
+          const createdAt = params.created_at
+          if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return invalidHostRequest()
+          if (direction !== 'restore' && direction !== 'park') return invalidHostRequest()
+          if (typeof name !== 'string' || !name.trim() || name.length > 200) return invalidHostRequest()
+          if (startDate !== null && (typeof startDate !== 'string' || startDate.length > 32)) return invalidHostRequest()
+          if (typeof createdAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(createdAt)) return invalidHostRequest()
+          signal.throwIfAborted()
+          return files.moveProjectDirectory(id, direction, { name, startDate, createdAt })
+        },
         'agent.files.openFolder': (params, signal) => {
           if (!(Object.keys(params).length === 2
             && typeof params.path === 'string' && params.path.length <= 4096 && typeof params.referenceOnly === 'boolean')) return invalidHostRequest()
@@ -1090,7 +1113,8 @@ else {
           return file && file.type !== 'folder' ? Array.from(basename(file.path)).slice(0, 255).join('') : null
         }),
         [DESKTOP_CHANNELS.deleteBoardProject]: (id: unknown) =>
-          files.changeProjectDirectory(id, 'delete', () => host.request('projects.board.delete', { id }), readLifecycleProject),
+          files.changeProjectDirectory(id, 'delete',
+            () => host.request('projects.board.delete', { id, context_id: DESKTOP_PROJECTS_UNDO_CONTEXT }), readLifecycleProject),
         [DESKTOP_CHANNELS.restoreBoardProject]: (id: unknown) =>
           files.changeProjectDirectory(id, 'restore', () => host.request('projects.board.restore', { id }), readLifecycleProject),
         [DESKTOP_CHANNELS.purgeBoardProject]: (id: unknown) =>

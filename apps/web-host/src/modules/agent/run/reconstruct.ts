@@ -157,8 +157,6 @@ export function createWebAgentRagResources(options: {
 
 
 
-      enabledFileDelete: Boolean(toolPorts.diskTrashTools),
-
       enabledSaveAttachment: Boolean(toolPorts.saveAttachment),
       enabledRecentAttachments: Boolean(toolPorts.recentAttachments),
 

@@ -141,7 +141,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'projects.board.get': ['id', 'includeDeleted'],
   'projects.board.create': ['fields'],
   'projects.board.update': ['id', 'version', 'fields'],
-  'projects.board.delete': ['id'],
+  'projects.board.delete': ['id', 'context_id'],
   'projects.board.restore': ['id'],
   'projects.board.purge': ['id'],
   'clients.list': [],
@@ -484,6 +484,9 @@ export function validateCommandParams(method: string, params: Fields): void {
     if ((method !== 'agent.sessions.events' || params.runId !== undefined) && !agentChatRunIdSchema.safeParse(params.runId).success)
       throw new CoreError('invalid_request', '运行 ID 无效')
   }
+  if (method === 'projects.board.delete' && params.context_id !== undefined
+    && (typeof params.context_id !== 'string' || !params.context_id.trim() || params.context_id.length > 128))
+    throw new CoreError('invalid_request', '撤销上下文无效')
   if (['undo.preview', 'undo.apply', 'undo.redo'].includes(method)) {
     if (typeof params.context_id !== 'string' || !params.context_id.trim() || params.context_id.length > 128) throw new CoreError('invalid_request', '撤销上下文无效')
     if (method !== 'undo.preview' && (typeof params.undo_id !== 'string' || !params.undo_id || params.undo_id.length > 80)) throw new CoreError('invalid_request', '撤销标识无效')

@@ -1,5 +1,6 @@
 import { gatewayRequest } from '../../runtime/latency.js'
 import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers';
+import type { ProxyEndpoint } from '@gugu/core/providers/node';
 
 type Method = ProviderHttpRequest['method'];
 type Operation = 'auth' | 'gateway' | 'message' | 'stream' | 'media' | 'interaction' | 'close';
@@ -12,6 +13,8 @@ export class QqApiError extends Error {
 }
 export interface QqCallOptions { body?: Record<string, unknown>; signal?: AbortSignal; timeoutMs?: number; authorize?():Promise<boolean> }
 type GatewayResolver = (hostname: string) => Promise<readonly { address: string; family: 4 | 6 }[]>;
+/** 与真实传输同源：走代理时由代理端解析目标域名，本地解析只是尽力而为的私网提示。 */
+type GatewayProxyResolver = (url: URL, signal: AbortSignal) => Promise<ProxyEndpoint | undefined>;
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const part = '[A-Za-z0-9_-]{1,256}';
 function operation(method: Method, path: string): Operation {
@@ -24,7 +27,7 @@ function operation(method: Method, path: string): Operation {
 }
 
 /** 实例绑定可信Bot配置；固定REST主机，Token不进入URL或公开错误。 */
-export function createQqClient(options: { appId: string; appSecret: string; sandbox: boolean; transport?: ProviderTransport; now?: () => number; resolveGateway?: GatewayResolver }) {
+export function createQqClient(options: { appId: string; appSecret: string; sandbox: boolean; transport?: ProviderTransport; now?: () => number; resolveGateway?: GatewayResolver; resolveProxy?: GatewayProxyResolver }) {
   const { appId, appSecret, sandbox } = options;
   if (!appId || !appSecret) throw new QqApiError('auth', undefined, undefined, 'FAILED_CONFIRMED');
   const base = sandbox ? 'https://sandbox.api.sgroup.qq.com' : 'https://api.sgroup.qq.com';
@@ -108,7 +111,10 @@ export function createQqClient(options: { appId: string; appSecret: string; sand
       const endpoint = new URL(result.url);
       if (endpoint.protocol !== 'wss:' || !['api.sgroup.qq.com', 'sandbox.api.sgroup.qq.com'].includes(endpoint.hostname) || endpoint.port && endpoint.port !== '443' || !['/websocket', '/websocket/'].includes(endpoint.pathname) || endpoint.search || endpoint.hash || endpoint.username || endpoint.password) throw new QqApiError('gateway');
       const { resolvePinnedTarget } = await import('@gugu/core/providers/node');
-      await resolvePinnedTarget(`https://${endpoint.host}${endpoint.pathname}`, { resolve: options.resolveGateway, signal: signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal });
+      const requestSignal = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
+      // 目标校验必须与真实传输同源：走代理时代理解析才是权威解析方，本地 Fake IP 不是非法目标。
+      const proxy = options.resolveProxy ? await options.resolveProxy(new URL(`https://${endpoint.host}`), requestSignal) : undefined;
+      await resolvePinnedTarget(`https://${endpoint.host}${endpoint.pathname}`, { resolve: options.resolveGateway, signal: requestSignal, proxyResolved: proxy !== undefined });
       return result.url;
     } catch { throw new QqApiError('gateway'); }
   }

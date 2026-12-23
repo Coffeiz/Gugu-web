@@ -49,7 +49,7 @@
 自动批准只省去新操作的交互。工具保留 `destructive: true`，已有确认必须核验并在事务内单次认领回执。宿主提供可信模式设置和运行授权，模型参数不能授予权限。写入前复核用户、运行和目标版本，技能还要在锁内复核包摘要。结果不明时先查操作收据。新增自动批准项应同时验证可恢复性、拒绝授权及模式切换后的回执校验。
 
 
-磁盘回收站由 Web Host 注入，包含 `list_trash`、`delete_item`、`restore_file`、`restore_folder` 和 `permanent_delete`，见 [回收站工具定义](../../../../../apps/web-host/src/modules/agent/tools/trash/disk.ts)。
+磁盘回收站由 Web Host 注入，包含 `list_trash`、`delete_item`、`restore_item` 和 `permanent_delete`，见 [回收站工具定义](../../../../../apps/web-host/src/modules/agent/tools/trash/disk.ts)。
 
 ## 注册与配置
 

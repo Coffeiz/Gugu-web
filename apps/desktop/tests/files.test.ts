@@ -1387,3 +1387,24 @@ it('交互搜索跨批次返回所有文件，引用能解析，取消后不能�
   await expect(waiting).resolves.toMatchObject({ batch: { items: [], done: true } })
   await expect(pull('next', key)).rejects.toThrow()
 })
+
+
+it('撤销项目删除会把项目目录从回收区搬回原位，重做删除时放回回收区', async () => {
+  const projectRoot = join(directory, 'Gugu-data', 'projects')
+  const target = join(projectRoot, '2026', '01', '交付 1 #1')
+  const parked = join(directory, 'Gugu-data', '.gugu-project-trash', '1')
+  const metadata = { name: '交付 1', startDate: '2026-01-01', createdAt: '2026-01-01' }
+  await mkdir(target, { recursive: true })
+  await writeFile(join(target, '笔记.md'), '内容', 'utf8')
+  // 模拟删除：项目目录已经进入回收区。
+  await mkdir(dirname(parked), { recursive: true })
+  await rename(target, parked)
+
+  await files.moveProjectDirectory(1, 'restore', metadata)
+  expect(await readFile(join(target, '笔记.md'), 'utf8')).toBe('内容')
+  expect(await readdir(dirname(parked))).toEqual([])
+
+  await files.moveProjectDirectory(1, 'park', metadata)
+  expect(await readFile(join(parked, '笔记.md'), 'utf8')).toBe('内容')
+  await expect(readdir(target)).rejects.toThrow()
+})

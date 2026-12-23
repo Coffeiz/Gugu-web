@@ -44,7 +44,7 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
     async subscribe() { return { disconnected: new Promise<void>(() => {}), async close() {} } },
     async connect(bot, signal) {
       const connection = { platform: 'qq', ownerId: 'desktop', botId: bot.appId } as const
-      const client = createQqClient({ appId: bot.appId, appSecret: bot.appSecret, sandbox: false, transport: transport(), resolveGateway: resolve })
+      const client = createQqClient({ appId: bot.appId, appSecret: bot.appSecret, sandbox: false, transport: transport(), resolveGateway: resolve, resolveProxy })
       const sender = createQqSender({ botId: bot.appId, client, sanitizeText: text => text,
         sequences: {
           async nextPassive({ messageId, maxReplies }) {

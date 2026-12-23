@@ -2,7 +2,7 @@
 name: 文件操作
 description: 用于查找和读写文件、保存聊天附件、生成路径引用或按权限回收文件。
 category: workspace
-related_tools: shell, global_search, view_media, open_item, send_item, list_recent_attachments, save_attachment, delete_item, delete_file, delete_folder, list_trash, restore_file, restore_folder, permanent_delete
+related_tools: shell, global_search, view_media, open_item, send_item, list_recent_attachments, save_attachment, delete_item, list_trash, restore_item, permanent_delete
 source: builtin
 ---
 

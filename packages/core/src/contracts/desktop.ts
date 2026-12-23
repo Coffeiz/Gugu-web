@@ -1,6 +1,7 @@
 import type { PendingQueueChange } from '../agent/sessions/pending-queue.js'
 import type { AgentChatEvent, AgentChatSessionReceipt } from './agent-chat.js'
 export const DESKTOP_CALENDAR_UNDO_CONTEXT = 'desktop-calendar'
+export const DESKTOP_PROJECTS_UNDO_CONTEXT = 'desktop-projects'
 import type { ClientFields, ClientSummary } from './index.js'
 import type { DisplayItem } from '../agent/models.js'
 import type { ByokCommand, ByokResult, ByokTarget, DesktopAuxiliaryModelCommand, DesktopAuxiliaryModelResult } from '../byok/contracts.js'

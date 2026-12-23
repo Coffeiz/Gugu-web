@@ -1,4 +1,4 @@
-import { sql, type Transaction } from 'kysely'
+import { sql, type Kysely, type Transaction } from 'kysely'
 import { CoreError, type Fields } from '../contracts/index.js'
 import { MAX_FRAME, type DesktopProjectPage } from '../contracts/desktop.js'
 import { databaseTime } from '../data/codec.js'
@@ -42,7 +42,7 @@ export function desktopProjectFields(value: unknown): Fields {
 
 /** 本地只软删关联活动，恢复时只恢复同一批次的活动，保留此前独立删除的记录。 */
 export async function setDesktopProjectDeleted(
-  tx: Transaction<Database>, ownerId: string, rawId: unknown, deleted: boolean, options: { syncRestore?: boolean; deletedAt?: string } = {},
+  tx: Kysely<Database>, ownerId: string, rawId: unknown, deleted: boolean, options: { syncRestore?: boolean; deletedAt?: string } = {},
 ) {
   const id = safeInteger(rawId)
   const current = await tx.selectFrom('projects').select(['deleted_at', 'version'])

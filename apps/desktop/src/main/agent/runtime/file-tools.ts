@@ -1,4 +1,5 @@
 import { trashApprovalMode } from '#core-source/agent/tools/confirmation.js'
+import { dedupeDeleteItemTargets, deleteItemInputSchema, deleteItemParameters, normalizeDeleteItemTargets } from '#core-source/agent/tools/files/delete-item.js'
 import { isAbsolute } from 'node:path'
 import { realpath, stat } from 'node:fs/promises'
 import type { SqlDataRuntime } from '#core-source/data/runtime.js'
@@ -29,38 +30,46 @@ export async function createDesktopFileTools(options: {
     readDesktopShellPreferences, resolveReferencedFile, moveShellTargetToTrash } = options
   const shellConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'shell')
   const deleteItemConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_item')
-  function isLibraryItemInput(input: unknown): input is { kind: 'file' | 'folder'; path: string } {
-    if (!input || typeof input !== 'object' || Object.keys(input).length !== 2) return false
-    const { kind, path } = input as Record<string, unknown>
-    return (kind === 'file' || kind === 'folder') && typeof path === 'string'
-      && path.length <= 4096 && isAbsolute(path) && !/[\p{Cc}]/u.test(path)
+  /** 与 Web 端共用同一份删除参数模型；桌面只额外要求本机绝对路径。 */
+  function parseDeleteItemInput(input: unknown) {
+    const parsed = deleteItemInputSchema.safeParse(input)
+    if (!parsed.success) return null
+    const targets = dedupeDeleteItemTargets(normalizeDeleteItemTargets(parsed.data))
+    if (!targets.length) return null
+    if (targets.some(target => !isAbsolute(target.path) || /[\p{Cc}]/u.test(target.path))) return null
+    return { input: parsed.data, targets }
   }
   const deleteItem: ToolDefinition = {
     definition: { name: 'delete_item', schema: { type: 'function', function: {
-      name: 'delete_item', description: '将文件库中的文件或文件夹移入系统废纸篓，文件夹包含所有子项。使用搜索结果的本机绝对路径，普通模式执行前需确认。',
-      parameters: { type: 'object', additionalProperties: false, required: ['kind', 'path'],
-        properties: { kind: { enum: ['file', 'folder'], type: 'string' }, path: { type: 'string' } } },
+      name: 'delete_item', description: '将文件库中的文件或文件夹移入系统废纸篓，文件夹包含所有子项。单个目标用 path 与 kind，批量目标用 items 数组（每项自带 kind 与 path，最多 50 项）。使用搜索结果的本机绝对路径，普通模式执行前需确认。',
+      parameters: deleteItemParameters(),
     } } },
     effect: 'write', destructive: true, requiresInteraction: true, confirmationReplay: true,
-    validate(input) { return isLibraryItemInput(input) ? { success: true, data: input } : { success: false } },
+    validate(input) { const parsed = parseDeleteItemInput(input); return parsed ? { success: true, data: parsed.input } : { success: false } },
     async execute(input, scope, call) {
       const fail = (error: string) => ({ kind: 'completed' as const, successful: false, mutated: false, value: { error } })
-      if (!interactive || !isLibraryItemInput(input) || !await options.authorizeTrash(scope.identity, scope.signal)
+      const parsed = parseDeleteItemInput(input)
+      if (!interactive || !parsed || !await options.authorizeTrash(scope.identity, scope.signal)
         || !await authorizeWrite(db, scope.identity, scope.signal)) return fail('当前会话无权移入废纸篓')
-      let target: unknown
-      try {
-        target = await hostRequest('agent.files.deleteItem', input, scope.signal)
-      } catch (error) {
-        scope.signal.throwIfAborted()
-        if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'storage_error') throw error
-        return { kind: 'completed', executed: false, successful: false, mutated: false,
-          value: { error: '暂时无法核对废纸篓目标，未执行删除。', code: 'trash_target_unavailable' } }
+      // 整体预校验：任一目标缺失即一项不删。
+      const resolved: Array<{ kind: 'file' | 'folder'; path: string; expected: string }> = []
+      for (const target of parsed.targets) {
+        let value: unknown
+        try {
+          value = await hostRequest('agent.files.deleteItem', { kind: target.kind, path: target.path }, scope.signal)
+        } catch (error) {
+          scope.signal.throwIfAborted()
+          if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'storage_error') throw error
+          return { kind: 'completed', executed: false, successful: false, mutated: false,
+            value: { error: '暂时无法核对废纸篓目标，未执行删除。', code: 'trash_target_unavailable' } }
+        }
+        if (typeof value !== 'string') return fail('找不到类型匹配的文件库目标')
+        resolved.push({ kind: target.kind, path: target.path, expected: value })
       }
-      if (typeof target !== 'string') return fail('找不到类型匹配的文件库目标')
       const mode = await trashApprovalMode('delete_item', scope, async () => (await readDesktopShellPreferences()).automaticMode)
       if (mode !== 'execute') {
-        const snapshot = { targetsDigest: digest(input), versionsDigest: digest(target), targetIds: {} }
-        const argsDigest = digest(input)
+        const snapshot = { targetsDigest: digest(parsed.targets), versionsDigest: digest(resolved), targetIds: {} }
+        const argsDigest = digest(parsed.input)
         if (mode === 'request') {
           const prepared = await deleteItemConfirmation.gate.prepare(call, scope, argsDigest, snapshot)
           return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : fail('无法申请废纸篓操作确认')
@@ -72,9 +81,14 @@ export async function createDesktopFileTools(options: {
       if (!await options.authorizeTrash(scope.identity, scope.signal) || !await authorizeWrite(db, scope.identity, scope.signal))
         return fail('当前会话无权移入废纸篓')
       scope.signal.throwIfAborted()
-      const moved = await hostRequest('agent.files.deleteItem', { ...input, expected: target }, scope.signal)
-      return moved === true ? { kind: 'completed', successful: true, mutated: true, value: { path: input.path, trashed: true } }
-        : fail('废纸篓目标已移动或替换')
+      const deleted: Array<{ kind: 'file' | 'folder'; path: string }> = []
+      for (const item of resolved) {
+        const moved = await hostRequest('agent.files.deleteItem', { kind: item.kind, path: item.path, expected: item.expected }, scope.signal)
+        if (moved !== true) return fail('废纸篓目标已移动或替换')
+        deleted.push({ kind: item.kind, path: item.path })
+      }
+      return { kind: 'completed', successful: true, mutated: true,
+        value: { deleted_count: deleted.length, items: deleted, ...(deleted.length === 1 ? { path: deleted[0]!.path, trashed: true } : {}) } }
     },
   }
   const presentConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'open_item')

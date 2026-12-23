@@ -47,7 +47,7 @@ test('Main 工具白名单保留已接入的业务工具组名称，并过滤未
     'note_create', 'note_update', 'delete_scheduled_task', 'web_search', 'similar_image_search', 'deep_research',
     'grep', 'read_file', 'save_uploaded_file', 'save_im_attachment', 'view_media', 'delete_folder', 'save_attachment', 'mcp_demo_lookup', 'unlink_workspace', 'delete_workspace_directory', 'untrusted_tool', 'mcp_demo_../lookup',
   ]
-  const retired = new Set(['unlink_workspace', 'delete_workspace_directory', 'delete_folder', 'compress_files', 'extract_files', 'grep', 'read_file', 'save_uploaded_file', 'save_im_attachment'])
+  const retired = new Set(['unlink_workspace', 'delete_workspace_directory', 'delete_folder', 'delete_file', 'compress_files', 'extract_files', 'grep', 'read_file', 'save_uploaded_file', 'save_im_attachment'])
   assert.deepEqual(filterConfiguredWebAgentTools(configured), [...new Set(configured.slice(0, -2).filter(name => !retired.has(name)))])
 })
 

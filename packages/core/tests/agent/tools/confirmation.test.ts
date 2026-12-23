@@ -139,7 +139,7 @@ it('自动批准仅覆盖明确可恢复的操作，永久删除和已有回执�
   const resolution = { status: 'confirmed' as const, interactionId: 'interaction', receiptId: 'receipt', value: null }
   expect(await reversibleApprovalMode('delete_event', { resolution }, automatic)).toBe('verify')
   expect(automatic).not.toHaveBeenCalled()
-  for (const action of ['delete_item', 'restore_file', 'restore_folder', 'delete_event', 'delete_skill'] as const) {
+  for (const action of ['delete_item', 'restore_item', 'delete_event', 'delete_skill'] as const) {
     expect(await reversibleApprovalMode(action, { resolution: null }, automatic)).toBe('execute')
     expect(await reversibleApprovalMode(action, { resolution: null })).toBe('request')
   }

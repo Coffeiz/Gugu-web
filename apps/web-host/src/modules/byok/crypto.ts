@@ -1,6 +1,6 @@
 import type { ByokCredential } from './store.js'
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { deriveMasterKey } from '@gugu/core/shared/master-key'
+import { deriveMasterKey } from '@gugu/core/byok/master-key'
 import { link, mkdir, open, realpath, stat, unlink } from 'node:fs/promises'
 import { constants, realpathSync, openSync, readFileSync, fstatSync, closeSync } from 'node:fs'
 import { basename, dirname, resolve, relative, isAbsolute, sep } from 'node:path'

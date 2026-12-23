@@ -61,7 +61,7 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
         }
         throw new Error('个人磁盘回收操作不应访问旧文件表')
       }) as Options['pool']['query'] },
-      confirmations: { delete_item: confirmation, restore_file: confirmation, restore_folder: confirmation, permanent_delete: confirmation },
+      confirmations: { delete_item: confirmation, restore_item: confirmation, permanent_delete: confirmation },
       async claim(_confirmation, reference) {
         if (consumed.has(reference)) return false
         consumed.add(reference)
@@ -122,8 +122,8 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
   assert.ok(listed.kind === 'completed' && listed.successful)
   assert.equal((listed.value as { items: { path: string }[] }).items[0]!.path, trash)
 
-  assert.equal((await call('restore_file', { path: trash }, 'restore')).kind, 'waiting')
-  const restored = await call('restore_file', { path: trash }, 'restore', true)
+  assert.equal((await call('restore_item', { path: trash }, 'restore')).kind, 'waiting')
+  const restored = await call('restore_item', { path: trash }, 'restore', true)
   assert.equal(restored.kind === 'completed' && restored.successful, true)
   assert.equal(await readFile(file, 'utf8'), '确认后内容发生变化')
   const replay = await call('delete_item', { path, kind: 'file' }, 'delete', true)
@@ -143,7 +143,7 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
     const item = { path: (moved.value as { path: string }).path }
     assert.equal((await call('permanent_delete', item, 'force-' + kind)).kind, 'waiting')
     assert.equal((await call('permanent_delete', { all: true }, 'empty-' + kind)).kind, 'waiting')
-    const recovered = await call('restore_' + kind, item, 'recover-' + kind)
+    const recovered = await call('restore_item', item, 'recover-' + kind)
     assert.ok(recovered.kind === 'completed' && recovered.successful && recovered.mutated)
   }
   assert.equal(await readFile(file, 'utf8'), '确认后内容发生变化')
@@ -184,6 +184,19 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
     assert.ok(result.kind === 'completed' && result.successful)
     return (result.value as { path: string }).path
   }
+
+  await writeFile(join(storageRoot, root, '批量一.txt'), '批量一')
+  await writeFile(join(storageRoot, root, '批量二.txt'), '批量二')
+  const batchInput = { items: [
+    { path: '/personal/批量一.txt', kind: 'file' },
+    { path: '/personal/批量二.txt', kind: 'file' },
+  ] }
+  assert.equal((await call('delete_item', batchInput, 'batch-delete')).kind, 'waiting')
+  const batchDeleted = await call('delete_item', batchInput, 'batch-delete', true)
+  assert.ok(batchDeleted.kind === 'completed' && batchDeleted.successful && batchDeleted.mutated)
+  assert.equal((batchDeleted.value as { deleted_count: number }).deleted_count, 2)
+  await assert.rejects(readFile(join(storageRoot, root, '批量一.txt')), { code: 'ENOENT' })
+  await assert.rejects(readFile(join(storageRoot, root, '批量二.txt')), { code: 'ENOENT' })
 
   const first = await recycle('小北.txt', 'recycle-first')
   assert.equal((await call('permanent_delete', { all: true }, 'clear-stale')).kind, 'waiting')

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { deriveMasterKey } from '../../src/shared/master-key.js'
+import { deriveMasterKey } from '../../src/byok/master-key.js'
 
 it('凭据主密钥派生兼容 base64、十六进制与任意口令', () => {
   const hex = 'a'.repeat(64)

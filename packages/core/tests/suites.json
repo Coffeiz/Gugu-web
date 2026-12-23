@@ -1,40 +1,184 @@
 {
-  "tests/agent/subagent/delivery-store.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/agent/subagent/searcher.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/agent/shell-activity.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/desktop-inbox.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/agent/attachments/desktop-store.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/agent/attachments/recent.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/attachments/limits.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/shared/master-key.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/runtime/compat1713.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/runtime/desktop-data-export.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/runtime/desktop-data-inventory.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/runtime/desktop-greeting.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/runtime/desktop-resources.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/runtime/desktop-loopscope.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/runtime/local-worker-entry.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/runtime/desktop-host-method-policy.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/mcp/agent-tools.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/mcp/desktop-agent-runtime.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/agent/providers/video.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/search-client.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/tools/citation-site.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/tools/owner-session.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/memory/owner-reflection.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/tools/send-file.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/tools/image-generation.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/tools/group-context.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/memory-search-scopes.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/shortcut.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/reaction-tool.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/memory-context.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/memory-source.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/run-delivery.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/telegram-format.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/qq-text.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/inbound-batch.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/access.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
+  "tests/agent/subagent/delivery-store.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/agent/subagent/searcher.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/agent/shell-activity.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/desktop-inbox.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/agent/attachments/desktop-store.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/agent/attachments/recent.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/attachments/limits.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/byok/master-key.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/runtime/compat1713.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/runtime/desktop-data-export.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/runtime/desktop-data-inventory.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/runtime/desktop-greeting.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/runtime/desktop-resources.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/runtime/desktop-loopscope.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/runtime/local-worker-entry.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/runtime/desktop-host-method-policy.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/mcp/agent-tools.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/mcp/desktop-agent-runtime.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/agent/providers/video.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/search-client.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/citation-site.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/owner-session.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/memory/owner-reflection.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/send-file.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/image-generation.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/group-context.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/memory-search-scopes.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/shortcut.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/reaction-tool.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/memory-context.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/memory-source.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/run-delivery.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/telegram-format.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/qq-text.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/inbound-batch.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/access.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/projects/relative-references.test.ts": {
     "markers": [],
     "layer": "L1",
@@ -45,29 +189,107 @@
     "layer": "L1",
     "purpose": "contract"
   },
-  "tests/terminals/list.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/terminals/detail.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/terminals/create.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/terminals/reopen.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/terminals/pty-state.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/terminals/lifecycle.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/agent/skills/user-read.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/skills/bundle.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/tools/send-file-image.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/terminals/rename.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/terminals/events.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/im/attention/message.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/attention/algorithm.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/attention/normalization.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/attention/question.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/im/attention/visible-units.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/preferences/document-store.test.ts": {"markers": ["external_service"], "layer": "L2", "purpose": "postgres"},
-  "tests/feedback/feedback.test.ts": {
-    "markers": ["external_service"],
+  "tests/terminals/list.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/terminals/detail.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/terminals/create.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/terminals/reopen.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/terminals/pty-state.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/terminals/lifecycle.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/agent/skills/user-read.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/skills/bundle.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/send-file-image.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/terminals/rename.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/terminals/events.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/im/attention/message.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/attention/algorithm.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/attention/normalization.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/attention/question.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/im/attention/visible-units.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/preferences/document-store.test.ts": {
+    "markers": [
+      "external_service"
+    ],
     "layer": "L2",
     "purpose": "postgres"
   },
-  "tests/notifications/admin-history.test.ts": {"markers": ["external_service"], "layer": "L2", "purpose": "postgres"},
+  "tests/feedback/feedback.test.ts": {
+    "markers": [
+      "external_service"
+    ],
+    "layer": "L2",
+    "purpose": "postgres"
+  },
+  "tests/notifications/admin-history.test.ts": {
+    "markers": [
+      "external_service"
+    ],
+    "layer": "L2",
+    "purpose": "postgres"
+  },
   "tests/agent/tools/scheduled-tasks.test.ts": {
     "markers": [],
     "layer": "L1",
@@ -353,7 +575,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
-  "tests/runtime/desktop-shell.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
+  "tests/runtime/desktop-shell.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
   "tests/agent/knowledge/overview.test.ts": {
     "markers": [],
     "layer": "L1",
@@ -394,7 +620,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
-  "tests/agent/providers/deepseek-asr.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
+  "tests/agent/providers/deepseek-asr.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/providers/policies.test.ts": {
     "markers": [],
     "layer": "L1",
@@ -447,8 +677,16 @@
     "layer": "L1",
     "purpose": "contract"
   },
-  "tests/agent/tools/email.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/tools/im.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
+  "tests/agent/tools/email.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/im.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/tools/use-skill.test.ts": {
     "markers": [],
     "layer": "L1",
@@ -499,8 +737,16 @@
     "layer": "L1",
     "purpose": "contract"
   },
-  "tests/agent/sessions/delete.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/sessions/image-generation-status.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
+  "tests/agent/sessions/delete.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/sessions/image-generation-status.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/sessions/application.postgres.test.ts": {
     "markers": [
       "external_service"
@@ -706,7 +952,9 @@
     "purpose": "contract"
   },
   "tests/integration/postgres/agent-group-names.contract.test.ts": {
-    "markers": ["external_service"],
+    "markers": [
+      "external_service"
+    ],
     "layer": "L2",
     "purpose": "postgres"
   },
@@ -739,9 +987,15 @@
     "layer": "L1",
     "purpose": "contract"
   },
-  "tests/unit/data/global-search-sqlite.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
+  "tests/unit/data/global-search-sqlite.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/integration/postgres/global-search-sessions-parity.test.ts": {
-    "markers": ["external_service"],
+    "markers": [
+      "external_service"
+    ],
     "layer": "L2",
     "purpose": "postgres"
   },
@@ -826,7 +1080,9 @@
     "purpose": "postgres"
   },
   "tests/scheduled-tasks/task-list.test.ts": {
-    "markers": ["external_service"],
+    "markers": [
+      "external_service"
+    ],
     "layer": "L2",
     "purpose": "postgres"
   },
@@ -836,12 +1092,16 @@
     "purpose": "contract"
   },
   "tests/undo/state-machine-sqlite.test.ts": {
-    "markers": ["process"],
+    "markers": [
+      "process"
+    ],
     "layer": "L2",
     "purpose": "contract"
   },
   "tests/undo/state-machine-postgres.test.ts": {
-    "markers": ["external_service"],
+    "markers": [
+      "external_service"
+    ],
     "layer": "L2",
     "purpose": "postgres"
   },
@@ -859,7 +1119,11 @@
     "layer": "L2",
     "purpose": "postgres"
   },
-  "tests/onboarding/desktop-examples.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
+  "tests/onboarding/desktop-examples.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
   "tests/onboarding/state-store.test.ts": {
     "markers": [
       "external_service"
@@ -904,93 +1168,420 @@
     "layer": "L1",
     "purpose": "contract"
   },
-  "tests/agent/tools/note-reads.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/tools/scheduled-task-delete.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/tools/note-writes.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/tools/project-delete.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/mind/canvas-agent-read.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/tools/workspace-update.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/tools/undo.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/tools/workspace-create.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/tools/canvas-focus.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/mind/canvas-detail.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/tools/canvas-ready.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/tools/canvas-edits.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/tools/canvas-placement.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/mind/canvas-layout.test.ts":{"markers": [], "layer": "L0", "purpose": "contract"},
-"tests/agent/tools/note-lifecycle.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/mind/note-lifecycle-contract.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/integration/postgres/note-lifecycle.test.ts":{"markers": ["external_service"], "layer": "L2", "purpose": "postgres"},
-"tests/agent/tools/link-buttons.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/unit/files/attachment-thumbnail.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/byok/media-capability-probe.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/byok/vector-rebuild.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/unit/files/file-thumbnail.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/byok/credential-test-preview.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/files/xlsx-preview.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/files/office-text.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/rag/memory-loader.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/rag/context-builder.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/rag/memory-search.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/rag/ranking.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/rag/tokenizer.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/rag/source-adapters.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/rag/query-embedding.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/rag/scoped-search.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/rag/ttl-cache.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/rag/service-cache.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/mind/rag-freshness.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/mcp/test-connection.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/mcp/schema-adapter.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/attachments/staging.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/attachments/delete.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/attachments/clear.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/tools/web.test.ts": {
-  "markers": [],
-  "layer": "L1",
-  "purpose": "contract"
-},
-"tests/agent/tools/mcp-management.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/tools/remember.test.ts":{"markers": [], "layer": "L1", "purpose": "contract"},
-"tests/agent/tools/knowledge.test.ts": {
-  "markers": [],
-  "layer": "L1",
-  "purpose": "contract"
+  "tests/agent/tools/note-reads.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
   },
-  "tests/agent/sessions/delete.postgres.test.ts": {"markers": ["external_service"], "layer": "L2", "purpose": "postgres"},
-  "tests/agent/config/llm-presets-read.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/email/translate.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/providers/standalone.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/context/fragment-plan.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/context/greeting.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/email/publish.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/sessions/state.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/interactions/consume-action.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/interactions/consume-text.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/interactions/prompt-description.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/interactions/secrets.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/context/memory-context.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/capabilities/catalog.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/attachments/current-turn.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/memory/im-group-daily-compaction.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/memory/owner-daily-compaction.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/memory/owner-periodic.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/memory/im-maintenance-apply.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/memory/im-maintenance-preview.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/memory/im-maintenance-source.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/agent/memory/maintenance-batches.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/mcp/server-config-sqlite.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/agent/context/source-policy.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/security/shell-command-risk.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/context/prompt-format.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/context/context-builder.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/scheduled-tasks/reminder.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/scheduled-tasks/run-now.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/scheduled-tasks/owner-context.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/scheduled-tasks/run-now-read.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
-  "tests/scheduled-tasks/shell.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/interactions/consume-secret.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/agent/interactions/grant-filesystem.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
-  "tests/runtime/desktop-host-shell.test.ts": {"markers": ["process"], "layer": "L2", "purpose": "contract"},
-  "tests/runtime/windows-output.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"}
+  "tests/agent/tools/scheduled-task-delete.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/note-writes.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/project-delete.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/mind/canvas-agent-read.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/workspace-update.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/undo.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/workspace-create.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/canvas-focus.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/mind/canvas-detail.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/canvas-ready.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/canvas-edits.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/canvas-placement.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/mind/canvas-layout.test.ts": {
+    "markers": [],
+    "layer": "L0",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/note-lifecycle.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/mind/note-lifecycle-contract.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/integration/postgres/note-lifecycle.test.ts": {
+    "markers": [
+      "external_service"
+    ],
+    "layer": "L2",
+    "purpose": "postgres"
+  },
+  "tests/agent/tools/link-buttons.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/unit/files/attachment-thumbnail.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/byok/media-capability-probe.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/byok/vector-rebuild.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/unit/files/file-thumbnail.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/byok/credential-test-preview.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/files/xlsx-preview.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/files/office-text.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/rag/memory-loader.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/rag/context-builder.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/rag/memory-search.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/rag/ranking.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/rag/tokenizer.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/rag/source-adapters.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/rag/query-embedding.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/rag/scoped-search.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/rag/ttl-cache.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/rag/service-cache.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/mind/rag-freshness.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/mcp/test-connection.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/mcp/schema-adapter.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/attachments/staging.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/attachments/delete.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/attachments/clear.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/web.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/mcp-management.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/remember.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/knowledge.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/sessions/delete.postgres.test.ts": {
+    "markers": [
+      "external_service"
+    ],
+    "layer": "L2",
+    "purpose": "postgres"
+  },
+  "tests/agent/config/llm-presets-read.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/email/translate.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/providers/standalone.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/context/fragment-plan.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/context/greeting.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/email/publish.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/sessions/state.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/interactions/consume-action.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/interactions/consume-text.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/interactions/prompt-description.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/interactions/secrets.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/context/memory-context.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/capabilities/catalog.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/attachments/current-turn.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/memory/im-group-daily-compaction.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/memory/owner-daily-compaction.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/memory/owner-periodic.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/memory/im-maintenance-apply.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/memory/im-maintenance-preview.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/memory/im-maintenance-source.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/agent/memory/maintenance-batches.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/mcp/server-config-sqlite.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/agent/context/source-policy.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/security/shell-command-risk.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/context/prompt-format.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/context/context-builder.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/scheduled-tasks/reminder.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/scheduled-tasks/run-now.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/scheduled-tasks/owner-context.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/scheduled-tasks/run-now-read.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/scheduled-tasks/shell.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/interactions/consume-secret.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/interactions/grant-filesystem.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/runtime/desktop-host-shell.test.ts": {
+    "markers": [
+      "process"
+    ],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/runtime/windows-output.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/tools/delete-item.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  }
 }

@@ -15,7 +15,7 @@ test('QQ鉴权await后撤权，在实际消息transport请求前复核且不重�
   }finally{await client.close()}
 })
 
-function fixture(sandbox = false) {
+function fixture(sandbox = false, options: { resolveProxy?: (url: URL, signal: AbortSignal) => Promise<{ url: string } | undefined> } = {}) {
   let now = 0, tokens = 0, cancels = 0;
   let status = 200;
   let data: unknown = { id: 'synthetic-message', stream_msg_id: 'synthetic-stream' };
@@ -31,11 +31,12 @@ function fixture(sandbox = false) {
     return { status: responseStatus, headers: {}, body: (async function* () { yield Buffer.from(JSON.stringify(auth ? { access_token: `synthetic-token-${tokens}`, expires_in: '120' } : data)); })(), cancel() { cancels++; } };
   }, async close() {} };
   let addresses = [{ address: '8.8.8.8', family: 4 as const }];
-  const client = createQqClient({ appId: 'synthetic-app', appSecret: 'synthetic-secret', sandbox, transport, now: () => now, resolveGateway: async () => addresses });
+  const client = createQqClient({ appId: 'synthetic-app', appSecret: 'synthetic-secret', sandbox, transport, now: () => now, resolveGateway: async () => addresses, resolveProxy: options.resolveProxy });
   return { client, requests, tokens: () => tokens, cancels: () => cancels,
     advance(ms: number) { now += ms; }, response(code: number, value: unknown) { status = code; data = value; },
     reject401() { first401 = true; }, networkFailure() { throwNetwork = true; },
     gate(value: Promise<void>) { gate = value; }, privateDns() { addresses = [{ address: '127.0.0.1', family: 4 }]; },
+    fakeDns() { addresses = [{ address: '198.18.0.10', family: 4 }]; },
   };
 }
 const message = '/v2/users/synthetic_user/messages';
@@ -90,6 +91,16 @@ test('Gateway只接受官方WSS路径并校验公网DNS，固定端口/无凭据
     f.response(200, { url }); await assert.rejects(f.client.getGateway(), QqApiError);
   }
   f.response(200, { url: 'wss://api.sgroup.qq.com/websocket/' }); f.privateDns(); await assert.rejects(f.client.getGateway(), QqApiError); await f.client.close();
+});
+test('代理模式下网关地址由代理端解析，本地Fake IP不再被误判为非法目标', async () => {
+  const f = fixture(false, { resolveProxy: async () => ({ url: 'http://127.0.0.1:7897' }) });
+  f.fakeDns(); f.response(200, { url: 'wss://api.sgroup.qq.com/websocket/' });
+  assert.equal(await f.client.getGateway(), 'wss://api.sgroup.qq.com/websocket/');
+  await f.client.close();
+});
+test('直连模式没有权威解析来源时，网关地址校验仍然拒绝本地Fake IP', async () => {
+  const f = fixture(); f.fakeDns(); f.response(200, { url: 'wss://api.sgroup.qq.com/websocket/' });
+  await assert.rejects(f.client.getGateway(), QqApiError); await f.client.close();
 });
 test('重定向不跟随、200业务错误与超大响应安全失败并取消响应', async () => {
   for (const [status, data] of [[302, {}], [200, { code: 11292, message: 'synthetic-secret' }], [200, { id: 'synthetic', content: 'x'.repeat(4 * 1024 * 1024) }]] as const) {

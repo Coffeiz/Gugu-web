@@ -641,7 +641,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     let shutdown: Promise<void> | undefined
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
       if (method === 'agent.tools.policy') return { disabledTools: [
-        'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete',
+        'list_trash', 'restore_item', 'permanent_delete',
       ] }
       if (method === 'agent.log.append') {
         if (providerRequests.length >= 4 && !params.diagnostic && JSON.parse(String(params.line)).event === 'agent.provider.round_result')
@@ -686,7 +686,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const timeContent = Array.isArray(timeReply?.content) ? timeReply.content[0]?.text : timeReply?.content
     expect(String(timeContent)).toContain(machineTimezone)
     expect(offeredNames).not.toEqual(expect.arrayContaining([
-      'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete', 'get_current_time',
+      'list_trash', 'restore_item', 'permanent_delete', 'get_current_time',
     ]))
     expect(offeredNames.length).toBeGreaterThan(0)
     expect(JSON.stringify(providerRequest)).toContain('每批最多同时调用 5 个工具')
@@ -1102,7 +1102,7 @@ data: [DONE]
       hostCalls.push(method)
       if (method === 'agent.log.append') return null
       if (method === 'agent.tools.policy') return { disabledTools: [
-        'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete',
+        'list_trash', 'restore_item', 'permanent_delete',
       ] }
       if (method === 'agent.schedules.im.privateTarget') return privateBound ? privateTarget : null
       if (method === 'agent.im.authorizeGroupTool')
@@ -1402,7 +1402,7 @@ data: [DONE]
       if (method === 'agent.memory.resolveReflectionModel') return config
       expect(params).toEqual({})
       if (method === 'agent.tools.policy') return { disabledTools: [
-        'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete',
+        'list_trash', 'restore_item', 'permanent_delete',
       ] }
       if (method === 'agent.search.similar_image_search.available') return false
       if (method === 'agent.search.deep_research.available') return false
@@ -1543,7 +1543,7 @@ data: [DONE]
         return config
       }
       if (method === 'agent.tools.policy') return { disabledTools: [
-        'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete',
+        'list_trash', 'restore_item', 'permanent_delete',
       ] }
       if (method === 'agent.search.deep_research.available' || method === 'agent.search.similar_image_search.available') return false
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }

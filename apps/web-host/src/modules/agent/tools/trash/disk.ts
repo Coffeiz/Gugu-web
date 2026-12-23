@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { z } from 'zod'
 import { CoreError } from '@gugu/core'
-import { trashApprovalMode, type TrashAction as Action, stableJson, type Json, type RunIdentity, type ToolResult } from '@gugu/core/agent'
+import { deleteItemInputSchema, deleteItemParameters, dedupeDeleteItemTargets, describeDeleteItemTargets, normalizeDeleteItemTargets, trashApprovalMode, type TrashAction as Action, type DeleteItemInput, type DeleteItemKind, stableJson, type Json, type RunIdentity, type ToolResult } from '@gugu/core/agent'
 import type { ToolDefinition } from '@gugu/core/tools'
 import { createLocalFileTree, UnsafeLocalPathError } from '@gugu/fs/node'
 import type { Pool } from 'pg'
@@ -16,9 +16,8 @@ const trashPrefix = '/trash/'
 const maxBatchSize = 50
 const trashPath = /^\/trash\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/u
 const descriptions = {
-  delete_item: '按沙盒映射路径将一个文件或文件夹移入回收站，普通模式需确认，可在 30 天内恢复。使用 /workspace、/personal、/project 下的路径，或相对于当前工作区的路径。成功返回回收站路径。',
-  restore_file: '按 list_trash 返回的 /trash 路径恢复文件到原来的沙盒位置，普通模式需确认。',
-  restore_folder: '按 list_trash 返回的 /trash 路径恢复文件夹到原来的沙盒位置，普通模式需确认。',
+  delete_item: '按沙盒映射路径将文件或文件夹移入回收站，普通模式需确认，可在 30 天内恢复。单个目标用 path 与 kind，批量目标用 items 数组（每项自带 kind 与 path，最多 50 项）。使用 /workspace、/personal、/project 下的路径，或相对于当前工作区的路径。成功返回回收站路径。',
+  restore_item: '按 list_trash 返回的 /trash 路径恢复文件或文件夹到原来的沙盒位置，普通模式需确认。',
   permanent_delete: '永久删除回收项：path 删除单项，paths 批量删除，all=true 清空。使用 list_trash 返回的路径，操作需确认且不可恢复。',
 } satisfies Record<Action, string>
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
@@ -78,10 +77,8 @@ export function createAgentDiskTrashTools(options: {
   }
 
   function mutation(action: Action): ToolDefinition {
-    const single = z.object({ path: z.string().min(1).max(4096).refine(path =>
-      action === 'delete_item' ? !/[\p{Cc}\\]/u.test(path) && !path.endsWith('/') : trashPath.test(path)) }).strict()
-    const deletion = single.extend({ kind: z.enum(['file', 'folder']) })
-    const parse = action === 'delete_item' ? deletion : action === 'permanent_delete' ? z.union([
+    const single = z.object({ path: z.string().min(1).max(4096).refine(path => trashPath.test(path)) }).strict()
+    const parse = action === 'delete_item' ? deleteItemInputSchema : action === 'permanent_delete' ? z.union([
       single,
       z.object({ paths: z.array(z.string().regex(trashPath)).min(1).max(maxBatchSize)
         .refine(paths => new Set(paths).size === paths.length) }).strict(),
@@ -93,7 +90,8 @@ export function createAgentDiskTrashTools(options: {
       properties: { path: pathSchema, paths: { type: 'array', items: pathSchema, minItems: 1, maxItems: maxBatchSize, uniqueItems: true },
         all: { type: 'boolean', const: true } },
       oneOf: [{ required: ['path'] }, { required: ['paths'] }, { required: ['all'] }],
-    } : { type: 'object', additionalProperties: false, required: action === 'delete_item' ? ['path', 'kind'] : ['path'], properties: { path: pathSchema, ...(action === 'delete_item' ? { kind: { type: 'string', enum: ['file', 'folder'] } } : {}) } }
+    } : action === 'delete_item' ? deleteItemParameters()
+      : { type: 'object', additionalProperties: false, required: ['path'], properties: { path: pathSchema } }
     return {
       definition: { name: action, schema: { type: 'function', function: { name: action, description: descriptions[action],
         parameters } } },
@@ -102,7 +100,7 @@ export function createAgentDiskTrashTools(options: {
       validate: input => parse.safeParse(input),
       async execute(input, scope, call) {
         const args = parse.parse(input)
-        const path = 'path' in args ? args.path : ''
+        const path = 'path' in args && typeof args.path === 'string' ? args.path : ''
         const { signal, identity: { ownerId } } = scope
         if (!await options.authorize(scope.identity, signal)) return failure('当前会话没有回收站权限')
         const confirmation = options.confirmations[action]
@@ -176,24 +174,37 @@ export function createAgentDiskTrashTools(options: {
             }
           }
           if (action === 'delete_item') {
-            const target = await resolveTarget(scope.identity, path)
-            const { kind } = deletion.parse(input)
-            const tree = createLocalFileTree(options.storageRoot, target.root)
-            const opened = await (kind === 'folder' ? tree.openDirectory(target.relative) : tree.open(target.relative))
-            if (!opened) throw new CoreError('not_found', '文件不存在或目标不是普通文件')
-            let version
-            try {
-              const stat = await opened.handle.stat({ bigint: true })
-              version = [target.source, stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(String)
-            } finally { await opened.handle.close() }
-            return { path: target.absolute, version, summary: `将${kind === 'folder' ? '文件夹及其所有子项' : '文件'}移入回收站（30 天内可恢复）：${target.absolute}`,
-              apply: async () => publicEntry(await files.trashPath(ownerId, target.directory, target.relative, target.root), target.absolute) }
+            const targets = dedupeDeleteItemTargets(normalizeDeleteItemTargets(args as DeleteItemInput))
+            const prepared: Array<{ kind: DeleteItemKind, directory: FileDirectory, relative: string, root: string, absolute: string, version: string[] }> = []
+            for (const item of targets) {
+              signal.throwIfAborted()
+              const target = await resolveTarget(scope.identity, item.path)
+              const tree = createLocalFileTree(options.storageRoot, target.root)
+              const opened = await (item.kind === 'folder' ? tree.openDirectory(target.relative) : tree.open(target.relative))
+              if (!opened) throw new CoreError('not_found', '文件不存在或目标不是普通文件')
+              let version: string[]
+              try {
+                const stat = await opened.handle.stat({ bigint: true })
+                version = [target.source, stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(String)
+              } finally { await opened.handle.close() }
+              prepared.push({ kind: item.kind, directory: target.directory, relative: target.relative,
+                root: target.root, absolute: target.absolute, version })
+            }
+            const summary = `${describeDeleteItemTargets(targets)}（30 天内可恢复）`
+            return { path: prepared.length === 1 ? prepared[0]!.absolute : prepared.map(item => item.absolute),
+              version: prepared.length === 1 ? prepared[0]!.version : prepared.map(item => item.version), summary,
+              apply: async () => {
+                const entries = []
+                for (const item of prepared) {
+                  signal.throwIfAborted()
+                  entries.push(publicEntry(await files.trashPath(ownerId, item.directory, item.relative, item.root), item.absolute))
+                }
+                return { deleted_count: entries.length, items: entries, ...(entries.length === 1 ? { path: entries[0]!.path } : {}) }
+              } }
           }
           const id = trashPath.exec(path)![1]!
           const entry = await files.getDiskTrash(ownerId, id)
           if (!entry) throw new CoreError('not_found', '回收项不存在')
-          if (entry.kind !== (action === 'restore_file' ? 'file' : 'directory'))
-            throw new CoreError('invalid_request', '回收项类型与工具不符')
           const root = await resolveFileDirectoryRoot(options.pool, ownerId, entry.directory)
           const original = sandboxTarget(root) + '/' + entry.relativePath
           return { path, version: [entry, root], summary: `将回收项恢复到：${original}`,
@@ -231,5 +242,5 @@ export function createAgentDiskTrashTools(options: {
       return success({ items, next_offset: offset + items.length < entries.length ? offset + items.length : null }, false)
     },
   }
-  return [list, ...(['delete_item', 'restore_file', 'restore_folder', 'permanent_delete'] as const).map(mutation)]
+  return [list, ...(['delete_item', 'restore_item', 'permanent_delete'] as const).map(mutation)]
 }

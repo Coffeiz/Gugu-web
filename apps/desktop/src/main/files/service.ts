@@ -1871,6 +1871,17 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         return result
       })
     },
+    /** 撤销删除时把项目目录搬回原位，重做删除时放回回收区；数据库状态由调用方在同一事务里处理。 */
+    async moveProjectDirectory(id: number, direction: 'restore' | 'park',
+      project: { name: string; startDate: string | null; createdAt: string }) {
+      return withDirectory(`project:${id}`, async () => {
+        const root = (await workspaces.managedRoots()).project
+        const staged = await stageDesktopProjectDirectory(root, id, { ...project, deletedAt: null },
+          direction === 'restore' ? 'restore' : 'delete')
+        await staged.finish()
+        return { moved: true }
+      })
+    },
     execute,
     async agentDownloadTarget(folderPath?: unknown) { return (await personalDownloadTarget(folderPath)).token },
     async agentCommitDownload(dataRoot: string, params: Record<string, unknown>, signal: AbortSignal) {

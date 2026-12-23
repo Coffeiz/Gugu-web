@@ -60,6 +60,7 @@ import { sql, type Kysely } from 'kysely'
 import type { Database } from '#core-source/data/schema.js'
 import { ScheduledTaskReferenceError } from '@gugu/scheduler/tasks'
 import { createSqliteToolConfirmation } from '#core-source/agent/interactions/sqlite-confirmation.js'
+import { createDesktopProjectDeleteTool } from './project-tools.js'
 import { createScheduledTaskDeleteTool } from '#core-source/agent/tools/scheduled-tasks/index.js'
 import type { SqlDataRuntime } from '#core-source/data/runtime.js'
 import { createAgentCalendarReader } from '#core-source/calendar/application/event-read.js'
@@ -186,7 +187,19 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     return candidates.filter(name => !disabled.has(name))
   }
   const undoStateMachine = createUndoStateMachine(createRuntimeUndoTransactionPort(core), async () => {}, undefined,
-    { calendar: createCalendarUndoAdapter('sqlite'), projects: createDesktopProjectUndoAdapter() })
+    {
+      calendar: createCalendarUndoAdapter('sqlite'),
+      projects: createDesktopProjectUndoAdapter({
+        directory: {
+          move: async (project, direction) => {
+            await hostRequest('agent.projects.restoreDirectory', {
+              id: project.id, direction, name: project.name,
+              start_date: project.startDate, created_at: project.createdAt,
+            })
+          },
+        },
+      }),
+    })
   const knowledgeRoot = process.env.GUGU_DESKTOP_MEMORY_ROOT ?? dirname(databasePath)
   const admission = createSqliteAgentAdmission(db, { skillDataRoot: knowledgeRoot })
   async function authorizeSearchRecovery(identity: RunIdentity) {
@@ -889,6 +902,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         return counts
       },
       projects: createKyselyProjectCreateRuntime({ db, backend: 'sqlite', async publishProjectCreated() {} }),
+      ...(core.receipts && interactive ? {
+        projectDelete: createDesktopProjectDeleteTool({ core, db, interactive, authorizeWrite, hostRequest, digest }),
+      } : {}),
       ...(core.receipts ? { projectMutations: createDurableProjectMutationPort({
         core,
         runtime: {
