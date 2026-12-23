@@ -92,6 +92,7 @@ const loading = ref(true)
 const loadingMore = ref(false)
 const paginationError = ref('')
 const refreshError = ref('')
+const failedRetry = ref<'accounts' | 'folders' | 'messages' | null>(null)
 const nextPage = computed(() => {
   if (!isAggregate.value) return messages.value?.next ?? null
   const cursors = aggregate.value?.next
@@ -136,7 +137,10 @@ async function loadAccounts(preferred = accountId.value, restoreInbox = false) {
       await chooseAccount(refreshed.find(item => item.id === preferred)?.id ?? '')
     }
   } catch (cause) {
-    if (version === requestVersion) (hasList.value ? refreshError : error).value = errorMessage(cause)
+    if (version === requestVersion) {
+      failedRetry.value = 'accounts'
+      ;(hasList.value ? refreshError : error).value = errorMessage(cause)
+    }
   } finally {
     if (version === requestVersion) loading.value = false
   }
@@ -175,18 +179,24 @@ async function chooseAccount(id: string, unread = false) {
     const next = inboxOf(result)
     if (next) await chooseFolder(next.path)
   } catch (cause) {
-    if (version === requestVersion) error.value = errorMessage(cause)
+    if (version === requestVersion) {
+      failedRetry.value = 'folders'
+      error.value = errorMessage(cause)
+    }
   } finally {
     if (version === requestVersion) loading.value = false
   }
 }
 
 function retryMailbox() {
+  const retry = failedRetry.value
   const preserveList = Boolean(visibleMessages.value?.length)
   error.value = ''
   refreshError.value = ''
-  if (!accounts.value.length) return loadAccounts()
-  if (accountId.value && !folder.value) return chooseAccount(accountId.value)
+  failedRetry.value = null
+  if (retry === 'accounts' || !accounts.value.length) return loadAccounts(accountId.value, hasList.value)
+  if (retry === 'folders' || (accountId.value && !folder.value))
+    return hasList.value ? refreshMailbox() : chooseAccount(accountId.value)
   return preserveList ? refreshMailbox() : loadMessages()
 }
 
@@ -196,6 +206,7 @@ async function refreshMailbox() {
   const version = ++requestVersion
   loading.value = true
   refreshError.value = ''
+  failedRetry.value = null
   try {
     const result = await requestMail<MailFolder[]>({ action: 'folders', accountId: id })
     if (version !== requestVersion) return
@@ -204,7 +215,10 @@ async function refreshMailbox() {
     if (result.some(item => item.path === folder.value)) await loadMessages(undefined, false, true)
     else await chooseAccount(id)
   } catch (cause) {
-    if (version === requestVersion) refreshError.value = errorMessage(cause)
+    if (version === requestVersion) {
+      failedRetry.value = 'folders'
+      refreshError.value = errorMessage(cause)
+    }
   } finally {
     if (version === requestVersion) loading.value = false
   }
@@ -295,7 +309,10 @@ async function loadMessages(before?: number, moreInbox = false, background = fal
     } else messages.value = next
     if (!append) rememberMailList(listKey, next)
   } catch (cause) {
-    if (version === requestVersion) (append ? paginationError : hasList.value ? refreshError : error).value = errorMessage(cause)
+    if (version === requestVersion) {
+      if (!append) failedRetry.value = 'messages'
+      ;(append ? paginationError : hasList.value ? refreshError : error).value = errorMessage(cause)
+    }
   } finally {
     if (version === requestVersion) {
       loading.value = false
@@ -418,12 +435,15 @@ async function updateMessage(action: 'seen' | 'archive' | 'trash' | 'inbox') {
   })
 }
 
-async function perform(action: () => Promise<void>) {
+async function perform(action: () => Promise<void>, onError?: (cause: unknown) => void) {
   if (busy.value) return
   busy.value = true
-  error.value = ''
+  if (!onError) error.value = ''
   try { await action() }
-  catch (cause) { error.value = errorMessage(cause) }
+  catch (cause) {
+    if (onError) onError(cause)
+    else error.value = errorMessage(cause)
+  }
   finally { busy.value = false }
 }
 
@@ -446,7 +466,7 @@ async function disconnect(current: MailAccountSummary) {
     await requestMail({ action: 'disconnect', accountId: current.id })
     clearMailViewCache()
     await loadAccounts()
-  })
+  }, cause => showAppError(errorMessage(cause)))
 }
 
 function newAttemptId() {
