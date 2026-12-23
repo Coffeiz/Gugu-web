@@ -161,7 +161,7 @@ export const remotePasswordChangeSchema = changePasswordBodySchema.extend({
 export type RemotePasswordChange = z.infer<typeof remotePasswordChangeSchema>
 
 export type RemoteAccountAction = { action: 'remembered-login'; server?: string } | { action: 'cached-profile' | 'cached-sync-status' } | RemoteAccountDelete | RemotePasswordChange | ProjectSyncAction | MemorySyncAction | { origin: string; accountId: string; action: 'refresh-profile' }
-  | { origin: string; accountId: string; action: 'save-profile'; displayName: string | null }
+  | { origin: string; accountId: string; action: 'save-profile'; displayName?: string | null; emailSubscribed?: boolean }
 
 export type RemoteAccountState = (
   | { state: 'signed-out'; lastCustomServer?: string; rememberedUsername?: string; rememberedPassword?: string }

@@ -6,6 +6,7 @@ import TelegramTokenDialog from '@/components/common/gugu-chat/im/TelegramTokenD
 import type { TelegramBindingStep } from '@/components/common/gugu-chat/im/useChatImConnect'
 import ProfileModal from '@/components/common/profile/ProfileModal.vue'
 import ProfileDevicePane from '@/components/common/profile/ProfileDevicePane.vue'
+import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import { showAppError } from '@/composables/core/useAppToast'
 import type { RemoteAccountState } from '@gugu/auth/contracts'
 import { hasDesktopAgentModelBridge, hasDesktopAuxiliaryModelBridge, requestDesktopAgentModel } from './agent-model-transport'
@@ -33,6 +34,22 @@ const remoteDisplayName = computed(() => {
 })
 const remoteOrigin = computed(() => accountState.value?.state === 'connected' ? accountState.value.origin : undefined)
 const remoteId = computed(() => accountState.value?.state === 'connected' ? accountState.value.user.id : undefined)
+const emailSubBusy = ref(false)
+async function saveEmailSubscription(emailSubscribed: boolean) {
+  const current = accountState.value
+  if (current?.state !== 'connected' || emailSubBusy.value) return
+  emailSubBusy.value = true
+  try {
+    const result = await desktopRemoteAccount.profile({
+      action: 'save-profile', origin: current.origin, accountId: current.user.id, emailSubscribed,
+    })
+    accountState.value = result
+  } catch (reason) {
+    showAppError(reason instanceof Error ? reason.message : t('subscriptionUi.preferenceLabel'))
+  } finally {
+    emailSubBusy.value = false
+  }
+}
 const deleteRemoteAccount = computed(() => {
   const origin = remoteOrigin.value
   const accountId = remoteId.value
@@ -142,6 +159,17 @@ onMounted(async () => {
       <DesktopAgentModel />
       <div v-if="hasDesktopAgentModelBridge() && hasDesktopAuxiliaryModelBridge()" class="pm-sep" aria-hidden="true"></div>
       <DesktopAuxiliaryModels />
+    </template>
+    <template #email-subscription>
+      <div v-if="accountState?.state === 'connected'" class="pm-field-row">
+        <div class="pm-field-desc">
+          <span class="pm-field-name">{{ t('subscriptionUi.preferenceLabel') }}</span>
+          <span class="pm-field-hint">{{ t('subscriptionUi.hint') }}</span>
+        </div>
+        <ToggleSwitch :model-value="!!accountState.user.emailSubscribed" :disabled="emailSubBusy"
+          :aria-label="t('subscriptionUi.preferenceLabel')"
+          @update:model-value="saveEmailSubscription" />
+      </div>
     </template>
     <template #desktop-privacy>
       <DesktopSyncSettings />

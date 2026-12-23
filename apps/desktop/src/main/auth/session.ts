@@ -160,7 +160,7 @@ export function createRemoteAccountHandlers(
     },
     [DESKTOP_CHANNELS.remoteAccount]: async (value?: unknown): Promise<RemoteAccountState> => {
       let action: Parameters<NonNullable<typeof projectSync>>[1]
-      const input = value as { action?: unknown; displayName?: unknown; server?: unknown; enabled?: unknown; origin?: unknown; accountId?: unknown } | null | undefined
+      const input = value as { action?: unknown; displayName?: unknown; emailSubscribed?: unknown; server?: unknown; enabled?: unknown; origin?: unknown; accountId?: unknown } | null | undefined
       if (input?.action === 'remembered-login') {
         const parsed = remoteServerTargetSchema.strict().safeParse(input.server === undefined ? {} : { server: input.server })
         if (!parsed.success) throw new DesktopError('invalid_request', '服务器地址无效')
@@ -205,12 +205,25 @@ export function createRemoteAccountHandlers(
           throw new DesktopError('session_changed', '远程账号已切换，请重新打开账号页面')
       }
       const displayName = input?.displayName
-      if (input?.action === 'save-profile' && displayName !== null &&
-          (typeof displayName !== 'string' || [...displayName].length > 100 || displayName.includes(String.fromCharCode(0))))
-        throw new DesktopError('invalid_request', '显示名称格式无效')
+      const emailSubscribed = input?.emailSubscribed
+      const profilePatch: { displayName?: string | null; emailSubscribed?: boolean } = {}
+      if (input?.action === 'save-profile') {
+        if (displayName !== undefined) {
+          if (displayName !== null && (typeof displayName !== 'string' || [...displayName].length > 100 || displayName.includes(String.fromCharCode(0))))
+            throw new DesktopError('invalid_request', '显示名称格式无效')
+          profilePatch.displayName = typeof displayName === 'string' ? displayName.trim() || null : null
+        }
+        if (emailSubscribed !== undefined) {
+          if (typeof emailSubscribed !== 'boolean')
+            throw new DesktopError('invalid_request', '邮件订阅参数无效')
+          profilePatch.emailSubscribed = emailSubscribed
+        }
+        if (!('displayName' in profilePatch) && !('emailSubscribed' in profilePatch))
+          throw new DesktopError('invalid_request', '缺少可更新的账号资料字段')
+      }
       try {
         const user = input?.action === 'save-profile'
-          ? await client.updateProfile(session, typeof displayName === 'string' ? displayName.trim() || null : null)
+          ? await client.updateProfile(session, profilePatch)
           : await client.restore(session)
         if (!await isCurrent(session)) return signedOut()
         void store.rememberProfile(session, user).catch(() => {})
