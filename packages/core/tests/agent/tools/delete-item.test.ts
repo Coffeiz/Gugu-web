@@ -6,6 +6,8 @@ import {
   projectDeleteInputSchema, projectDeleteParameters, describeProjectDeleteTargets,
 } from '../../../src/agent/tools/projects/delete-project.js'
 
+type SchemaLike = { oneOf?: unknown; properties?: Record<string, unknown> }
+
 describe('删除工具共享契约', () => {
   it('单个目标需要 path 与 kind，批量目标用 items 数组', () => {
     expect(deleteItemInputSchema.safeParse({ kind: 'file', path: '/personal/甲.txt' }).success).toBe(true)
@@ -28,7 +30,7 @@ describe('删除工具共享契约', () => {
   })
 
   it('参数 Schema 与摘要由两端共用', () => {
-    const parameters = deleteItemParameters()
+    const parameters = deleteItemParameters() as unknown as SchemaLike
     expect(parameters.oneOf).toEqual([{ required: ['kind', 'path'] }, { required: ['items'] }])
     expect(describeDeleteItemTargets([{ kind: 'file', path: '/a' }], '系统废纸篓')).toContain('系统废纸篓')
     expect(describeDeleteItemTargets([{ kind: 'file', path: '/a' }, { kind: 'folder', path: '/b' }])).toContain('1 个文件和 1 个文件夹')
@@ -47,8 +49,8 @@ describe('项目删除共享契约', () => {
   })
 
   it('参数 Schema 与摘要覆盖单双项目', () => {
-    const parameters = projectDeleteParameters()
-    expect(Object.keys(parameters.properties as Record<string, unknown>)).toEqual(['project_id', 'project', 'project_ids'])
+    const parameters = projectDeleteParameters() as unknown as SchemaLike
+    expect(Object.keys(parameters.properties ?? {})).toEqual(['project_id', 'project', 'project_ids'])
     expect(describeProjectDeleteTargets([{ id: 1, name: '甲' }])).toContain('甲')
     expect(describeProjectDeleteTargets([{ id: 1, name: '甲' }, { id: 2, name: '乙' }])).toContain('2 个项目')
   })
