@@ -1156,24 +1156,70 @@ try {
         } else if (job.method === 'undo.apply' || job.method === 'undo.redo') {
           validateCommandParams(job.method, job.params)
           if (!job.operationId) throw new CoreError('invalid_request', '撤销写入必须提供稳定操作标识')
-          const { result: outcome, replayed } = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
-            tx => applyUndoInTransaction(tx, runtime.backend, ownerId, job.params.context_id as string, job.params.undo_id as string, job.method === 'undo.apply' ? 'undo' : 'redo', {
-              adapters: {
-                calendar: createCalendarUndoAdapter(runtime.backend),
-                projects: createDesktopProjectUndoAdapter({
-                  directory: {
-                    move: async (project, direction) => {
-                      await hostRequest('agent.projects.restoreDirectory', {
-                        id: project.id, direction, name: project.name,
-                        start_date: project.startDate, created_at: project.createdAt,
-                      })
+          // 外层事务作用域持有目录补偿，覆盖 adapter 返回后的 undo_operations 更新、回执写入与 COMMIT 失败。
+          let pendingRollback: {
+            projectId: number
+            beforeDeletedAt: string | null
+            revert: () => Promise<void>
+          } | undefined
+          const compensateIfUncommitted = async () => {
+            if (!pendingRollback) return
+            const compensation = pendingRollback
+            pendingRollback = undefined
+            const current = await runtime.db.selectFrom('projects').select(['deleted_at'])
+              .where('user_id', '=', ownerId.replaceAll('-', ''))
+              .where('id', '=', compensation.projectId)
+              .executeTakeFirst()
+              .catch(() => undefined)
+            // 提交结果未知时先核对数据库状态，只有仍与操作前一致才反向搬移目录。
+            if (!current || (current.deleted_at ?? null) !== compensation.beforeDeletedAt) return
+            await compensation.revert().catch(() => undefined)
+          }
+          try {
+            const { result: outcome, replayed } = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
+              tx => applyUndoInTransaction(tx, runtime.backend, ownerId, job.params.context_id as string, job.params.undo_id as string, job.method === 'undo.apply' ? 'undo' : 'redo', {
+                adapters: {
+                  calendar: createCalendarUndoAdapter(runtime.backend),
+                  projects: createDesktopProjectUndoAdapter({
+                    externalCompensation: true,
+                    directory: {
+                      move: async (project, direction) => {
+                        const snapshot = await tx.selectFrom('projects').select(['deleted_at'])
+                          .where('user_id', '=', ownerId.replaceAll('-', ''))
+                          .where('id', '=', project.id)
+                          .executeTakeFirst()
+                        await hostRequest('agent.projects.restoreDirectory', {
+                          id: project.id, direction, name: project.name,
+                          start_date: project.startDate, created_at: project.createdAt,
+                        })
+                        pendingRollback = {
+                          projectId: project.id,
+                          beforeDeletedAt: snapshot?.deleted_at ?? null,
+                          revert: async () => {
+                            await hostRequest('agent.projects.restoreDirectory', {
+                              id: project.id,
+                              direction: direction === 'restore' ? 'park' : 'restore',
+                              name: project.name,
+                              start_date: project.startDate,
+                              created_at: project.createdAt,
+                            })
+                          },
+                        }
+                      },
                     },
-                  },
-                }),
-              },
-            }), { signal })
-          if (outcome.error) throw new UndoError(outcome.error.code, outcome.error.message, outcome.error.statusCode)
-          result = replayed ? { ...outcome.result!, events: [] } : outcome.result
+                  }),
+                },
+              }), { signal })
+            if (outcome.error) {
+              await compensateIfUncommitted()
+              throw new UndoError(outcome.error.code, outcome.error.message, outcome.error.statusCode)
+            }
+            pendingRollback = undefined
+            result = replayed ? { ...outcome.result!, events: [] } : outcome.result
+          } catch (error) {
+            await compensateIfUncommitted()
+            throw error
+          }
         } else if (job.method === 'calendar.sync') {
           validateCommandParams(job.method, job.params)
           result = await desktopCalendarSync(runtime.db, ownerId, job.params, signal)

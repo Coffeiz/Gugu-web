@@ -92,6 +92,7 @@ async function updateProjectCreation(tx: UndoAdapterContext['tx'], owner: string
 async function applyProjectDelete(
   tx: UndoAdapterContext['tx'], owner: string, row: UndoAdapterContext['row'], mode: 'undo' | 'redo',
   directory: DesktopProjectDirectoryPort | undefined,
+  externalCompensation = false,
 ) {
   if (!directory) throw new UndoAdapterUnsupported('undo.unsupported', '桌面端项目删除撤销需要宿主恢复项目目录')
   const { ref, id, expected, stamp, events } = deleteTarget(row, mode)
@@ -147,9 +148,11 @@ async function applyProjectDelete(
       }],
     }
   } catch (error) {
-    // 目录已搬动但数据库写入失败：把目录搬回原处，避免留下半恢复状态。
-    try { await directory.move(metadata, mode === 'undo' ? 'park' : 'restore') }
-    catch { throw new UndoAdapterConflict('undo.conflict', '项目目录恢复失败，数据库已回滚，请检查项目目录') }
+    if (!externalCompensation) {
+      // 独立调用（无外层事务补偿）时在此把目录搬回原处，避免留下半恢复状态。
+      try { await directory.move(metadata, mode === 'undo' ? 'park' : 'restore') }
+      catch { throw new UndoAdapterConflict('undo.conflict', '项目目录恢复失败，数据库已回滚，请检查项目目录') }
+    }
     if (error instanceof UndoAdapterConflict || error instanceof UndoAdapterUnsupported) throw error
     // 底层异常可能含数据库细节，不进入用户可见结果。
     throw new UndoAdapterConflict('undo.conflict', '项目撤销未生效，数据库已回滚')
@@ -157,11 +160,15 @@ async function applyProjectDelete(
 }
 
 /** 桌面项目目录以 ID 固定定位；只恢复纯项目快照，不触碰 Web 文件库或本地目录。 */
-export function createDesktopProjectUndoAdapter(options: { directory?: DesktopProjectDirectoryPort } = {}): UndoResourceAdapter {
+export function createDesktopProjectUndoAdapter(options: {
+  directory?: DesktopProjectDirectoryPort
+  /** 为 true 时由外层事务作用域统一负责目录反向补偿，覆盖 undo_operations 更新、回执写入与 COMMIT。 */
+  externalCompensation?: boolean
+} = {}): UndoResourceAdapter {
   return {
     async apply({ tx, owner: rawOwner, row, mode }: UndoAdapterContext) {
       const owner = dataContext(rawOwner).ownerId.replaceAll('-', '')
-      if (row.action === 'delete') return applyProjectDelete(tx, owner, row, mode, options.directory)
+      if (row.action === 'delete') return applyProjectDelete(tx, owner, row, mode, options.directory, options.externalCompensation)
       const { ref, id, target, expected } = projectTarget(row, mode)
       const current = await tx.selectFrom('projects').selectAll().where('user_id', '=', owner).where('id', '=', id).executeTakeFirst()
       if (!current) throw new UndoAdapterConflict('undo.conflict', '项目不存在，无法安全撤销')
