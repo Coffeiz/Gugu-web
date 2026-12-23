@@ -158,5 +158,13 @@
     "productionEntry": "apps/web-host/src/modules/byok/credential-test-preview.ts",
     "keyBehavior": "试呼只解密同owner同目的地的保存密钥，显式新Key优先；已保存深度研究和相似图凭据会真实探测且不写入",
     "ci": "core-node"
+  },
+  "packages/core/tests/byok/master-key.test.ts": {
+    "domain": "byok",
+    "layer": "L1",
+    "owner": "packages/core/src/byok/master-key.ts",
+    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts 与 SaaS 凭据加密共用同一套派生规则",
+    "keyBehavior": "base64 32 字节与 64 位十六进制按原字节解释，其余按 SHA-256 摘要；空材料直接拒绝",
+    "ci": "core-node"
   }
 }

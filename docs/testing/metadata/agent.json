@@ -1638,5 +1638,13 @@
     "productionEntry": "模型目录更新与供应项能力",
     "keyBehavior": "手动获取 MiniMax 目录只返回厂商接口实际结果；按供应商和供应项精确关联，推理强度能传入实际协议参数",
     "ci": "core-node"
+  },
+  "packages/core/tests/agent/tools/delete-item.test.ts": {
+    "domain": "agent-tools",
+    "layer": "L1",
+    "owner": "packages/core/src/agent/tools/files/delete-item.ts",
+    "productionEntry": "Core delete_item 工具与桌面端删除文件工具共用同一套契约",
+    "keyBehavior": "单目标必须同时给 kind 与 path，批量改用 items 且不超过 50 项；归一化去重保留调用方顺序；参数 Schema 与确认摘要两端一致",
+    "ci": "core-node"
   }
 }

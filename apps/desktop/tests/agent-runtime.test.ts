@@ -1307,9 +1307,10 @@ data: [DONE]
       AND payload IS NOT NULL`.execute(runtime.db)).rows.length).toBe(1)
     const memberPosition = sql`SELECT last_sequence FROM desktop_im_reflection_positions WHERE scope_type='platform-user'`
     expect((await memberPosition.execute(runtime.db)).rows).toEqual([])
-    expect(memberSummaryWrites).toBe(1)
+    // 反思计划落库后，摘要写盘在后续步骤异步完成，需等待其真正发生。
+    await expect.poll(() => memberSummaryWrites).toBe(1)
     const memberRequests = () => requests.filter(body => body.includes('synthetic-group:passive-member'))
-    expect(memberRequests()).toHaveLength(1)
+    await expect.poll(() => memberRequests().length).toBe(1)
     for (let n = 1; n <= 50; n++)
       expect(memberRequests()[0]!.split(`合成被动证据-${n}:结束`)).toHaveLength(2)
     failDaily = false

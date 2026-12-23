@@ -197,6 +197,10 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
   assert.equal((batchDeleted.value as { deleted_count: number }).deleted_count, 2)
   await assert.rejects(readFile(join(storageRoot, root, '批量一.txt')), { code: 'ENOENT' })
   await assert.rejects(readFile(join(storageRoot, root, '批量二.txt')), { code: 'ENOENT' })
+  // 批量条目同样进入回收站，先清空再验证确认快照过期时的拒绝与保留。
+  assert.equal((await call('permanent_delete', { all: true }, 'clear-batch')).kind, 'waiting')
+  const clearedBatch = await call('permanent_delete', { all: true }, 'clear-batch', true)
+  assert.ok(clearedBatch.kind === 'completed' && clearedBatch.successful)
 
   const first = await recycle('小北.txt', 'recycle-first')
   assert.equal((await call('permanent_delete', { all: true }, 'clear-stale')).kind, 'waiting')

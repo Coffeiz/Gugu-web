@@ -134,5 +134,13 @@
     "productionEntry": "桌面窗口标题",
     "keyBehavior": "窗口标题随内容加载、改名及语言切换更新",
     "ci": "frontend"
+  },
+  "apps/desktop/tests/agent-delete-tools.test.ts": {
+    "domain": "desktop-agent",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/agent/runtime/project-tools.ts",
+    "productionEntry": "桌面端 Agent 删除文件与删除项目工具 → Core 删除与撤销栈",
+    "keyBehavior": "删除前整体核对目标并经过确认；删除项目连同项目目录移入回收站；撤销可恢复项目、同批日历活动与项目目录，目录搬移失败不留半恢复中间态",
+    "ci": "desktop-node"
   }
 }
