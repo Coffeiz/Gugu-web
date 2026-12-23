@@ -123,7 +123,10 @@ export function useMindRefActions() {
       }
     }
     if (refType === 'file' && typeof refId === 'string' && refId.startsWith('drop-')) {
-      if (!fileOpenAccess?.openDroppedReference) return false
+      if (!fileOpenAccess?.openDroppedReference) {
+        showAppNotice(i18n.global.t('filesUi.desktopReferenceOnly'))
+        return true
+      }
       try { await fileOpenAccess.openDroppedReference(refId); return true }
       catch (error) { showAppError(errorMessage(error)); return false }
     }
