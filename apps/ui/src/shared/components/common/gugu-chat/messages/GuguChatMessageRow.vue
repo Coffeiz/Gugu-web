@@ -109,7 +109,17 @@
   <!-- 用户消息也走 MD 渲染（sanitize 后），和 AI 气泡同一条链路；样式差异由
        .user-md 在 GuguChat.vue 里按紫底气泡重映射。输入框侧保持纯文本不渲染。 -->
   <template v-else-if="!isQqAttachmentPlaceholder && (visibleUserText.trim() || msg.references?.length)">
-    <Transition name="subagent-expand" :css="Boolean(msg.subagentOutput)">
+    <Transition
+      :css="false"
+      @before-enter="prepareSubagentEnter"
+      @enter="animateSubagentEnter"
+      @after-enter="cleanupSubagentTransition"
+      @enter-cancelled="cancelSubagentTransition"
+      @before-leave="prepareSubagentLeave"
+      @leave="animateSubagentLeave"
+      @after-leave="cleanupSubagentTransition"
+      @leave-cancelled="cancelSubagentTransition"
+    >
       <div v-if="!msg.subagentOutput || subagentExpanded" class="message-body-reveal" :class="{ 'is-subagent': msg.subagentOutput }">
         <div class="message-body-reveal-inner">
           <div class="msg-bubble" :class="msg.agentMessage || msg.role === 'member' ? 'md-body' : 'user-md'" @click="onBodyClick">
@@ -350,6 +360,89 @@ function onBodyClick(event: MouseEvent) {
   const reference = findClickedChatReference(event.target, props.msg.references)
   if (reference) emit('referenceClick', reference)
 }
+
+const subagentTransition = 'height var(--motion-hover-card) var(--motion-ease-emphasis), opacity var(--motion-hover-card) var(--motion-ease-standard)'
+const subagentTransitionCleanups = new WeakMap<HTMLElement, () => void>()
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+function prepareSubagentEnter(element: Element) {
+  if (!props.msg.subagentOutput) return
+  const node = element as HTMLElement
+  node.style.height = '0px'
+  node.style.opacity = '0'
+  node.style.overflow = 'hidden'
+}
+
+function prepareSubagentLeave(element: Element) {
+  if (!props.msg.subagentOutput) return
+  const node = element as HTMLElement
+  node.style.height = `${node.getBoundingClientRect().height}px`
+  node.style.opacity = '1'
+  node.style.overflow = 'hidden'
+}
+
+function animateSubagent(element: Element, targetHeight: string, targetOpacity: string, done: () => void) {
+  if (!props.msg.subagentOutput || prefersReducedMotion()) {
+    done()
+    return
+  }
+  const node = element as HTMLElement
+  subagentTransitionCleanups.get(node)?.()
+  let finished = false
+  let timer: number | undefined
+  const finish = () => {
+    if (finished) return
+    finished = true
+    node.removeEventListener('transitionend', onEnd)
+    if (timer !== undefined) window.clearTimeout(timer)
+    subagentTransitionCleanups.delete(node)
+    done()
+  }
+  const onEnd = (event: TransitionEvent) => {
+    if (event.target === node && event.propertyName === 'height') finish()
+  }
+  node.addEventListener('transitionend', onEnd)
+  // 强制回流锁定首帧起始高度，避免虚拟列表测到终态直接跳开。
+  void node.offsetHeight
+  node.style.transition = subagentTransition
+  requestAnimationFrame(() => {
+    if (finished) return
+    node.style.height = targetHeight
+    node.style.opacity = targetOpacity
+  })
+  timer = window.setTimeout(finish, 380)
+  subagentTransitionCleanups.set(node, () => {
+    if (finished) return
+    finished = true
+    node.removeEventListener('transitionend', onEnd)
+    if (timer !== undefined) window.clearTimeout(timer)
+    subagentTransitionCleanups.delete(node)
+  })
+}
+
+function animateSubagentEnter(element: Element, done: () => void) {
+  const node = element as HTMLElement
+  animateSubagent(node, `${node.scrollHeight}px`, '1', done)
+}
+
+function animateSubagentLeave(element: Element, done: () => void) {
+  animateSubagent(element, '0px', '0', done)
+}
+
+function cancelSubagentTransition(element: Element) {
+  const node = element as HTMLElement
+  subagentTransitionCleanups.get(node)?.()
+  cleanupSubagentTransition(node)
+}
+
+function cleanupSubagentTransition(element: Element) {
+  const node = element as HTMLElement
+  node.style.height = ''
+  node.style.opacity = ''
+  node.style.overflow = ''
+  node.style.transition = ''
+}
 </script>
 
 <style scoped>
@@ -408,18 +501,8 @@ function onBodyClick(event: MouseEvent) {
 }
 
 .message-body-reveal, .message-body-reveal-inner { display: contents; }
-.message-body-reveal.is-subagent { display: grid; grid-template-rows: 1fr; width: 100%; min-width: 0; }
-.is-subagent > .message-body-reveal-inner { display: block; min-height: 0; min-width: 0; }
-.subagent-expand-enter-active, .subagent-expand-leave-active {
-  transition: grid-template-rows var(--motion-hover-card) var(--motion-ease-emphasis),
-    opacity var(--motion-hover-card) var(--motion-ease-standard);
-}
-.subagent-expand-enter-active > .message-body-reveal-inner,
-.subagent-expand-leave-active > .message-body-reveal-inner { overflow: clip; }
-.subagent-expand-enter-from, .subagent-expand-leave-to { grid-template-rows: 0fr; opacity: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .subagent-expand-enter-active, .subagent-expand-leave-active { transition: none; }
-}
+.message-body-reveal.is-subagent { display: block; width: 100%; min-width: 0; overflow: hidden; }
+.is-subagent > .message-body-reveal-inner { display: block; min-width: 0; padding-block-start: var(--space-1); }
 
 .msg-run-detail { color: var(--text-secondary); flex-basis: 100%; text-align: end; overflow-wrap: anywhere; }
 .msg-run-retry {

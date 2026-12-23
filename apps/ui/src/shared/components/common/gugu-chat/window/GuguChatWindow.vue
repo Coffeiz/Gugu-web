@@ -1527,6 +1527,7 @@ html[data-theme='light'] .chat-window :deep(.chat-smart-layout-view :is(progress
   font-size: var(--font-size-sm);
 }
 :deep(button.msg-speaker-subagent) {
+  margin-block-end: 0;
   border: 0; background: transparent; padding: 0; cursor: pointer;
   border-radius: var(--radius-xs);
 }
