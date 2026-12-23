@@ -63,7 +63,7 @@ export const SEARCH_SOURCES: readonly SearchSource[] = [
     }),
   },
   {
-    type: 'note', label: '便签', table: 'mind_nodes n', alias: 'n', owner: 'n.user_id',
+    type: 'note', label: '笔记', table: 'mind_nodes n', alias: 'n', owner: 'n.user_id',
     searchable: ['n.title', 'n.content_plain'], title: 'COALESCE(n.title, \'\')',
     extraWhere: "AND n.kind = 'note' AND n.deleted_at IS NULL",
     primaryRank: "CASE WHEN lower(COALESCE(n.title,''))=lower($3) THEN 0 WHEN lower(COALESCE(n.title,'')) LIKE lower($3)||'%' THEN 1 WHEN n.title ILIKE ('%'||$3||'%') THEN 2 ELSE 3 END",

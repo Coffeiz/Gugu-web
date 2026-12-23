@@ -539,3 +539,15 @@ function darkenHex(hex, amount = 0.60) {
 - 居中模态框、大型预览和展开窗口使用共享 `CloseButton` 的默认样式，复用控件高度、圆角、描边和背景令牌。贴在卡片右上角时使用 `card-corner`，沿用统一的关闭按钮内边距。
 - 锚定小弹层、紧凑工具窗使用 `CloseButton compact`。静止时无边框、透明底，悬停时平滑显示浅底，键盘焦点保留可见描边。
 - 能用现有 `--space-*` 令牌表达的边距、内边距和间隙统一用令牌。描边、图标和控件尺寸沿用对应组件令牌。
+
+### 搜索与 `@` 引用列表
+
+适用于全局搜索（`GlobalSearch.vue`）、`@` / `[[` 引用补全（`ReferenceSuggestMenu.vue`）以及画布添加对象 / 定位卡片搜索（`CanvasToolbar.vue`）。
+
+- **统一样式契约**：结果分组和行样式统一复用 `apps/ui/src/shared/assets/styles/components/search-list.css` 中的 `.search-list-group`、`.search-list-group-label`、`.search-list-item`、`.search-list-icon`、`.search-list-title`、`.search-list-sub`。禁止各弹窗另写双行卡片或独立行样式。
+- **按类型分组展示**：结果必须按对象类型聚合（扁平数组使用 `apps/ui/src/shared/components/common/content/searchGroups.ts` 的 `groupSearchItems` 分组），每组顶部渲染 `.search-list-group-label` 小标题（术语统一取 `mindEditorUi.referenceTypes.*`：例如普通笔记统一称「笔记」，与「画布便签」区分）。流式文件结果也必须包在独立的「文件」分组内，不得紧贴上一个分类。
+- **统一分类排序**：所有入口统一复用 `SEARCH_TYPE_ORDER` / `searchTypeRank`：`项目 (project)` → `日历/活动 (event)` → `笔记 (note)` → `画布 (canvas_note)` → `技能 (skill)` → 其他对象（`client` / `conversation` / `mcp` / `scheduled_task` 及未来新增类型）→ `文件夹 (folder)` → `文件 (file)`，文件始终位于最后。
+- **统一单行排版**：每行固定高度 **34 px**，左到右依次为 `14 px` 类型图标、主标题（`13 px`，单行省略）和右对齐次要信息（`12 px`，单行省略，如所属项目、路径或日期；类型已在分组标题表达，不再在副标题里重复写类型名）。
+- **统一类型图标**：所有类型图标一律通过 `ReferenceTypeIcon.vue` 与 `referenceIconPaths.ts`（Phosphor bold path 口径）渲染；新增可搜索/可引用类型时必须先补齐 `MIND_REF_TYPE_ICON_PATH`，不得依赖 fallback 图标混用不同线条风格。
+- **渐进加载状态**：加载中 / 部分未完成提示统一复用 `SearchStatus.vue`，固定放在结果列表底部；滚动结果区与搜索输入框之间保留 `var(--space-xs)` 间距，避免滚动时内容紧贴输入框底边。
+- **锚定弹窗定位稳定性**：向 `PopupMenu` 传动态样式对象时，组件不得在重渲染阶段误删已计算的定位属性（`top` / `left` / `width` 等）。
