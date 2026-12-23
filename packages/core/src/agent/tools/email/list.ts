@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CoreError } from '../../../contracts/index.js'
 import type { Json, RunIdentity } from '../../models.js'
 import type { ToolDefinition } from '../contracts.js'
 
@@ -18,9 +19,17 @@ export function createListMailTool(list: (query: z.infer<typeof inputSchema>, id
     validate: input => inputSchema.safeParse(input),
     async execute(input, scope) {
       scope.signal.throwIfAborted()
-      const value = await list(inputSchema.parse(input), scope.identity, scope.signal)
-      scope.signal.throwIfAborted()
-      return { kind: 'completed', successful: true, mutated: value.marked_read > 0, value }
+      try {
+        const value = await list(inputSchema.parse(input), scope.identity, scope.signal)
+        scope.signal.throwIfAborted()
+        return { kind: 'completed', successful: true, mutated: value.marked_read > 0, value }
+      } catch (error) {
+        scope.signal.throwIfAborted()
+        // 查询/授权/上游连接失败发生在返回结果前，不应被当成写入结果未知而终止整轮任务。
+        if (error instanceof CoreError)
+          return { kind: 'completed', successful: false, mutated: false, executed: true, value: { error: error.message } }
+        throw error
+      }
     },
   }
 }

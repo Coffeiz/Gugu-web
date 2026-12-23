@@ -161,16 +161,17 @@ export function createDesktopMailService(
   const accountVersion = (account: MailAccount, key: string) => createHmac('sha256', Buffer.from(key, 'hex'))
     .update(JSON.stringify(account.oauth ? { ...account, oauth: { ...account.oauth, refreshToken: undefined } } : account))
     .digest('hex')
+  const mapMailError = (error: unknown): DesktopError => {
+    if (error instanceof DesktopError) return error
+    if (error instanceof MailError) {
+      const code = ({ 400: 'invalid_request', 404: 'not_found', 409: 'conflict', 502: 'unsupported' } as const)[error.status]
+      return new DesktopError(code, error.message)
+    }
+    return new DesktopError('unsupported', '邮箱服务暂不可用，请稍后重试')
+  }
   const handlers: IpcHandlers = { [DESKTOP_CHANNELS.mail]: async input => {
     try { return await executeCommand(input) }
-    catch (error) {
-      if (error instanceof DesktopError) throw error
-      if (error instanceof MailError) {
-        const code = ({ 400: 'invalid_request', 404: 'not_found', 409: 'conflict', 502: 'unsupported' } as const)[error.status]
-        throw new DesktopError(code, error.message)
-      }
-      throw new DesktopError('unsupported', '邮箱服务暂不可用，请稍后重试')
-    }
+    catch (error) { throw mapMailError(error) }
   } }
   return {
     handlers,
@@ -181,7 +182,13 @@ export function createDesktopMailService(
       return stored.map(account => ({ id: account.id, email: account.email, displayName: account.displayName, senderName: account.senderName,
         receiveOnly: account.receiveOnly === true, version: accountVersion(account, key) }))
     },
-    listForAgent: (input: Record<string, unknown>, signal?: AbortSignal) => cachedMail.listForAgent('desktop', input, signal),
+    async listForAgent(input: Record<string, unknown>, signal?: AbortSignal) {
+      try { return await cachedMail.listForAgent('desktop', input, signal) }
+      catch (error) {
+        signal?.throwIfAborted()
+        throw mapMailError(error)
+      }
+    },
     async inspectAgentAttachments(input: unknown, signal?: AbortSignal) {
       signal?.throwIfAborted()
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw new DesktopError('invalid_request', '邮件附件引用无效')

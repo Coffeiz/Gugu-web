@@ -302,4 +302,61 @@ describe('桌面 Agent 邮件宿主端口', () => {
     })).rejects.toMatchObject({ code: 'conflict' })
     expect(sends).toHaveLength(0)
   })
+
+  it('list_mail 查询失败时返回可读错误而非 unknown 终止任务', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-list-error-'))
+    directories.push(directory)
+    const database = join(directory, 'core.db')
+    await initializeSqlite(database)
+    const { runtime, ownerId } = await openSqliteRuntime(database)
+    try {
+      const { CoreError } = await import('../../../packages/core/src/contracts/index.js')
+      const { listMail } = createDesktopEmailTool({
+        core: runtime, ownerId, enabled: true,
+        authorize: async () => true, authorizeWrite: async () => true,
+        digest: value => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
+        async hostRequest(method) {
+          if (method === 'agent.email.list') throw new CoreError('unsupported', '邮箱服务暂不可用，请稍后重试')
+          return []
+        },
+      })
+      const result = await listMail!.execute(
+        { account: '00000000-0000-4000-8000-000000000001', limit: 5 },
+        { identity: { ownerId, sessionId: '1', runId: 'run-list-error' }, roundId: 'round-1',
+          signal: AbortSignal.timeout(10_000), resolution: null,
+          execute: async () => { throw new Error('不执行 Shell') } },
+        { id: 'call-list', name: 'list_mail', input: {} },
+      )
+      expect(result).toEqual({
+        kind: 'completed', successful: false, mutated: false, executed: true,
+        value: { error: '邮箱服务暂不可用，请稍后重试' },
+      })
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  it('desktopMail.listForAgent 将 MailError 映射为 DesktopError', async () => {
+    const { MailError } = await import('@gugu/email/service')
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-list-map-'))
+    directories.push(directory)
+    const encryption = {
+      async isAsyncEncryptionAvailable() { return true },
+      async encryptStringAsync(value: string) { return Buffer.from(value) },
+      async decryptStringAsync(value: Buffer) { return { result: value.toString('utf8'), shouldReEncrypt: false } },
+    }
+    const transport: MailTransport = {
+      async verify() {},
+      async execute() { throw new MailError(502, '邮箱连接失败') },
+    }
+    const service = createDesktopMailService(directory, encryption, transport)
+    const connect = service.handlers[DESKTOP_CHANNELS.mail]
+    await connect({ action: 'connect', account: {
+      email: 'reader@example.test', username: 'reader', password: 'synthetic-secret',
+      imapHost: 'imap.example.test', smtpHost: 'smtp.example.test', smtpPort: 465,
+    } })
+    const [account] = await service.listAccounts()
+    await expect(service.listForAgent({ account: account!.id, limit: 5 }))
+      .rejects.toMatchObject({ code: 'unsupported', message: '邮箱连接失败' })
+  })
 })
