@@ -102,7 +102,8 @@ import { createLocalAgentKnowledgeReadStore } from '#core-source/agent/knowledge
 import { createOwnerAgentKnowledgeReadPort } from '#core-source/agent/knowledge/read-port.js'
 import { desktopReadPorts } from '#core-source/agent/tools/web/desktop-read.js'
 import { createCoreAgentSessionSearchPort } from '#core-source/agent/sessions/tool-search.js'
-import { createBuiltinSkillDefinitions, formatBuiltinSkillIndex, type BuiltinSkillDefinition } from '#core-source/agent/skills/builtin.js'
+import { DESKTOP_DISABLED_AGENT_TOOLS } from '../tool-policy.js'
+import { createBuiltinSkillDefinitions, filterBuiltinSkillsByDisabledTools, formatBuiltinSkillIndex, type BuiltinSkillDefinition } from '#core-source/agent/skills/builtin.js'
 import { createBundledSkillDocuments } from '../../../../../../packages/core/dist/agent/skills/bundled.js'
 import { createAgentSkillRuntimePorts } from '#core-source/agent/skills/runtime.js'
 import { createFileSkillDefinitions, isUserSkillBundleEnabled, withFileSkillMetadata } from '#core-source/agent/skills/bundle-store.js'
@@ -438,7 +439,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const agentClock = { now: () => new Date(), timezone: async () => contextState.timezone }
     const prompts = readAgentPromptSet(promptDirectory)
     const scene: AgentScene = imSession ? 'im' : 'default'
-    const sceneBuiltins = imSession ? builtins.filter(skill => imAllowsBuiltinSkill(skill.key)) : builtins
+    const desktopDisabledTools = new Set<string>(DESKTOP_DISABLED_AGENT_TOOLS)
+    const sceneBuiltins = filterBuiltinSkillsByDisabledTools(
+      imSession ? builtins.filter(skill => imAllowsBuiltinSkill(skill.key)) : builtins,
+      desktopDisabledTools,
+    )
     const isFileSkillEnabled = (owner: string, id: string, source?: 'user' | 'clawhub') => isUserSkillBundleEnabled(knowledgeRoot, owner, id, source)
     const fileSkills = scheduled ? [] : (await createFileSkillDefinitions({ dataRoot: knowledgeRoot, ownerId,
       mapPath: path => path, isEnabled: isFileSkillEnabled })).definitions

@@ -2,7 +2,7 @@ export type { LoadedSkill, SkillConfiguration, SkillDefinition, SkillMetadata, S
 export { createSkillRegistry, SkillRegistryError } from './registry.js'
 export { createAgentSkillRuntimePorts } from './runtime.js'
 export type { AgentSkillRuntimeOptions, AgentSkillRuntimePorts } from './runtime.js'
-export { createBuiltinSkillDefinitions, formatBuiltinSkillIndex } from './builtin.js'
+export { createBuiltinSkillDefinitions, filterBuiltinSkillsByAvailableTools, filterBuiltinSkillsByDisabledTools, formatBuiltinSkillIndex } from './builtin.js'
 export type { BuiltinSkillDocument, BuiltinSkillDefinition } from './builtin.js'
 export { createBuiltinSkillMetadataReader } from './user-read.js'
 export { UserSkillValidationError } from './user-validation.js'

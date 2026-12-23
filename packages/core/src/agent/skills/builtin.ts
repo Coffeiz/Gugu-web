@@ -86,6 +86,23 @@ export async function createBuiltinSkillDefinitions(documents: readonly BuiltinS
   return definitions
 }
 
+export function filterBuiltinSkillsByAvailableTools(
+  skills: readonly BuiltinSkillDefinition[],
+  availableTools: ReadonlySet<string>,
+): BuiltinSkillDefinition[] {
+  return skills.filter(skill => skill.related_tools.length === 0
+    || skill.related_tools.some(name => availableTools.has(name)))
+}
+
+export function filterBuiltinSkillsByDisabledTools(
+  skills: readonly BuiltinSkillDefinition[],
+  disabledTools: ReadonlySet<string>,
+): BuiltinSkillDefinition[] {
+  if (disabledTools.size === 0) return [...skills]
+  return skills.filter(skill => skill.related_tools.length === 0
+    || skill.related_tools.some(name => !disabledTools.has(name)))
+}
+
 export function formatBuiltinSkillIndex(builtinSkillDefinitions: readonly BuiltinSkillDefinition[], includeManagement = true): string {
   return builtinSkillDefinitions.length ? [
     '## 可用技能',
