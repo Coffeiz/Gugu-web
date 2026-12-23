@@ -27,6 +27,12 @@ export interface AgentRunStoreOptions<C> {
   persistPrivateContext?(client:PoolClient,identity:RunIdentity,next:RunCheckpoint<C>,previous:RunCheckpoint<C>|null):Promise<void>
   /** 首次 prepared checkpoint 与快照 CAS 同事务提交。 */
   applyPreparedContext?(client: PoolClient, identity: RunIdentity, context: C): Promise<void>
+  /** 无可见历史但已终结（如取消前已有 round 用量）时，仍与 checkpoint 同事务补记用量。 */
+  recordTerminalUsage?(
+    client: PoolClient,
+    identity: RunIdentity,
+    checkpoint: RunCheckpoint<C>,
+  ): Promise<void>
   /** Canonical history, usage and pending compaction must share the checkpoint transaction. */
   writeHistory(
     client: PoolClient,
@@ -396,6 +402,8 @@ export function createPostgresAgentRunStore<C>(
         await options.persistPrivateContext?.(client, identity, change.checkpoint, previous)
         if (change.history !== null)
           await options.writeHistory(client, identity, change.history, change.checkpoint)
+        else if (['completed', 'failed', 'cancelled', 'unknown'].includes(change.checkpoint.status))
+          await options.recordTerminalUsage?.(client, identity, change.checkpoint)
         return cursor
       }, (error) => isPostgresUniqueViolation(error) ? new RunStoreRejected('conflict') : error)
       remember(change.checkpoint, encrypted.contextVersion, token)

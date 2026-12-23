@@ -14,6 +14,7 @@ import { acceptsWebAgentDispatchInput, type AgentDispatchLease } from './dispatc
 import type { AgentUsageConfig } from './usage.js'
 import { persistRunCompaction, type StageCompactedReflection } from '../chat/compact.js'
 import { createCanonicalHistoryWriter } from '../chat/write.js'
+import { recordAgentUsage } from './usage.js'
 import type { AgentToolRegistryOptions, createAgentToolRegistry } from '../tools/registry.js'
 import { bindWebChatMcp, createWebAgentToolPorts } from '../tools/chat.js'
 import type { AgentMcpToolPortsOptions } from '../tools/mcp/ports.js'
@@ -35,13 +36,20 @@ export function createWebAgentBindingHistory(lease: AgentDispatchLease, binding:
   commitContinuation?: NonNullable<Parameters<typeof createCanonicalHistoryWriter>[1]>['commitContinuation']): PersistentAgentRuntimeOptions['history'] {
   const identity = Object.freeze({ ...lease.identity })
   const writer = createCanonicalHistoryWriter(async () => binding.usageConfig, { postCommitCompaction: true, commitContinuation })
-  return { writeHistory: async (client, candidate, history, checkpoint) => {
-    if (candidate.ownerId !== identity.ownerId || candidate.sessionId !== identity.sessionId || candidate.runId !== identity.runId
-      || history.context.identity.ownerId !== identity.ownerId || history.context.identity.sessionId !== identity.sessionId
-      || history.context.identity.runId !== identity.runId || history.context.modelIdentity !== binding.selection.modelIdentity)
-      throw new Error('Agent 用量配置身份不匹配')
-    await writer(client, candidate, history, checkpoint)
-  } }
+  return {
+    writeHistory: async (client, candidate, history, checkpoint) => {
+      if (candidate.ownerId !== identity.ownerId || candidate.sessionId !== identity.sessionId || candidate.runId !== identity.runId
+        || history.context.identity.ownerId !== identity.ownerId || history.context.identity.sessionId !== identity.sessionId
+        || history.context.identity.runId !== identity.runId || history.context.modelIdentity !== binding.selection.modelIdentity)
+        throw new Error('Agent 用量配置身份不匹配')
+      await writer(client, candidate, history, checkpoint)
+    },
+    recordTerminalUsage: async (client, candidate, checkpoint) => {
+      if (candidate.ownerId !== identity.ownerId || candidate.sessionId !== identity.sessionId || candidate.runId !== identity.runId)
+        throw new Error('Agent 用量配置身份不匹配')
+      await recordAgentUsage(client, candidate, checkpoint.totalUsage, binding.usageConfig, checkpoint.providerRounds, [], { scenario: 'chat', source: 'web' })
+    },
+  }
 }
 export interface WebAgentReconstructionResources {
   /** 每个业务数据源均为真实服务；没有服务应返回 null，不得提供假空值。 */
