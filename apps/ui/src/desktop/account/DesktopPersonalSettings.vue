@@ -86,7 +86,7 @@ async function refreshSecurityAccount() {
 watch(() => props.show, (show, _previous, onCleanup) => {
   if (!show) return
   accountState.value = accountAvailable ? desktopRemoteAccount.cachedStatus() : undefined
-  if (!accountAvailable || props.initialNav === 'info') return
+  if (!accountAvailable) return
   const previous = accountState.value
   let current = true
   onCleanup(() => { current = false })
