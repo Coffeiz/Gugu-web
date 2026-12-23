@@ -8,11 +8,15 @@ import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 import { createCanvasCreationPort, createCanvasCreateTool, createCanvasEditPort, createCanvasPlacementTools, createCanvasPlaceableSearchTool } from '../../../src/agent/tools/canvas/index.js'
 import { createAgentPlaceableSearch } from '../../../src/mind/canvas-read.js'
+import type { CanvasEditPublication } from '../../../src/mind/canvas-edits.js'
+import type { MindCanvasCreateRuntime } from '../../../src/mind/canvas-create.js'
 import { createToolRegistry } from '../../../src/agent/tools/registry.js'
 import { collect, fixture } from '../run/fixtures.js'
 
+// 创建与编辑共用同一个发布回调，两类事件的参数类型不同，Mock 必须同时接受。
+type CanvasPublishEvent = Parameters<MindCanvasCreateRuntime['publishChanged']>[0] | CanvasEditPublication
 let core: SqlDataRuntime, folder: string, owner: string, other: string, allowed: boolean
-let registry: ReturnType<typeof createToolRegistry>, publish: Mock<Parameters<typeof createCanvasCreationPort>[1]>
+let registry: ReturnType<typeof createToolRegistry>, publish: Mock<(event: CanvasPublishEvent) => Promise<void>>
 const identity=()=>({ownerId:owner,sessionId:'1',runId:'canvas-ready'})
 const scope=()=>({identity:identity(),roundId:'round',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不执行进程')}})
 const call=(name:string,input:unknown,id=name)=>({id,name,input})

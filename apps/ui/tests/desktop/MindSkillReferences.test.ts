@@ -15,7 +15,7 @@ vi.mock('@desktop/resources/transport', () => ({
 describe('桌面引用建议', () => {
   it('按正文匹配笔记并返回聊天引用所需的 ID', async () => {
     expect(await desktopMindAccess.refSuggest('需求记录')).toEqual([
-      { type: 'canvas_note', id: 12, label: '项目访谈', subtitle: '笔记' },
+      { type: 'canvas_note', sourceKind: 'note', id: 12, label: '项目访谈', subtitle: '笔记' },
     ])
   })
 

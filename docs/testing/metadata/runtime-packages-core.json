@@ -199,6 +199,14 @@
     "keyBehavior": "工具解析尚未返回时仍提交并结束这一轮的可见正文；上游停顿时提交短文本，不等下一条 Provider 事件；模型开始思考后立即发布本轮状态，不等待可见正文",
     "ci": "core-node"
   },
+  "packages/core/tests/agent/security/host-file-policy.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/security/host-file-policy.ts；apps/desktop/src/main/agent/runtime/file-tools.ts；apps/desktop/src/main/agent/runtime/attachment-tools.ts",
+    "keyBehavior": "区分文件库逻辑路径、宿主机绝对路径与非法路径；敏感文件名不额外拦截，越界或含控制字符的路径一律判为非法",
+    "ci": "core-node"
+  },
   "packages/core/tests/agent/search-client.test.ts": {
     "domain": "agent",
     "layer": "L0",
@@ -357,6 +365,14 @@
     "owner": "packages/core",
     "productionEntry": "packages/core/src/contracts/index.ts；packages/core/src/data/sqlite.ts；packages/core/src/mcp/server-create.ts",
     "keyBehavior": "Core MCP 配置 CRUD 在 SQLite 保留 owner、凭据和快照事务语义",
+    "ci": "core-node"
+  },
+  "packages/core/tests/mind/placeable-files.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/mind/placeable-files.ts；apps/desktop/src/main/agent/runtime/runner.ts；apps/web-host/src/modules/mind/file-references.ts",
+    "keyBehavior": "统一构造 global_search 查询并把每类条数钳制在 1..20；传 null 时保留调用方给定的探测上限",
     "ci": "core-node"
   },
   "packages/core/tests/mind/rag-freshness.test.ts": {

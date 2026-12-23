@@ -14,14 +14,14 @@ it('终端工具接受可选的单行说明，历史调用仍可验证', () => {
   }
 })
 
-it('Web 和桌面 Shell 默认等待 180 秒，并接受不超过 300 秒的显式时限', () => {
+it('Web 和桌面 Shell 默认等待 180 秒，并接受不超过 1800 秒的显式时限', () => {
   const web = createAgentShellTool(async () => ({ kind: 'unknown' }))
   const desktop = createDesktopAgentShellTool(async () => ({ kind: 'unknown' }), '桌面 Shell')
   for (const tool of [web, desktop]) {
     expect(tool.validate({ command: 'pwd' })).toMatchObject({ success: true, data: { timeout: 180 } })
-    expect(tool.validate({ command: 'pwd', timeout: 300 })).toMatchObject({ success: true, data: { timeout: 300 } })
-    expect(tool.validate({ command: 'pwd', timeout: 301 })).toMatchObject({ success: false })
-    expect(tool.definition.schema).toMatchObject({ function: { parameters: { properties: { timeout: { default: 180, maximum: 300 } } } } })
+    expect(tool.validate({ command: 'pwd', timeout: 1800 })).toMatchObject({ success: true, data: { timeout: 1800 } })
+    expect(tool.validate({ command: 'pwd', timeout: 1801 })).toMatchObject({ success: false })
+    expect(tool.definition.schema).toMatchObject({ function: { parameters: { properties: { timeout: { default: 180, maximum: 1800 } } } } })
   }
 })
 

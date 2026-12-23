@@ -2,19 +2,26 @@
 
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
+import { resolvePnpmInvocation } from '../pnpm-exec.ts'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const args = new Set(process.argv.slice(2))
 
 function run(label, command, commandArgs, cwd, env = {}) {
-  if (command === 'pnpm' && process.env.npm_execpath && process.env.npm_config_user_agent?.startsWith('pnpm/')) { commandArgs = [process.env.npm_execpath, ...commandArgs]; command = process.execPath }
+  let shell = false
+  if (command === 'pnpm') {
+    const invocation = resolvePnpmInvocation(commandArgs)
+    command = invocation.command
+    commandArgs = invocation.args
+    shell = invocation.shell
+  }
   if (command === 'node') command = process.execPath
   console.log(`[测试分层] ${label}`)
   const result = spawnSync(command, commandArgs, {
     cwd,
     env: { ...process.env, ...env },
     stdio: 'inherit',
-    shell: process.platform === 'win32' && command === 'pnpm',
+    shell,
   })
   if (result.status !== 0) process.exit(result.status ?? 1)
 }

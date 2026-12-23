@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
 import { stripCoreLoopScope } from '../../../../scripts/release/strip-loopscope.ts'
+import { resolvePnpmInvocation } from '../../../../scripts/pnpm-exec.ts'
 import { buildCore } from '../../../../packages/core/scripts/build.ts'
 import { buildDesktopAgentRuntime } from './build-agent-runtime.ts'
 import { prepareDesktopMxc } from './prepare-mxc.ts'
@@ -27,8 +28,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const desktop = resolve(fileURLToPath(new URL('../..', import.meta.url))),
   root = resolve(desktop, '../..')
 const core = join(root, 'packages/core')
-const pnpm = process.env.npm_execpath
-if (!pnpm || !existsSync(pnpm)) throw new Error('请通过 pnpm run prepare:sidecar 装配制品')
+const pnpm = resolvePnpmInvocation([])
+if (!pnpm.fromCurrentProcess) throw new Error('请通过 pnpm run prepare:sidecar 装配制品')
 if (!/^v26\./.test(process.version) || Number(process.versions.node.split('.')[1]) < 13)
   throw new Error('桌面制品需要固定的 Node 26.13 或更新的 26 LTS')
 const sea = process.platform === 'win32'
@@ -42,7 +43,10 @@ const isolatedEnv = Object.fromEntries(Object.entries(process.env)
 
 function runPnpm(args) {
   return new Promise<void>((resolve, reject) => {
-    const child = spawn(process.execPath, [pnpm, ...args], { cwd: root, stdio: 'inherit' })
+    const invocation = resolvePnpmInvocation(args)
+    const child = spawn(invocation.command, invocation.args, {
+      cwd: root, stdio: 'inherit', shell: invocation.shell,
+    })
     child.once('error', reject)
     child.once('exit', (code, signal) => {
       if (code === 0) resolve()

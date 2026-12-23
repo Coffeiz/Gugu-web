@@ -2,17 +2,24 @@
 
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
+import { resolvePnpmInvocation } from '../pnpm-exec.ts'
 
 const root = path.resolve(import.meta.dirname, '../..')
 
 function run(label, command, args, cwd) {
-  if (command === 'pnpm' && process.env.npm_execpath && process.env.npm_config_user_agent?.startsWith('pnpm/')) { args = [process.env.npm_execpath, ...args]; command = process.execPath }
+  let shell = false
+  if (command === 'pnpm') {
+    const invocation = resolvePnpmInvocation(args)
+    command = invocation.command
+    args = invocation.args
+    shell = invocation.shell
+  }
   if (command === 'node') command = process.execPath
   console.log(`[快速门禁] ${label}`)
   const result = spawnSync(command, args, {
     cwd,
     stdio: 'inherit',
-    shell: process.platform === 'win32' && command === 'pnpm',
+    shell,
   })
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
