@@ -92,8 +92,8 @@ const pickerOpen = ref(false)
 const toolbarRef = ref<HTMLElement | null>(null)
 const refQuery = ref('')
 function normalizeCanvasRef(it: MindRefSuggestItem): MindRefSuggestItem {
-  // refSuggest 的历史契约把普通笔记返回为 type='canvas_note', subtitle='笔记'；画布放置时归一为 note。
-  return it.type === 'canvas_note' && it.subtitle === '笔记' ? { ...it, type: 'note', subtitle: null } : it
+  // refSuggest 的历史契约把普通笔记返回为 type='canvas_note'，通过 sourceKind='note' 显式区分画布便签。
+  return it.type === 'canvas_note' && it.sourceKind === 'note' ? { ...it, type: 'note', subtitle: null } : it
 }
 function canPlace(it: MindRefSuggestItem): it is CanvasRefItem {
   const normalized = normalizeCanvasRef(it)
