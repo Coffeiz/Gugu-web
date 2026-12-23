@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises'
 import { agentDownloadsLimit } from '@gugu/core/tools'
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/core/agent/attachments/limits'
 import { desktopTrashTarget } from '../../../../../packages/core/src/runtime/desktop-shell-trash.js'
+import { hasUnsafeHostFilePathChars, isLibraryLogicalPath } from '../../../../../packages/core/src/agent/security/host-file-policy.js'
 import { createLocalSkillPackageMover, moveSkillPackageToNewDirectory, patchSkillDocument, skillPackageDigest, type SkillDocumentPatch } from '@gugu/core/skills'
 import type { DesktopSearchResult } from '@gugu/core/desktop'
 import { walkSearchTree, type SearchProgress, FILE_KEYWORD_SEARCH_BUDGET_MS, folderHitReferenceId, matchFolderSearchHits, scanFilesystem, type SearchFilesystemEntry } from '@gugu/search'
@@ -1957,13 +1958,60 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         return project ? project.locate([]) : null
       })
     },
-    async agentReadSendFile(path: string, signal: AbortSignal, maxBytes = maxUpload) {
+    async agentReadSendFile(path: string, signal: AbortSignal, maxBytes = maxUpload, options?: { hostIdentity?: string }) {
       signal.throwIfAborted()
-      const resolve = async () => /^\/(personal|project|workspace)\//u.test(path)
+      const resolveLibrary = async () => isLibraryLogicalPath(path)
         ? (await resolveAgentFile(path))?.previewFile
         : resolveAuthorizedAbsoluteFile(path)
-      const resolved = await resolve()
-      if (!resolved) return null
+      const resolved = await resolveLibrary()
+      if (!resolved) {
+        const hostIdentity = options?.hostIdentity
+        if (!hostIdentity || !isAbsolute(path) || hasUnsafeHostFilePathChars(path)) return null
+        const actual = await realpath(path).catch(() => null)
+        if (!actual || actual !== path) return null
+        const info = await lstat(actual, { bigint: true }).catch(() => null)
+        if (!info || !info.isFile() || identityOf(info) !== hostIdentity) return null
+        const openFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)
+        const handle = await open(actual, openFlags).catch(() => null)
+        if (!handle) return null
+        try {
+          const before = await handle.stat({ bigint: true })
+          if (!before.isFile() || identityOf(before) !== hostIdentity) return null
+          const size = Number(before.size)
+          if (!Number.isSafeInteger(size) || size <= 0 || size > maxBytes) return null
+          const bytes = Buffer.alloc(size + 1)
+          let offset = 0
+          while (offset < bytes.length) {
+            signal.throwIfAborted()
+            const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset)
+            if (!bytesRead) break
+            offset += bytesRead
+          }
+          const after = await handle.stat({ bigint: true })
+          if (offset !== size || after.size !== before.size || after.mtimeNs !== before.mtimeNs) return null
+          const name = basename(actual)
+          const extension = extname(name)
+          return {
+            name: extension ? name.slice(0, -extension.length) : name,
+            ext: extension.slice(1).toLowerCase(),
+            mime: mime(name) ?? 'application/octet-stream',
+            data: bytes.subarray(0, size),
+            async authorize() {
+              if (signal.aborted) return false
+              try {
+                const currentPath = await realpath(path).catch(() => null)
+                if (!currentPath || currentPath !== actual) return false
+                const currentInfo = await lstat(currentPath, { bigint: true }).catch(() => null)
+                return !signal.aborted && !!currentInfo?.isFile()
+                  && identityOf(currentInfo) === hostIdentity
+                  && Number(currentInfo.size) === size
+              } catch {
+                return false
+              }
+            },
+          }
+        } finally { await handle.close() }
+      }
       const source = resolved.workspaceFile
       const files = await scope(source.directoryId)
       if (!files) return null
@@ -1989,7 +2037,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           async authorize() {
             if (signal.aborted) return false
             try {
-              const current = await resolve()
+              const current = await resolveLibrary()
               return !signal.aborted && current?.workspaceFile.directoryId === source.directoryId
                 && current.workspaceFile.relativePath === source.relativePath
                 && current.workspaceFile.identity === source.identity

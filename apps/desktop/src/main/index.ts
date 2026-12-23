@@ -861,7 +861,7 @@ else {
           const createdAt = params.created_at
           if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return invalidHostRequest()
           if (direction !== 'restore' && direction !== 'park') return invalidHostRequest()
-          if (typeof name !== 'string' || !name.trim() || name.length > 200) return invalidHostRequest()
+          if (typeof name !== 'string' || !name.trim() || Array.from(name).length > 200) return invalidHostRequest()
           if (startDate !== null && (typeof startDate !== 'string' || startDate.length > 32)) return invalidHostRequest()
           if (typeof createdAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(createdAt)) return invalidHostRequest()
           signal.throwIfAborted()

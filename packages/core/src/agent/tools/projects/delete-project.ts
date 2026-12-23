@@ -26,7 +26,7 @@ export function projectDeleteParameters(): Json {
     properties: {
       project_id: { type: 'integer', minimum: 1, description: '项目 id' },
       project: { type: 'string', description: '项目名' },
-      project_ids: { type: 'array', items: { type: 'integer', minimum: 1 }, uniqueItems: true, maxItems: 20, description: '批量项目 id' },
+      project_ids: { type: 'array', items: { type: 'integer', minimum: 1 }, uniqueItems: true, minItems: 1, maxItems: 20, description: '批量项目 id' },
     },
   }
 }

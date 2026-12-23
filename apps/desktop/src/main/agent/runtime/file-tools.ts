@@ -8,6 +8,7 @@ import type { ToolDefinition, ToolScope } from '#core-source/agent/tools/contrac
 import type { createOwnerToolRegistry } from '#core-source/agent/tools/owner.js'
 import type { desktopTrashTarget } from '#core-source/runtime/desktop-shell-trash.js'
 import { readDesktopTurnReferences, workspaceFileReferenceId } from '#core-source/agent/sessions/desktop-references.js'
+import { classifyHostFilePath, isLibraryLogicalPath } from '#core-source/agent/security/host-file-policy.js'
 import { createDesktopShellTool, desktopHostAuthorization } from '#core-source/runtime/desktop-shell.js'
 import { createSqliteToolConfirmation } from '#core-source/agent/interactions/sqlite-confirmation.js'
 
@@ -88,10 +89,10 @@ export async function createDesktopFileTools(options: {
         let moved: unknown
         try {
           moved = await hostRequest('agent.files.deleteItem', { kind: item.kind, path: item.path, expected: item.expected }, scope.signal)
-        } catch (error) {
+        } catch {
           scope.signal.throwIfAborted()
-          failed.push({ kind: item.kind, path: item.path, error: error instanceof Error ? error.message : '废纸篓操作失败' })
-          continue
+          // 宿主 IPC 抛错时文件系统操作结果可能不确定，与明确的失败（moved !== true）区分开。
+          return { kind: 'unknown' }
         }
         if (moved !== true) {
           failed.push({ kind: item.kind, path: item.path, error: '废纸篓目标已移动或替换' })
@@ -116,7 +117,7 @@ export async function createDesktopFileTools(options: {
     return readDesktopShellPreferences()
   }
   function isHostFilePath(path: string) {
-    return isAbsolute(path) && !/^\/(personal|project|workspace)\//u.test(path)
+    return isAbsolute(path) && !isLibraryLogicalPath(path)
   }
   async function authorizeHostFile(path: string, selector: unknown,
     scope: ToolScope,
@@ -126,10 +127,11 @@ export async function createDesktopFileTools(options: {
     | Extract<ToolResult, { kind: 'waiting' }>
   > {
     const { identity, signal } = scope
+    const pathKind = classifyHostFilePath(path)
+    if (pathKind === 'invalid') return { error: '本机文件路径无效' } as const
     const access = await readHostAccess(scope)
     const grant = access && desktopHostAuthorization(access, identity, digest)
-    if (!grant) return { error: '当前会话未启用宿主机文件访问' } as const
-    if (/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(path)) return { error: '本机文件路径无效' } as const
+    if (!grant) return { error: '当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）' } as const
     const actual = await realpath(path).catch(() => null)
     const info = actual && await stat(actual, { bigint: true }).catch(() => null)
     if (!actual || !info || !info.isFile()) return { error: '本机文件不存在或不可访问' } as const
