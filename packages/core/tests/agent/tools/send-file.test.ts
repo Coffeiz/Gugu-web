@@ -32,4 +32,10 @@ describe('IM发送文件最小已授权来源',()=>{
   expect(tool.validate({file_id:1,attach_id:'a'}).success).toBe(false)
   await expect(tool.execute({file_id:1},{identity,roundId:'round',signal:AbortSignal.abort(),resolution:null,execute:async()=>{throw Error('不执行')}},{id:'call',name:'send_file',input:{file_id:1}})).rejects.toThrow()
  })
+ it('支持返回明确失败原因，避免被泛化为文件未能发送',async()=>{
+  const tool=createImSendFileTool({allowFilePath:true,allowHostAbsolutePath:true,async send(){return {status:'failed',message:'当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）'}},async recover(){return 'unknown'}})
+  const scope={identity,roundId:'round',signal,resolution:null,execute:async()=>{throw Error('不能执行Shell')}}
+  const result=await tool.execute({path:'/tmp/demo.txt'},scope,{id:'call',name:'send_item',input:{path:'/tmp/demo.txt'}})
+  expect(result).toEqual({kind:'completed',successful:false,mutated:false,value:{delivery_status:'failed',message:'当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）'}})
+ })
 })

@@ -60,12 +60,13 @@ export function createDesktopImAttachmentSender(directory: string,
     },
     async send(params: Record<string, unknown>, signal?: AbortSignal, readFile?: ReturnType<typeof createDesktopFileService>['agentReadSendFile'],
       openImage?: Parameters<typeof downloadSendFileImage>[1], authorizeRemoteGroup?: (signal: AbortSignal) => Promise<boolean>) {
-      const { platform, connectionId, eventKey, sealedEvent, attachId, attachment, filePath, url } = params
+      const { platform, connectionId, eventKey, sealedEvent, attachId, attachment, filePath, hostIdentity, url } = params
       if (typeof platform !== 'string' || typeof connectionId !== 'string' || typeof eventKey !== 'string'
         || typeof sealedEvent !== 'string' || sealedEvent.length > 48_000
         || (url !== undefined && (typeof url !== 'string' || url.length > 4096 || attachId !== undefined || filePath !== undefined || !openImage))
         || (url === undefined && filePath === undefined && (typeof attachId !== 'string' || !/^[0-9a-f]{32}$/.test(attachId)))
-        || (filePath !== undefined && (typeof filePath !== 'string' || attachId !== undefined || !readFile))) return 'rejected'
+        || (filePath !== undefined && (typeof filePath !== 'string' || attachId !== undefined || !readFile))
+        || (hostIdentity !== undefined && typeof hostIdentity !== 'string')) return 'rejected'
       const id = key(platform, connectionId)
       const route = routes.get(id)
       if (!route?.media) return 'rejected'
@@ -97,7 +98,7 @@ export function createDesktopImAttachmentSender(directory: string,
           if ('error' in image || image.bytes.byteLength > maxBytes) return 'rejected'
           file = { name: '图片', ext: image.ext, mime: image.mime, data: image.bytes }
         } else if (typeof filePath === 'string' && readFile) {
-          file = await readFile(filePath, active, maxBytes)
+          file = await readFile(filePath, active, maxBytes, typeof hostIdentity === 'string' ? { hostIdentity } : undefined)
         } else {
           if (typeof attachId !== 'string' || !attachment || typeof attachment !== 'object') return 'rejected'
           // Core 已校验附件归属当前会话，群聊发送者权限由 authorizeGroupFile 复核。

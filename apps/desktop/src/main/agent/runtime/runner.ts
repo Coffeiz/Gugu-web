@@ -799,7 +799,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       })
     const { sendFile, memberSendFile, saveAttachment, sendImAttachment } = createDesktopAttachmentTools({
       db, interactive, allowFilePath: imChatType === 'c2c' || groupChat, groupChat, workspaceBinding: selection.workspaceBinding,
-      authorizeGroupImTool,
+      authorizeGroupImTool, isHostFilePath, authorizeHostFile, sendItemConfirmation,
       authorize, attachmentScope, resolveOwnedAttachment, hostRequest, digest,
     })
     const { privateScheduleImTarget, scheduleImTarget, resolveScheduleDelivery, scheduleWrites, groupScheduleList } =

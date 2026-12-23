@@ -499,6 +499,30 @@ it('工具搜索支持 AND、本机绝对路径和工作区边界', async () => 
   await expect(files.agentReadSendFile(join(directory, '样本会议.txt'), signal)).resolves.toBeNull()
 })
 
+it('agentReadSendFile 仅在提供匹配 hostIdentity 时允许读取库外宿主文件', async () => {
+  const outside = join(directory, '桌面样例.txt')
+  await writeFile(outside, '宿主内容')
+  const actual = await realpath(outside)
+  const info = await lstat(actual, { bigint: true })
+  const hostIdentity = `${info.dev}.${info.ino}.${info.birthtimeNs}`
+  const signal = new AbortController().signal
+
+  await expect(files.agentReadSendFile(actual, signal)).resolves.toBeNull()
+  await expect(files.agentReadSendFile(actual, signal, undefined, { hostIdentity: '0.0.0' })).resolves.toBeNull()
+  const allowed = await files.agentReadSendFile(actual, signal, undefined, { hostIdentity })
+  expect(allowed).toMatchObject({ name: '桌面样例', ext: 'txt', mime: 'text/plain', data: Buffer.from('宿主内容') })
+  await expect(allowed?.authorize()).resolves.toBe(true)
+
+  const envFile = join(directory, '.env')
+  await writeFile(envFile, 'SECRET=1')
+  const envActual = await realpath(envFile)
+  const envInfo = await lstat(envActual, { bigint: true })
+  const envIdentity = `${envInfo.dev}.${envInfo.ino}.${envInfo.birthtimeNs}`
+  await expect(files.agentReadSendFile(envActual, signal)).resolves.toBeNull()
+  const allowedEnv = await files.agentReadSendFile(envActual, signal, undefined, { hostIdentity: envIdentity })
+  expect(allowedEnv).toMatchObject({ name: '.env', ext: '', data: Buffer.from('SECRET=1') })
+})
+
 it('保存已授权聊天附件时原子写入、保留同名文件并恢复重复调用', async () => {
   const sourceRoot = join(directory, 'app', '.chat_attachments')
   await mkdir(sourceRoot)

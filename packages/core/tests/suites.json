@@ -119,6 +119,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/agent/security/host-file-policy.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/tools/image-generation.test.ts": {
     "markers": [],
     "layer": "L1",
