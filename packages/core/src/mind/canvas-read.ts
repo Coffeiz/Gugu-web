@@ -1,4 +1,5 @@
 import { readCanvasContactRefs } from './canvas-contact-ref.js'
+import { deriveCanvasNoteDisplay } from './ref-node-create-sql.js'
 import { canvasNoteDisplayTitle } from './note-create.js'
 import { recommendedCanvasSides } from './canvas-layout.js'
 import { strip } from '../shared/values.js'
@@ -79,13 +80,12 @@ export function createSqlMindCanvasReader(db: Kysely<Database>, backend: Backend
       const contacts = await readCanvasContactRefs(db, owner, contactIds)
       const noteIds = [...new Set(nodes.filter(node => node.ref_type === 'note' && node.ref_id !== null).map(node => Number(node.ref_id)))]
       const noteRows = noteIds.length
-        ? await db.selectFrom('mind_nodes').select(['id', 'title', 'content_plain', 'captured_at'])
+        ? await db.selectFrom('mind_nodes').select(['id', 'title', 'content_md', 'content_plain', 'captured_at'])
           .where('user_id', '=', owner).where('kind', '=', 'note').where('deleted_at', 'is', null)
           .where('id', 'in', noteIds).execute()
         : []
       const notes = new Map(noteRows.map(note => [Number(note.id), {
-        title: note.title ?? '',
-        excerpt: note.content_plain.trim().slice(0, 160),
+        ...deriveCanvasNoteDisplay(note),
         capturedAt: iso(note.captured_at),
       }]))
       return items.flatMap(item => { const node = byNode.get(Number(item.node_id)); if (!node) return []; return [{ id: Number(item.id), canvasId: Number(item.canvas_id), nodeId: Number(item.node_id), x: Number(item.x), y: Number(item.y), w: item.w === null ? null : Number(item.w), h: item.h === null ? null : Number(item.h), z: Number(item.z), collapsed: Boolean(item.collapsed), data: object(item.data_json), refData: node.ref_type === 'event' && node.ref_id !== null ? events.get(Number(node.ref_id)) ?? null : node.ref_type === 'client' && node.ref_id !== null ? contacts.get(Number(node.ref_id)) ?? null : node.ref_type === 'note' && node.ref_id !== null ? notes.get(Number(node.ref_id)) ?? null : null, node: mindNodeReadResponse(node), createdAt: iso(item.created_at), updatedAt: iso(item.updated_at) }] })

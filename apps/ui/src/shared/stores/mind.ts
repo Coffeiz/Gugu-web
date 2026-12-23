@@ -404,6 +404,7 @@ export const useMindStore = defineStore('mind', () => {
 
   async function addNoteToCanvas(canvasId: number, note: MindNote, x: number, y: number) {
     const item = await mindApi.addCanvasItem(canvasId, { nodeId: note.id, x, y, z: nextCanvasZ() })
+    if (activeCanvasId.value !== canvasId) return item
     const index = canvasItems.value.findIndex(current => current.id === item.id)
     if (index === -1) canvasItems.value.push(item)
     else canvasItems.value[index] = item

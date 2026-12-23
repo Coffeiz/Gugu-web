@@ -2,6 +2,7 @@ import { useMindAccess } from '@/services/mindAccess'
 import { ref, shallowReactive, shallowRef } from 'vue'
 import type { MindRefSuggestItem } from '@/services/api'
 import { useProgressiveSearch } from '@/composables/useProgressiveSearch'
+import { searchTypeRank } from '@/components/common/content/searchGroups'
 
 export function useReferenceSuggest(delay = 180, disk = false, accept?: (item: MindRefSuggestItem) => boolean) {
   const mindApi = useMindAccess()
@@ -13,7 +14,16 @@ export function useReferenceSuggest(delay = 180, disk = false, accept?: (item: M
   })
 
   function append(results: MindRefSuggestItem[]) {
-    for (const item of results) if (!accept || accept(item)) items.value.push(item)
+    const accepted = accept ? results.filter(accept) : results
+    if (!accepted.length) return
+    const current = items.value[active.value]
+    items.value.push(...accepted)
+    // 与分组显示顺序保持完全一致，确保键盘上下导航与视觉顺序对齐且不改变当前选中项。
+    items.value.sort((a, b) => searchTypeRank(a.type) - searchTypeRank(b.type))
+    if (current) {
+      const nextIndex = items.value.indexOf(current)
+      if (nextIndex >= 0) active.value = nextIndex
+    }
   }
 
   function search(query: string) {

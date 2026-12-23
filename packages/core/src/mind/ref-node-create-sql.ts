@@ -7,6 +7,14 @@ import { recordForwardUndoOperation } from '../data/undo.js'
 import { createPathFileCanvasNode } from './path-file-canvas.js'
 import { MindRefNodeCreateError, type MindRefNodeCreateRuntime } from './ref-node-create.js'
 
+/** 统一笔记引用标题与摘要推导：title 为空或纯空白时回退到 content_md 首行标题或正文前段。 */
+export function deriveCanvasNoteDisplay(row: { title: string | null; content_md: string; content_plain: string }) {
+  const firstHeading = row.content_md.split(/\r?\n/u).find(line => line.trim())?.match(/^#{1,6}\s+(.+)$/u)?.[1]?.trim()
+  const title = (row.title?.trim() || firstHeading || row.content_plain.trim().slice(0, 60) || '未命名笔记').slice(0, 300)
+  const excerpt = row.content_plain.trim().slice(0, 160)
+  return { title, excerpt }
+}
+
 const iso = (value: unknown) => new Date(utc(value instanceof Date ? value.toISOString() : value).replace(' ', 'T')).toISOString().replace(/Z$/, '+00:00')
 function map(row: Selectable<MindNodeTable>) {
   let ref: unknown = row.ref_snapshot
@@ -48,9 +56,7 @@ export function createSqlMindRefNodeCreateRuntime(db: Kysely<Database>, backend:
           if (backend === 'postgres') query = query.forUpdate()
           const row = await query.executeTakeFirst()
           if (row) {
-            const firstHeading = row.content_md.split(/\r?\n/u).find(line => line.trim())?.match(/^#{1,6}\s+(.+)$/u)?.[1]?.trim()
-            const title = (row.title?.trim() || firstHeading || row.content_plain.trim().slice(0, 60) || '未命名笔记').slice(0, 300)
-            const excerpt = row.content_plain.trim().slice(0, 160)
+            const { title, excerpt } = deriveCanvasNoteDisplay(row)
             target = { title, color: row.color, snapshot: { excerpt, capturedAt: iso(row.captured_at) } }
           }
         } else {

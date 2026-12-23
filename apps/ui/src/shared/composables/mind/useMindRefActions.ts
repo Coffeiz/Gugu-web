@@ -150,6 +150,12 @@ export function useMindRefActions() {
       else await pathFilesApi.download(file).catch(error => showAppNotice(error instanceof Error ? error.message : i18n.global.t('mindUi.referenceMissing')))
       return true
     }
+    if (refType === 'note') {
+      const id = Number(refId)
+      if (!Number.isSafeInteger(id) || id < 1) return false
+      await router.push({ path: '/notes', query: { object_id: String(id) } })
+      return true
+    }
     if (refType === 'canvas_note') {
       const id = Number(refId)
       if (!Number.isSafeInteger(id) || id < 1) return false
