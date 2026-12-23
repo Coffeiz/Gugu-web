@@ -64,8 +64,13 @@ watch(serverAddress, (address, _previous, onCleanup) => {
         if (discovered.registration === 'closed') showRegistration(false)
       }
     } catch (reason) {
-      if (current) discoveryError.value = address === undefined && reason instanceof DesktopBridgeError && reason.code === 'unsupported'
-        ? t('auth.defaultServerUnavailable') : t('auth.serverDiscoveryFailed')
+      if (!current) return
+      const code = reason instanceof DesktopBridgeError ? reason.code : undefined
+      discoveryError.value = address === undefined && code === 'unsupported'
+        ? t('auth.defaultServerUnavailable')
+        : code === 'unavailable' || code === 'network_error'
+          ? t('auth.serverUnreachable')
+          : t('auth.serverDiscoveryFailed')
     } finally {
       if (current) discovering.value = false
     }
