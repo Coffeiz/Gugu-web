@@ -8,6 +8,40 @@ The first entry covers the first 2.0 prerelease, `v2.0.0-beta.2`. It is still a 
 
 ## [Unreleased]
 
+## [2.0.0-beta.3] - 2026-12-23
+
+### What's New
+
+#### New Features
+
+- Agent can delete files, folders and projects after confirmation; deleted desktop projects can be restored from the undo history together with their calendar events and project directory.
+
+#### Improvements
+
+- Share one master key derivation across the Web Host and SaaS Server so any passphrase works.
+
+#### Fixes
+
+- [Desktop] Show a readable error with a retry action when listing or sending mail fails, instead of an empty list or a raw transport error.
+- [Desktop] Mail titles containing non-ASCII characters can now be searched by keyword.
+- Improve the Gugu floating button icon contrast in dark mode.
+
+### 更新内容
+
+#### 新功能
+
+- Agent 确认后可删除文件、文件夹与项目；桌面端删除的项目可在撤销记录中恢复，并一并还原关联日程与项目目录。
+
+#### 改进
+
+- 统一 Web Host 与 SaaS Server 的主密钥派生规则，任意口令均可使用。
+
+#### 修复
+
+- [Desktop] 邮件读取或发送失败时显示可读错误与重试入口，不再只给空列表或原始传输错误。
+- [Desktop] 支持按关键词搜索含非 ASCII 字符的邮件标题。
+- 改善咕咕球在暗色模式下的图标辨识度。
+
 ## [2.0.0-beta.2] - 2026-12-21
 
 ### What's New
