@@ -181,6 +181,13 @@ async function chooseAccount(id: string, unread = false) {
   }
 }
 
+function retryMailbox() {
+  error.value = ''
+  refreshError.value = ''
+  if (!accounts.value.length) return loadAccounts()
+  return loadMessages()
+}
+
 async function refreshMailbox() {
   const id = accountId.value
   if (!id) { await loadMessages(undefined, false, true); return }
@@ -649,17 +656,17 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
         <div v-if="refreshError && (!error || visibleMessages?.length)" class="mail-error-banner" role="status">
           <PhWarningCircle :size="16" class="mail-error-icon" aria-hidden="true" />
           <span class="mail-error-text">{{ $t('pageUi.mailUpdateFailed') }}{{ refreshError }}</span>
-          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="refreshMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
+          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="retryMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
         </div>
         <div v-if="error && compactPane === 'list' && visibleMessages?.length" role="alert" class="mail-error-banner">
           <PhWarningCircle :size="16" class="mail-error-icon" aria-hidden="true" />
           <span class="mail-error-text">{{ error }}</span>
-          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="refreshMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
+          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="retryMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
         </div>
         <div v-if="unavailableAccounts.length && visibleMessages?.length" role="status" class="mail-error-banner">
           <PhWarningCircle :size="16" class="mail-error-icon" aria-hidden="true" />
           <span class="mail-error-text">{{ $t('pageUi.unavailable') }} {{ unavailableAccounts.join('、') }}</span>
-          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="refreshMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
+          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="retryMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
         </div>
         <button v-for="item in visibleMessages" :key="rowKey(item)" type="button" class="mail-row selectable-list-card" :class="{ unread: !item.seen }"
           :aria-pressed="!!activeMessage && rowKey(activeMessage) === rowKey(item)" :disabled="busy" @click="read(item)">
@@ -681,14 +688,14 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
           class="mail-error-empty"
           :title="error">
           <template #icon><PhWarningCircle :size="22" class="mail-error-icon" aria-hidden="true" /></template>
-          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="refreshMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
+          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="retryMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
         </FirstUseEmptyState>
         <FirstUseEmptyState v-else-if="unavailableAccounts.length && !visibleMessages?.length"
           role="status"
           class="mail-error-empty"
           :title="`${$t('pageUi.unavailable')} ${unavailableAccounts.join('、')}`">
           <template #icon><PhWarningCircle :size="22" class="mail-error-icon" aria-hidden="true" /></template>
-          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="refreshMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
+          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="retryMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
         </FirstUseEmptyState>
         <FirstUseEmptyState v-else-if="!error && !visibleMessages?.length"
           :title="!accounts.length ? $t('pageUi.noAccounts') : appliedQuery ? $t('pageUi.noMailMatch') : unreadOnly ? $t('pageUi.noUnread') : $t('pageUi.noMail')"

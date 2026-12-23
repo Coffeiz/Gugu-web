@@ -195,10 +195,18 @@ export function createAgentDiskTrashTools(options: {
               prepared.push({ kind: item.kind, directory: target.directory, relative: target.relative,
                 root: target.root, absolute: target.absolute, version, target: item })
             }
-            // 同批若包含文件夹与其子项，仅移动父文件夹；但确认快照保留全部选中目标的版本，以便检测子项确认后变化。
+            // 同批若包含文件夹与其子项，或同路径别名（如 /personal/a.txt 与 /personal/./a.txt），
+            // 仅移动首个规范化目标；确认快照仍保留全部选中项版本以便检测变化。
             const folders = prepared.filter(item => item.kind === 'folder')
-            const effective = prepared.filter(item => !folders.some(folder =>
-              folder !== item && folder.root === item.root && item.relative.startsWith(folder.relative + '/')))
+            const seenKeys = new Set<string>()
+            const effective = prepared.filter(item => {
+              const key = `${item.root}\0${item.relative}`
+              if (seenKeys.has(key)) return false
+              if (folders.some(folder => folder !== item && folder.root === item.root && item.relative.startsWith(folder.relative + '/')))
+                return false
+              seenKeys.add(key)
+              return true
+            })
             const summary = `${describeDeleteItemTargets(effective.map(item => item.target))}（30 天内可恢复）`
             return { path: effective.length === 1 ? effective[0]!.absolute : effective.map(item => item.absolute),
               version: prepared.length === 1 ? prepared[0]!.version : prepared.map(item => item.version), summary,

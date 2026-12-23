@@ -325,8 +325,10 @@ export function createMailTransport(policy: MailTransportPolicy): MailTransport 
                   }
                 }
               }
-              const nextUid = matched.length === limit && (scanned < ids.length || matched.at(-1)!.uid > ids.at(-1)!)
-                ? matched.at(-1)!.uid : null
+              const hasMore = (matched.length === limit && (scanned < ids.length || matched.at(-1)!.uid > ids.at(-1)!))
+                || (matched.length < limit && scanned < ids.length)
+              const nextUid = !hasMore ? null
+                : matched.length === limit ? matched.at(-1)!.uid : ids[scanned - 1]!
               return { validity, items: matched, next: nextUid } satisfies MailPage
             }
             const selected = ids.slice(0, limit)

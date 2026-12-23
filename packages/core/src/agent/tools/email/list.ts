@@ -25,8 +25,8 @@ export function createListMailTool(list: (query: z.infer<typeof inputSchema>, id
         return { kind: 'completed', successful: true, mutated: value.marked_read > 0, value }
       } catch (error) {
         scope.signal.throwIfAborted()
-        // 查询/授权/上游连接失败发生在返回结果前，不应被当成写入结果未知而终止整轮任务。
-        if (isCoreError(error))
+        // 仅明确未改变已读状态的业务/认证/参数失败返回普通失败；storage_error 可能发生在部分已读之后，保持 unknown。
+        if (isCoreError(error) && (error.code === 'invalid_request' || error.code === 'not_found' || error.code === 'conflict'))
           return { kind: 'completed', successful: false, mutated: false, executed: true, value: { error: error.message } }
         throw error
       }

@@ -317,7 +317,7 @@ describe('桌面 Agent 邮件宿主端口', () => {
         authorize: async () => true, authorizeWrite: async () => true,
         digest: value => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
         async hostRequest(method) {
-          if (method === 'agent.email.list') throw new CoreError('unsupported', '邮箱服务暂不可用，请稍后重试')
+          if (method === 'agent.email.list') throw new CoreError('conflict', '邮箱认证失败，请检查账号或授权码是否正确')
           return []
         },
       })
@@ -330,7 +330,7 @@ describe('桌面 Agent 邮件宿主端口', () => {
       )
       expect(result).toEqual({
         kind: 'completed', successful: false, mutated: false, executed: true,
-        value: { error: '邮箱服务暂不可用，请稍后重试' },
+        value: { error: '邮箱认证失败，请检查账号或授权码是否正确' },
       })
     } finally {
       await runtime.close()
