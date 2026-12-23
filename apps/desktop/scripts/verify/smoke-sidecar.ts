@@ -13,6 +13,12 @@ const root =
     ? resolve(process.argv[rootIndex + 1])
     : resolve(fileURLToPath(new URL(process.platform === 'win32' ? '../../resources/core-sidecar-sea/' : '../../resources/core-sidecar/', import.meta.url)))
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'))
+// 自包含 SEA 制品首次启动要从磁盘装载 250MB 依赖；开启实时防护的机器上冷启动
+// 可能被扫描拖到一分钟以上，超时按机器可调，避免把慢机器误判成制品损坏。
+const stepTimeout = (() => {
+  const configured = Number(process.env.GUGU_SIDECAR_SMOKE_TIMEOUT_MS)
+  return Number.isFinite(configured) && configured > 0 ? configured : 180_000
+})()
 const workerEntry = manifest.workerEntry ?? 'host/dist/runtime/worker.js'
 const agentRuntimeModule = manifest.agentRuntimeModule
 assert.equal(agentRuntimeModule, 'host/agent/runtime.mjs')
@@ -39,7 +45,7 @@ try {
         cwd: directory,
         input: frames.map((item) => JSON.stringify(item) + '\n').join(''),
         encoding: 'utf8',
-        timeout: 20_000,
+        timeout: stepTimeout,
         env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' },
       },
     )
