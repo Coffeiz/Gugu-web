@@ -187,16 +187,52 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const candidates = registered ? [...new Set(names.map(canonicalAgentToolName))] : filterConfiguredAgentTools(names)
     return candidates.filter(name => !disabled.has(name))
   }
+  // Agent 侧撤销与 worker 同样在外层事务作用域持有目录补偿，防止 undo_operations 更新或 COMMIT 失败导致 DB/目录不一致。
+  let pendingUndoDirectoryRollback: {
+    projectId: number
+    beforeDeletedAt: string | null
+    revert: () => Promise<void>
+  } | undefined
+  const compensateUndoDirectoryIfUncommitted = async () => {
+    if (!pendingUndoDirectoryRollback) return
+    const compensation = pendingUndoDirectoryRollback
+    pendingUndoDirectoryRollback = undefined
+    const current = await db.selectFrom('projects').select(['deleted_at'])
+      .where('user_id', '=', ownerId.replaceAll('-', ''))
+      .where('id', '=', compensation.projectId)
+      .executeTakeFirst()
+      .catch(() => undefined)
+    if (!current || (current.deleted_at ?? null) !== compensation.beforeDeletedAt) return
+    await compensation.revert().catch(() => undefined)
+  }
   const undoStateMachine = createUndoStateMachine(createRuntimeUndoTransactionPort(core), async () => {}, undefined,
     {
       calendar: createCalendarUndoAdapter('sqlite'),
       projects: createDesktopProjectUndoAdapter({
+        externalCompensation: true,
         directory: {
           move: async (project, direction) => {
+            const snapshot = await db.selectFrom('projects').select(['deleted_at'])
+              .where('user_id', '=', ownerId.replaceAll('-', ''))
+              .where('id', '=', project.id)
+              .executeTakeFirst()
             await hostRequest('agent.projects.restoreDirectory', {
               id: project.id, direction, name: project.name,
               start_date: project.startDate, created_at: project.createdAt,
             })
+            pendingUndoDirectoryRollback = {
+              projectId: project.id,
+              beforeDeletedAt: snapshot?.deleted_at ?? null,
+              revert: async () => {
+                await hostRequest('agent.projects.restoreDirectory', {
+                  id: project.id,
+                  direction: direction === 'restore' ? 'park' : 'restore',
+                  name: project.name,
+                  start_date: project.startDate,
+                  created_at: project.createdAt,
+                })
+              },
+            }
           },
         },
       }),
@@ -549,8 +585,10 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           return { success: false, error: '最近操作类型尚未接入桌面撤销处理器' }
         try {
           const outcome = await undoStateMachine.apply(owner, contextId, operationId, 'undo')
+          pendingUndoDirectoryRollback = undefined
           return { success: true, operation: outcome.operation, idempotent: outcome.idempotent }
         } catch (error) {
+          await compensateUndoDirectoryIfUncommitted()
           const code = error instanceof UndoError ? error.statusCode : 0
           if (code === 404) return { success: false, error: '没有可撤销的操作' }
           if (code === 409) return { success: false, error: '最近的操作已变化，无法撤销' }

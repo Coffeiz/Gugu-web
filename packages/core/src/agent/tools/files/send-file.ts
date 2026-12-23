@@ -134,6 +134,7 @@ export function createImSendFileTool(port:ImSendFilePort):ToolDefinition {
     parameters: { type: 'object', properties, additionalProperties: false,
       ...(keys.length > 1 ? { oneOf: keys.map(key => ({ required: [key] })) } : { required: keys }) },
   } } }, effect: 'write',
+    ...(port.allowHostAbsolutePath ? { requiresInteraction: true, confirmationReplay: true } : {}),
     validate:input=>schema.safeParse(input),
     async execute(input,scope,call){scope.signal.throwIfAborted();return output(await port.send({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,...args(input),signal:scope.signal},{scope,call}))},
     async reconcile(input,identity,call){return output(await port.recover({identity,roundId:identity.roundId,toolCallId:call.id,...args(input)}))},
