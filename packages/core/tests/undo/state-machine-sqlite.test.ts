@@ -153,12 +153,15 @@ test('桌面项目删除写入撤销快照，撤销恢复项目与同批活动�
       const conflicted = await db.selectFrom('projects').selectAll().where('id', '=', 2).executeTakeFirstOrThrow()
       assert.ok(conflicted.deleted_at)
 
-      // 目录搬移失败时数据库保持删除后的状态。
+      // 数据库写入失败时错误信息脱敏，不回显底层数据库细节，项目保持删除后的状态。
       await remove(3, 'ctx-3')
       const third = await db.selectFrom('undo_operations').selectAll().where('undo_context_id', '=', 'ctx-3').executeTakeFirstOrThrow()
       await sql.raw("CREATE TRIGGER block_project_restore BEFORE UPDATE ON projects WHEN NEW.deleted_at IS NULL BEGIN SELECT RAISE(ABORT, '合成写入失败'); END").execute(db)
       try {
-        await assert.rejects(machine.apply(ownerId, 'ctx-3', third.id, 'undo'), /合成写入失败/)
+        await assert.rejects(
+          machine.apply(ownerId, 'ctx-3', third.id, 'undo'),
+          (error: Error) => /项目撤销未生效/.test(error.message) && !error.message.includes('合成写入失败'),
+        )
       } finally { await sql.raw('DROP TRIGGER block_project_restore').execute(db) }
       const untouched = await db.selectFrom('projects').selectAll().where('id', '=', 3).executeTakeFirstOrThrow()
       assert.ok(untouched.deleted_at)

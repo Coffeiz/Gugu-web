@@ -37,7 +37,7 @@ test('recent suggestions return owner-scoped resource categories in contract ord
   assert.deepEqual(result, [
     { type: 'project', id: 1, label: '项目', subtitle: '小北' },
     { type: 'event', id: 4, label: '评审', subtitle: '2026-11-14' },
-    { type: 'canvas_note', id: 5, label: '无标题画布便签', subtitle: '画布 6' },
+    { type: 'canvas_note', sourceKind: 'canvas_note', id: 5, label: '无标题画布便签', subtitle: '画布 6' },
     { type: 'skill', id: 'write', label: '写作', subtitle: '写作描述' },
     { type: 'mcp', id: 'mcp-id', label: '工具服务', subtitle: 'http' },
     { type: 'scheduled_task', id: 8, label: '提醒', subtitle: '0 9 * * *' },
