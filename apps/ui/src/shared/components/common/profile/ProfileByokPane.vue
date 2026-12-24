@@ -218,7 +218,7 @@ const apiFormatLabels: Record<string, string> = {
   native: 'profileByokUi.ollamaNative',
   'minimax-asr': 'profileByokUi.minimaxAsr',
 }
-const openaiProtocolProviders = new Set(['openai', 'qwen', 'glm', 'glm-coding', 'deepseek', 'mimo', 'ollama', 'local'])
+const openaiProtocolProviders = new Set(['openai', 'qwen', 'glm', 'glm-coding', 'deepseek', 'mimo', 'opencode', 'ollama', 'local'])
 const capabilitySnapshot = ref<Record<string, any> | null>(null)
 const capabilitySnapshotKey = ref('')
 const capabilitySnapshotIdentity = ref('')

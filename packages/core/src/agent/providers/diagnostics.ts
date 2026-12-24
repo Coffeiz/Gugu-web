@@ -4,6 +4,7 @@ import { ProviderError } from './errors.js'
 import { arkImageOrigin } from './volcengine/models.js'
 import { arkImageModelIds } from './volcengine/model-list.js'
 import { endpoint, requestJson } from './http.js'
+import { opencodeModelsUrl } from './opencode/policy.js'
 
 /** 只清理HTTP鉴权token；不可用此规则处理用户正文。 */
 export function normalizedApiKey(value: unknown): string {
@@ -26,6 +27,9 @@ export function providerDiagnosticRequest(config: ProviderConfig, kind: 'models'
   if (policy.name === 'mimo') delete headers.Authorization
   let path: string
   let body: ProviderHttpRequest['body']
+  if (kind === 'models' && policy.name === 'opencode') {
+    return { url: opencodeModelsUrl(filtered), method: 'GET', headers, timeoutMs: filtered.timeout_ms }
+  }
   if (kind === 'models') path = driver.protocol === 'ollama' ? 'tags' : anthropic && !base.endsWith('/v1') ? 'v1/models' : 'models'
   else if (driver.protocol === 'ollama') { path = 'chat'; body = { model: filtered.model, messages: [{ role: 'user', content: 'hi' }], stream: false, think: false } }
   else if (anthropic) { path = base.endsWith('/v1') ? 'messages' : 'v1/messages'; body = { model: filtered.model, max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] } }

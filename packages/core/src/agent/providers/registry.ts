@@ -22,6 +22,7 @@ export function adapterFor(config: ProviderConfig): ProviderPolicy {
   if (url.includes('minimaxi.com')) return providerPolicies.minimax!
   if (url.includes('deepseek')) return providerPolicies.deepseek!
   if (url.includes('bigmodel.cn')) return providerPolicies[url.includes('/api/coding/') ? 'glm-coding' : 'glm']!
+  if (url.includes('opencode.ai')) return providerPolicies.opencode!
   if (url.includes('ollama') || url.includes('11434')) return providerPolicies.ollama!
   return openaiPolicy
 }

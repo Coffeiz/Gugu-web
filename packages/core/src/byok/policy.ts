@@ -64,6 +64,6 @@ export function allowsEmptyByokKey(capability: string, provider: string, url: st
 export function supportsByokWebSearch(provider: string, format: string): boolean {
   const name = provider.trim().toLowerCase()
   const protocol = (format || 'openai').trim().toLowerCase()
-  return ['minimax', 'glm', 'deepseek', 'mimo', 'ollama'].includes(name)
+  return ['minimax', 'glm', 'deepseek', 'mimo', 'ollama', 'opencode'].includes(name)
     || (name === 'qwen' && ['openai', 'responses'].includes(protocol))
 }

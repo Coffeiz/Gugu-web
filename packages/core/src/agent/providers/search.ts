@@ -5,6 +5,7 @@ import { glmSearch } from './glm/search.js'
 import { minimaxSearch } from './minimax/search.js'
 import { mimoSearch } from './mimo/search.js'
 import { ollamaSearch } from './ollama/search.js'
+import { opencodeSearch } from './opencode/search.js'
 import { qwenSearch } from './qwen/search.js'
 
 const searchAdapters: Readonly<Record<string, ProviderSearchAdapter>> = Object.freeze({
@@ -14,6 +15,7 @@ const searchAdapters: Readonly<Record<string, ProviderSearchAdapter>> = Object.f
   deepseek: deepseekSearch,
   mimo: mimoSearch,
   ollama: ollamaSearch,
+  opencode: opencodeSearch,
 })
 
 function adapterForSearch(config: ProviderConfig): ProviderSearchAdapter | undefined {

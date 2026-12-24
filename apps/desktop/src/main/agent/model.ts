@@ -26,7 +26,7 @@ function localEndpoint(url: URL) {
   return url.hostname === '127.0.0.1' || url.hostname === '[::1]'
 }
 
-const providers = new Set(['openai', 'anthropic', 'qwen', 'glm', 'glm-coding', 'deepseek', 'minimax', 'mimo', 'ollama', 'local'])
+const providers = new Set(['openai', 'anthropic', 'qwen', 'glm', 'glm-coding', 'deepseek', 'minimax', 'mimo', 'opencode', 'ollama', 'local'])
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 function providerConfig(preset: Preset): ProviderConfig {

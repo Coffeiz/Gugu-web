@@ -2,7 +2,7 @@
 export function providerWebSearchAvailable(draft: {
   provider: string; api_format?: unknown; model?: unknown; base_url?: unknown; ollama_mode?: unknown
 }): boolean {
-  if (['minimax', 'glm', 'deepseek'].includes(draft.provider)) return true
+  if (['minimax', 'glm', 'deepseek', 'opencode'].includes(draft.provider)) return true
   if (draft.provider === 'qwen') return ['', 'openai', 'responses'].includes(String(draft.api_format || ''))
   if (draft.provider === 'mimo') {
     return ['mimo-v2.6-flash', 'mimo-v2.6-pro', 'mimo-v2.6-pro-ultraspeed', 'mimo-v2.5-pro', 'mimo-v2.5'].includes(String(draft.model || '').trim().toLowerCase())
