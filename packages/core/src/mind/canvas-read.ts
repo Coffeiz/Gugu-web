@@ -243,9 +243,13 @@ export interface AgentPlaceableSearchOptions {
   query?: string; q?: string; queries?: string[]; types?: Array<'project' | 'file' | 'event'>
   canvas_id?: number; mode?: 'OR' | 'AND'; limit?: number; offset?: number
 }
+export type PlaceableFileSearchResult =
+  | readonly { id: string; label: string }[]
+  | { items: readonly { id: string; label: string }[]; truncated?: boolean }
+
 /** 项目和活动从领域表读取，文件列表由宿主从授权文件树读取。 */
 export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backend,
-  searchFiles?: (owner: string, query: string, limit: number, signal: AbortSignal) => Promise<readonly { id: string; label: string }[]>,
+  searchFiles?: (owner: string, query: string, limit: number, signal: AbortSignal) => Promise<PlaceableFileSearchResult>,
   maxFilesPerTerm: number | null = null) {
   return async (raw: string, args: AgentPlaceableSearchOptions, signal: AbortSignal) => {
     signal.throwIfAborted()
@@ -280,8 +284,16 @@ export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backen
         if (!selected.includes(source.type) || matches.length >= probe) continue
         if (source.type === 'file') {
           if (!searchFiles) continue
-          const lists = await Promise.all(terms.map(term => searchFiles(canonical, term, probe, signal)))
-          if (maxFilesPerTerm !== null && probe > maxFilesPerTerm && lists.some(list => list.length >= maxFilesPerTerm)) fileCapped = true
+          const responses = await Promise.all(terms.map(term => searchFiles(canonical, term, probe, signal)))
+          const lists = responses.map(response => {
+            if (Array.isArray(response)) {
+              if (maxFilesPerTerm !== null && probe > maxFilesPerTerm && response.length > maxFilesPerTerm) fileCapped = true
+              return response
+            }
+            const structured = response as { items: readonly { id: string; label: string }[]; truncated?: boolean }
+            if (structured.truncated) fileCapped = true
+            return structured.items
+          })
           const files = new Map(lists.flat().map(file => [file.id, file]))
           for (const file of files.values()) {
             if (matches.length >= probe) break

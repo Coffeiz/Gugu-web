@@ -1052,8 +1052,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         const result = await hostRequest('agent.files.globalSearch', { ...buildPlaceableFileSearchQuery(query, limit, 200) }, signal)
         const references = mapGlobalSearchResultToPlaceableReferences(result, limit)
         if (!references) throw new CoreError('storage_error', '本机文件搜索结果无效')
-        return references
-      }, 200),
+        const truncated = Boolean(result && typeof result === 'object' && 'truncated' in result && result.truncated)
+        return { items: references, truncated }
+      }),
       search: createGlobalSearchOperations([
         ...createKyselySqliteGlobalSearchSources(db),
         createFileSkillSearchSource(knowledgeRoot),
