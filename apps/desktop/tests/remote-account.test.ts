@@ -1,7 +1,7 @@
 import type { SyncWake } from '../src/main/auth/project-sync.js'
 import { bindRemoteSession } from '@gugu/auth/client'
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -181,6 +181,16 @@ it('桌面并发初始化返回同一个安装 ID，并用该 ID 标记远程登
     localDevice: { device_id: ids[0] },
   })
   await expect(getDeviceId()).resolves.toBe(ids[0])
+})
+
+it('桌面端遇到非法 device-id 文件时自动原子替换为新 ID', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-device-id-'))
+  dirs.push(dir)
+  await writeFile(join(dir, 'device-id'), 'invalid-device-id\n', 'utf8')
+  const id = await getDesktopDeviceId(dir)
+  expect(id).toMatch(/^[0-9a-f-]{36}$/)
+  expect((await readFile(join(dir, 'device-id'), 'utf8')).trim()).toBe(id)
+  await expect(getDesktopDeviceId(dir)).resolves.toBe(id)
 })
 
 it('远程账号通过加密记录跨重启恢复，断网保留记录，到期及本机退出清除记录', async () => {
