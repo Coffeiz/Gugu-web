@@ -75,7 +75,7 @@
       :input-text="queueDraftPreview?.text ?? inputText" @update:input-text="!queueDraftPreview && (inputText = $event)"
       :references="queueDraftPreview?.references ?? inputReferences" @update:references="!queueDraftPreview && (inputReferences = $event)"
       :pending-att="queueDraftPreview?.attachments ?? pendingAtt" :att-uploading="attUploading"
-      :recording="recording" :record-secs="recordSecs" :vw="vw"
+      :recording="recording" :record-secs="recordSecs" :record-levels="recordLevels" :vw="vw"
       :voice-input-available="voiceInputAvailable"
       :on-remove-att="removeAtt"
       :on-start-record="startRecord" :on-cancel-record="cancelRecord" :on-stop-record="stopRecord"
@@ -629,7 +629,7 @@ const {
   pendingAtt, attUploading, onFilePicked,
   isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave, onChatDrop, onPaste,
   removeAtt,
-  recording, recordSecs, startRecord, stopRecord, cancelRecord,
+  recording, recordSecs, recordLevels, startRecord, stopRecord, cancelRecord,
 } = useChatAttachments({
   onDropFiles: props.referenceDroppedFile ? async files => {
     const targetView = getViewGeneration()

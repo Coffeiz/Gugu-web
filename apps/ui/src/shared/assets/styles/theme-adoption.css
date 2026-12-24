@@ -265,8 +265,7 @@ html[data-theme='dark'][data-family] .chat-window .popup-close-btn:hover {
 html[data-theme='dark'][data-family] .chat-window .popup-close-btn:hover {
   color: var(--status-danger) !important;
 }
-html[data-theme='dark'][data-family] .chat-window .chat-att-chip,
-html[data-theme='dark'][data-family] .chat-window .rec-cancel {
+html[data-theme='dark'][data-family] .chat-window .chat-att-chip {
   color: var(--action-primary);
   background: var(--action-soft);
   border-color: var(--border-subtle);
@@ -338,7 +337,6 @@ html[data-theme='dark'][data-family] .cb-err { color: var(--status-danger); }
 html[data-theme='dark'][data-family] .cb-cancel { color: var(--content-secondary); background: var(--action-soft); }
 html[data-theme='dark'][data-family] .cb-cancel:hover { background: var(--surface-soft-hover); }
 html[data-theme='dark'][data-family] .chat-window .rec-dot { background: var(--status-danger); }
-html[data-theme='dark'][data-family] .chat-window .rec-time { color: var(--status-danger); }
 html[data-theme='dark'][data-family] .chat-window .msg-bubble.md-body a[href^='gugu://']:not(.chat-object-card, .chat-smart-row, .chat-smart-button) {
   color: var(--content-on-accent);
   background: var(--gugu-chat-send-bg);

@@ -135,7 +135,7 @@
           :preview-only="previewOnly" :text-only="textOnly" :queue-draft-loading="queueDraftLoading"
           :references="props.references" @update:references="emit('update:references', $event)"
           :pending-att="pendingAtt" :on-open-file="onOpenFile" :att-uploading="attUploading" :standalone-references="dropFilesAsReferences"
-          :recording="recording" :record-secs="recordSecs" :voice-input-available="voiceInputAvailable"
+          :recording="recording" :record-secs="recordSecs" :record-levels="recordLevels" :voice-input-available="voiceInputAvailable"
           :expanded="expanded" :streaming="streaming" :can-stop-run="canStopRun" :vw="vw"
           :automatic-mode-enabled="automaticModeEnabled"
           :automatic-mode-available="automaticModeAvailable"
@@ -238,6 +238,7 @@ const props = defineProps<{
   recording: boolean
   voiceInputAvailable: boolean
   recordSecs: number
+  recordLevels?: number[]
   vw: number
   // 回调
   onRemoveAtt: (a: ChatFile) => void

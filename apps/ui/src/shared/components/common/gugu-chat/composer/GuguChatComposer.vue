@@ -61,16 +61,29 @@
     <div v-if="!recording" class="chat-input-editor" @click="onEditorClick">
       <EditorContent v-if="chatEditor" :editor="chatEditor" />
     </div>
-    <div v-else class="rec-bar">
-      <span class="rec-status" role="status">
+    <div v-else class="rec-bar" role="status" :aria-label="t('chat.recording')">
+      <span class="rec-indicator">
         <span class="rec-dot" aria-hidden="true"></span>
-        {{ t('chat.recording') }}
+        <span class="rec-sr-only">{{ t('chat.recording') }}</span>
+        <span class="rec-time">{{ String(Math.floor(recordSecs / 60)).padStart(2, '0') }}:{{ String(recordSecs % 60).padStart(2, '0') }}</span>
       </span>
-      <span class="rec-time">{{ String(Math.floor(recordSecs / 60)).padStart(2, '0') }}:{{ String(recordSecs % 60).padStart(2, '0') }}</span>
-      <button type="button" class="rec-cancel" @click="onCancelRecord">{{ t('chat.cancel') }}</button>
-      <button type="button" class="send-btn" :title="t('chat.sendRecording')" :aria-label="t('chat.sendRecording')" @click="onStopRecord">
-        <Icon name="status.success" :size="14" />
-      </button>
+      <div class="rec-wave" aria-hidden="true">
+        <span
+          v-for="(level, index) in recordWaveBars"
+          :key="index"
+          class="rec-wave-bar"
+          :class="{ 'is-active': level > 0.04 }"
+          :style="{ height: `${Math.max(3, Math.round(level * 22))}px` }"
+        ></span>
+      </div>
+      <div class="rec-actions">
+        <button type="button" class="rec-cancel" :title="t('chat.cancel')" :aria-label="t('chat.cancel')" @click="onCancelRecord">
+          <Icon name="action.close" :size="14" />
+        </button>
+        <button type="button" class="send-btn" :title="t('chat.sendRecording')" :aria-label="t('chat.sendRecording')" @click="onStopRecord">
+          <Icon name="status.success" :size="14" />
+        </button>
+      </div>
     </div>
     <div v-if="!recording" class="chat-composer-tools">
       <div v-if="!textOnly" class="chat-composer-tools__group">
@@ -177,6 +190,10 @@ import { animateSourceReturn, useRuntimeReferenceResolver } from './chatRuntimeR
  */
 import { CHAT_REF_SURFACE_ID, findClickedChatReference, type ChatFile, type ChatReference } from '../chatTypes'
 
+const recordWaveBars = computed(() =>
+  props.recordLevels?.length ? props.recordLevels : Array(28).fill(0),
+)
+
 const { t } = useI18n()
 
 const props = defineProps<{
@@ -193,6 +210,7 @@ const props = defineProps<{
   recording: boolean
   voiceInputAvailable: boolean
   recordSecs: number
+  recordLevels?: number[]
   expanded: boolean
   ownerZ: number
   streaming: boolean
@@ -969,55 +987,107 @@ defineExpose({
 .chat-command-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .chat-command-copy strong { font-size: 12px; font-weight: 650; }
 .chat-command-copy small { overflow: hidden; color: var(--content-secondary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-/* 录音条：录音时替换输入框 */
+/* 录音条：录音时替换输入框与底部工具栏 */
 .rec-bar {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: 10px;
   min-width: 0;
-  padding: var(--space-xs);
-  border: 1px solid var(--popup-surface-border);
-  border-radius: var(--popup-surface-radius);
+  min-height: 44px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-soft, var(--control-bg)) 72%, transparent);
 }
-.rec-status {
+.rec-indicator {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-xs);
-  min-width: 0;
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: 999px;
-  background: var(--status-danger-bg);
-  color: var(--status-danger);
-  font-size: var(--font-size-xs);
+  gap: 7px;
+  flex: none;
+}
+.rec-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .rec-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   flex: none;
   border-radius: 50%;
-  background: currentColor;
-  animation: rec-pulse 1.6s ease-in-out infinite;
+  background: var(--status-danger);
+  animation: rec-pulse 1.4s ease-in-out infinite;
 }
-@keyframes rec-pulse { 50% { opacity: 0.4; } }
-@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+@keyframes rec-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.88); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-dot { animation: none; }
+  .rec-wave-bar { transition: none; }
+}
 .rec-time {
-  font-size: var(--font-size-sm);
+  font-size: 12px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--content-primary);
+  min-width: 38px;
+}
+.rec-wave {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding-inline: 4px;
+  overflow: hidden;
+}
+.rec-wave-bar {
+  flex: 0 1 3px;
+  min-width: 2px;
+  min-height: 3px;
+  max-height: 22px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--content-tertiary) 55%, transparent);
+  transition: height 60ms ease-out, background-color 120ms ease;
+}
+.rec-wave-bar.is-active {
+  background: var(--action-primary);
+}
+.rec-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 .rec-cancel {
-  margin-inline-start: auto;
-  flex: none;
-  min-height: 28px;
-  padding-inline: var(--space-sm);
-  border: 0;
-  border-radius: var(--radius-sm);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: var(--content-secondary);
-  font-size: var(--font-size-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+  flex: none;
+  transition: background-color 0.15s, color 0.15s;
 }
-.rec-cancel:hover { background: var(--surface-glass-hover); color: var(--content-primary); }
+.rec-cancel:hover {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+}
+.rec-cancel:focus-visible {
+  outline: 2px solid var(--action-primary);
+  outline-offset: 1px;
+}
 .chat-input-row textarea {
   flex: 1; border: none; background: none;
   font-size: 14px; color: var(--text-primary);
