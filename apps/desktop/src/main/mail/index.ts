@@ -50,6 +50,11 @@ export function createDesktopMailService(
     mutation = write.catch(() => {})
     return write
   }
+  function resetAccountsIfUnreadable() {
+    const task = mutation.then(async () => { await readEncryptedStoreOrReset(accounts, []) })
+    mutation = task.catch(() => {})
+    return task
+  }
   async function claimAttempt(accountId: string, attemptId: string) {
     const dir = join(directory, 'mail-send-receipts')
     await mkdir(dir, { recursive: true, mode: 0o700 })
@@ -147,6 +152,7 @@ export function createDesktopMailService(
     const parsed = mailCommand.safeParse(input)
     if (!parsed.success) return cachedMail.execute('desktop', input)
     const command = parsed.data
+    if (command.action === 'connect' && !command.accountId) await resetAccountsIfUnreadable()
     const previous = (command.action === 'disconnect' || command.action === 'connect' && command.accountId)
       ? await store.get('desktop', command.accountId!) : null
     const result = await cachedMail.execute('desktop', command)

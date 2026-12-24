@@ -106,7 +106,7 @@ import { createDesktopPreferenceSync } from './auth/preference-sync.js'
 import { createDesktopSyncEvents } from './auth/sync-events.js'
 import { createDesktopTrack } from './auth/track.js'
 import { createDesktopMemorySync, createDesktopMemorySyncStore } from './auth/memory-sync.js'
-import { createLocalDesktopEncryption, createRemoteSessionStore } from './auth/store.js'
+import { createLocalDesktopEncryption, createRemoteSessionStore, isDesktopCredentialDecryptError } from './auth/store.js'
 import { createDesktopWorkspaces, sameDesktopWorkspaceAccount } from './auth/workspaces.js'
 import type { RemoteSession } from '@gugu/auth/contracts'
 
@@ -1613,7 +1613,18 @@ else {
   }
 
   void app.whenReady().then(async () => {
-      let account = await installationSessions.read()
+      let account: Awaited<ReturnType<typeof installationSessions.read>> = null
+      try {
+        account = await installationSessions.read()
+      } catch (error) {
+        if (!isDesktopCredentialDecryptError(error)) throw error
+        await installationSessions.backupAndReset()
+        if (!smoke && !devUiUrl)
+          await dialog.showMessageBox({
+            type: 'warning',
+            message: '旧版登录状态无法读取，已自动备份并重置，请在打开后重新登录（本地工作区数据不受影响）。',
+          })
+      }
       if (!smoke) startProviderList(installationDirectory)
       const workspaces = await createDesktopWorkspaces(installationDirectory, filesRoot, account !== null)
       if (workspaces.migrated && account) {

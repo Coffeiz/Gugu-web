@@ -94,6 +94,10 @@ class DesktopCredentialDecryptError extends DesktopError {
   }
 }
 
+export function isDesktopCredentialDecryptError(error: unknown): boolean {
+  return error instanceof DesktopCredentialDecryptError
+}
+
 /** 写入新凭据前的统一读取恢复策略：仅在确认密文格式或解密/解析失败时备份重置，避免权限错误误删正常数据。 */
 export async function readEncryptedStoreOrReset<T>(
   store: { read(): Promise<T | null>; backupAndReset(): Promise<void> },
@@ -264,6 +268,11 @@ export function createRemoteSessionStore(directory: string, encryption: Encrypti
     },
     async clear() {
       await store.clear()
+      await profile.clear().catch(() => {})
+      for (const listener of listeners) listener(null)
+    },
+    async backupAndReset() {
+      await store.backupAndReset()
       await profile.clear().catch(() => {})
       for (const listener of listeners) listener(null)
     },
