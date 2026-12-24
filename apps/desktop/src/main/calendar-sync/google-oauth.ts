@@ -1,20 +1,22 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { app, safeStorage, shell } from 'electron'
+import { app, shell } from 'electron'
 import { CALENDAR_BACKGROUND_SYNC_INTERVAL_MS, createCalendarSyncCoordinator, createGoogleCalendarOAuth, type GoogleCalendarGrant } from '@gugu/core/calendar'
+import type { createLocalDesktopEncryption } from '../auth/store.js'
 import { DesktopError } from '../core-host.js'
 import type { IpcHost } from '../ipc/types.js'
 import { createDesktopEventKitBridge } from './eventkit/bridge.js'
 
-export function createDesktopCalendarSync(host: IpcHost, env = process.env, publish: () => void = () => {}) {
+type LocalEncryption = Pick<ReturnType<typeof createLocalDesktopEncryption>, 'isAsyncEncryptionAvailable' | 'encryptStringAsync' | 'decryptStringAsync'>
+
+export function createDesktopCalendarSync(host: IpcHost, env = process.env, publish: () => void = () => {}, encryption: LocalEncryption) {
   const coordinator = createCalendarSyncCoordinator(publish)
   const calendarId = env.GUGU_DESKTOP_GOOGLE_CALENDAR_CLIENT_ID?.trim()
   const calendarSecret = env.GUGU_DESKTOP_GOOGLE_CALENDAR_CLIENT_SECRET?.trim()
   const hasCalendarClient = Boolean(calendarId || calendarSecret)
   const clientId = hasCalendarClient ? calendarId : env.GUGU_GMAIL_OAUTH_CLIENT_ID?.trim()
   const clientSecret = hasCalendarClient ? calendarSecret : env.GUGU_GMAIL_OAUTH_CLIENT_SECRET?.trim()
-  const secureStorage = () => safeStorage.isEncryptionAvailable() &&
-    (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
+  const secureStorage = () => encryption.isAsyncEncryptionAvailable()
   const enabled = () => Boolean(clientId && clientSecret && secureStorage())
   const rpc = <T>(action: string, fields: Record<string, unknown> = {}) => host.request<T>('calendar.sync', { action, ...fields })
   const oauth = (redirectUri: string) => createGoogleCalendarOAuth({
@@ -23,7 +25,15 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
     redirectUri,
     request: (url, init) => fetch(url, { ...init, redirect: 'error' }),
   })
-  const seal = (grant: GoogleCalendarGrant) => safeStorage.encryptString(JSON.stringify(grant)).toString('base64')
+  const sealText = async (value: string) => (await encryption.encryptStringAsync(value)).toString('base64')
+  const unsealText = async (encrypted: string) => {
+    try {
+      return (await encryption.decryptStringAsync(Buffer.from(encrypted, 'base64'))).result
+    } catch {
+      throw new DesktopError('credential_store', '本地凭据无法解密（可能因应用名称或密钥变更），请重新授权 Google 日历或重新添加 ICS 订阅')
+    }
+  }
+  const seal = (grant: GoogleCalendarGrant) => sealText(JSON.stringify(grant))
   let authorizing = false
   const refreshing = new Map<string, Promise<string>>()
   const eventKit = createDesktopEventKitBridge()
@@ -105,7 +115,7 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
       })
       const grant = await flow.exchange(code, verifier, signal)
       if (!grant.refreshToken) throw new Error('Google 日历未授予离线权限')
-      await rpc('add', { sealedGrant: seal(grant) })
+      await rpc('add', { sealedGrant: await seal(grant) })
       return {}
     } finally {
       server.close()
@@ -119,11 +129,11 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
     if (existing) return existing
     const pending = (async () => {
       const encrypted = await rpc<string>('grant', { connectionId })
-      const grant = JSON.parse(safeStorage.decryptString(Buffer.from(encrypted, 'base64'))) as GoogleCalendarGrant
+      const grant = JSON.parse(await unsealText(encrypted)) as GoogleCalendarGrant
       if (grant.expiresAtMs > Date.now() + 60_000) return grant.accessToken
       if (!grant.refreshToken) throw new Error('请重新授权 Google 日历')
       const next = await oauth('http://127.0.0.1').refresh(grant.refreshToken, AbortSignal.timeout(30_000))
-      await rpc('save-grant', { connectionId, sealedGrant: seal({ ...next, refreshToken: next.refreshToken ?? grant.refreshToken }) })
+      await rpc('save-grant', { connectionId, sealedGrant: await seal({ ...next, refreshToken: next.refreshToken ?? grant.refreshToken }) })
       return next.accessToken
     })().finally(() => refreshing.delete(connectionId))
     refreshing.set(connectionId, pending)
@@ -158,7 +168,7 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
       if (!secureStorage() || typeof label !== 'string' || !label.trim() || label.length > 120 ||
           typeof url !== 'string' || !url.trim() || url.length > 4096)
         throw new DesktopError('invalid_request', '无法保存 ICS 订阅，请检查订阅名称、地址和安全存储')
-      return rpc('subscribe', { label, url, sealedGrant: safeStorage.encryptString(url).toString('base64') })
+      return rpc('subscribe', { label, url, sealedGrant: await sealText(url) })
     }
     if (typeof connectionId !== 'string' || !/^[0-9a-f-]{36}$/u.test(connectionId) ||
         !['calendars', 'select', 'unselect', 'refresh', 'events', 'disconnect'].includes(String(action)))
@@ -190,7 +200,7 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
     if (source.provider === 'ics' && action === 'refresh') {
       if (!secureStorage()) throw new DesktopError('invalid_request', '系统安全存储不可用')
       const encrypted = await rpc<string>('grant', { connectionId })
-      const url = safeStorage.decryptString(Buffer.from(encrypted, 'base64'))
+      const url = await unsealText(encrypted)
       return rpc('refresh-feed', { connectionId, url })
     }
     if (source.provider === 'ics' && action === 'select') throw new DesktopError('invalid_request', 'ICS 订阅无需选择子日历')

@@ -1195,7 +1195,7 @@ else {
           },
         }), createDesktopCalendarSync(host, process.env, () => {
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.calendarSyncChanged)
-        })),
+        }, localEncryption)),
         ...agentSessionHandlers(host, agentModel, undefined, resolveEmbedding,
           attachIds => removeDesktopAgentAttachmentFiles(dataDirectory, attachIds), workspaceCommands),
         ...agentAttachments,
