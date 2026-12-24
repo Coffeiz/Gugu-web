@@ -57,7 +57,7 @@ export function createDesktopTrack(
   const store = createEncryptedDesktopStore<QueuedEvent[]>(directory, 'feature-usage-outbox', encryption, value => {
     if (!Array.isArray(value)) throw new Error('功能统计队列无效')
     return value
-  })
+  }, { onUnreadable: 'reset' })
   const recentEdits = new Map<string, number>()
   let pending: Promise<unknown> = Promise.resolve()
   let uploading = false

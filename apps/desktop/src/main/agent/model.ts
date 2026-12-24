@@ -12,7 +12,7 @@ import type { DesktopAgentModel, DesktopAgentModelList, DesktopAgentModelOptions
 import { chatReasoningOptions, providerCapabilityPreview, capabilitySnapshot, completeStandaloneText, listProviderModels, normalizedApiKey, ProviderError, providerErrorMessage, supportsProviderSearch, type ProviderConfig } from '@gugu/core/providers'
 import { createByokMediaCapabilityProbeRunner } from '@gugu/core/providers/media-probe'
 import { createNodeProviderTransport, desktopModelTransportOptions } from '@gugu/core/providers/node'
-import { createEncryptedDesktopStore } from '../auth/store.js'
+import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../auth/store.js'
 import { DesktopError } from '../core-host.js'
 import type { MemoryCompactionPayload } from '@gugu/sync/memory/compaction'
 import { memoryCompactionPrompt } from '@gugu/sync/memory/dispatch'
@@ -158,7 +158,7 @@ function findModel(state: ModelStore, id: string): StoredModel {
 
 export function createDesktopAgentModelStore(directory: string, encryption: Encryption) {
   const filename = 'agent-model'
-  const store = createEncryptedDesktopStore(directory, filename, encryption, parseModelStore)
+  const store = createEncryptedDesktopStore(directory, filename, encryption, parseModelStore, { onUnreadable: 'throw' })
   return {
     async read(): Promise<{ state: ModelStore; legacy: boolean }> {
       const stored = await store.read()
@@ -178,6 +178,7 @@ export function createDesktopAgentModelStore(directory: string, encryption: Encr
       }
       await store.write(state)
     },
+    backupAndReset: () => store.backupAndReset(),
   }
 }
 
@@ -193,7 +194,8 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
 
   function mutate<T>(change: (state: ModelStore) => T | Promise<T>): Promise<T> {
     const result = writes.then(async () => {
-      const { state, legacy } = await store.read()
+      const current = await readEncryptedStoreOrReset(store, { state: { items: [], defaultId: null } as ModelStore, legacy: false })
+      const { state, legacy } = current
       const response = await change(state)
       await store.write(state, legacy)
       return response

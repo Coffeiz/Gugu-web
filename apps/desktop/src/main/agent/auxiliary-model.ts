@@ -17,7 +17,7 @@ import { supportsConfiguredVoiceModel } from '@gugu/core/agent/config/voice-avai
 import { createImVoiceTranscriber, IM_VOICE_MAX_NATIVE_BYTES, type ImVoiceSelection } from '@gugu/gateway/media'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/core/providers/node'
-import { createEncryptedDesktopStore } from '../auth/store.js'
+import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../auth/store.js'
 import { DesktopError } from '../core-host.js'
 import type { DesktopCloudVoice } from './cloud/voice.js'
 import type { IpcHandlers } from '../ipc/types.js'
@@ -127,7 +127,7 @@ async function testModel(model: DesktopAuxiliaryModelDraft, resolveProxy: Resolv
 }
 
 function auxiliaryStore(directory: string, encryption: Parameters<typeof createEncryptedDesktopStore>[2]) {
-  return createEncryptedDesktopStore(directory, 'auxiliary-models', encryption, desktopAuxiliaryModelStorage.parse)
+  return createEncryptedDesktopStore(directory, 'auxiliary-models', encryption, desktopAuxiliaryModelStorage.parse, { onUnreadable: 'throw' })
 }
 
 export function createDesktopImageGenerationResolver(directory: string, encryption: Parameters<typeof createEncryptedDesktopStore>[2]) {
@@ -261,7 +261,7 @@ export function auxiliaryModelHandlers(
   let writes: Promise<unknown> = Promise.resolve()
   function mutate(change: (state: Awaited<ReturnType<typeof read>>) => DesktopAuxiliaryModelResult) {
     const pending = writes.then(async () => {
-      const state = await read()
+      const state = await readEncryptedStoreOrReset(store, { nextId: 1, items: [] } as Awaited<ReturnType<typeof read>>)
       const activeEmbedding = () => JSON.stringify(state.items.find(item => item.enabled && item.capability === 'embedding') ?? null)
       const before = activeEmbedding()
       const result = change(state)

@@ -26,7 +26,7 @@ function parseCredential(value: unknown): { token: string; baseUrl: string; revi
 
 export function createDesktopWechatPairing(directory: string, encryption: Encryption, ownerId: string,
   transport: Options['transport'] = createNodeProviderTransport(), onSaved?: () => void | Promise<void>) {
-  const credentials = createEncryptedDesktopStore(directory, 'im-wechat', encryption, parseCredential)
+  const credentials = createEncryptedDesktopStore(directory, 'im-wechat', encryption, parseCredential, { onUnreadable: 'throw' })
   const state = createDesktopPairingState()
   const pairing = createWechatPairing({
     portalBase, transport, platforms: () => ['wechat'],

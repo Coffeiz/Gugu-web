@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createFeishuPairing } from '@gugu/gateway/feishu'
-import { createEncryptedDesktopStore } from '../../../../auth/store.js'
+import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../../../../auth/store.js'
 import { DesktopError } from '../../../../core-host.js'
 import { createDesktopPairingState } from '../../pending.js'
 import type { ImGroupAttentionMode, ImGroupReplyMode } from '@gugu/core/im/group-settings'
@@ -55,13 +55,13 @@ function invalid() { return new DesktopError('invalid_request', '飞书连接缺
 
 export function createDesktopFeishuPairing(directory: string, encryption: Encryption, ownerId: string,
   transport: Transport, onChanged?: () => Promise<void>) {
-  const credentials = createEncryptedDesktopStore(directory, 'im-feishu', encryption, parseCredential)
+  const credentials = createEncryptedDesktopStore(directory, 'im-feishu', encryption, parseCredential, { onUnreadable: 'throw' })
   const state = createDesktopPairingState()
   const pairing = createFeishuPairing({
     portalBase: 'https://accounts.feishu.cn', transport, store: state.store,
     platforms: () => ['feishu'], generateId: () => randomUUID().replaceAll('-', ''),
     async saveBot(_owner, appId, appSecret, userId) {
-      const previous = await credentials.read()
+      const previous = await readEncryptedStoreOrReset(credentials, null)
       await credentials.write(parseCredential({ ...previous, appId, appSecret, userId, enabled: true, revision: randomUUID() }))
       await onChanged?.()
       return { id: 1, name: '我的飞书', app_id: appId }

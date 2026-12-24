@@ -3,7 +3,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { IM_BINDING_MAX_ATTEMPTS, IM_BINDING_TTL_SECONDS } from '@gugu/core/im/binding-code'
 import { defaultUserBotGroupSettings, updateUserBotGroupTools, userBotGroupToolFlags } from '@gugu/core/im/user-bots'
 import { createQqPairing } from '@gugu/gateway/qq'
-import { createEncryptedDesktopStore } from '../../../../auth/store.js'
+import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../../../../auth/store.js'
 import { DesktopError } from '../../../../core-host.js'
 import { createDesktopPairingState } from '../../pending.js'
 
@@ -64,14 +64,14 @@ function invalid() { return new DesktopError('invalid_request', 'QQ 连接缺少
 
 export function createDesktopQqPairing(directory: string, encryption: Encryption, ownerId: string,
   transport: Transport, notifyChanged?: () => void) {
-  const credentials = createEncryptedDesktopStore(directory, 'im-qq', encryption, parseCredential)
+  const credentials = createEncryptedDesktopStore(directory, 'im-qq', encryption, parseCredential, { onUnreadable: 'throw' })
   const state = createDesktopPairingState()
   let binding: { code: string; expires: number; failures: number; revision: string } | undefined
   const pairing = createQqPairing({
     portalBase: 'https://q.qq.com', transport, store: state.store,
     platforms: () => ['qq'], generateKey: () => randomBytes(32).toString('base64'),
     async saveBot(_owner, appId, appSecret, userOpenId) {
-      const previous = await credentials.read()
+      const previous = await readEncryptedStoreOrReset(credentials, null)
       await credentials.write(parseCredential({ appId, appSecret, enabled: true, revision: randomUUID(), userId: userOpenId ?? null,
         bindingEventId: null, groupMessageFormat: previous?.groupMessageFormat, privateMessageFormat: previous?.privateMessageFormat, privateStreamingEnabled: previous?.privateStreamingEnabled }))
       binding = undefined

@@ -47,5 +47,5 @@ export function parseDesktopTelegramBot(value: unknown): DesktopTelegramBot {
 }
 
 export function createDesktopTelegramConfig(directory: string, encryption: DesktopTelegramEncryption) {
-  return createEncryptedDesktopStore(directory, 'im-telegram', encryption, parseDesktopTelegramBot)
+  return createEncryptedDesktopStore(directory, 'im-telegram', encryption, parseDesktopTelegramBot, { onUnreadable: 'throw' })
 }

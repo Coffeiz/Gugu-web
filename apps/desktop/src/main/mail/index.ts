@@ -29,11 +29,11 @@ export function createDesktopMailService(
   resolveImageProxy?: NodeProviderTransportOptions['resolveProxy'],
   resizeImage?: MailTransportPolicy['resizeImage'],
 ) {
-  const accounts = createEncryptedDesktopStore<MailAccount[]>(directory, 'mail-accounts', encryption, value => mailStoredAccount.array().parse(value))
+  const accounts = createEncryptedDesktopStore<MailAccount[]>(directory, 'mail-accounts', encryption, value => mailStoredAccount.array().parse(value), { onUnreadable: 'throw' })
   const versionKeys = createEncryptedDesktopStore(directory, 'mail-version-key', encryption, value => {
     if (typeof value !== 'string' || !/^[a-f0-9]{64}$/u.test(value)) throw new Error('邮箱版本密钥无效')
     return value
-  })
+  }, { onUnreadable: 'throw' })
   let versionKey: Promise<string> | undefined
   function loadVersionKey() {
     return versionKey ??= (async () => {

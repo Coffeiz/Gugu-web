@@ -20,7 +20,7 @@ import { createGatewaySupervisor, createImGroupAttentionGate, parseImReceivedMes
 import { handleTelegramBinding, createTelegramAdapter, createPersistentTelegramProjection, processTelegramAttachments, telegramAttachmentReference, TelegramApiError, verifyTelegramBotIdentity } from '@gugu/gateway/telegram'
 import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/core/providers/node'
 import type { DesktopTelegramMessage, DesktopTelegramSnapshot } from '@gugu/core/desktop'
-import { createEncryptedDesktopStore } from '../../../../auth/store.js'
+import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../../../../auth/store.js'
 import { DesktopError } from '../../../../core-host.js'
 import { createDesktopTelegramConfig, parseDesktopTelegramBot, validTelegramPrivateId, type DesktopTelegramBot, type DesktopTelegramEncryption } from '../../../connect/platforms/telegram/index.js'
 
@@ -57,7 +57,7 @@ export function createDesktopTelegramGateway(directory: string, encryption: Desk
     const scope = connectionId(bot)
     let inbox = inboxes.get(scope)
     if (!inbox) {
-      inbox = createEncryptedDesktopStore(directory, `im-telegram-inbox-${scope}`, encryption, parseInbox)
+      inbox = createEncryptedDesktopStore(directory, `im-telegram-inbox-${scope}`, encryption, parseInbox, { onUnreadable: 'reset' })
       inboxes.set(scope, inbox)
     }
     return inbox
@@ -75,7 +75,7 @@ export function createDesktopTelegramGateway(directory: string, encryption: Desk
     async connect(bot, signal) {
       pollStatus = undefined
       const inbox = inboxFor(bot)
-      let current = await inbox.read() ?? emptyInbox
+      let current = await readEncryptedStoreOrReset(inbox, emptyInbox)
       const adapter = connect({ token: bot.token, transport: createNodeProviderTransport(desktopTransportOptions(false, resolveProxy)) })
       const connection = { ownerId: 'desktop', botId: botId(bot), platform: 'telegram' as const }
       const controller = new AbortController()
@@ -183,7 +183,7 @@ export function createDesktopTelegramGateway(directory: string, encryption: Desk
                   if (challenge.code !== code) { challenge.attempts++; return false }
                   const bound = { ...bot, chatId: sender, revision: randomUUID() }
                   const target = inboxFor(bound)
-                  const previous = await target.read() ?? emptyInbox
+                  const previous = await readEncryptedStoreOrReset(target, emptyInbox)
                   await target.write({ ...previous, cursor: Math.max(previous.cursor ?? 0, cursor) })
                   await store.write(bound)
                   boundRevision = bound.revision
@@ -493,7 +493,7 @@ export function createDesktopTelegramGateway(directory: string, encryption: Desk
       status: health.cleanupUnknown ? 'cleanup_failed' : !bot?.enabled ? 'disabled'
         : currentPoll === 'conflict' ? 'conflict' : currentPoll === 'retrying' || health.retrying ? 'retrying'
           : currentPoll === 'ready' && health.running ? 'connected' : 'connecting',
-      messages: bot?.chatId ? (await inboxFor(bot).read())?.messages ?? [] : [],
+      messages: bot?.chatId ? (await readEncryptedStoreOrReset(inboxFor(bot), emptyInbox)).messages : [],
       ...(bot ? {
         privateStreamingEnabled: bot.privateStreamingEnabled,
         groupChatEnabled: bot.groupChatEnabled, groupReplyMode: bot.groupReplyMode,
@@ -550,7 +550,7 @@ export function createDesktopTelegramGateway(directory: string, encryption: Desk
       } finally { await api.close() }
       if (identity.webhookUrl.trim()) throw new DesktopError('conflict', '该 Bot 已配置 Webhook；请先在 Telegram 侧移除 Webhook 后再接入')
       if (stopping) throw new DesktopError('busy', '网关正在停止')
-      const previous = await store.read()
+      const previous = await readEncryptedStoreOrReset(store, null)
       if (previous && botId(previous) === botId(next)) Object.assign(next, {
         chatId: previous.chatId, groupChatEnabled: previous.groupChatEnabled, groupDisabledEpoch: previous.groupDisabledEpoch,
         privateStreamingEnabled: previous.privateStreamingEnabled,

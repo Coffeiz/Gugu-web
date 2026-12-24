@@ -22,7 +22,7 @@ export function createDesktopMemorySyncStore(directory: string, encryption: Para
       || typeof state.cursor !== 'string' || !/^\d{1,18}$/u.test(state.cursor) || !Array.isArray(state.records))
       throw new TypeError('记忆同步状态无效')
     return state
-  })
+  }, { onUnreadable: 'reset' })
 }
 
 export function createDesktopMemorySync(core: Core, request: typeof fetch, stateStore: StateStore, options?: {

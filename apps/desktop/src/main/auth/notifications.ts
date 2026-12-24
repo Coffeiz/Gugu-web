@@ -26,7 +26,7 @@ export function createRemoteNotificationCache(directory: string, encryption: Par
     if (typeof scope !== 'string' || !Array.isArray(notices) || notices.length > 2000 || !notices.every(isNotice))
       throw new TypeError('本地通知快照无效')
     return { scope, notices }
-  })
+  }, { onUnreadable: 'reset' })
 }
 
 export function createRemoteNotificationHandlers(store: Pick<ReturnType<typeof createRemoteSessionStore>, 'read'>, request = fetch,

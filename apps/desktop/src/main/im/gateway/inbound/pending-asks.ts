@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { safeStorage } from 'electron'
 import { imPendingAskDueAt, isImPendingAskReady, type ImPendingAskResume, type ImPendingAskScope,
   pumpImPendingAsks, type ImPendingAskStore } from '@gugu/gateway'
-import { createEncryptedDesktopStore } from '../../../auth/store.js'
+import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../../../auth/store.js'
 
 type Entry = ImPendingAskResume & { startedAt: number; latestActivityMs: number; leaseUntil: number }
 type Cancellation = { scope: ImPendingAskScope; eventMs: number; expiresAt: number }
@@ -38,14 +38,16 @@ function parseState(value: unknown): State {
 export function createDesktopImPendingAskStore(directory: string,
   encryption: Pick<typeof safeStorage, 'isAsyncEncryptionAvailable' | 'decryptStringAsync' | 'encryptStringAsync'>,
   now = Date.now): ImPendingAskStore {
-  const store = createEncryptedDesktopStore<State>(directory, 'im-pending-asks', encryption, parseState)
+  const store = createEncryptedDesktopStore<State>(directory, 'im-pending-asks', encryption, parseState, { onUnreadable: 'reset' })
   let pending: Promise<unknown> = Promise.resolve()
   function serialize<T>(task: () => Promise<T>): Promise<T> {
     const result = pending.then(task)
     pending = result.catch(() => {})
     return result
   }
-  async function read(): Promise<State> { return await store.read() ?? { entries: [], cancellations: [] } }
+  async function read(): Promise<State> {
+    return readEncryptedStoreOrReset(store, { entries: [], cancellations: [] })
+  }
   async function update<R>(task: (state: State) => R | Promise<R>): Promise<R> {
     const state = await read()
     state.cancellations = state.cancellations.filter(item => item.expiresAt > now())

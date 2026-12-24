@@ -1,27 +1,37 @@
 import { createHash } from 'node:crypto'
 import { createGatewaySupervisor, readImReceivedMessage, IM_MEDIA_BATCH_BYTES, IM_MEDIA_MAX_FILES, IM_MEDIA_MAX_FILE_BYTES } from '@gugu/gateway'
 import { connectWechatPolling, createILinkClient, createWechatTypingIndicator, createWechatTypingTicketCache, createWechatMedia, processWechatImages, createWechatSender, WECHAT_MISSING_VOICE_NOTICE } from '@gugu/gateway/wechat'
-import { createEncryptedDesktopStore } from '../../../../auth/store.js'
+import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../../../../auth/store.js'
 import type { createDesktopWechatPairing } from '../../../connect/platforms/wechat/index.js'
 import type { DesktopImFile, createDesktopImInbox } from '../../inbound/inbox.js'
 import type { IpcHost } from '../../../../ipc/types.js'
 import { tryDesktopImRunControl, type createDesktopImDispatch } from '../../delivery/dispatch.js'
 
 export function createDesktopWechatCursor(directory: string, encryption: Parameters<typeof createEncryptedDesktopStore>[2]) {
-  return (connectionId: string) => createEncryptedDesktopStore(directory, `im-wechat-cursor-${connectionId}`, encryption, value => {
-    if (typeof value !== 'string' || !value) throw new Error('微信轮询游标无效')
-    return value
-  })
+  return (connectionId: string) => {
+    const store = createEncryptedDesktopStore(directory, `im-wechat-cursor-${connectionId}`, encryption, value => {
+      if (typeof value !== 'string' || !value) throw new Error('微信轮询游标无效')
+      return value
+    }, { onUnreadable: 'reset' })
+    return {
+      ...store,
+      read: () => readEncryptedStoreOrReset(store, null),
+    }
+  }
 }
 
 /** 主动提醒复用当前绑定收到的微信会话凭据，仅存于本机加密存储。 */
 export function createDesktopWechatReach(directory: string, encryption: Parameters<typeof createEncryptedDesktopStore>[2]) {
-  return createEncryptedDesktopStore(directory, 'im-wechat-scheduled-reach', encryption, value => {
+  const store = createEncryptedDesktopStore(directory, 'im-wechat-scheduled-reach', encryption, value => {
     if (!value || typeof value !== 'object' || !('revision' in value) || typeof value.revision !== 'string'
       || !('contextToken' in value) || typeof value.contextToken !== 'string' || !value.contextToken)
       throw new Error('微信主动投递信息无效')
     return { revision: value.revision, contextToken: value.contextToken }
-  })
+  }, { onUnreadable: 'reset' })
+  return {
+    ...store,
+    read: () => readEncryptedStoreOrReset(store, null),
+  }
 }
 
 export function createDesktopWechatGateway(pairing: Pick<ReturnType<typeof createDesktopWechatPairing>, 'read'>,

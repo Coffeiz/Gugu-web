@@ -4,7 +4,7 @@
       <div v-if="needsReconfigure" class="pm-msg err">{{ t('profileByokUi.reconfigure') }}</div>
       <div v-if="loading && !hasLoaded" class="pm-field-hint">{{ t('profileByokUi.loading') }}</div>
       <div v-if="error" class="pm-msg err" role="alert">{{ error }}</div>
-      <template v-if="hasLoaded || (!loading && !error)">
+      <template v-if="hasLoaded || !loading">
         <div v-for="group in visibleGroups" :key="group.value" class="byok-group">
           <div class="byok-group-heading">
             <h3 class="byok-group-title">{{ t(group.labelKey) }}</h3>
@@ -639,7 +639,10 @@ async function load() {
     items.value = result.items as Item[]
     needsReconfigure.value = result.status === 'needs_reconfigure'
     hasLoaded.value = true
-  } catch (e) { error.value = e instanceof Error ? e.message : 'BYOK 加载失败' }
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : 'BYOK 加载失败'
+    if (props.deviceApi && !hasLoaded.value) personalEnabled.value = true
+  }
   finally { loading.value = false }
 }
 function stopRebuildPolling() { if (rebuildTimer) { clearInterval(rebuildTimer); rebuildTimer = null } }

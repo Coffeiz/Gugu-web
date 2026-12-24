@@ -76,7 +76,6 @@ import {
   dialog,
   protocol,
   net,
-  safeStorage,
   screen,
   session,
   shell,
@@ -107,7 +106,7 @@ import { createDesktopPreferenceSync } from './auth/preference-sync.js'
 import { createDesktopSyncEvents } from './auth/sync-events.js'
 import { createDesktopTrack } from './auth/track.js'
 import { createDesktopMemorySync, createDesktopMemorySyncStore } from './auth/memory-sync.js'
-import { createRemoteSessionStore } from './auth/store.js'
+import { createLocalDesktopEncryption, createRemoteSessionStore } from './auth/store.js'
 import { createDesktopWorkspaces, sameDesktopWorkspaceAccount } from './auth/workspaces.js'
 import type { RemoteSession } from '@gugu/auth/contracts'
 
@@ -191,7 +190,7 @@ else {
   let disposeWorkspace: (keep?: BrowserWindow) => Promise<void> = async () => {}
   const installationDirectory = app.getPath('userData')
   const filesRoot = join(smoke ? installationDirectory : app.getPath('documents'), 'Gugu-data')
-  const installationSessions = createRemoteSessionStore(installationDirectory, safeStorage)
+  const installationSessions = createRemoteSessionStore(installationDirectory, createLocalDesktopEncryption(installationDirectory))
   const reportStopError = (error: unknown) => report('host.stop_failed', { error })
   function closeApplication() {
     if (applicationClosing || transitioning) return
@@ -407,7 +406,8 @@ else {
       const projectSyncSchedule = createProjectSyncSchedule(() => !suspended && !closing)
       wakeProjectSync = projectSyncSchedule.wake
       scope.add(projectSyncSchedule.stop)
-      const memorySync = createDesktopMemorySync(host, remoteFetch, createDesktopMemorySyncStore(dataDirectory, safeStorage), {
+      const localEncryption = createLocalDesktopEncryption(dataDirectory)
+      const memorySync = createDesktopMemorySync(host, remoteFetch, createDesktopMemorySyncStore(dataDirectory, localEncryption), {
         deviceId: getDeviceId, compact: (payload, signal) => agentModel.compactMemory(payload, signal),
       })
       const stopMemoryChanges = host.onAgentMemoryChanged(() => memorySync.wake())
@@ -456,7 +456,7 @@ else {
         syncEvents.start(session)
       }).catch(() => {})
       scope.add(() => { stopSyncSession(); stopMemoryChanges() })
-      desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, workspaces.usageStatisticsEnabled(networkPreferences.shareUsageStatistics))
+      desktopTrack = createDesktopTrack(dataDirectory, localEncryption, remoteSessionStore, remoteFetch, workspaces.usageStatisticsEnabled(networkPreferences.shareUsageStatistics))
       scope.add(desktopTrack.stop)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
         readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
@@ -464,15 +464,15 @@ else {
       const cloudVoice = createDesktopCloudVoice(remoteSessionStore, remoteFetch)
       const cloudModels = createDesktopCloudModels(remoteSessionStore, remoteFetch)
       const webByokModels = createDesktopWebByokModels(remoteSessionStore, remoteFetch)
-      const agentModel = createDesktopAgentModelService(createDesktopAgentModelStore(dataDirectory, safeStorage), resolveModelProxy, cloudModels, webByokModels)
+      const agentModel = createDesktopAgentModelService(createDesktopAgentModelStore(dataDirectory, localEncryption), resolveModelProxy, cloudModels, webByokModels)
       const resolveRunModel = (params: Record<string, unknown>) => {
         if (Object.keys(params).length !== 0 && (Object.keys(params).length !== 1 || typeof params.modelId !== 'string'))
           return invalidHostRequest()
         return agentModel.resolveRunModelSelection(typeof params.modelId === 'string' ? params.modelId : undefined)
       }
-      const admitIm = createDesktopImInbox(host, safeStorage, dataDirectory, agentModel)
-      const pendingImAsks = createDesktopImPendingAskStore(dataDirectory, safeStorage)
-      const imAttachments = createDesktopImAttachmentSender(dataDirectory, safeStorage, error =>
+      const admitIm = createDesktopImInbox(host, localEncryption, dataDirectory, agentModel)
+      const pendingImAsks = createDesktopImPendingAskStore(dataDirectory, localEncryption)
+      const imAttachments = createDesktopImAttachmentSender(dataDirectory, localEncryption, error =>
         report('gateway.qq_upload_failed', { uploadStage: error.stage, httpStatus: error.statusCode, upstreamCode: error.errorCode }),
         (httpStatus, upstreamCode) => report('gateway.qq_file_message_failed', { httpStatus, upstreamCode }))
       const workspaceCommands = {
@@ -482,7 +482,7 @@ else {
           await host.request('agent.sessions.clearWorkspaceBindings', { directoryId })
         },
       }
-      const dispatchIm = createDesktopImDispatch(host, safeStorage, agentModel, () => host.request<DesktopAppearancePreferences>('preferences.desktop.get'), (code, error, rpcMethod) => report('gateway.degraded', { code, error, rpcMethod }), imAttachments.register, workspaceCommands)
+      const dispatchIm = createDesktopImDispatch(host, localEncryption, agentModel, () => host.request<DesktopAppearancePreferences>('preferences.desktop.get'), (code, error, rpcMethod) => report('gateway.degraded', { code, error, rpcMethod }), imAttachments.register, workspaceCommands)
       const callbackIm = createDesktopImCallback(host, agentModel)
       let imTranscriber: Promise<ReturnType<typeof createDesktopImVoiceTranscriber>> | undefined
       const transcribeImVoice = async (input: { bytes: Uint8Array; mime: string; ext: string }, signal: AbortSignal,
@@ -491,7 +491,7 @@ else {
           const resolveMedia = createRequire(devNode ? join(app.getAppPath(), 'package.json') : resolve(runtime.entry, '../../../../package.json'))
           const url = pathToFileURL(resolveMedia.resolve('@gugu/gateway/media/audio')).href
           const { createImAudioProcessor } = await import(url) as typeof import('@gugu/gateway/media/audio')
-          return createDesktopImVoiceTranscriber(dataDirectory, safeStorage, createImAudioProcessor({ ...desktopMediaTools(mediaToolsDirectory), nodePath: runtime.node }),
+          return createDesktopImVoiceTranscriber(dataDirectory, localEncryption, createImAudioProcessor({ ...desktopMediaTools(mediaToolsDirectory), nodePath: runtime.node }),
             resolveModelProxy, code => report('gateway.degraded', { code }), cloudVoice)
         })().catch(error => { imTranscriber = undefined; throw error })
         return (await imTranscriber).transcribe(input, signal, authorize)
@@ -500,25 +500,25 @@ else {
       const groupDisabledNotice = createDesktopGroupDisabledNotice(dataDirectory)
       const consumeGroupText: import('./im/gateway/interactions/text.js').DesktopImTextConsumer =
         (...args) => consumeDesktopImText(host, agentModel, ...args)
-      const gateway = telegram = createDesktopTelegramGateway(dataDirectory, safeStorage,
+      const gateway = telegram = createDesktopTelegramGateway(dataDirectory, localEncryption,
         undefined, resolveModelProxy, admitIm, dispatchIm, callbackIm, imVoice, host, pendingImAsks, groupDisabledNotice, consumeGroupText)
       const newImTransport = () => egress.createTransport()
       // 扫码任务只在本进程有效，使用本次启动的本地身份隔离。
-      const wechatPairing = createDesktopWechatPairing(dataDirectory, safeStorage, randomUUID(), newImTransport(), async () => { wechat?.refresh(); await wechat?.settled() })
-      const wechatReach = createDesktopWechatReach(dataDirectory, safeStorage)
+      const wechatPairing = createDesktopWechatPairing(dataDirectory, localEncryption, randomUUID(), newImTransport(), async () => { wechat?.refresh(); await wechat?.settled() })
+      const wechatReach = createDesktopWechatReach(dataDirectory, localEncryption)
       const wechatGateway = wechat = createDesktopWechatGateway(wechatPairing, admitIm, dispatchIm,
-        newImTransport, createDesktopWechatCursor(dataDirectory, safeStorage), (code, error) => report('gateway.degraded', { code, error }), wechatReach, host)
-      const feishuPairing = createDesktopFeishuPairing(dataDirectory, safeStorage, randomUUID(), newImTransport(), async () => {
+        newImTransport, createDesktopWechatCursor(dataDirectory, localEncryption), (code, error) => report('gateway.degraded', { code, error }), wechatReach, host)
+      const feishuPairing = createDesktopFeishuPairing(dataDirectory, localEncryption, randomUUID(), newImTransport(), async () => {
         feishu?.refresh()
         await feishu?.settled()
       })
       const feishuGateway = feishu = createDesktopFeishuGateway(feishuPairing, admitIm, dispatchIm, newImTransport,
-        undefined, callbackIm, imVoice, { host, encryption: safeStorage }, pendingImAsks,
+        undefined, callbackIm, imVoice, { host, encryption: localEncryption }, pendingImAsks,
         code => report('gateway.degraded', { code }), groupDisabledNotice, consumeGroupText, resolveModelProxy)
-      const qqPairing = createDesktopQqPairing(dataDirectory, safeStorage, randomUUID(), newImTransport(), () => qq?.refresh())
+      const qqPairing = createDesktopQqPairing(dataDirectory, localEncryption, randomUUID(), newImTransport(), () => qq?.refresh())
       const qqGateway = qq = createDesktopQqGateway(qqPairing, admitIm, dispatchIm, newImTransport,
         undefined, callbackIm,
-        (code, error) => report('gateway.degraded', { code, error }), { host, encryption: safeStorage, dataDirectory, voice: imVoice, observeUpload: uploadMetrics => report('gateway.qq_upload_timing', { uploadMetrics }), references: createDesktopQqReferences(dataDirectory, safeStorage) }, groupDisabledNotice,
+        (code, error) => report('gateway.degraded', { code, error }), { host, encryption: localEncryption, dataDirectory, voice: imVoice, observeUpload: uploadMetrics => report('gateway.qq_upload_timing', { uploadMetrics }), references: createDesktopQqReferences(dataDirectory, localEncryption) }, groupDisabledNotice,
         consumeGroupText, resolveModelProxy)
       const scheduledIm = bindDesktopScheduledIm({ feishuPairing, qqPairing, wechatPairing, wechatReach, telegram: gateway, transport: newImTransport,
         async readScheduledGroup(params, signal) {
@@ -578,7 +578,7 @@ else {
         },
       }, join(dataDirectory, 'file-workspaces.json'), [dataDirectory, installationDirectory, filesRoot], readProject, workspace.uid)
       releaseSkillLocks = files.releaseAllAgentSkillLocks
-      const desktopMail = createDesktopMailService(dataDirectory, safeStorage, undefined,
+      const desktopMail = createDesktopMailService(dataDirectory, localEncryption, undefined,
         createDesktopMailAttachmentResolver(async id => {
           const file = id.startsWith('drop-') ? await droppedReferences.resolve(id) : await files.resolveWorkspaceReference(id)
           return file && file.type !== 'folder' ? file : null
@@ -593,9 +593,9 @@ else {
         })
       let previewWindows: ReturnType<typeof registerPreviewWindows> | undefined
       const agentAttachments = desktopAgentAttachmentHandlers(host, dataDirectory,
-        createDesktopRecordingTranscriber(dataDirectory, safeStorage, resolveModelProxy, cloudVoice))
-      const resolveEmbedding = createDesktopEmbeddingResolver(dataDirectory, safeStorage)
-      const resolveImageGeneration = createDesktopImageGenerationResolver(dataDirectory, safeStorage)
+        createDesktopRecordingTranscriber(dataDirectory, localEncryption, resolveModelProxy, cloudVoice))
+      const resolveEmbedding = createDesktopEmbeddingResolver(dataDirectory, localEncryption)
+      const resolveImageGeneration = createDesktopImageGenerationResolver(dataDirectory, localEncryption)
       const agentLogSinks = desktopLogSinks(dataDirectory)
       const invalidHostRequest = () => { throw new DesktopError('invalid_request', 'Agent 宿主能力无效') }
       const scheduledImRpc: DesktopHostRpcHandlers['agent.schedules.im.privateTarget'] =
@@ -891,14 +891,15 @@ else {
         },
         'agent.im.snapshot': async params => {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
-          const [telegram, wechat, feishu, qq] = await Promise.all([
+          // 单个 IM 通道凭据损坏或为旧格式时仅将该通道视为未连接，避免阻塞对话 prepare 阶段。
+          const [telegram, wechat, feishu, qq] = await Promise.allSettled([
             gateway.snapshot(), wechatPairing.status(), feishuPairing.status(), qqPairing.status(),
           ])
           return {
-            telegram: telegram.bound && telegram.status === 'connected',
-            wechat: wechat.enabled && wechatGateway.health().running > 0,
-            feishu: feishu.enabled && feishuGateway.health().running > 0,
-            qq: qq.enabled && qq.bound && qqGateway.health().running > 0,
+            telegram: telegram.status === 'fulfilled' && telegram.value.bound && telegram.value.status === 'connected',
+            wechat: wechat.status === 'fulfilled' && wechat.value.enabled && wechatGateway.health().running > 0,
+            feishu: feishu.status === 'fulfilled' && feishu.value.enabled && feishuGateway.health().running > 0,
+            qq: qq.status === 'fulfilled' && qq.value.enabled && qq.value.bound && qqGateway.health().running > 0,
           }
         },
       } satisfies DesktopHostRpcHandlers, invalidHostRequest))
@@ -1203,7 +1204,7 @@ else {
         ...pairingHandlers('feishu', feishuPairing, feishuGateway.health),
         ...pairingHandlers('qq', qqPairing, qqGateway.health),
         ...agentModelHandlers(agentModel),
-        ...auxiliaryModelHandlers(dataDirectory, safeStorage, resolveModelProxy,
+        ...auxiliaryModelHandlers(dataDirectory, localEncryption, resolveModelProxy,
           () => host.request('agent.memory.invalidateEmbedding'), cloudVoice, cloudImage, webByokModels),
         ...files.handlers,
         ...desktopMail.handlers,
@@ -1283,7 +1284,7 @@ else {
         ...scheduleHandlers(host, deliverLocalReminder, true, () => projectSyncSchedule.wake('notices')),
         [DESKTOP_CHANNELS.projectSyncRevision]: async () => projectSyncEpoch + ':' + projectSyncRevision,
         ...createRemoteFeedbackHandlers(remoteSessionStore, remoteFetch),
-        ...createRemoteNotificationHandlers(remoteSessionStore, remoteFetch, createRemoteNotificationCache(dataDirectory, safeStorage)),
+        ...createRemoteNotificationHandlers(remoteSessionStore, remoteFetch, createRemoteNotificationCache(dataDirectory, localEncryption)),
         ...createRemoteAccountHandlers(remoteSessionStore, createRemoteAuthClient(remoteFetch), createRemoteByokClient(bindRemoteSession(remoteFetch)), getDeviceId, projectSync, projectSyncSchedule.register,
           createTaskNoticeSync(host, remoteFetch, () => projectSyncSchedule.wake('notices'), localNotificationsChanged), memorySync, switchWorkspace, () => {
             if (switching || closing || transitioning || applicationClosing || localSeed.isBusy() || handlingArchive)

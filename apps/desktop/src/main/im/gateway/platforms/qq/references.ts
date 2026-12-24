@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { ImConversationScope } from '@gugu/gateway'
 import { QQ_FACE_PENDING_MS, QQ_REFERENCE_TTL_SECONDS, type QqEmojiRef } from '@gugu/gateway/qq'
-import { createEncryptedDesktopStore } from '../../../../auth/store.js'
+import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../../../../auth/store.js'
 
 type Entry = Record<string, unknown>
 type Stored = { expires: number; entry: Entry; attachmentOwner?: string; attachments?: Record<number, string> }
@@ -13,12 +13,12 @@ export function createDesktopQqReferences(directory: string, encryption: Paramet
     const state = value as State
     if (!state || !state.references || !state.queued || !state.paired) throw new Error('QQ 本地引用索引格式无效')
     return state
-  })
+  }, { onUnreadable: 'reset' })
   let pending: Promise<unknown> = Promise.resolve()
   function access<T>(signal: AbortSignal, mutate: boolean, operation: (state: State, time: number) => T) {
     const result = pending.then(async () => {
       signal.throwIfAborted()
-      const state = await store.read() ?? { references: {}, queued: {}, paired: {} }
+      const state = await readEncryptedStoreOrReset(store, { references: {}, queued: {}, paired: {} })
       const time = now()
       for (const entries of [state.references, state.queued, state.paired])
         for (const key in entries) if (entries[key]!.expires <= time) delete entries[key]

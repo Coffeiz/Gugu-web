@@ -1,7 +1,7 @@
 import type { SyncWake } from '../src/main/auth/project-sync.js'
 import { bindRemoteSession } from '@gugu/auth/client'
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ import { createRemoteAuthClient, RemoteAuthError } from '@gugu/auth/client'
 import type { RemoteSession, RemoteUser } from '@gugu/auth/contracts'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { createDesktopTrack } from '../src/main/auth/track.js'
-import { createRemoteSessionStore } from '../src/main/auth/store.js'
+import { createEncryptedDesktopStore, createRemoteSessionStore, readEncryptedStoreOrReset } from '../src/main/auth/store.js'
 import { createRemoteAccountHandlers } from '../src/main/auth/session.js'
 import { createDesktopPreferenceSync } from '../src/main/auth/preference-sync.js'
 import { getDesktopDeviceId } from '../src/main/auth/device-id.js'
@@ -700,4 +700,29 @@ it.each(['managed', 'self-hosted'] as const)('%s 普通拒绝访问仍报告偏�
     Response.json({ error: { code: 'forbidden' } }, { status: 403 }), vi.fn())
   sync.setSession({ ...session, provider, preferenceSync: true })
   await expect(sync.save({ palette: 'neutral' })).rejects.toMatchObject({ code: 'preferences_sync_failed' })
+})
+
+it('加密存储按 onUnreadable 策略区分主凭据报错与运行态自动重置', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-enc-policy-'))
+  dirs.push(dir)
+  const enc = encryption()
+  const parse = (value: unknown) => value as { token: string }
+
+  // 运行态存储：遇到旧格式或损坏文件时自动备份并返回 null，不抛错。
+  await writeFile(join(dir, 'state-cache'), Buffer.from('legacy-safe-storage-bytes'))
+  const stateStore = createEncryptedDesktopStore(dir, 'state-cache', enc, parse, { onUnreadable: 'reset' })
+  await expect(stateStore.read()).resolves.toBeNull()
+  const afterState = await readdir(dir)
+  expect(afterState.some(name => name.startsWith('state-cache.') && name.endsWith('.bak'))).toBe(true)
+  expect(afterState).not.toContain('state-cache')
+
+  // 主凭据存储：读取时显式报错；通过 readEncryptedStoreOrReset 可备份重置并重新写入。
+  await writeFile(join(dir, 'cred-main'), Buffer.from('legacy-safe-storage-bytes'))
+  const credStore = createEncryptedDesktopStore(dir, 'cred-main', enc, parse, { onUnreadable: 'throw' })
+  await expect(credStore.read()).rejects.toMatchObject({ code: 'credential_store' })
+  await expect(readEncryptedStoreOrReset(credStore, { token: '' })).resolves.toEqual({ token: '' })
+  await credStore.write({ token: 'new-token' })
+  await expect(credStore.read()).resolves.toEqual({ token: 'new-token' })
+  const afterCred = await readdir(dir)
+  expect(afterCred.some(name => name.startsWith('cred-main.') && name.endsWith('.bak'))).toBe(true)
 })
