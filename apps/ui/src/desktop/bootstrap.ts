@@ -30,7 +30,19 @@ function showBootFailure() {
   notifyDesktopWindowPainted()
 }
 
+function applyBootTheme() {
+  try {
+    const preference = localStorage.getItem('gugu-theme')
+    const theme = preference === 'dark' || preference === 'light'
+      ? preference
+      : window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+  } catch { /* 本地存储不可用时沿用系统 color-scheme。 */ }
+}
+
 // 独立窗口的启动壳已可绘制时即可开窗，数据请求和 Vue 挂载在窗口内继续。
+applyBootTheme()
 if (activeDesktopSecondaryBoot()) notifyDesktopWindowPainted()
 if (/Windows/i.test(navigator.userAgent)) document.getElementById('preview-boot')?.classList.add('fpw-native-windows')
 

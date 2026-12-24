@@ -112,3 +112,25 @@ it('预览启动壳先于 Vue 挂载通知开窗，启动失败仍保留预览�
   })
   expect(document.querySelector('#preview-boot-close')).toBe(close)
 })
+
+it('独立窗口启动壳在挂载前按已保存主题同步 color-scheme，避免暗色模式闪白', async () => {
+  const mount = Promise.withResolvers<void>()
+  mountDesktop.mockReturnValueOnce(mount.promise)
+  localStorage.setItem('gugu-theme', 'dark')
+  document.documentElement.dataset.theme = 'light'
+  document.documentElement.style.colorScheme = 'light'
+  const painted = vi.fn()
+  vi.stubGlobal('guguDesktopBootPainted', painted)
+  history.replaceState(null, '', '/desktop.html?filePreview=1#preview-boot')
+  const parsed = new DOMParser().parseFromString(desktopHtml, 'text/html')
+  document.body.append(parsed.getElementById('app')!)
+
+  try {
+    await import('@desktop/bootstrap')
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(document.documentElement.style.colorScheme).toBe('dark')
+  } finally {
+    localStorage.removeItem('gugu-theme')
+    mount.resolve()
+  }
+})

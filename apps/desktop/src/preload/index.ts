@@ -248,6 +248,14 @@ if (bootQuery.size && typeof MutationObserver !== 'undefined') {
     if (!boot?.nextElementSibling) return
     observer.disconnect()
     boot.dataset.bootActive = 'true'
+    try {
+      const preference = globalThis.localStorage?.getItem('gugu-theme')
+      const theme = preference === 'dark' || preference === 'light'
+        ? preference
+        : globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      document.documentElement.dataset.theme = theme
+      document.documentElement.style.colorScheme = theme
+    } catch { /* 本地存储不可用时沿用系统 color-scheme。 */ }
     if (/Windows/i.test(navigator.userAgent) && boot.classList.contains('fpw-native'))
       boot.classList.add('fpw-native-windows')
     // 隐藏的 BrowserWindow 可能暂停动画帧。静态框架解析完成后先请求显示，由浏览器绘制首帧。

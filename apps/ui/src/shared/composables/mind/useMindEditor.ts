@@ -500,7 +500,10 @@ function wrapHtml(escapedText: string, marks: { type: string; attrs?: any }[]): 
     else if (mk.type === 'italic') out = `<em>${out}</em>`
     else if (mk.type === 'strike') out = `<s>${out}</s>`
     else if (mk.type === 'code') out = `<code>${out}</code>`
-    else if (mk.type === 'link') out = `<a href="${esc(safeHref(mk.attrs?.href ?? ''))}" target="_blank" rel="noopener noreferrer">${out}</a>`
+    else if (mk.type === 'link') {
+      const href = esc(safeHref(mk.attrs?.href ?? ''))
+      out = `<a href="${href}" title="${href}" target="_blank" rel="noopener noreferrer">${out}</a>`
+    }
   }
   return out
 }

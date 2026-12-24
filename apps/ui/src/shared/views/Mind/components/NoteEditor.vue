@@ -568,6 +568,39 @@ const editor = useEditor({
       openMindRef(node.attrs.refType, node.attrs.refId)
       return true
     },
+    handleDOMEvents: {
+      mouseover(_view, event) {
+        const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+        if (!anchor) return false
+        const href = anchor.getAttribute('href')
+        if (href && !anchor.hasAttribute('title')) anchor.title = href
+        return false
+      },
+      click(_view, event) {
+        const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+        const href = anchor?.getAttribute('href')?.trim()
+        if (!href || !/^gugu:\/\//i.test(href)) return false
+        const objectMatch = /^gugu:\/\/open-object\/(project|event|canvas|note|scheduled-task|client)\/([1-9]\d*)$/i.exec(href)
+        if (objectMatch) {
+          event.preventDefault()
+          event.stopPropagation()
+          const type = objectMatch[1]!.toLowerCase()
+          const id = Number(objectMatch[2])
+          void openMindRef(type, id).then(opened => {
+            if (!opened) window.dispatchEvent(new CustomEvent('gugu:open-object', { detail: { type, id } }))
+          })
+          return true
+        }
+        const fileMatch = /^gugu:\/\/open-object\/file\/([^\s]+)$/i.exec(href)
+        if (fileMatch) {
+          event.preventDefault()
+          event.stopPropagation()
+          void openMindRef('file', decodeURIComponent(fileMatch[1]!), { revealUnsupportedFile: true })
+          return true
+        }
+        return false
+      },
+    },
   },
   onTransaction({ editor: ed }) { syncTableAnchor(ed) },
   onFocus({ editor: ed }) {

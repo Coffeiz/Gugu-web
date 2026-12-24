@@ -14,6 +14,7 @@ import { formatImCompactionNotice } from '@gugu/core/im/run-delivery'
 import { isAttentionSourceKind } from '@gugu/core/im/attention/directive'
 import type { DesktopAgentEventPage, DesktopAppearancePreferences } from '@gugu/core/desktop'
 import { DesktopError } from '../../../core-host.js'
+import { isDesktopCredentialDecryptError } from '../../../auth/store.js'
 import type { IpcHost } from '../../../ipc/types.js'
 import { desktopImEventKey, type DesktopImEnvelope } from '../inbound/inbox.js'
 import type { createDesktopAgentModelService } from '../../../agent/model.js'
@@ -169,7 +170,18 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
           const item = await inbox.claimInbound()
           inboxIdle = !item
           if (item) {
-            const { result } = await encryption.decryptStringAsync(Buffer.from(item.sealedEvent, 'base64'))
+            let result: string
+            try {
+              result = (await encryption.decryptStringAsync(Buffer.from(item.sealedEvent, 'base64'))).result
+            } catch (error) {
+              // 旧格式或已损坏的未启动收件无法解密，重试不会成功；仅在确认解密失败且尚未建 run 时结案避免队头阻塞。
+              if (!item.runId && isDesktopCredentialDecryptError(error) && !signal.aborted) {
+                report?.('dispatch_unavailable', error, 'im.inbox.decrypt')
+                if (!await options.authorize()) return
+                if (await inbox.settleInbound({ eventKey: item.eventKey })) continue
+              }
+              throw error
+            }
             let envelope: DesktopImEnvelope | undefined
             try {
               const candidate = JSON.parse(result) as { event: unknown; replyContext?: unknown; attachments?: unknown; sourceAttentionKind?: unknown; pendingAskResume?: unknown }

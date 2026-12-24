@@ -791,7 +791,9 @@ it('监听模式空闲时不补读，仅由对应连接的收件事件唤醒', a
     await vi.advanceTimersByTimeAsync(10_000)
     expect(request).toHaveBeenCalledTimes(1)
     onInbox?.('telegram', connectionId)
-    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(99)
+    expect(request).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
     expect(request).toHaveBeenCalledTimes(2)
   } finally {
     controller.abort()

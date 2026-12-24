@@ -85,6 +85,6 @@ html[data-theme] .fpw-btn.fpw-close-btn:hover {
   flex: 1;
   position: relative;
   overflow: hidden;
-  background: rgba(220, 222, 232, 0.5);
+  background: light-dark(rgba(220, 222, 232, 0.5), #242424);
   border-radius: 0 0 var(--card-radius, 12px) var(--card-radius, 12px);
 }

@@ -80,10 +80,14 @@ export function createLocalDesktopEncryption(directory: string): Encryption {
     },
     async decryptStringAsync(buffer: Buffer) {
       if (!buffer.subarray(0, MAGIC.length).equals(MAGIC)) {
-        throw new Error('本地凭据无法解密（格式不匹配）')
+        throw new DesktopCredentialDecryptError()
       }
       const key = await getLocalMasterKey(directory)
-      return { result: decryptLocal(key, 'envelope', buffer), shouldReEncrypt: false }
+      try {
+        return { result: decryptLocal(key, 'envelope', buffer), shouldReEncrypt: false }
+      } catch {
+        throw new DesktopCredentialDecryptError()
+      }
     },
   }
 }
