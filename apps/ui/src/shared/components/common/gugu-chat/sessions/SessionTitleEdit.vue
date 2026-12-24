@@ -21,9 +21,8 @@
     @keydown.esc.prevent="cancel"
   ></span>
   <!-- 侧边栏模式：编辑态用文件重命名样式（.rename-input-inline），按钮原地变勾选确认。
-       侧栏改名只通过铅笔按钮触发（下方 @click.stop），标题区域点击不进入编辑、也不阻止冒泡，
-       让点击标题能冒泡到父级 session item 的 onLoadSession 切换会话；仅编辑态阻止冒泡，
-       避免点击输入框意外切换会话。 -->
+       单击标题仍冒泡给父级 session item 的 onLoadSession 切换会话；双击标题或点击铅笔按钮
+       进入编辑态。仅编辑态阻止冒泡，避免点击输入框意外切换会话。 -->
   <span v-else class="exp-session-title-wrap" :class="{ 'is-editing': editing }" @click="editing && $event.stopPropagation()">
     <span v-if="editing" class="rename-sizer">
       <span class="rename-ghost">{{ draft || ' ' }}</span>
@@ -37,7 +36,7 @@
         @keydown.esc.prevent="cancel"
       />
     </span>
-    <span v-else ref="sidebarTitle" class="exp-session-title" :class="{ 'is-running-title': running, 'is-overflowing': titleOverflows }" :title="title" :aria-label="running ? title : undefined">
+    <span v-else ref="sidebarTitle" class="exp-session-title" :class="{ 'is-running-title': running, 'is-overflowing': titleOverflows }" :title="title" :aria-label="running ? title : undefined" @dblclick.stop="startEdit()">
       <span ref="sidebarTitleText" class="exp-session-title-text">
         <template v-if="running"><span v-for="(character, index) in titleCharacters" :key="index" class="session-title-character" :style="{ animationDelay: `${index * 60 % 1200}ms` }" aria-hidden="true">{{ character }}</span></template>
         <template v-else>{{ title }}</template>
@@ -195,10 +194,10 @@ function resetHeaderText() {
   border-color: var(--input-border-focus); background: var(--input-bg-focus);
 }
 .exp-session-title.is-header:focus { outline: none; }
-/* 侧边栏编辑态：字号与标题一致，占满剩余宽度（覆盖 global.css 的 .rename-sizer） */
+/* 侧边栏编辑态：字号与行高必须与 .exp-session-title 完全一致，避免进入编辑时卡片变矮。 */
 .rename-sizer {
   flex: 1; min-width: 0;
-  font-size: 12.5px; line-height: 17px;
+  font-size: 12.5px; line-height: 1.5;
 }
 /* 重命名按钮：跟删除按钮一样，无背景无阴影，hover 时轻微背景 */
 .exp-session-rename-btn {
