@@ -54,15 +54,15 @@ it('当前轮图片内联至 Provider 请求，持久投影仅保留占位文案
   const file = { ...attachment, attach_id: 'a'.repeat(32), kind: 'image' }
   const readImage = vi.fn(async () => ({ bytes: Uint8Array.of(1, 2, 3), mime: 'image/jpeg' }))
   const result = await resolveCurrentTurnImages([file], { maxInputBytes: 5, readImage })
-  expect(result.notice).toBe(formatAttachmentReferences([{ ...file, type: 'attachment_ref' }]).trimStart())
+  expect(result.notice).toBe('')
   const config = { provider: 'minimax', model: 'MiniMax-M3.1-Flash', api_format: 'anthropic', image: true }
   expect(projectAnthropicHistory([
     { role: 'user', content: '上一条消息' },
     { role: 'assistant', content: '上一条回复' },
-    { role: 'user', content: [{ type: 'text', text: `猜猜这是什么\n${result.notice}` }, ...result.blocks] },
+    { role: 'user', content: [{ type: 'text', text: '猜猜这是什么' }, ...result.blocks] },
   ], config, adapterFor(config)).at(-1)).toMatchObject({
     role: 'user', content: [
-      { type: 'text', text: expect.stringContaining(file.attach_id) },
+      { type: 'text', text: '猜猜这是什么' },
       { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AQID' } },
     ],
   })
@@ -80,8 +80,8 @@ it('无视觉端口、超出源文件预算或第七张图片时保留查看提�
   const inline = await resolveCurrentTurnImages(files, { maxInputBytes: 5, readImage })
   expect(readImage.mock.calls).toHaveLength(6)
   expect(inline.blocks).toHaveLength(6)
-  expect(inline.notice).toBe(formatAttachmentReferences(files.map(file => ({ ...file, type: 'attachment_ref' }))).trimStart())
+  expect(inline.notice).toBe(formatAttachmentReferences([files[0]!, files[7]!].map(file => ({ ...file, type: 'attachment_ref' }))).trimStart())
   const deferred = await resolveCurrentTurnImages(files)
   expect(deferred.blocks).toEqual([])
-  expect(deferred.notice).toBe(inline.notice)
+  expect(deferred.notice).toBe(formatAttachmentReferences(files.map(file => ({ ...file, type: 'attachment_ref' }))).trimStart())
 })

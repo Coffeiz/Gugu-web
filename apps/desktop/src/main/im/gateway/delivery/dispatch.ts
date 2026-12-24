@@ -118,7 +118,8 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
       pendingWake?.abort()
     }
     function scheduleWakeDispatch() {
-      if (debounceTimer) clearTimeout(debounceTimer)
+      // 定时器锚定在首条通知上，避免高频通知持续重置导致调度无限延后。
+      if (debounceTimer) return
       debounceTimer = setTimeout(() => {
         debounceTimer = undefined
         wakeDispatch()

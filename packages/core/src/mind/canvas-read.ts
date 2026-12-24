@@ -125,7 +125,7 @@ export function agentCanvasNodeFields(row: CanvasRow) {
   preview:[...strip(String(row.content_plain??''))].slice(0,240).join('')}
 }
 export function agentCanvasNodeSummary(row:CanvasRow,content=false){
- const defaults:Record<string,[number,number]>={canvas_note:[240,140],project:[240,120],file:[156,140],event:[220,96],note:[240,120]}
+ const defaults:Record<string,[number,number]>={canvas_note:[240,140],project:[240,120],file:[156,140],event:[220,96],note:[220,96]}
  const [w,h]=defaults[row.kind==='canvas_note'?'canvas_note':String(row.ref_type)]??defaults.event!
  return {...agentCanvasNodeFields(row),item_id:Number(row.item_id),
   position:{x:Number(row.x),y:Number(row.y)},size:{w:row.w,h:row.h},
