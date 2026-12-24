@@ -1,5 +1,5 @@
 import { ProviderError } from '../../providers/errors.js'
-import { readMediaFile } from './media-file.js'
+import { MediaFileSizeError, readMediaFile } from './media-file.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { imageSize } from 'image-size'
 import type { FileHandle } from 'node:fs/promises'
@@ -187,13 +187,14 @@ async function readUrl(open: (url: string, signal: AbortSignal) => Promise<Provi
     if (response.status !== 200) throw Object.assign(new Error(`HTTP ${response.status}`), { httpStatus: response.status })
     const mime = response.headers['content-type']?.split(';')[0]?.trim().toLowerCase()
     const limit = imagesOnly ? maxBytes : byteLimit(new URL(url).pathname, mime)
-    if (Number(response.headers['content-length']) > limit) throw new Error()
+    const declaredSize = Number(response.headers['content-length'])
+    if (Number.isFinite(declaredSize) && declaredSize > limit) throw new MediaFileSizeError(declaredSize, limit)
     const chunks: Uint8Array[] = []
     let size = 0
     for await (const chunk of response.body) {
       signal.throwIfAborted()
       size += chunk.byteLength
-      if (size > limit) throw new Error()
+      if (size > limit) throw new MediaFileSizeError(size, limit)
       chunks.push(chunk)
     }
     return { bytes: Buffer.concat(chunks, size), mime }
@@ -362,7 +363,10 @@ export function createViewMediaTool(options: ViewMediaPorts & {
           return success(declared, `音频转写：${transcript}`)
         }
         if (!await options.supportsImage(identity, signal)) return error('当前模型不支持图片输入')
-        if (bytes.length > maxBytes) return error('图片格式或尺寸不受支持')
+        if (bytes.length > maxBytes) {
+          const mb = (value: number) => `${(value / (1024 * 1024)).toFixed(1)} MB`
+          return error(`图片超过查看工具的 ${mb(maxBytes)} 大小上限（当前 ${mb(bytes.length)}），请压缩或缩放后再查看`)
+        }
         const { type, width, height } = imageSize(bytes)
         const mime = type && mediaTypes.get(type)
         if (!mime || !width || !height || width * height > maxPixels) return error('图片格式或尺寸不受支持')
@@ -374,6 +378,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
       } catch (failure) {
         signal.throwIfAborted()
         if (failure instanceof ProviderError && failure.code === 'input_rejected') return error('媒体地址或请求未通过网络访问校验，请使用可访问的直链、已授权文件或附件')
+        if (failure instanceof MediaFileSizeError) return error(`${failure.message}，请压缩或缩放后再查看`)
         if (failure instanceof VideoMediaError) return error(failure.message)
         try { options.report?.(failure, identity) } catch { /* 诊断不影响工具结果。 */ }
         const status = (failure as { httpStatus?: number } | null)?.httpStatus
