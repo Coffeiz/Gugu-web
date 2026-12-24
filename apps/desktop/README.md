@@ -24,7 +24,7 @@ pnpm --dir apps/desktop build -- --dir
 # 源码运行的真实界面/重启回归
 pnpm --dir apps/desktop smoke
 # 从仓库根验证 Windows 目录包
-node apps/desktop/scripts/verify/smoke.ts --app apps/desktop/release/win-unpacked/咕咕桌面验证.exe
+node apps/desktop/scripts/verify/smoke.ts --app apps/desktop/release/win-unpacked/咕咕.exe
 ```
 
 `dev` 使用工作区的增量构建产物启动 Core，界面由 Vite 热更新。仅 Core 子进程使用的代码改动时，桌面窗口保持打开；Main、Preload 或它们实际打包的共享代码改动时，Electron 自动重启。Core 重载期间，正在执行的本地请求可能中断。`scripts/package/package.ts` 调用 electron-builder 26.18.0，先装配并冒烟 Core，再装配应用；构建始终 `--publish never`。`build:fast` 面向本机迭代，默认只生成目录包，并将输入指纹与生产依赖部署缓存保存在 `.tools/package-cache/`；源码、依赖产物、Node/平台架构变化时重建对应阶段。需要完整重建时可删除该缓存目录。正式 `build` 不读写快速缓存，仍执行完整打包检查。生成资源在 `resources/core-sidecar/`，平台制品在 `release/`，均不入 Git。

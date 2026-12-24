@@ -1,5 +1,5 @@
 appId: com.gugu.desktop.preview
-productName: 咕咕桌面验证
+productName: 咕咕
 artifactName: gugu-desktop-${version}-${os}-${arch}.${ext}
 compression: normal
 asar: true

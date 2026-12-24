@@ -92,7 +92,7 @@ jobs:
           else
             application=$(find apps/desktop/release -maxdepth 2 -name '*.app' -type d -print -quit)
             test -n "$application"
-            executable="$application/Contents/MacOS/咕咕桌面验证"
+            executable="$application/Contents/MacOS/咕咕"
             node apps/desktop/scripts/verify/smoke-sidecar.ts --root "$application/Contents/Resources/core-sidecar"
           fi
           test -n "$executable"

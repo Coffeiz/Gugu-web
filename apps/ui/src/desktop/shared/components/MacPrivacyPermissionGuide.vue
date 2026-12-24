@@ -63,7 +63,7 @@ const emit = defineEmits<{
   cursor: grab;
   user-select: none;
   overflow: hidden;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--content-primary) 14%, transparent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 .mac-privacy-drag:active { cursor: grabbing; }
 .mac-privacy-drag.is-static { cursor: default; }

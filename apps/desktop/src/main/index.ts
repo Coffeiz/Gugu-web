@@ -135,7 +135,7 @@ import { developmentUpdate } from './updater/development.js'
 import { createElectronUpdateBackend } from './updater/electron.js'
 import { sandboxDiagnostics } from '../sandbox/diagnostics.js'
 
-app.setName('咕咕桌面验证')
+app.setName('咕咕')
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'gugu-desktop',
