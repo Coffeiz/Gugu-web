@@ -214,6 +214,7 @@ export const DESKTOP_CHANNELS = {
   remoteCreditBalances: 'gugu:billing:credit-balances',
   remoteAccount: 'gugu:remote-account:status',
   remoteCapabilities: 'gugu:remote-account:capabilities',
+  checkLocalNetworkPermission: 'gugu:system:check-local-network-permission',
   openLocalNetworkSettings: 'gugu:system:open-local-network-settings',
   startAppBundleDrag: 'gugu:system:start-app-bundle-drag',
   remoteRegistrationCode: 'gugu:remote-account:registration-code',

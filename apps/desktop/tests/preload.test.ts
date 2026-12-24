@@ -75,6 +75,7 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
     'canvasNoteLocation',
     'canvasRelations',
     'canvases',
+    'checkLocalNetworkPermission',
     'clearAgentAttachments',
     'clearAgentMemory',
     'clientRelated',

@@ -207,6 +207,11 @@ export const desktopRemoteAccount = {
     return call(bridge => bridge.remoteAccount(action))
   },
   capabilities: (input: Parameters<DesktopBridge['remoteCapabilities']>[0]) => call(bridge => bridge.remoteCapabilities(input)),
+  checkLocalNetworkPermission: () => call(async bridge => {
+    if (typeof bridge.checkLocalNetworkPermission !== 'function')
+      return { ok: true as const, result: 'unsupported' as const }
+    return bridge.checkLocalNetworkPermission()
+  }),
   openLocalNetworkSettings: () => call(bridge => {
     if (typeof bridge.openLocalNetworkSettings !== 'function')
       throw new DesktopBridgeError('unsupported', '请更新桌面应用后打开系统设置')

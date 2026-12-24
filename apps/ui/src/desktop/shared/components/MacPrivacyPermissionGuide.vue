@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { PhBird } from '@phosphor-icons/vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 
 defineProps<{
@@ -21,7 +20,12 @@ const emit = defineEmits<{
       :title="description"
       @dragstart.prevent="emit('dragStart')"
     >
-      <PhBird :size="24" weight="duotone" aria-hidden="true" />
+      <img
+        src="/brand/app-icon-light-128.png"
+        alt="Gugu"
+        class="mac-privacy-icon"
+        draggable="false"
+      />
     </div>
     <div class="mac-privacy-copy">
       <span>{{ description }}</span>
@@ -52,13 +56,18 @@ const emit = defineEmits<{
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  border: 1px dashed color-mix(in srgb, var(--action-primary) 55%, transparent);
-  background: var(--surface-panel);
-  color: var(--action-primary);
   cursor: grab;
   user-select: none;
+  overflow: hidden;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--content-primary) 14%, transparent);
 }
 .mac-privacy-drag:active { cursor: grabbing; }
+.mac-privacy-icon {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
 .mac-privacy-copy {
   display: flex;
   flex-direction: column;

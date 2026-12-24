@@ -37,6 +37,11 @@ const discoveryError = ref('')
 const localNetworkBlocked = ref(false)
 const discovering = ref(false)
 const isMacPlatform = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent)
+function isIncompleteServerAddress(address: string | undefined): boolean {
+  if (!address) return false
+  const trimmed = address.trim()
+  return trimmed.endsWith('://') || trimmed.endsWith(':')
+}
 function isLocalNetworkAddress(address: string | undefined): boolean {
   if (!address) return false
   try {
@@ -71,13 +76,24 @@ function resetCode() {
   verificationCode.value = ''
 }
 
+watch([selection, serverAddress], ([mode, address]) => {
+  if (!available || !isMacPlatform || mode !== 'custom' || !isLocalNetworkAddress(address)) {
+    localNetworkBlocked.value = false
+    return
+  }
+  let active = true
+  void desktopRemoteAccount.checkLocalNetworkPermission()
+    .then(status => { if (active) localNetworkBlocked.value = status === 'denied' })
+    .catch(() => { if (active) localNetworkBlocked.value = false })
+  return () => { active = false }
+}, { immediate: true })
+
 watch(serverAddress, (address, _previous, onCleanup) => {
   capabilities.value = null
   discoveryError.value = ''
-  localNetworkBlocked.value = false
   discovering.value = false
   resetCode()
-  if (!available || address === '') return
+  if (!available || address === '' || isIncompleteServerAddress(address)) return
   discovering.value = true
   let current = true
   const timer = setTimeout(async () => {
@@ -90,16 +106,11 @@ watch(serverAddress, (address, _previous, onCleanup) => {
     } catch (reason) {
       if (!current) return
       const code = reason instanceof DesktopBridgeError ? reason.code : undefined
-      const blockedByLocalNetwork = isMacPlatform && isLocalNetworkAddress(address)
-        && (code === 'unavailable' || code === 'network_error')
-      localNetworkBlocked.value = blockedByLocalNetwork
       discoveryError.value = address === undefined && code === 'unsupported'
         ? t('auth.defaultServerUnavailable')
-        : blockedByLocalNetwork
-          ? t('auth.serverLocalNetworkBlocked')
-          : code === 'unavailable' || code === 'network_error'
-            ? t('auth.serverUnreachable')
-            : t('auth.serverDiscoveryFailed')
+        : code === 'unavailable' || code === 'network_error'
+          ? t('auth.serverUnreachable')
+          : t('auth.serverDiscoveryFailed')
     } finally {
       if (current) discovering.value = false
     }
@@ -344,7 +355,6 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
             <span>{{ t('desktopSettings.loginServer') }}</span>
             <span v-if="discoveryMessage" class="account-discovery" :role="discovering ? 'status' : 'alert'" :title="discoveryMessage">
               {{ discoveryMessage }}
-              <button v-if="localNetworkBlocked && !discovering" type="button" class="account-discovery-link" @click="openLocalNetworkSettings">{{ t('auth.openLocalNetworkSettings') }}</button>
             </span>
           </span>
         </legend>
@@ -363,7 +373,7 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
         </div>
         <input v-model="server" class="form-input" type="text" inputmode="url" placeholder="https://gugu.example.com" maxlength="2048" required :disabled="busy" :aria-label="t('pageUi.serverAddress')" />
         <MacPrivacyPermissionGuide
-          v-if="localNetworkBlocked && !discovering"
+          v-if="localNetworkBlocked"
           :description="t('auth.localNetworkDragHint')"
           :action-label="t('auth.openLocalNetworkSettings')"
           @drag-start="startAppBundleDrag"

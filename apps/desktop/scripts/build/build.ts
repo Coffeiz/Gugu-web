@@ -97,6 +97,16 @@ await build({
   external: ['electron'],
   sourcemap: true,
 })
+await build({
+  entryPoints: [resolve(root, 'src/preload/mac-privacy-helper.ts')],
+  outfile: resolve(root, 'dist/preload/mac-privacy-helper.cjs'),
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'cjs',
+  external: ['electron'],
+  sourcemap: true,
+})
 if (process.argv.includes('--dev-cli')) {
   await build({
     entryPoints: [resolve(root, '../../packages/cli/src/bin.ts')],

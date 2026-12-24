@@ -4,7 +4,7 @@ import { desktopMediaTools, desktopMediaToolsDirectory } from './agent/media-too
 import { transcribeDesktopToolAudio } from './agent/media-transcription.js'
 import { nativeTheme } from 'electron'
 import { desktopPlatform } from './platform/index.js'
-import { openMacPrivacyPane, startMacAppBundleDrag } from './platform/macos/privacy-permissions.js'
+import { checkMacLocalNetworkPermission, openMacPrivacyPane, startMacAppBundleDrag } from './platform/macos/privacy-permissions.js'
 import { publishCliConnection, publishCliLanguage, registerMacCli } from './cli-install.js'
 import { desktopCliSettings, startDesktopCli, type DesktopCliCommand } from './desktop-cli.js'
 import { desktopTrashTarget } from '../../../../packages/core/src/runtime/desktop-shell-trash.js'
@@ -1111,8 +1111,9 @@ else {
           if (typeof path !== 'string') throw new DesktopError('invalid_request', '文件路径无效')
           return droppedReferences.create(path, undefined, allowFolder === true)
         },
+        [DESKTOP_CHANNELS.checkLocalNetworkPermission]: () => checkMacLocalNetworkPermission(),
         [DESKTOP_CHANNELS.openLocalNetworkSettings]: async () => {
-          await openMacPrivacyPane('localNetwork')
+          await openMacPrivacyPane('localNetwork', app)
           return null
         },
         [DESKTOP_CHANNELS.openDroppedFileReference]: async (id: unknown) => {
