@@ -890,3 +890,57 @@ it.each([false, true])('续轮余额不足向原 IM 会话发送一次提示（�
   expect(send.mock.calls[0]?.[0]).toMatchObject({ text })
   expect(order).toEqual(streaming ? ['round_end', 'final', text] : [text])
 })
+
+it('启动运行被 invalid_request 明确拒绝时结案并通知，避免队头阻塞后续消息', async () => {
+  const controller = new AbortController()
+  const connection = { platform: 'telegram', botId: 'bot', ownerId: 'desktop' } as const
+  const voiceEvent = { version: 1, kind: 'message.received', eventId: 'voice-1', platformMessageId: '101', text: '', quotedText: null, botMentioned: false,
+    scope: { ...connection, chatType: 'c2c' as const, chatId: null, platformUserId: 'user' } }
+  const textEvent = { version: 1, kind: 'message.received', eventId: 'text-2', platformMessageId: '102', text: '测试', quotedText: null, botMentioned: false,
+    scope: { ...connection, chatType: 'c2c' as const, chatId: null, platformUserId: 'user' } }
+  const attachmentId = 'b'.repeat(32)
+  const queue = [
+    { sessionId: 8, runId: null, eventKey: desktopImEventKey(voiceEvent), sealedEvent: 'AQ==', clientId: 'client-1', payload: { event: voiceEvent, attachments: [attachmentId] } },
+    { sessionId: 8, runId: null, eventKey: desktopImEventKey(textEvent), sealedEvent: 'Ag==', clientId: 'client-2', payload: { event: textEvent } },
+  ]
+  const started: unknown[] = []
+  const rejected: unknown[] = []
+  const request = vi.fn(async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'im.inbox.prepare') return queue[0] ?? null
+    if (method === 'agent.sessions.model') return null
+    if (method === 'agent.sessions.startRun') {
+      started.push({ text: params?.text, attachments: params?.attachments })
+      if (params?.clientId === 'client-1') throw new DesktopError('invalid_request', '此附件暂不能单独发送，请补充文字说明')
+      controller.abort()
+      return { ok: true }
+    }
+    if (method === 'im.inbox.reject') {
+      rejected.push(params?.eventKey)
+      queue.shift()
+      return true
+    }
+    throw new Error(`unexpected method: ${method}`)
+  })
+  const report = vi.fn()
+  const send = vi.fn(async () => 'accepted' as const)
+  const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
+    async decryptStringAsync(buffer) {
+      const item = queue.find(entry => Buffer.from(entry.sealedEvent, 'base64').equals(buffer))
+      return { result: JSON.stringify(item!.payload), shouldReEncrypt: false }
+    },
+  }, { resolveRunModelSelection: vi.fn(async () => ({ id: 'local-model', config: { model: 'test', base_url: 'http://example.invalid' } })) },
+  undefined, report)
+  await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal,
+    authorize: async () => true, send })
+  expect(rejected).toEqual([desktopImEventKey(voiceEvent)])
+  expect(started).toEqual([
+    { text: '', attachments: [attachmentId] },
+    { text: '测试', attachments: undefined },
+  ])
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    recipient: 'user',
+    originalMessageId: '101',
+    text: '此附件暂不能单独发送，请补充文字说明',
+  }), undefined)
+  expect(report).toHaveBeenCalledExactlyOnceWith('dispatch_unavailable', expect.any(DesktopError), 'agent.sessions.startRun')
+})

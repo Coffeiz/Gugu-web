@@ -350,14 +350,37 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
               const selection = await model.resolveRunModelSelection(await callRpc<string | null>('agent.sessions.model', { id: item.sessionId }) ?? undefined)
               if (!await options.authorize()) return
               if (options.group && !await options.group.authorizeMessage(event)) continue
-              await callRpc('agent.sessions.startRun', {
-                id: item.sessionId, text: startGoal ? semantic : event.text, ...(event.quotedText ? { quotedText: event.quotedText } : {}), clientId: item.clientId, model: selection.config, modelId: selection.id, interactive: !options.group && Boolean(options.sendPrompt),
-                ...(options.group ? { groupSender: { id: event.scope.platformUserId, name: event.platformUserName,
-                  botId: event.platformBotUserId, otherBotNames: event.otherBotNames,
-                  platformSentMs: event.platformSentMs, eventReceivedMs: event.eventReceivedMs } } : {}),
-                ...(envelope?.pendingAskResume ? { resumePassiveMessage: true } : {}),
-                ...(envelope?.attachments ? { attachments: envelope.attachments } : {}),
-              })
+              try {
+                await callRpc('agent.sessions.startRun', {
+                  id: item.sessionId, text: startGoal ? semantic : event.text, ...(event.quotedText ? { quotedText: event.quotedText } : {}), clientId: item.clientId, model: selection.config, modelId: selection.id, interactive: !options.group && Boolean(options.sendPrompt),
+                  ...(options.group ? { groupSender: { id: event.scope.platformUserId, name: event.platformUserName,
+                    botId: event.platformBotUserId, otherBotNames: event.otherBotNames,
+                    platformSentMs: event.platformSentMs, eventReceivedMs: event.eventReceivedMs } } : {}),
+                  ...(envelope?.pendingAskResume ? { resumePassiveMessage: true } : {}),
+                  ...(envelope?.attachments ? { attachments: envelope.attachments } : {}),
+                })
+              } catch (error) {
+                // 启动参数/准入被明确拒绝时重试不会成功，必须结案以避免队头阻塞整个收件队列。
+                if (error instanceof DesktopError && error.code === 'invalid_request' && !signal.aborted) {
+                  report?.('dispatch_unavailable', error, 'agent.sessions.startRun')
+                  if (!await options.authorize()) return
+                  if (await inbox.settleInbound({ eventKey: item.eventKey })) {
+                    if (!options.group) {
+                      const reply = createImRequestedReply(event.scope, {
+                        ownerId: connection.ownerId,
+                        deliveryId: item.clientId,
+                        text: error.message || '这条消息暂时无法处理，请补充文字说明后重试。',
+                      }, connection.platform === 'qq' ? event.eventId : event.platformMessageId)
+                      if (reply && await options.authorize()) {
+                        try { await options.send(reply, replyContext) }
+                        catch (sendError) { report?.('im_reply_send_failed', sendError) }
+                      }
+                    }
+                    continue
+                  }
+                }
+                throw error
+              }
               continue
             }
             const clientId = item.clientId

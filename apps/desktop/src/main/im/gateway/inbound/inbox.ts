@@ -86,7 +86,17 @@ export function createDesktopImInbox(host: IpcHost, encryption: Pick<typeof safe
         const attachments = media?.files.map(({ bytes, ...file }) => ({
           ...file, attachId: randomUUID().replaceAll('-', ''), size: bytes.byteLength,
         }))
-        const positionedText = media?.formatText?.(attachments?.map(file => file.attachId) ?? []) ?? event.text
+        const normalizedText = !event.text.trim() && !event.quotedText && media?.files.length
+          && media.files.every(file => !file.transcript?.trim() && !/^(?:image\/|text\/)/u.test(file.mime))
+          ? event.scope.platform === 'qq'
+            ? '[QQ 附件]'
+            : media.files.every(file => file.voice)
+              ? '[语音消息，未能转为文字]'
+              : '[附件]'
+          : event.text
+        const positionedText = normalizedText === event.text
+          ? media?.formatText?.(attachments?.map(file => file.attachId) ?? []) ?? normalizedText
+          : normalizedText
         const sealedEvent = media?.recordOnly ? null : await encryption.encryptStringAsync(JSON.stringify({
           event: { ...event, text: positionedText }, replyContext, attachments: attachments?.map(file => file.attachId),
           ...(media?.sourceAttentionKind ? { sourceAttentionKind: media.sourceAttentionKind } : {}),

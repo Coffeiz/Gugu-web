@@ -446,8 +446,7 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
             const incoming = quoteFailures.size
               ? { ...event, text: appendQqQuotedMediaNotices(event.text, quoteFailures) }
               : parsed.splitFace.faceOnly && faceImage ? { ...event, text: '' }
-              : !event.text.trim() && files.length > 0 && files.every(file => !file.transcript && !/^(?:image\/|text\/)/u.test(file.mime))
-              ? { ...event, text: '[QQ 附件]' } : event
+              : event
             try {
               await admit(connection, connectionId, incoming, undefined, { files, recordOnly, ownerPlatformUserId: recordOnly ? current.userId : undefined, authorize, formatText(ids) {
                 const images = new Map<number, string>()
