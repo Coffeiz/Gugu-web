@@ -8,7 +8,7 @@ import { createCachedMailService } from '@gugu/email/cached-service'
 import { createMailService, MailError, type MailStore, type MailTransport } from '@gugu/email/service'
 import { createMailTransport, type MailTransportPolicy } from '@gugu/email/transport'
 import { createNodeProviderTransport, desktopTransportOptions, resolvePinnedTarget, type NodeProviderTransportOptions } from '@gugu/core/providers/node'
-import { createEncryptedDesktopStore } from '../auth/store.js'
+import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../auth/store.js'
 import { DesktopError } from '../core-host.js'
 import type { IpcHandlers } from '../ipc/types.js'
 import { emailTemplateImages, sanitizeEmailHtml } from '@gugu/core/email/smtp-test'
@@ -37,7 +37,7 @@ export function createDesktopMailService(
   let versionKey: Promise<string> | undefined
   function loadVersionKey() {
     return versionKey ??= (async () => {
-      const stored = await versionKeys.read()
+      const stored = await readEncryptedStoreOrReset(versionKeys, '')
       if (stored) return stored
       const key = randomBytes(32).toString('hex')
       await versionKeys.write(key)
@@ -46,7 +46,7 @@ export function createDesktopMailService(
   }
   let mutation: Promise<unknown> = Promise.resolve()
   function update(change: (items: MailAccount[]) => MailAccount[]) {
-    const write = mutation.then(async () => accounts.write(change(await accounts.read() ?? [])))
+    const write = mutation.then(async () => accounts.write(change(await readEncryptedStoreOrReset(accounts, []))))
     mutation = write.catch(() => {})
     return write
   }

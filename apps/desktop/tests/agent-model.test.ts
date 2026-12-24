@@ -372,7 +372,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     const publicPreset = { baseUrl: preset.baseUrl, model: preset.model, provider: 'local', apiFormat: 'openai', contextTokens: 256_000, maxTokens: 51_200 }
     expect(await request({ action: 'save', preset })).toEqual(publicPreset)
     const encrypted = await readFile(join(directory, 'agent-model'))
-    expect(payloads.has(encrypted.toString('hex'))).toBe(true)
+    expect(encrypted.subarray(0, 'GUGU_ENC_V1:'.length).toString('utf8')).toBe('GUGU_ENC_V1:')
     expect(encrypted.includes(Buffer.from(preset.apiKey))).toBe(false)
     expect(await connect()({ action: 'get' })).toEqual(publicPreset)
     expect(await connect()({ action: 'test' })).toEqual(publicPreset)
@@ -997,9 +997,11 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       .rejects.toMatchObject({ code: 'invalid_request' })
     expect(await request({ action: 'get' })).toEqual(deniedModel)
 
-    // 直接写入旧版单模型密文，验证真实升级路径。
-    const legacyCiphertext = await encryption.encryptStringAsync(JSON.stringify({ ...deniedModel, apiKey: preset.apiKey }))
-    await writeFile(join(directory, 'agent-model'), legacyCiphertext)
+    // 使用当前本地加密格式写入旧版单模型结构，验证升级与并发保存路径。
+    const { createEncryptedDesktopStore } = await import('../src/main/auth/store.js')
+    await createEncryptedDesktopStore<Record<string, unknown>>(directory, 'agent-model', encryption, value => value as Record<string, unknown>, { onUnreadable: 'throw' })
+      .write({ ...deniedModel, apiKey: preset.apiKey })
+    const legacyCiphertext = await readFile(join(directory, 'agent-model'))
     const service = createDesktopAgentModelService(createDesktopAgentModelStore(directory, encryption))
     const commands = agentModelHandlers(service)[DESKTOP_CHANNELS.agentModel]!
     const original = await service.list()

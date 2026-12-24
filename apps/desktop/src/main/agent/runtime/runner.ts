@@ -1052,7 +1052,10 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         const result = await hostRequest('agent.files.globalSearch', { ...buildPlaceableFileSearchQuery(query, limit, 200) }, signal)
         const references = mapGlobalSearchResultToPlaceableReferences(result, limit)
         if (!references) throw new CoreError('storage_error', '本机文件搜索结果无效')
-        const truncated = Boolean(result && typeof result === 'object' && 'truncated' in result && result.truncated)
+        const fileGroup = result && typeof result === 'object' && 'groups' in result && Array.isArray(result.groups)
+          ? result.groups.find((entry: unknown) => entry && typeof entry === 'object' && 'type' in entry && entry.type === 'file')
+          : undefined
+        const truncated = Boolean(fileGroup && typeof fileGroup === 'object' && 'truncated' in fileGroup && fileGroup.truncated)
         return { items: references, truncated }
       }),
       search: createGlobalSearchOperations([

@@ -16,8 +16,8 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
   const hasCalendarClient = Boolean(calendarId || calendarSecret)
   const clientId = hasCalendarClient ? calendarId : env.GUGU_GMAIL_OAUTH_CLIENT_ID?.trim()
   const clientSecret = hasCalendarClient ? calendarSecret : env.GUGU_GMAIL_OAUTH_CLIENT_SECRET?.trim()
-  const secureStorage = () => encryption.isAsyncEncryptionAvailable()
-  const enabled = () => Boolean(clientId && clientSecret && secureStorage())
+  const secureStorage = async () => await encryption.isAsyncEncryptionAvailable()
+  const enabled = async () => Boolean(clientId && clientSecret && await secureStorage())
   const rpc = <T>(action: string, fields: Record<string, unknown> = {}) => host.request<T>('calendar.sync', { action, ...fields })
   const oauth = (redirectUri: string) => createGoogleCalendarOAuth({
     clientId: clientId!,
@@ -67,8 +67,8 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
     if (connections.some(item => item.provider === 'eventkit')) startWatch()
     for (const connection of connections) {
       if (provider && connection.provider !== provider) continue
-      if (connection.provider === 'google' && !enabled()) continue
-      if (connection.provider === 'ics' && !secureStorage()) continue
+      if (connection.provider === 'google' && !await enabled()) continue
+      if (connection.provider === 'ics' && !await secureStorage()) continue
       const calendars = await rpc<{ selected: Array<{ calendar_id: string }> }>('calendars', { connectionId: connection.id })
       for (const calendar of calendars.selected) {
         try { await dispatch({ action: 'refresh', connectionId: connection.id, calendarId: calendar.calendar_id }, true) }
@@ -146,7 +146,7 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
       const { source, timeZone, preview } = command
       return host.request('calendar.import-ics', { source, timeZone, preview })
     }
-    if (action === 'status') return { google: enabled(), ics: secureStorage(), eventkit: process.platform === 'darwin' }
+    if (action === 'status') return { google: await enabled(), ics: await secureStorage(), eventkit: process.platform === 'darwin' }
     if (action === 'authorize-eventkit') {
       if (!(await eventKit.authorize(AbortSignal.timeout(90_000))).authorized)
         throw new DesktopError('forbidden', '请在 macOS 系统设置中允许咕咕访问日历')
@@ -155,7 +155,7 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
       return result
     }
     if (action === 'authorize') {
-      if (!enabled()) throw new DesktopError('invalid_request', '桌面 Google 日历尚未配置')
+      if (!await enabled()) throw new DesktopError('invalid_request', '桌面 Google 日历尚未配置')
       return authorize()
     }
     if (action === 'connections') {
@@ -165,7 +165,7 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
     }
     if (action === 'subscribe') {
       const { label, url } = command
-      if (!secureStorage() || typeof label !== 'string' || !label.trim() || label.length > 120 ||
+      if (!await secureStorage() || typeof label !== 'string' || !label.trim() || label.length > 120 ||
           typeof url !== 'string' || !url.trim() || url.length > 4096)
         throw new DesktopError('invalid_request', '无法保存 ICS 订阅，请检查订阅名称、地址和安全存储')
       return rpc('subscribe', { label, url, sealedGrant: await sealText(url) })
@@ -198,7 +198,7 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
       }
     }
     if (source.provider === 'ics' && action === 'refresh') {
-      if (!secureStorage()) throw new DesktopError('invalid_request', '系统安全存储不可用')
+      if (!await secureStorage()) throw new DesktopError('invalid_request', '系统安全存储不可用')
       const encrypted = await rpc<string>('grant', { connectionId })
       const url = await unsealText(encrypted)
       return rpc('refresh-feed', { connectionId, url })
@@ -206,7 +206,7 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
     if (source.provider === 'ics' && action === 'select') throw new DesktopError('invalid_request', 'ICS 订阅无需选择子日历')
     const requiresToken = source.provider === 'google' &&
       (action === 'select' || action === 'refresh' || (action === 'calendars' && discover === true))
-    if (requiresToken && !enabled()) throw new DesktopError('invalid_request', '桌面 Google 日历尚未配置')
+    if (requiresToken && !await enabled()) throw new DesktopError('invalid_request', '桌面 Google 日历尚未配置')
     return rpc(String(action), {
       connectionId, ...(typeof calendarId === 'string' ? { calendarId } : {}),
       ...(typeof after === 'string' ? { after } : {}), discover: discover === true && source.provider === 'google',

@@ -88,7 +88,13 @@ export function createLocalDesktopEncryption(directory: string): Encryption {
   }
 }
 
-/** 写入新凭据前的统一读取恢复策略：遇到无法解密的旧文件时先备份重置，避免用户陷入重新配置死循环。 */
+class DesktopCredentialDecryptError extends DesktopError {
+  constructor() {
+    super('credential_store', '本地凭据无法解密（可能因应用名称或密钥变更），请重新配置或重新登录')
+  }
+}
+
+/** 写入新凭据前的统一读取恢复策略：仅在确认密文格式或解密/解析失败时备份重置，避免权限错误误删正常数据。 */
 export async function readEncryptedStoreOrReset<T>(
   store: { read(): Promise<T | null>; backupAndReset(): Promise<void> },
   fallback: T,
@@ -96,7 +102,7 @@ export async function readEncryptedStoreOrReset<T>(
   try {
     return (await store.read()) ?? fallback
   } catch (error) {
-    if (!(error instanceof DesktopError && error.code === 'credential_store')) throw error
+    if (!(error instanceof DesktopCredentialDecryptError)) throw error
     await store.backupAndReset()
     return fallback
   }
@@ -119,12 +125,10 @@ export function createEncryptedDesktopStore<T>(
   options: EncryptedDesktopStoreOptions,
 ) {
   const path = join(directory, filename)
-  const storageError = (reason?: 'decrypt') => new DesktopError(
-    'credential_store',
+  const storageError = (reason?: 'decrypt') =>
     reason === 'decrypt'
-      ? '本地凭据无法解密（可能因应用名称或密钥变更），请重新配置或重新登录'
-      : '无法访问本地凭据存储，请检查数据目录权限后重试',
-  )
+      ? new DesktopCredentialDecryptError()
+      : new DesktopError('credential_store', '无法访问本地凭据存储，请检查数据目录权限后重试')
 
   async function write(value: T) {
     const pending = path + '.' + randomUUID()
@@ -176,8 +180,9 @@ export function createEncryptedDesktopStore<T>(
         }
         throw storageError('decrypt')
       }
+      let key: Buffer
+      try { key = await getLocalMasterKey(directory) } catch { throw storageError() }
       try {
-        const key = await getLocalMasterKey(directory)
         return parse(JSON.parse(decryptLocal(key, filename, encrypted)))
       } catch {
         if (options.onUnreadable === 'reset') {

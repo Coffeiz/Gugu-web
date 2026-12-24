@@ -871,8 +871,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       directoryId: DesktopFileDirectory; directoryName: string; relativePath: string; location: { kind: 'host_absolute'; value: string }
     } }
     const groups = {
-      file: { type: 'file' as const, label: '文件', results: [] as Array<{ item: Item; hits: number; rank: number }> },
-      folder: { type: 'folder' as const, label: '文件夹', results: [] as Array<{ item: Item; hits: number; rank: number }> },
+      file: { type: 'file' as const, label: '文件', results: [] as Array<{ item: Item; hits: number; rank: number }>, truncated: false },
+      folder: { type: 'folder' as const, label: '文件夹', results: [] as Array<{ item: Item; hits: number; rank: number }>, truncated: false },
     }
     type Ranked = { item: Item; hits: number; rank: number }
     async function addResult(kind: 'file' | 'folder', result: Ranked) {
@@ -898,6 +898,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       results.sort(compare)
       if (results.length > perType) {
         results.pop()
+        groups[kind].truncated = true
         truncated = true
       }
     }
@@ -1056,7 +1057,10 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       partial: partial || budget.remaining === 0,
       truncated,
       groups: Object.values(groups).filter(group => group.results.length)
-        .map(({ type, label, results }) => ({ type, label, items: type === 'folder' ? folderItems : results.map(({ item }) => item) })),
+        .map(({ type, label, results, truncated: groupTruncated }) => ({
+          type, label, items: type === 'folder' ? folderItems : results.map(({ item }) => item),
+          ...(groupTruncated ? { truncated: true } : {}),
+        })),
     }
   }
 
