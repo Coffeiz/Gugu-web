@@ -39,7 +39,7 @@ const desktopHostMethods = {
   'agent.log.append': 'worker',
   'agent.media.generateCloudImage': 'worker',
   'agent.media.imageGeneration': 'worker',
-  'agent.media.transcribe': 'core',
+  'agent.media.transcribe': 'worker',
   'agent.memory.compaction.delegated': 'core',
   'agent.memory.history.changed': 'core',
   'agent.memory.resolveEmbedding': 'worker',

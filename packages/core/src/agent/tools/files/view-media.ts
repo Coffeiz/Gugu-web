@@ -363,7 +363,9 @@ export function createViewMediaTool(options: ViewMediaPorts & {
           } catch (transcribeError) {
             signal.throwIfAborted()
             try { options.report?.(transcribeError, identity) } catch { /* 诊断不影响工具结果。 */ }
-            const detail = transcribeError instanceof Error ? transcribeError.message.trim() : ''
+            // 仅透传明确安全的 CoreError 文案，避免把本地临时路径等底层异常暴露给模型上下文。
+            const isCoreError = transcribeError instanceof Error && transcribeError.name === 'CoreError'
+            const detail = isCoreError ? transcribeError.message.trim() : ''
             return error(detail
               ? `音频转写失败：${detail}`
               : '音频转写失败，请检查语音转写模型配置和音频格式')
