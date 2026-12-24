@@ -61,10 +61,10 @@
     <div v-if="!recording" class="chat-input-editor" @click="onEditorClick">
       <EditorContent v-if="chatEditor" :editor="chatEditor" />
     </div>
-    <div v-else class="rec-bar" role="status" :aria-label="t('chat.recording')">
+    <div v-else class="rec-bar">
       <span class="rec-indicator">
         <span class="rec-dot" aria-hidden="true"></span>
-        <span class="rec-sr-only">{{ t('chat.recording') }}</span>
+        <span class="rec-sr-only" role="status">{{ t('chat.recording') }}</span>
         <span class="rec-time">{{ String(Math.floor(recordSecs / 60)).padStart(2, '0') }}:{{ String(recordSecs % 60).padStart(2, '0') }}</span>
       </span>
       <div class="rec-wave" aria-hidden="true">
@@ -1025,10 +1025,6 @@ defineExpose({
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.35; transform: scale(0.88); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .rec-dot { animation: none; }
-  .rec-wave-bar { transition: none; }
-}
 .rec-time {
   font-size: 12px;
   font-weight: 500;
@@ -1058,6 +1054,10 @@ defineExpose({
 }
 .rec-wave-bar.is-active {
   background: var(--action-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-dot { animation: none; }
+  .rec-wave-bar { transition: none; }
 }
 .rec-actions {
   display: flex;
