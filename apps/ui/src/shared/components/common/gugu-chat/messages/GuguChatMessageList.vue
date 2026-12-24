@@ -167,8 +167,15 @@ function openChatFileMenu(event: MouseEvent) {
   const file = decodeFile(reference)
   const libraryHref = canResolveLibraryLink && libraryLinkPattern.test(href) ? href : undefined
   const attachment = button.dataset.chatFileReference
-  const attachmentPath = attachment && (/^\/personal\//u.test(attachment)
-    || canResolveLibraryLink && /^\/(?:project|workspace)\//u.test(attachment)) ? attachment : undefined
+  const attachmentPath = attachment && (
+    /^\/personal\//u.test(attachment)
+    || canResolveLibraryLink && (
+      /^\/(?:project|workspace)\//u.test(attachment)
+      || /^file:\/\/\/(?!\/)/i.test(attachment)
+      || /^\/(?!\/)/u.test(attachment)
+      || /^[A-Za-z]:[\\/]/u.test(attachment)
+    )
+  ) ? attachment : undefined
   event.preventDefault()
   event.stopPropagation()
   fileMenu.value = { x: event.clientX, y: event.clientY, button, file: file ?? undefined, libraryHref, attachmentPath }
