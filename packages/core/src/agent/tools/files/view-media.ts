@@ -357,7 +357,17 @@ export function createViewMediaTool(options: ViewMediaPorts & {
               format, data: `data:${declared};base64,${bytes.toString('base64')}`,
             } })
           }
-          const transcript = await options.transcribe?.(identity, { bytes, mime: declared, ext: format }, signal)
+          let transcript: string | null | undefined
+          try {
+            transcript = await options.transcribe?.(identity, { bytes, mime: declared, ext: format }, signal)
+          } catch (transcribeError) {
+            signal.throwIfAborted()
+            try { options.report?.(transcribeError, identity) } catch { /* 诊断不影响工具结果。 */ }
+            const detail = transcribeError instanceof Error ? transcribeError.message.trim() : ''
+            return error(detail
+              ? `音频转写失败：${detail}`
+              : '音频转写失败，请检查语音转写模型配置和音频格式')
+          }
           if (!await authorized()) return error('媒体查看权限已变化')
           if (!transcript?.trim()) return error('音频转写未返回文本，请检查语音转写模型配置和音频格式')
           return success(declared, `音频转写：${transcript}`)
