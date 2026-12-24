@@ -488,6 +488,8 @@ export function resolveCodeLanguage(explicit: string | null | undefined, code: s
 function safeHref(href: string): string {
   const h = href.trim()
   if (/^(https?:|mailto:)/i.test(h)) return h
+  if (/^gugu:\/\/open-object\/(?:project|event|canvas|note|scheduled-task|client)\/[1-9]\d*$/i.test(h)) return h
+  if (/^gugu:\/\/open-object\/file\/[^\s]+$/i.test(h)) return h
   if (!/^[a-z][a-z0-9+.-]*:/i.test(h)) return h   // 无 scheme（相对路径/#锚点）视为安全
   return '#'
 }
@@ -841,7 +843,9 @@ export function mindExtensions(placeholder = '写点什么…') {
       codeBlock: false,
       blockquote: false,       // 用下面 MindBlockquote 换掉——收窄 schema，禁止嵌套列表
       underline: false,
-      link: { openOnClick: true, autolink: false, defaultProtocol: 'https' },
+      // 关闭 Tiptap 默认 openOnClick，避免 gugu:// 或 # 链接触发 window.open 打开新窗口/开发页；
+      // 点击行为统一由 NoteEditor.vue 的 handleDOMEvents.click 接管。
+      link: { openOnClick: false, autolink: false, defaultProtocol: 'https' },
       heading: { levels: [1, 2, 3, 4, 5, 6] },
       listItem: false,        // 用下面 BulletListItem 的自定义渲染（手绘圆点，对齐待办缩进）
       orderedList: { itemTypeName: 'orderedListItem' },   // 数字跟圆点不能共用一个节点渲染

@@ -579,23 +579,37 @@ const editor = useEditor({
       click(_view, event) {
         const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
         const href = anchor?.getAttribute('href')?.trim()
-        if (!href || !/^gugu:\/\//i.test(href)) return false
-        const objectMatch = /^gugu:\/\/open-object\/(project|event|canvas|note|scheduled-task|client)\/([1-9]\d*)$/i.exec(href)
-        if (objectMatch) {
+        if (!href) return false
+        if (href === '#') {
           event.preventDefault()
-          event.stopPropagation()
-          const type = objectMatch[1]!.toLowerCase()
-          const id = Number(objectMatch[2])
-          void openMindRef(type, id).then(opened => {
-            if (!opened) window.dispatchEvent(new CustomEvent('gugu:open-object', { detail: { type, id } }))
-          })
           return true
         }
-        const fileMatch = /^gugu:\/\/open-object\/file\/([^\s]+)$/i.exec(href)
-        if (fileMatch) {
+        if (/^gugu:\/\//i.test(href)) {
+          const objectMatch = /^gugu:\/\/open-object\/(project|event|canvas|note|scheduled-task|client)\/([1-9]\d*)$/i.exec(href)
+          if (objectMatch) {
+            event.preventDefault()
+            event.stopPropagation()
+            const type = objectMatch[1]!.toLowerCase()
+            const id = Number(objectMatch[2])
+            void openMindRef(type, id).then(opened => {
+              if (!opened) window.dispatchEvent(new CustomEvent('gugu:open-object', { detail: { type, id } }))
+            })
+            return true
+          }
+          const fileMatch = /^gugu:\/\/open-object\/file\/([^\s]+)$/i.exec(href)
+          if (fileMatch) {
+            event.preventDefault()
+            event.stopPropagation()
+            void openMindRef('file', decodeURIComponent(fileMatch[1]!), { revealUnsupportedFile: true })
+            return true
+          }
+          event.preventDefault()
+          return true
+        }
+        if (/^(https?:|mailto:)/i.test(href)) {
           event.preventDefault()
           event.stopPropagation()
-          void openMindRef('file', decodeURIComponent(fileMatch[1]!), { revealUnsupportedFile: true })
+          window.open(href, '_blank', 'noopener,noreferrer')
           return true
         }
         return false
