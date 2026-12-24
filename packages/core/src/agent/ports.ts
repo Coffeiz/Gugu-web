@@ -29,12 +29,6 @@ export interface HistoryReaderPort {
   }>
   /** 只返回已通过 owner 授权的内容块，不能把真实路径或签名 URL 落入 Canonical。 */
   hydrateReferences?(input: HistoryIdentity, rows: readonly PersistedHistoryRow[], signal?: AbortSignal): Promise<PersistedHistoryRow[]>
-  readonly images?: HistoryImageReaderPort
-}
-
-export interface HistoryImageReaderPort {
-  readSizes(identity: HistoryIdentity, candidateIds: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, number>>
-  readPayloads(identity: HistoryIdentity, selectedIds: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, readonly Block[]>>
 }
 
 export interface ContextReferenceCodec {

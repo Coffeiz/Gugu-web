@@ -139,14 +139,11 @@ export interface PersistedHistoryRow extends HistoryIdentity {
   ownerSpeaker?: boolean
   source?: string | null
   chatType?: string | null
-  /** 只读入本Run内存的首发完整图片投影，不属于持久Canonical正文。 */
-  providerImageContent?: Block[]
 }
 
 export interface HistoryRenderOptions {
   groupChat?: boolean
   userTimezone?: string
-  allowHistoricalImages?: boolean
   formatMessageTime?: (timestamp: string | number, timezone: string) => string
 }
 
@@ -229,7 +226,6 @@ export interface PrepareContextInput extends HistoryIdentity {
   query?: string
   groupChat?: boolean
   userTimezone?: string
-  allowHistoricalImages?: boolean
   /** 来自可信Tools registry的当前模型schema，只追加request-only更新，不重写历史声明。 */
   latestToolSchemas?: readonly Block[]
   toolReminder?: string
@@ -346,7 +342,6 @@ export interface ContextSourceSelection {
   groupChat: boolean
   workspaceBinding: Record<string, Json> | null
   contextPolicy: ContextLoadPolicy
-  allowHistoricalImages?: boolean
   /** 由可信Host按platform/bot/chat/actor或MemoryScope生成，不能使用模型/消息正文中的scope声明。群请求必须显式提供。 */
   contextScopeKey?: string
 }

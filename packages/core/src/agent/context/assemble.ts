@@ -161,7 +161,7 @@ export async function prepareContext(input: PrepareContextInput, ports: Preparat
   const restored = history.map(row => ({
     row, message: restoreHistoryForRequest(row, {
       groupChat: input.groupChat, userTimezone: input.userTimezone,
-      formatMessageTime: formatHistoryTime, allowHistoricalImages: input.allowHistoricalImages
+      formatMessageTime: formatHistoryTime
     })
   })).filter((entry): entry is {
     row: PersistedHistoryRow

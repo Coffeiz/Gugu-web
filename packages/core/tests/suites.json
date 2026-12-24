@@ -1080,13 +1080,6 @@
     "layer": "L2",
     "purpose": "contract"
   },
-  "tests/integration/postgres/agent-history-images.contract.test.ts": {
-    "markers": [
-      "external_service"
-    ],
-    "layer": "L2",
-    "purpose": "postgres"
-  },
   "tests/integration/postgres/agent-byok-list.contract.test.ts": {
     "markers": [
       "external_service"
