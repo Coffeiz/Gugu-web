@@ -30,6 +30,13 @@ const MAC_PRIVACY_PANE_LABELS: Readonly<Record<MacPrivacyPane, string>> = {
   calendars: '日历',
 }
 
+/** 仅这些 macOS 隐私面板支持手动拖入 `.app` 添加；「本地网络」必须由应用主动触发系统弹窗。 */
+const DRAGGABLE_PRIVACY_PANES: ReadonlySet<MacPrivacyPane> = new Set([
+  'fullDiskAccess',
+  'screenCapture',
+  'accessibility',
+])
+
 const HELPER_IPC = {
   drag: 'gugu-mac-privacy-helper:drag',
   reveal: 'gugu-mac-privacy-helper:reveal',
@@ -47,13 +54,16 @@ export function resolveMacAppBundlePath(): string | undefined {
 }
 
 async function loadMacAppIcon(app: App, bundlePath?: string) {
+  // 优先读取 PNG 图标，避免 macOS 打包版直接把 .icns 转为 data URL 时渲染成默认网格占位图。
   const candidates = [
     join(app.getAppPath(), 'assets/icon-macos.png'),
     join(process.resourcesPath, 'app/assets/icon-macos.png'),
     join(process.resourcesPath, 'app.asar.unpacked/assets/icon-macos.png'),
+    join(app.getAppPath(), 'assets/icon.png'),
+    join(process.resourcesPath, 'app/assets/icon.png'),
     ...(bundlePath ? [
-      join(bundlePath, 'Contents/Resources/icon.icns'),
       join(bundlePath, 'Contents/Resources/app.asar/assets/icon-macos.png'),
+      join(bundlePath, 'Contents/Resources/icon.icns'),
     ] : []),
   ]
   for (const candidate of candidates) {
@@ -260,11 +270,11 @@ export async function checkMacLocalNetworkPermission(): Promise<'granted' | 'den
   })
 }
 
-/** 打开对应的 macOS 系统设置隐私面板；传入 app 时同步弹出置顶拖拽引导浮窗。 */
+/** 打开对应的 macOS 系统设置隐私面板；仅对支持拖入的面板弹出置顶拖拽引导浮窗。 */
 export async function openMacPrivacyPane(pane: MacPrivacyPane, app?: App): Promise<void> {
   if (process.platform !== 'darwin') return
   await shell.openExternal(MAC_PRIVACY_PANE_URLS[pane])
-  if (app) await showMacAppDragHelperWindow(app, pane)
+  if (app && DRAGGABLE_PRIVACY_PANES.has(pane)) await showMacAppDragHelperWindow(app, pane)
 }
 
 /** 启动当前运行 `.app` 包的原生拖拽，供用户直接拖入系统设置权限列表。 */

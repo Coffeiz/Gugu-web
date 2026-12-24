@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 
-defineProps<{
+withDefaults(defineProps<{
   description: string
   actionLabel: string
-}>()
+  draggable?: boolean
+}>(), {
+  draggable: true,
+})
 
 const emit = defineEmits<{
   dragStart: []
@@ -16,9 +19,10 @@ const emit = defineEmits<{
   <div class="mac-privacy-guide" role="status">
     <div
       class="mac-privacy-drag"
-      draggable="true"
+      :class="{ 'is-static': !draggable }"
+      :draggable="draggable"
       :title="description"
-      @dragstart.prevent="emit('dragStart')"
+      @dragstart="draggable && ($event.preventDefault(), emit('dragStart'))"
     >
       <img
         src="/brand/app-icon-light-128.png"
@@ -62,6 +66,8 @@ const emit = defineEmits<{
   box-shadow: 0 2px 8px color-mix(in srgb, var(--content-primary) 14%, transparent);
 }
 .mac-privacy-drag:active { cursor: grabbing; }
+.mac-privacy-drag.is-static { cursor: default; }
+.mac-privacy-drag.is-static:active { cursor: default; }
 .mac-privacy-icon {
   width: 100%;
   height: 100%;

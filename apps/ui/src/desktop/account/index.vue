@@ -45,9 +45,6 @@ function isIncompleteServerAddress(address: string | undefined): boolean {
 function openLocalNetworkSettings() {
   void desktopRemoteAccount.openLocalNetworkSettings().catch(reason => showAppError(errorMessage(reason)))
 }
-function startAppBundleDrag() {
-  void desktopRemoteAccount.startAppBundleDrag().catch(reason => showAppError(errorMessage(reason)))
-}
 const discoveryMessage = computed(() => discovering.value ? t('pageUi.checkingRemote') : discoveryError.value)
 const verificationRequired = computed(() => capabilities.value?.registration === 'email-code')
 const canRegister = computed(() => registrationAvailable && capabilities.value !== null && capabilities.value.registration !== 'closed')
@@ -361,9 +358,9 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
         <input v-model="server" class="form-input" type="text" inputmode="url" placeholder="https://gugu.example.com" maxlength="2048" required :disabled="busy" :aria-label="t('pageUi.serverAddress')" />
         <MacPrivacyPermissionGuide
           v-if="localNetworkBlocked"
+          :draggable="false"
           :description="t('auth.localNetworkDragHint')"
           :action-label="t('auth.openLocalNetworkSettings')"
-          @drag-start="startAppBundleDrag"
           @open-settings="openLocalNetworkSettings"
         />
       </div>
