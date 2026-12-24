@@ -47,9 +47,18 @@ export function resolveMacAppBundlePath(): string | undefined {
 }
 
 async function loadMacAppIcon(app: App, bundlePath?: string) {
-  const iconPath = join(app.getAppPath(), 'assets/icon-macos.png')
-  if (existsSync(iconPath)) {
-    const loaded = nativeImage.createFromPath(iconPath)
+  const candidates = [
+    join(app.getAppPath(), 'assets/icon-macos.png'),
+    join(process.resourcesPath, 'app/assets/icon-macos.png'),
+    join(process.resourcesPath, 'app.asar.unpacked/assets/icon-macos.png'),
+    ...(bundlePath ? [
+      join(bundlePath, 'Contents/Resources/icon.icns'),
+      join(bundlePath, 'Contents/Resources/app.asar/assets/icon-macos.png'),
+    ] : []),
+  ]
+  for (const candidate of candidates) {
+    if (!existsSync(candidate)) continue
+    const loaded = nativeImage.createFromPath(candidate)
     if (!loaded.isEmpty()) return loaded
   }
   if (bundlePath) {
@@ -173,16 +182,17 @@ export async function showMacAppDragHelperWindow(app: App, pane: MacPrivacyPane)
 
   if (helperWindow && !helperWindow.isDestroyed()) {
     helperWindow.setBounds({ x, y, width, height })
-    helperWindow.show()
-    helperWindow.focus()
+    helperWindow.showInactive()
     return
   }
 
   const win = new BrowserWindow({
     x, y, width, height,
+    type: 'panel',
     frame: false,
     transparent: true,
     alwaysOnTop: true,
+    focusable: false,
     resizable: false,
     minimizable: false,
     maximizable: false,
@@ -200,7 +210,7 @@ export async function showMacAppDragHelperWindow(app: App, pane: MacPrivacyPane)
   win.setAlwaysOnTop(true, 'floating')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   win.once('ready-to-show', () => {
-    if (!win.isDestroyed()) win.show()
+    if (!win.isDestroyed()) win.showInactive()
   })
   win.on('closed', () => {
     if (helperWindow === win) helperWindow = null

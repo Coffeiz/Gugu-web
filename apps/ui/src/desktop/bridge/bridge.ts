@@ -136,18 +136,24 @@ async function reloadPreviewWorkspace() {
 type DesktopAccountState = import('@gugu/auth/contracts').RemoteAccountState
 let cachedAccount: Extract<DesktopAccountState, { state: 'connected' }> | undefined
 let accountRevision = 0
+let statusRevision = 0
 let confirmedSyncStatus: { account: NonNullable<typeof cachedAccount>; at: number } | undefined
 
-async function trackDesktopAccount(operation: () => Promise<DesktopAccountState>, changingAccount = false) {
+async function trackDesktopAccount(operation: () => Promise<DesktopAccountState>, changingAccount = false, isStatusRead = false) {
   if (changingAccount) {
     accountRevision++
+    statusRevision++
     cachedAccount = undefined
     confirmedSyncStatus = undefined
   }
   const revision = accountRevision
+  const currentStatusRevision = statusRevision
   const result = await operation()
-  if (revision === accountRevision) {
-    if (changingAccount) accountRevision++
+  if (revision === accountRevision && (!isStatusRead || currentStatusRevision === statusRevision)) {
+    if (changingAccount) {
+      accountRevision++
+      statusRevision++
+    }
     cachedAccount = result.state === 'connected' && !result.workspaceChanged ? result : undefined
   }
   return result
@@ -183,18 +189,18 @@ export const desktopRemoteAccount = {
       && Date.now() - confirmed.at < 15_000) return confirmed.account
   },
   status: async () => {
-    const result = await withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount())))
+    const result = await withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount()), false, true))
     if (result.state === 'connected' && result.projectSync && result === cachedAccount)
       confirmedSyncStatus = { account: result, at: Date.now() }
     return result
   },
   profile: async (action: import('@gugu/auth/contracts').RemoteAccountAction) => {
     const result = await call(bridge => bridge.remoteAccount(action))
-    // 资料响应只更新同一服务器、同一账号的用户信息，保留已有同步状态；并推进修订号避免旧 status 回写缓存。
+    // 资料响应只更新同一服务器、同一账号的用户信息，保留已有同步状态；仅推进 statusRevision 避免覆盖并发的 sync 操作。
     const next = result.state === 'connected' && cachedAccount?.origin === result.origin && cachedAccount.user.id === result.user.id
       ? { ...cachedAccount, ...result }
       : result
-    accountRevision++
+    statusRevision++
     cachedAccount = next.state === 'connected' && !next.workspaceChanged ? next : undefined
     return next
   },

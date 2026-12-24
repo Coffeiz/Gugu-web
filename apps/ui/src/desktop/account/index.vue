@@ -42,19 +42,6 @@ function isIncompleteServerAddress(address: string | undefined): boolean {
   const trimmed = address.trim()
   return trimmed.endsWith('://') || trimmed.endsWith(':')
 }
-function isLocalNetworkAddress(address: string | undefined): boolean {
-  if (!address) return false
-  try {
-    const host = new URL(address).hostname.toLowerCase()
-    if (host.endsWith('.local')) return true
-    const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/u.exec(host)
-    if (!m) return false
-    const a = Number(m[1]), b = Number(m[2])
-    return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)
-  } catch {
-    return false
-  }
-}
 function openLocalNetworkSettings() {
   void desktopRemoteAccount.openLocalNetworkSettings().catch(reason => showAppError(errorMessage(reason)))
 }
@@ -76,8 +63,8 @@ function resetCode() {
   verificationCode.value = ''
 }
 
-watch([selection, serverAddress], ([mode, address]) => {
-  if (!available || !isMacPlatform || mode !== 'custom' || !isLocalNetworkAddress(address)) {
+watch(selection, (mode, _previous, onCleanup) => {
+  if (!available || !isMacPlatform || mode !== 'custom') {
     localNetworkBlocked.value = false
     return
   }
@@ -85,7 +72,7 @@ watch([selection, serverAddress], ([mode, address]) => {
   void desktopRemoteAccount.checkLocalNetworkPermission()
     .then(status => { if (active) localNetworkBlocked.value = status === 'denied' })
     .catch(() => { if (active) localNetworkBlocked.value = false })
-  return () => { active = false }
+  onCleanup(() => { active = false })
 }, { immediate: true })
 
 watch(serverAddress, (address, _previous, onCleanup) => {
