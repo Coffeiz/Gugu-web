@@ -418,7 +418,7 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
               files.push(prepared)
             }
             const processed = await processQqMedia(parsed.mediaItems, budget, downloadSignal, {
-              transport: mediaTransport, resolve, authorize, file: appendFile,
+              transport: mediaTransport, resolve, resolveProxy, authorize, file: appendFile,
               quoteFailure: code => { quoteFailures.add(code) },
               async quote(media, sourcePlatformMessageId) {
                 if (!runtime?.references || !runtime.dataDirectory) return false

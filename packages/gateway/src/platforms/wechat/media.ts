@@ -1,4 +1,5 @@
 import { createImMediaBudget } from '../../runtime/media-budget.js'
+import { gatewayRequest } from '../../runtime/latency.js'
 import type { WechatMediaRequirement } from './message.js'
 import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers'
 import { ProviderError } from '@gugu/core/providers'
@@ -79,7 +80,7 @@ export function createWechatMedia(options: {
       const activeTransport = await network()
       if (authorize && await authorize() !== true) throw new WechatMediaError(operation, 'rejected', 403)
       combined.throwIfAborted()
-      response = await activeTransport.request(input, combined)
+      response = await activeTransport.request(gatewayRequest('wechat', input), combined)
       combined.throwIfAborted()
       return await use(response, combined)
     } catch (error) {
