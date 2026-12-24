@@ -160,19 +160,26 @@ export async function resolveCurrentTurnImages(
 ): Promise<{ blocks: Block[]; notice: string }> {
   const images = attachments.filter(file => file.kind === 'image' && /^[0-9a-f]{32}$/u.test(file.attach_id))
   const blocks: Block[] = []
+  const unresolved: CurrentTurnAttachment[] = []
   for (const file of images) {
     signal.throwIfAborted()
     const size = metadataSize(file)
+    let inlined = false
     if (port && blocks.length < 6 && size > 0 && size <= port.maxInputBytes) {
       let image: Awaited<ReturnType<CurrentTurnImagePort['readImage']>> = null
       try { image = await port.readImage(file, signal) } catch { signal.throwIfAborted() }
       signal.throwIfAborted()
       if (image?.bytes.byteLength) {
         blocks.push(imageBlock(image))
+        inlined = true
       }
     }
+    if (!inlined) unresolved.push(file)
   }
-  const notice = formatAttachmentReferences(images.map(file => ({ ...file, type: 'attachment_ref' }))).trimStart()
+  // 已直推为 image block 的图片不再附带 attach_id 提示，避免模型误以为需要再调 view_media。
+  const notice = unresolved.length
+    ? formatAttachmentReferences(unresolved.map(file => ({ ...file, type: 'attachment_ref' }))).trimStart()
+    : ''
   return { blocks, notice }
 }
 

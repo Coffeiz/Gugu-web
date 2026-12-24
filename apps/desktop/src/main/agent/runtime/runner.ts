@@ -208,12 +208,12 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     }
     if (!current) throw new CoreError('storage_error', '项目目录补偿状态暂时无法确认，请检查项目目录')
     if ((current.deleted_at ?? null) !== compensation.beforeDeletedAt) {
-      pendingUndoDirectoryRollback = undefined
+      if (pendingUndoDirectoryRollback === compensation) pendingUndoDirectoryRollback = undefined
       return
     }
     try {
       await compensation.revert()
-      pendingUndoDirectoryRollback = undefined
+      if (pendingUndoDirectoryRollback === compensation) pendingUndoDirectoryRollback = undefined
     } catch {
       throw new CoreError('storage_error', '项目目录补偿未完成，请检查项目目录')
     }
@@ -1053,7 +1053,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         const references = mapGlobalSearchResultToPlaceableReferences(result, limit)
         if (!references) throw new CoreError('storage_error', '本机文件搜索结果无效')
         return references
-      }),
+      }, 200),
       search: createGlobalSearchOperations([
         ...createKyselySqliteGlobalSearchSources(db),
         createFileSkillSearchSource(knowledgeRoot),

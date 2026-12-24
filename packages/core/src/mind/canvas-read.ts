@@ -245,7 +245,8 @@ export interface AgentPlaceableSearchOptions {
 }
 /** 项目和活动从领域表读取，文件列表由宿主从授权文件树读取。 */
 export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backend,
-  searchFiles?: (owner: string, query: string, limit: number, signal: AbortSignal) => Promise<readonly { id: string; label: string }[]>) {
+  searchFiles?: (owner: string, query: string, limit: number, signal: AbortSignal) => Promise<readonly { id: string; label: string }[]>,
+  maxFilesPerTerm: number | null = null) {
   return async (raw: string, args: AgentPlaceableSearchOptions, signal: AbortSignal) => {
     signal.throwIfAborted()
     const canonical = dataContext(raw).ownerId, owner = backend === 'sqlite' ? canonical.replaceAll('-', '') : canonical
@@ -280,7 +281,7 @@ export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backen
         if (source.type === 'file') {
           if (!searchFiles) continue
           const lists = await Promise.all(terms.map(term => searchFiles(canonical, term, probe, signal)))
-          if (probe > 200 && lists.some(list => list.length >= 200)) fileCapped = true
+          if (maxFilesPerTerm !== null && probe > maxFilesPerTerm && lists.some(list => list.length >= maxFilesPerTerm)) fileCapped = true
           const files = new Map(lists.flat().map(file => [file.id, file]))
           for (const file of files.values()) {
             if (matches.length >= probe) break

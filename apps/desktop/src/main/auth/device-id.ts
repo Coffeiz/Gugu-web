@@ -3,8 +3,20 @@ import { link, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { deviceIdSchema } from '@gugu/auth/contracts'
 
+const inFlightDeviceIds = new Map<string, Promise<string>>()
+
 /** 在现有 Desktop 数据目录中保存安装级标识，供登录和同步复用。 */
-export async function getDesktopDeviceId(dataDirectory: string): Promise<string> {
+export function getDesktopDeviceId(dataDirectory: string): Promise<string> {
+  const existing = inFlightDeviceIds.get(dataDirectory)
+  if (existing) return existing
+  const task = loadOrRepairDesktopDeviceId(dataDirectory).finally(() => {
+    if (inFlightDeviceIds.get(dataDirectory) === task) inFlightDeviceIds.delete(dataDirectory)
+  })
+  inFlightDeviceIds.set(dataDirectory, task)
+  return task
+}
+
+async function loadOrRepairDesktopDeviceId(dataDirectory: string): Promise<string> {
   const path = join(dataDirectory, 'device-id')
   const read = async () => deviceIdSchema.parse((await readFile(path, 'utf8')).trim())
   let replaceInvalid = false

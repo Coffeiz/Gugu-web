@@ -30,9 +30,13 @@ if (fast && targetArch !== process.arch) throw new Error('本地快速打包只�
 const sea = options.includes('--win') || (!options.includes('--mac') && process.platform === 'win32')
 if (sea && (process.platform !== 'win32' || options.includes('--mac')))
   throw new Error('Windows SEA 制品需要在 Windows 上构建')
-if (options.some((item) => !['--dir', '--mac', '--win', '--x64', '--arm64'].includes(item)))
+if (options.some((item) => !['--dir', '--mac', '--win', '--x64', '--arm64', '--dmg-only'].includes(item)))
   throw new Error('不支持的桌面构建参数')
+const dmgOnly = options.includes('--dmg-only')
+if (dmgOnly && !options.includes('--mac'))
+  throw new Error('--dmg-only 只能与 --mac 一起使用')
 const feed = process.env.GUGU_DESKTOP_UPDATE_URL
+if (dmgOnly && feed) throw new Error('更新制品必须包含 zip，不能只构建 dmg')
 if (fast && feed) throw new Error('本地快速打包不能使用发行更新地址')
 const releaseOptions: string[] = []
 if (feed) {
@@ -136,6 +140,7 @@ await runCachedStep('desktop-main', desktopBuildKey, [
   join(desktop, 'dist/main/index.cjs'),
   join(desktop, 'dist/preload/index.cjs'),
   join(desktop, 'dist/preload/chat-fab.cjs'),
+  join(desktop, 'dist/preload/mac-privacy-helper.cjs'),
   join(desktop, '.tools/agent/runtime.mjs'),
 ], () => { run(join(desktop, 'scripts/build/build.ts')) }, !process.env.GUGU_GMAIL_OAUTH_CLIENT_ID?.trim())
 
@@ -326,7 +331,8 @@ try {
       ? [`--config.electronDist=${join(dirname(require.resolve('electron/package.json')), 'dist')}`,
         '--config.directories.output=release/fast'] : []),
     ...releaseOptions,
-    ...options,
+    ...(dmgOnly ? ['--config.mac.target=dmg'] : []),
+    ...options.filter((option) => option !== '--dmg-only'),
   ])
 } finally {
   if (!stage.startsWith(staging + sep) || lstatSync(stage).isSymbolicLink())

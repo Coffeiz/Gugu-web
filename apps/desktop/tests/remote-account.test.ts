@@ -183,14 +183,15 @@ it('桌面并发初始化返回同一个安装 ID，并用该 ID 标记远程登
   await expect(getDeviceId()).resolves.toBe(ids[0])
 })
 
-it('桌面端遇到非法 device-id 文件时自动原子替换为新 ID', async () => {
+it('桌面端遇到非法 device-id 文件时并发调用共享同一次原子替换结果', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-device-id-'))
   dirs.push(dir)
   await writeFile(join(dir, 'device-id'), 'invalid-device-id\n', 'utf8')
-  const id = await getDesktopDeviceId(dir)
-  expect(id).toMatch(/^[0-9a-f-]{36}$/)
-  expect((await readFile(join(dir, 'device-id'), 'utf8')).trim()).toBe(id)
-  await expect(getDesktopDeviceId(dir)).resolves.toBe(id)
+  const ids = await Promise.all([getDesktopDeviceId(dir), getDesktopDeviceId(dir), getDesktopDeviceId(dir)])
+  expect(new Set(ids).size).toBe(1)
+  expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/)
+  expect((await readFile(join(dir, 'device-id'), 'utf8')).trim()).toBe(ids[0])
+  await expect(getDesktopDeviceId(dir)).resolves.toBe(ids[0])
 })
 
 it('远程账号通过加密记录跨重启恢复，断网保留记录，到期及本机退出清除记录', async () => {

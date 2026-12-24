@@ -14,7 +14,7 @@ it('opencode 策略支持按名称与域名识别，并返回各协议默认地�
   })
 })
 
-it('opencode 模型列表地址区分标准目录与 Go 订阅目录', () => {
+it('opencode 模型列表地址区分标准目录、Go 订阅目录与自定义网关', () => {
   expect(opencodeModelsUrl({ provider: 'opencode', model: '' })).toBe('https://opencode.ai/inference/v1/models')
   expect(
     opencodeModelsUrl({ provider: 'opencode', api_format: 'anthropic', model: '' }),
@@ -22,6 +22,17 @@ it('opencode 模型列表地址区分标准目录与 Go 订阅目录', () => {
   expect(
     opencodeModelsUrl({ provider: 'opencode', base_url: 'https://opencode.ai/inference/go/openai/v1', model: '' }),
   ).toBe('https://opencode.ai/inference/go/v1/models')
+  expect(
+    opencodeModelsUrl({ provider: 'opencode', base_url: 'https://gateway.example.invalid/inference/go/openai/v1', model: '' }),
+  ).toBe('https://gateway.example.invalid/inference/go/openai/v1/models')
+})
+
+it('opencode 缺少显式 api_format 时按 Anthropic URL 推断协议', () => {
+  const req = providerDiagnosticRequest({
+    provider: 'custom', api_key: 'oc_sk_test', base_url: 'https://opencode.ai/inference/anthropic/v1', model: 'claude-sonnet-4-6',
+  }, 'completion')
+  expect(req.url).toBe('https://opencode.ai/inference/anthropic/v1/messages')
+  expect(req.headers.Authorization).toBe('Bearer oc_sk_test')
 })
 
 it('opencode 诊断请求在 OpenAI 与 Anthropic 协议下均携带 Bearer 鉴权', () => {

@@ -111,12 +111,21 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
     let projection: { runId: string; sessionId: number; cursor: number; messages: Map<string, string>; sentRound?: { text: string; outcome: Outcome }; finalText?: string; prompt?: Prompt; stream?: DesktopImStream; streamOutcome?: Outcome; streamFinal?: boolean; finalReceipt?: { outcome: Outcome; replyFact?: AcceptedReplyFact } } | undefined
     let change = 0
     let pendingWake: AbortController | undefined
+    const INBOUND_DEBOUNCE_MS = 100
+    let debounceTimer: ReturnType<typeof setTimeout> | undefined
     function wakeDispatch() {
       change++
       pendingWake?.abort()
     }
+    function scheduleWakeDispatch() {
+      if (debounceTimer) clearTimeout(debounceTimer)
+      debounceTimer = setTimeout(() => {
+        debounceTimer = undefined
+        wakeDispatch()
+      }, INBOUND_DEBOUNCE_MS)
+    }
     const unsubscribeInbox = host.onImInboxChanged?.((platform, id) => {
-      if (platform === scope.platform && id === connectionId) wakeDispatch()
+      if (platform === scope.platform && id === connectionId) scheduleWakeDispatch()
     })
     const unsubscribe = host.onAgentRunChanged?.((sessionId, runId) => {
       if (projection?.sessionId === sessionId && (runId === undefined || projection.runId === runId)) wakeDispatch()
@@ -594,6 +603,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
         }
       }
     } finally {
+      if (debounceTimer) clearTimeout(debounceTimer)
       if (unregister) unregister()
       unsubscribe?.()
       unsubscribeInbox?.()
