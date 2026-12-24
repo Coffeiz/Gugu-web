@@ -268,6 +268,7 @@ export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backen
       `${row.ref_type}:${row.ref_type === 'file' ? object(row.ref_snapshot).fileReferenceId : row.ref_id}`
     const byRef = new Map(refs.map(row => [key(row), Number(row.id)])), byItem = new Map(items.map(row => [key(row), Number(row.id)]))
     const matches: Record<string, unknown>[] = []
+    let fileCapped = false
     const sources = [
       { type: 'project', table: 'projects', title: 'name', fields: ['name', 'contact_name'], order: 'updated_at' },
       { type: 'file' },
@@ -279,6 +280,7 @@ export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backen
         if (source.type === 'file') {
           if (!searchFiles) continue
           const lists = await Promise.all(terms.map(term => searchFiles(canonical, term, probe, signal)))
+          if (probe > 200 && lists.some(list => list.length >= 200)) fileCapped = true
           const files = new Map(lists.flat().map(file => [file.id, file]))
           for (const file of files.values()) {
             if (matches.length >= probe) break
@@ -299,7 +301,7 @@ export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backen
           matches.push({ kind: 'ref', ref_type: source.type, ref_id: id, title: row.title, node_id: byRef.get(entryKey) ?? null, already_placed: byItem.has(entryKey), canvas_item_id: byItem.get(entryKey) ?? null })
         }
       }
-      return { queries: terms, count: matches.length, matches: matches.slice(offset, offset + limit), offset, limit, truncated: matches.length > offset + limit }
+      return { queries: terms, count: matches.length, matches: matches.slice(offset, offset + limit), offset, limit, truncated: matches.length > offset + limit || fileCapped }
     } finally { signal.throwIfAborted() }
   }
 }

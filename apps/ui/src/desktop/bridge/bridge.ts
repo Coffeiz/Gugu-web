@@ -188,13 +188,16 @@ export const desktopRemoteAccount = {
       confirmedSyncStatus = { account: result, at: Date.now() }
     return result
   },
-  profile: (action: import('@gugu/auth/contracts').RemoteAccountAction) => trackDesktopAccount(async () => {
+  profile: async (action: import('@gugu/auth/contracts').RemoteAccountAction) => {
     const result = await call(bridge => bridge.remoteAccount(action))
-    // 资料响应只更新同一服务器、同一账号的用户信息，保留已有同步状态。
-    if (result.state === 'connected' && cachedAccount?.origin === result.origin && cachedAccount.user.id === result.user.id)
-      return { ...cachedAccount, ...result }
-    return result
-  }),
+    // 资料响应只更新同一服务器、同一账号的用户信息，保留已有同步状态；并推进修订号避免旧 status 回写缓存。
+    const next = result.state === 'connected' && cachedAccount?.origin === result.origin && cachedAccount.user.id === result.user.id
+      ? { ...cachedAccount, ...result }
+      : result
+    accountRevision++
+    cachedAccount = next.state === 'connected' && !next.workspaceChanged ? next : undefined
+    return next
+  },
   projectSync: (action: import('@gugu/auth/contracts').ProjectSyncAction) => {
     confirmedSyncStatus = undefined
     return withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount(action))))

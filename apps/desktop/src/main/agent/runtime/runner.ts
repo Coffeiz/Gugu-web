@@ -197,14 +197,26 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   const compensateUndoDirectoryIfUncommitted = async () => {
     if (!pendingUndoDirectoryRollback) return
     const compensation = pendingUndoDirectoryRollback
-    pendingUndoDirectoryRollback = undefined
-    const current = await db.selectFrom('projects').select(['deleted_at'])
-      .where('user_id', '=', ownerId.replaceAll('-', ''))
-      .where('id', '=', compensation.projectId)
-      .executeTakeFirst()
-      .catch(() => undefined)
-    if (!current || (current.deleted_at ?? null) !== compensation.beforeDeletedAt) return
-    await compensation.revert().catch(() => undefined)
+    let current: { deleted_at: string | null } | undefined
+    try {
+      current = await db.selectFrom('projects').select(['deleted_at'])
+        .where('user_id', '=', ownerId.replaceAll('-', ''))
+        .where('id', '=', compensation.projectId)
+        .executeTakeFirst()
+    } catch {
+      throw new CoreError('storage_error', '项目目录补偿状态暂时无法确认，请检查项目目录')
+    }
+    if (!current) throw new CoreError('storage_error', '项目目录补偿状态暂时无法确认，请检查项目目录')
+    if ((current.deleted_at ?? null) !== compensation.beforeDeletedAt) {
+      pendingUndoDirectoryRollback = undefined
+      return
+    }
+    try {
+      await compensation.revert()
+      pendingUndoDirectoryRollback = undefined
+    } catch {
+      throw new CoreError('storage_error', '项目目录补偿未完成，请检查项目目录')
+    }
   }
   const undoStateMachine = createUndoStateMachine(createRuntimeUndoTransactionPort(core), async () => {}, undefined,
     {
