@@ -1,5 +1,6 @@
 import type { ObjectDirective } from 'vue'
-import { sanitizeHtml } from '@/utils/markdown'
+import { sanitizeChatHtml } from '@/utils/markdown'
+import { isAllowedMindObjectLink } from '@/composables/mind/useMindEditor'
 
 const taskSelector = '.np-tasks input[type="checkbox"][data-task-idx]'
 const rendered = new WeakMap<HTMLElement, { html: string; structure: string }>()
@@ -7,7 +8,11 @@ const rendered = new WeakMap<HTMLElement, { html: string; structure: string }>()
 /** 只剥离待办状态以比较正文结构，文字、引用、属性或任务顺序变化仍重建正文。 */
 function parsePreview(html: string) {
   const template = document.createElement('template')
-  template.innerHTML = sanitizeHtml(html)
+  template.innerHTML = sanitizeChatHtml(html)
+  for (const anchor of template.content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    const href = (anchor.getAttribute('href') ?? '').trim()
+    if (/^gugu:/i.test(href) && !isAllowedMindObjectLink(href)) anchor.removeAttribute('href')
+  }
   const tasks = [...template.content.querySelectorAll<HTMLInputElement>(taskSelector)]
   const checked = tasks.map(task => task.checked)
   for (const task of tasks) {

@@ -188,7 +188,7 @@ import {
   PhAt, PhCaretLeft, PhCheckSquare, PhCode, PhCodeBlock, PhLink, PhListBullets, PhListNumbers,
   PhMinus, PhPlus, PhQuotes, PhTable, PhTextAa, PhTextB, PhTextItalic, PhTextStrikethrough,
 } from '@phosphor-icons/vue'
-import { docToMarkdown, markdownToDoc, noteEditorOptions, noteSelectionContent } from '@/composables/mind/useMindEditor'
+import { docToMarkdown, markdownToDoc, noteEditorOptions, noteSelectionContent, parseMindObjectLink } from '@/composables/mind/useMindEditor'
 import { useMindObjectPicker } from '@/composables/mind/useMindObjectPicker'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import { isWorkspaceFileReference } from '@/composables/mind/fileReference'
@@ -585,25 +585,14 @@ const editor = useEditor({
           return true
         }
         if (/^gugu:\/\//i.test(href)) {
-          const objectMatch = /^gugu:\/\/open-object\/(project|event|canvas|note|scheduled-task|client)\/([1-9]\d*)$/i.exec(href)
-          if (objectMatch) {
-            event.preventDefault()
-            event.stopPropagation()
-            const type = objectMatch[1]!.toLowerCase()
-            const id = Number(objectMatch[2])
-            void openMindRef(type, id).then(opened => {
-              if (!opened) window.dispatchEvent(new CustomEvent('gugu:open-object', { detail: { type, id } }))
-            })
-            return true
-          }
-          const fileMatch = /^gugu:\/\/open-object\/file\/([^\s]+)$/i.exec(href)
-          if (fileMatch) {
-            event.preventDefault()
-            event.stopPropagation()
-            void openMindRef('file', decodeURIComponent(fileMatch[1]!), { revealUnsupportedFile: true })
-            return true
-          }
+          const target = parseMindObjectLink(href)
           event.preventDefault()
+          if (target) {
+            event.stopPropagation()
+            void openMindRef(target.type, target.id, target.revealUnsupportedFile ? { revealUnsupportedFile: true } : undefined).then(opened => {
+              if (!opened && target.type !== 'file') window.dispatchEvent(new CustomEvent('gugu:open-object', { detail: { type: target.type, id: target.id } }))
+            })
+          }
           return true
         }
         if (/^(https?:|mailto:)/i.test(href)) {
