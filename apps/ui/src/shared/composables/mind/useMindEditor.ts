@@ -489,10 +489,8 @@ export function parseMindObjectLink(href: string): { type: string; id: number | 
   const objectMatch = /^gugu:\/\/open-object\/(project|event|canvas|note|scheduled-task|client)\/([1-9]\d*)$/i.exec(h)
   if (objectMatch) return { type: objectMatch[1]!.toLowerCase(), id: Number(objectMatch[2]) }
   const fileMatch = /^gugu:\/\/open-object\/file\/([^\s]+)$/i.exec(h)
-  if (fileMatch) {
-    try { return { type: 'file', id: decodeURIComponent(fileMatch[1]!), revealUnsupportedFile: true } }
-    catch { return null }
-  }
+  // 路径段已在生成链接时逐段编码，这里保持原样交给 decodeMindFileReference 单次解码。
+  if (fileMatch) return { type: 'file', id: fileMatch[1]!, revealUnsupportedFile: true }
   return null
 }
 

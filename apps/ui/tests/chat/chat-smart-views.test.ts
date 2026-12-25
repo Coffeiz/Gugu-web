@@ -641,6 +641,17 @@ it('保留列表详情和正文中未转义的引号，并渲染较长的列表�
   expect(host.querySelector('.chat-smart-text')?.textContent).toContain('"直接引语"')
 })
 
+it('分组 section 使用 label 替代 title 时正常渲染且不报格式错误', () => {
+  const layout = { type: 'stack', children: [
+    { type: 'section', label: '推荐品类', children: [{ type: 'list', items: [{ label: '方案一', detail: '说明', value: 5 }] }] },
+    { type: 'section', label: '关键数字', children: [{ type: 'grid', columns: 2, children: [{ type: 'metric', label: '销量', value: 100, unit: '万台' }] }] },
+  ] }
+  const host = document.createElement('div')
+  host.innerHTML = sanitizeChatHtml(renderMd(fence({ version: 1, layout })))
+  expect([...host.querySelectorAll('.chat-smart-section h4')].map(node => node.textContent)).toEqual(['推荐品类', '关键数字'])
+  expect(host.querySelector('.chat-smart-view-notice:not([hidden])')).toBeNull()
+})
+
 it('布局末尾多出一组闭合符时完整渲染评分且不显示失败提示', () => {
   const source = '{"version":1,"layout":{"type":"stack","children":[{"type":"metric","label":"可用性","value":"3 / 5"}]}]}}'
   const host = document.createElement('div')

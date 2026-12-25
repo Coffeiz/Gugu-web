@@ -156,6 +156,12 @@ export function useMindRefActions() {
       await router.push({ path: '/notes', query: { object_id: String(id) } })
       return true
     }
+    if (refType === 'canvas') {
+      const id = Number(refId)
+      if (!Number.isSafeInteger(id) || id < 1) return false
+      await router.push({ path: '/canvases', query: { object_id: String(id) } })
+      return true
+    }
     if (refType === 'canvas_note') {
       const id = Number(refId)
       if (!Number.isSafeInteger(id) || id < 1) return false
