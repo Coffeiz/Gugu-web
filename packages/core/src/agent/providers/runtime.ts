@@ -5,7 +5,7 @@ import { throwIfCancelled } from './errors.js'
 import type { BranchProviderPort, CanonicalContextPorts, ContextReferenceCodec, ContextServices, ProviderPort, SummaryGenerationPorts } from '../ports.js'
 import type { BranchInput, BranchName, CanonicalRunContext, FrozenProviderRequest, Json, ProviderEvent, ProviderRequest, RunIdentity } from '../models.js'
 import { hasInitialInlineImage,restorePreparedContext } from '../context/history/attachment-refs.js'
-import { limitRequestImages,resolveMaxImagesPerRequest } from '../context/history/image-replay.js'
+import { countImageBlocks,limitRequestImages,resolveMaxImagesPerRequest } from '../context/history/image-replay.js'
 import type { HistorySanitization, JsonObject, ProviderCompletion, ProviderConfig, ProviderConnectionTiming, ProviderDriverDependencies, ProviderInvocation, ProviderProjection, ProviderTransport, ProviderTransportFactory, ProviderWire } from './contracts.js'
 import { providerSelection } from './registry.js'
 import { ProviderError, classifyProviderError, providerFailureFields } from './errors.js'
@@ -291,13 +291,19 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     throwIfCancelled(signal)
     const prepared = await restorePreparedContext(context.prepared, identity, { digest: this.options.digest, nextId: this.options.nextId, prepareRequest: (target, currentSignal) => this.prepareRequest({ ...identity, ...target }, currentSignal, context) }, this.options.references, signal)
     const area = prepared.area, continuation = clone((await this.#readContinuation(context))?.value)
-    const initialImages = request.round === 1 ? area.entries.filter(entry => Array.isArray(entry.message.content) && hasInitialInlineImage(entry.message.content)).map(entry => entry.entryId) : []
     const privateRun = context.prepared.area.entries.some(isRunQuestionAnswer)
     if (privateRun) this.#requests.delete(this.#key(identity))
     const stableMessages = [...area.requestPrefix, ...area.messages]
     const allMessages = [...stableMessages, ...area.dynamicTail]
     const { messages: boundedMessages } = limitRequestImages(allMessages, resolveMaxImagesPerRequest(config))
     const boundedStable = boundedMessages.slice(0, stableMessages.length)
+    const initialImages = request.round === 1 ? area.entries.flatMap((entry, index) => {
+      if (!Array.isArray(entry.message.content) || !hasInitialInlineImage(entry.message.content)) return []
+      const sent = boundedMessages[area.requestPrefix.length + index]
+      // 仅当该条消息的图片全部进入裁剪后的请求时才标记消费，避免未发送的图片被折叠成已查看。
+      return sent && Array.isArray(sent.content) && countImageBlocks(sent.content) === countImageBlocks(entry.message.content)
+        ? [entry.entryId] : []
+    }) : []
     const projectionOptions = { continuation, digest: this.options.digest, preserveNativeThinking: true, dynamicTailSize: area.dynamicTail.length }
     const stableHistory = driver.project(formatToolResults(boundedStable), config, policy, { ...projectionOptions, dynamicTailSize: 0 })
     let historySanitization: HistorySanitization | undefined

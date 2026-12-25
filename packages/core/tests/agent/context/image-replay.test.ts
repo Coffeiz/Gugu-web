@@ -247,4 +247,35 @@ describe('createCanonicalContextPort 历史图片脱水回归', () => {
     expect(blocks[1]?.type).toBe('text')
     expect(blocks[1]?.text).toContain(`图片未能重新载入：attach_id=${idMissing}`)
   })
+
+  it('同时支持 Web 16 位十六进制 attach_id 的提取、回放、提示清理与水合', async () => {
+    const id16 = '0123456789abcdef'
+    const row = rowWithImages(7, [id16])
+    const replayed = await replayHistoricalImages([{
+      row,
+      message: {
+        role: 'user',
+        content: `请看图\n[历史图片附件：shot.png，attach_id=${id16}]`,
+      },
+    }], {
+      ownerId: 'owner-1',
+      sessionId: '1',
+      maxImages: 20,
+      port: { readImage: async input => input.attachId === id16 ? { bytes: pngBytes, mime: 'image/png' } : null },
+    })
+    expect(replayed.stats.replayed).toBe(1)
+    expect(JSON.stringify(replayed.entries[0]?.message.content)).not.toContain('[历史图片附件：')
+    const baseCodec = {
+      async dehydrate(entry: { message: CanonicalMessage }) { return entry.message },
+      async hydrate(entry: { message: CanonicalMessage }) { return entry.message },
+    }
+    const wrapped = withHistoryImageReferences(baseCodec, {
+      readImage: async input => input.attachId === id16 ? { bytes: pngBytes, mime: 'image/png' } : null,
+    })
+    const hydrated = await wrapped.hydrate({
+      sequence: 1, revision: 1, id: 'm16', source: 'user',
+      message: { role: 'user', content: [{ type: 'attachment_ref', kind: 'image', attach_id: id16 }] },
+    } as never, { ownerId: 'owner-1', sessionId: '1', runId: 'run-16' })
+    expect((hydrated.content as Array<{ type: string }>)[0]?.type).toBe('image')
+  })
 })

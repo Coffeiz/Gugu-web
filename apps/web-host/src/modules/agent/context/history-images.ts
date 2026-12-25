@@ -13,7 +13,7 @@ type HistoryAttachmentRow = QueryResultRow & {
   size: number | string
 }
 
-const ATTACH_ID_PATTERN = /^[0-9a-f]{32}$/u
+const ATTACH_ID_PATTERN = /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/u
 const SESSION_ID_PATTERN = /^[1-9]\d*$/u
 
 /**

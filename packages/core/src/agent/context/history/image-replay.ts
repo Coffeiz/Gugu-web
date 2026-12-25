@@ -12,7 +12,7 @@ export const MAX_IMAGES_PER_REQUEST = 20
 export const MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER = '[图片未随本次请求发送：当前模型不支持图片输入。]'
 
 const MISTRAL_OFFICIAL_MAX_IMAGES = 8
-const ATTACH_ID_PATTERN = /^[0-9a-f]{32}$/u
+const ATTACH_ID_PATTERN = /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/u
 
 export function omittedImagePlaceholder(limit: number, attachId?: string): string {
   const scope = `本次请求只保留最近 ${limit} 张图片`
@@ -104,7 +104,7 @@ function stripReplayedImageNotices(text: string, replayedIds: ReadonlySet<string
   if (!replayedIds.size || !text.includes('[历史图片附件：')) return text
   return text.replace(/\[历史图片附件：([^\]]+)\]/gu, (_full, body: string) => {
     const kept = body.split('；').map(item => item.trim()).filter(item => {
-      const match = /attach_id=([0-9a-f]{32})/u.exec(item)
+      const match = /attach_id=([0-9a-f]{32}|[0-9a-f]{16})/u.exec(item)
       return !match || !replayedIds.has(match[1]!)
     })
     return kept.length ? `[历史图片附件：${kept.join('；')}]` : ''
