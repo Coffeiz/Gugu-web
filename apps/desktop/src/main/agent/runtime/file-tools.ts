@@ -197,8 +197,11 @@ export async function createDesktopFileTools(options: {
       } else if (scope.resolution) return { error: '文件目标或授权已变化，请重新发起操作' }
       const target = external ? { path: external.path, hostIdentity: external.identity }
         : { path, ...(referenceId ? { referenceId } : {}) }
+      const isRelativeLibraryPath = !hostPath && !isLibraryLogicalPath(path) && path.includes('/')
       const value: unknown = await hostRequest('agent.files.present', {
-        ...target, ...(selector.reference_only ? { referenceOnly: true } : {}),
+        ...target,
+        ...(isRelativeLibraryPath && options.workspaceDirectoryId ? { workspaceDirectoryId: options.workspaceDirectoryId } : {}),
+        ...(selector.reference_only ? { referenceOnly: true } : {}),
       }, signal)
       signal.throwIfAborted()
       if (!await authorize(identity)) return { error: '当前文件预览授权已失效' }

@@ -1230,7 +1230,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     return resolveAuthorizedAbsoluteFile(path, identity)
   }
 
-  async function resolvePresentation(path: string, referenceId?: string) {
+  async function resolvePresentation(path: string, referenceId?: string, workspaceDirectoryId?: string) {
     if (referenceId) {
       const reference = await resolveWorkspaceReference(referenceId)
       if (!reference || reference.path !== path || reference.type !== 'file') return { error: '引用文件已移动或不可访问' }
@@ -1242,7 +1242,18 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       const resolved = await resolveAgentFile(path)
       return resolved ? { preview: resolved.previewFile } : { error: '请使用本轮引用的绝对路径或文件库逻辑路径' }
     }
-    if (!path.trim() || /[/\\\x00]/u.test(path)) return { error: '请提供文件名或文件库逻辑路径' }
+    if (!path.trim() || /[\\\x00]/u.test(path)) return { error: '请提供文件名或文件库逻辑路径' }
+    if (path.includes('/')) {
+      const normalized = path.trim()
+      const parts = normalized.split('/')
+      if (parts.some(part => !part || part === '.' || part === '..'))
+        return { error: '请提供文件名或文件库逻辑路径' }
+      // 按当前会话绑定的工作区根（个人文件 / 自定义工作区 / 项目目录）解析相对路径。
+      const targetDirectory = (workspaceDirectoryId ?? 'personal') as DesktopFileDirectory
+      const files = await scope(targetDirectory)
+      const preview = await files?.preview(normalized)
+      return preview ? { preview } : { error: '找不到该文件，请提供文件库逻辑路径或准确文件名' }
+    }
     const matches = await searchWorkspaces(path, undefined, true)
     if (matches.length > 1) return { error: '文件库中有多个同名文件，请提供准确路径' }
     const reference = matches[0] && await resolveWorkspaceReference(matches[0].id)
@@ -2077,13 +2088,15 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       return reference?.id ?? null
     },
     async agentPresentFileReference(params: Record<string, unknown>, signal: AbortSignal) {
-      const { path, referenceId } = params
+      const { path, referenceId, workspaceDirectoryId } = params
+      const expectedKeys = 2 + Number(referenceId !== undefined) + Number(workspaceDirectoryId !== undefined)
       if (typeof path !== 'string' || path.length > 4096 || params.referenceOnly !== true
         || (referenceId !== undefined && typeof referenceId !== 'string')
-        || Object.keys(params).length !== (referenceId === undefined ? 2 : 3))
+        || (workspaceDirectoryId !== undefined && (typeof workspaceDirectoryId !== 'string' || !workspaceDirectoryId))
+        || Object.keys(params).length !== expectedKeys)
         throw new DesktopError('invalid_request', '文件展示参数无效')
       signal.throwIfAborted()
-      const result = await resolvePresentation(path, referenceId)
+      const result = await resolvePresentation(path, referenceId, workspaceDirectoryId)
       const file = result.preview
       if (!file) return { error: result.error }
       const id = encodeWorkspaceFileReferenceId(file.workspaceFile)

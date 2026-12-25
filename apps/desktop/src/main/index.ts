@@ -768,10 +768,12 @@ else {
           if (params.referenceOnly === true && params.hostIdentity === undefined) {
             return files.agentPresentFileReference(params, signal)
           }
+          const hasWorkspaceDirectoryId = typeof params.workspaceDirectoryId === 'string' && params.workspaceDirectoryId.length > 0
           if (typeof params.path === 'string'
             && (params.referenceOnly === undefined || params.referenceOnly === true)
+            && (params.workspaceDirectoryId === undefined || hasWorkspaceDirectoryId)
             && Object.keys(params).length === (typeof params.referenceId === 'string' || typeof params.hostIdentity === 'string' ? 2 : 1)
-              + Number(params.referenceOnly === true)) {
+              + Number(params.referenceOnly === true) + Number(hasWorkspaceDirectoryId)) {
             try {
               let file
               if (typeof params.hostIdentity === 'string') {
@@ -799,7 +801,11 @@ else {
                   return { opened: true, name, ext, path, system, referenceId: reference.id }
                 }
               } else {
-                const result = await files.resolvePresentation(params.path, typeof params.referenceId === 'string' ? params.referenceId : undefined)
+                const result = await files.resolvePresentation(
+                  params.path,
+                  typeof params.referenceId === 'string' ? params.referenceId : undefined,
+                  hasWorkspaceDirectoryId ? params.workspaceDirectoryId as string : undefined,
+                )
                 if (!result.preview) return { error: result.error }
                 file = result.preview
               }
