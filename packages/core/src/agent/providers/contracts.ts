@@ -23,6 +23,8 @@ export interface ProviderConfig {
   readonly image?: boolean
   readonly audio?: boolean
   readonly video?: boolean
+  /** 每请求允许携带的图片块上限（未声明时默认 20）。 */
+  readonly max_images_per_request?: number
   readonly capability_overrides?: Readonly<Record<string, boolean>>
   readonly ollama_api_mode?: string
   readonly timeout_ms?: number

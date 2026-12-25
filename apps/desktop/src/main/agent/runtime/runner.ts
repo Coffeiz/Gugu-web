@@ -12,6 +12,8 @@ import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media
 import { createUnpinMessageTool } from '#core-source/agent/tools/sessions/pins.js'
 import { createSessionPins } from '#core-source/agent/sessions/pins.js'
 import { imAskUserPolicy } from '#core-source/agent/interactions/prompt-description.js'
+import { createFittedImageCache } from '#core-source/agent/attachments/fitted-image-reader.js'
+import { resolveMaxImagesPerRequest } from '#core-source/agent/context/history/image-replay.js'
 import { createCurrentTurnImageReferences, resolveCurrentTurnImages, resolveCurrentTurnTextAttachments, type CurrentTurnAttachment } from '#core-source/agent/attachments/current-turn.js'
 import { readDesktopChatAttachmentDrafts } from '#core-source/agent/attachments/desktop-store.js'
 import { createImImageProcessor, IM_IMAGE_MAX_INPUT_BYTES } from '@gugu/gateway/media/image'
@@ -1090,12 +1092,25 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const supportsImages = protocol === 'responses' ? adapter.responsesInputCapabilities(config).image
       : (imageOverride ?? (protocol !== 'ollama' && adapter.capabilities(config).image)) === true
     const imageLimits = adapter.mediaLimits(config)
-    const fittedImages = new Map<string, { stamp: string; image: NonNullable<Awaited<ReturnType<typeof imageProcessor.fit>>> }>()
+    const fittedImages = createFittedImageCache<NonNullable<Awaited<ReturnType<typeof imageProcessor.fit>>>>()
     const steeredDrafts = new Map<string, number>()
+    const readFittedAttachment = async (
+      identity: RunIdentity,
+      id: string,
+      signal: AbortSignal,
+      file: NonNullable<Awaited<ReturnType<typeof resolveOwnedAttachment>>>,
+    ) => fittedImages.readAndFit({
+      key: `${identity.ownerId}:${identity.sessionId}:${id}`,
+      expectedSize: file.size_bytes,
+      open: async () => ({ handle: await openFile(join(file.root, file.relativePath), fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)) }),
+      fit: (bytes, abortSignal) => imageProcessor.fit({ bytes, ext: file.extension }, imageLimits, abortSignal),
+      signal,
+    })
     const imageReferences = createCurrentTurnImageReferences(async (identity, id, signal, expectedSize) => {
       if (!supportsImages) return null
       const draftSize = steeredDrafts.get(id)
-      let file = await resolveOwnedAttachment(identity, id, signal)
+      // 历史图片回放脱水后会在恢复请求时经 hydrate 再次调用 readImage，必须按 session 归属校验。
+      let file = await resolveOwnedAttachment(identity, id, signal, 'session')
       if (!file && draftSize !== undefined && await authorizeSearchRecovery(identity)) {
         const [card] = await readDesktopChatAttachmentDrafts(db, identity.ownerId, [id])
         if (card?.size_bytes === draftSize && card.kind === 'image')
@@ -1104,23 +1119,21 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       }
       if (!file || file.kind !== 'image' || file.size_bytes > IM_IMAGE_MAX_INPUT_BYTES
         || (expectedSize !== undefined && file.size_bytes !== expectedSize)) return null
-      const handle = await openFile(join(file.root, file.relativePath), fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0))
-      let bytes: Buffer
-      let stamp: string
-      try {
-        const info = await handle.stat()
-        if (!info.isFile() || info.size !== file.size_bytes) return null
-        stamp = [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':')
-        const cached = fittedImages.get(id)
-        if (cached?.stamp === stamp) return cached.image
-        bytes = await handle.readFile({ signal })
-        if (bytes.length !== file.size_bytes) return null
-      } finally { await handle.close() }
-      const image = await imageProcessor.fit({ bytes, ext: file.extension }, imageLimits, signal)
-      if (image && (fittedImages.has(id) || fittedImages.size < 6)) fittedImages.set(id, { stamp, image })
-      return image
+      return readFittedAttachment(identity, id, signal, file)
     })
     const objectImages = desktopChat && isCloudModelId(modelId) && usesCloudMediaUrl(config, 'image')
+    const replayImages = supportsImages && !objectImages ? {
+      maxInputBytes: IM_IMAGE_MAX_INPUT_BYTES,
+      async readImage(input: { ownerId: string; sessionId: string; runId?: string; attachId: string; expectedBytes?: number }, signal?: AbortSignal) {
+        if (!input.runId) return null
+        const abort = signal ?? new AbortController().signal
+        const identity = { ownerId: input.ownerId, sessionId: input.sessionId, runId: input.runId }
+        const file = await resolveOwnedAttachment(identity, input.attachId, abort, 'session')
+        if (!file || file.kind !== 'image' || file.size_bytes > IM_IMAGE_MAX_INPUT_BYTES
+          || (input.expectedBytes !== undefined && file.size_bytes !== input.expectedBytes)) return null
+        return readFittedAttachment(identity, input.attachId, abort, file)
+      },
+    } : undefined
     const sessionSource = createSqliteAgentSessionSource(db, {
       skillDataRoot: knowledgeRoot,
       ...(desktopChat && isCloudModelId(modelId) ? { mediaReferences: files => cloudAttachmentReferences(files, objectImages) } : {}),
@@ -1277,7 +1290,10 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       context: {
         digest, nextId: randomUUID,
         ...runContext,
-        preparation: { buildRag },
+        preparation: {
+          buildRag,
+          ...(replayImages ? { replayImages, maxImagesPerRequest: resolveMaxImagesPerRequest(config) } : {}),
+        },
         references: withViewMediaReferences(desktopChat && isCloudModelId(modelId)
           ? createCloudAttachmentCodec(imageReferences.codec, config, transportFactory, desktopVideoPorts, resolveOwnedAttachment, digest, cloudModelPresetId(modelId))
           : imageReferences.codec, async (identity, attachId, signal) => {

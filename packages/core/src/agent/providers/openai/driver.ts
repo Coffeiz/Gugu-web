@@ -1,9 +1,10 @@
 import { observe } from '../values.js'
-import type { ProviderEvent, ToolCall, Usage } from '../../models.js'
+import type { Json, ProviderEvent, ToolCall, Usage } from '../../models.js'
 import { configuredResponsesInput, createPolicy, DEFAULT_CAPABILITIES, DEFAULT_REASONING, normalizeBaseUrl } from '../base.js'
 import type { JsonObject, ProtocolDriver, ProviderConfig, ProviderDriverDependencies, ProviderHttpRequest, ProviderInvocation, ReasoningCapabilities } from '../contracts.js'
 import { classifyProviderError, ProviderError } from '../errors.js'
 import { endpoint, requestEvents, requestJson } from '../http.js'
+import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../context/history/image-replay.js'
 import { mergeOpenaiSystemMessages, prepareOpenAiCache, projectOpenai, sanitizeOpenaiToolHistory, transformOpenaiWireHistory } from './history.js'
 import { array, clone, finite, record, reportUsage, text } from '../values.js'
 
@@ -64,12 +65,27 @@ function requestBody(input: ProviderInvocation, deps: ProviderDriverDependencies
   const stableCount = mergeOpenaiSystemMessages(stable, input.system).length
   const capabilities = input.policy.capabilities(input.config)
   const enabled = (kind: 'image' | 'audio' | 'video') => (input.config.capability_overrides?.[kind] ?? input.config[kind] ?? capabilities[kind]) === true
-  for (const row of history) for (const part of array(row.content).map(record)) {
-    if ((part.type === 'image_url' && !enabled('image')) || (part.type === 'input_audio' && !enabled('audio')) || (part.type === 'video_url' && !enabled('video')))
-      throw new ProviderError('unsupported')
-    if (part.type === 'input_image' || part.type === 'input_video') throw new ProviderError('unsupported')
-  }
-  const { messages, anchor } = prepareOpenAiCache(history, input.policy, input.config, deps.digest, stableCount, input.cacheAnchor)
+  const imageEnabled = enabled('image')
+  const normalized = history.map(row => {
+    if (!Array.isArray(row.content)) return row
+    let changed = false
+    const content: Json[] = []
+    for (const raw of row.content) {
+      const part = record(raw)
+      if ((part.type === 'input_audio' && !enabled('audio')) || (part.type === 'video_url' && !enabled('video')) || part.type === 'input_video')
+        throw new ProviderError('unsupported')
+      if ((part.type === 'image_url' && !imageEnabled) || part.type === 'input_image') {
+        changed = true
+        const prev = content.at(-1)
+        if (!(prev && typeof prev === 'object' && !Array.isArray(prev) && prev.type === 'text' && prev.text === MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER))
+          content.push({ type: 'text', text: MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER })
+        continue
+      }
+      content.push(raw)
+    }
+    return changed ? { ...row, content } : row
+  })
+  const { messages, anchor } = prepareOpenAiCache(normalized, input.policy, input.config, deps.digest, stableCount, input.cacheAnchor)
   for (const row of messages) for (const raw of array(row.tool_calls)) delete record(raw).responses_item_id
   const body: JsonObject = { model: input.config.model, messages, ...input.policy.parameters(input.config, 'openai', input.purpose) }
   const max = input.maxOutputTokens === undefined ? input.config.max_tokens : input.maxOutputTokens

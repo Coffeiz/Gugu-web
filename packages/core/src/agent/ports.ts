@@ -21,6 +21,20 @@ export interface ContextServices {
 }
 
 /** 查询实现归 Data Adapter；读取必须属于同一个 owner/session 和稳定读取视图。 */
+/** 按 owner 校验的附件读取端口；宿主负责真实字节与归属判定，Core 不碰存储路径。 */
+export interface HistoryImageReplayPort {
+  /** 读取一张历史图片字节；返回 null 表示附件不可用或归属不匹配。 */
+  readImage(input: {
+    ownerId: string
+    sessionId: string
+    runId?: string
+    attachId: string
+    expectedBytes?: number
+  }, signal?: AbortSignal): Promise<{ bytes: Uint8Array; mime: string } | null>
+  /** 可选：单张图片字节上限。 */
+  readonly maxInputBytes?: number
+}
+
 export interface HistoryReaderPort {
   read(input: HistoryIdentity, signal?: AbortSignal): Promise<{
     baselineSeq: number
@@ -29,6 +43,8 @@ export interface HistoryReaderPort {
   }>
   /** 只返回已通过 owner 授权的内容块，不能把真实路径或签名 URL 落入 Canonical。 */
   hydrateReferences?(input: HistoryIdentity, rows: readonly PersistedHistoryRow[], signal?: AbortSignal): Promise<PersistedHistoryRow[]>
+  /** 可选：请求投影阶段的历史图片回放端口。 */
+  readonly replay?: HistoryImageReplayPort
 }
 
 export interface ContextReferenceCodec {
@@ -48,6 +64,10 @@ export interface PreparationPorts extends ContextServices {
     snapshotText: string
   }, signal?: AbortSignal): Promise<RagContext>
   formatMessageTime?: (timestamp: string | number, timezone: string) => string
+  /** 可选：请求组装阶段按 attach_id 回放历史图片（仅在当前轮之后分配剩余 20 张预算）。 */
+  replayImages?: HistoryImageReplayPort
+  /** 可选：当前请求允许的图片总数上限（默认 20）。 */
+  maxImagesPerRequest?: number
 }
 
 export interface CanonicalContextPorts extends ContextServices {

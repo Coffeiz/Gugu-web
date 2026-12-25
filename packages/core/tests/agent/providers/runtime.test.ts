@@ -479,7 +479,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     const value = setup([final], { systemPrompt: '', history: [{ role: 'user', content: '稳定合成正文' }], initialImage: true, config: { provider: 'openai', model: 'synthetic', image: true }, probeSink: value => probes.push(value) })
     expect((await collect(value.harness.start(identity))).state.status).toBe('completed')
     const diagnostics = probes.at(-1)!.cacheDiagnostics
-    expect(diagnostics).toMatchObject({ cache_supported: true, agent_messages: 2, cache_anchor_indices: [0], cache_anchor_last_index: 0, volatile_image_present: true, volatile_image_first_index: 1, stable_message_count: 1, tool_count: 1, turn_batch_count: 0 })
+    expect(diagnostics).toMatchObject({ cache_supported: true, agent_messages: 2, cache_anchor_indices: [0, 1], cache_anchor_last_index: 1, volatile_image_present: true, volatile_image_first_index: 1, stable_message_count: 1, tool_count: 1, turn_batch_count: 0 })
     expect(diagnostics.tool_schema_bytes).toBeGreaterThan(0); expect(diagnostics.tool_schema_digest).toMatch(/^[a-f0-9]{16}$/)
     expect(diagnostics.cache_prefix_digest).toMatch(/^[a-f0-9]{64}$/); expect(diagnostics.stable_prefix_digest).toMatch(/^[a-f0-9]{64}$/)
     const metadata = stableJson(diagnostics)

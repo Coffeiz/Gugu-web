@@ -1,4 +1,5 @@
 import { supportsCrossRunProviderReasoning } from '../cross-run-reasoning.js'
+import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../context/history/image-replay.js'
 import { isContextOverflowError } from '../../context/budget.js'
 import { observe } from '../values.js'
 import type { CanonicalMessage, Json, ProviderEvent, ToolCall } from '../../models.js'
@@ -21,7 +22,7 @@ export function responsesContent(content: Json, capabilities: ResponsesInputCapa
     const part = clone(record(raw)), type = text(part.type)
     if (type === 'text') return { ...part, type: 'input_text' } as JsonObject
     if (type === 'image_url' || type === 'input_image') {
-      if (!capabilities.image) throw new ProviderError('unsupported')
+      if (!capabilities.image) return { type: 'input_text', text: MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } as JsonObject
       if (type === 'input_image') return part as JsonObject
       const image = record(part.image_url), detail = text(part.detail || image.detail)
       return { ...part, type: 'input_image', image_url: typeof part.image_url === 'string' ? part.image_url : text(image.url), ...(detail ? { detail } : {}) } as JsonObject

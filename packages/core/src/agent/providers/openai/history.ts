@@ -140,12 +140,16 @@ function mark(row: JsonObject): void {
   else if (Array.isArray(row.content) && row.content.length) row.content[row.content.length - 1] = { ...record(row.content.at(-1)), cache_control: { type: 'ephemeral' } } as JsonObject
 }
 
-export function prepareOpenAiCache(history: readonly JsonObject[], policy: ProviderPolicy, config: ProviderConfig, digest: (value: unknown) => string, stableCount: number, previousAnchor?: unknown): { messages: JsonObject[]; anchor: JsonObject | null } {
+export function prepareOpenAiCache(history: readonly JsonObject[], policy: ProviderPolicy, config: ProviderConfig, digest: (value: unknown) => string, stableCount: number, previousAnchor?: unknown, options?: { cacheHistoricalImages?: boolean }): { messages: JsonObject[]; anchor: JsonObject | null } {
   const messages = history.map(row => stripCacheControl(row) as JsonObject)
   if (!policy.explicitCache(config)) return { messages, anchor: null }
   const count = Math.max(0, Math.min(stableCount, messages.length))
+  // R3：稳定前缀内的历史回放图片由不可变 attach_id 确定性读取，不应截断缓存锚点。
+  const skipVolatileImages = options?.cacheHistoricalImages !== false
   let limit = count
-  for (let index = 0; index < count; index++) if (volatile(messages[index]!)) { limit = index; break }
+  if (!skipVolatileImages) {
+    for (let index = 0; index < count; index++) if (volatile(messages[index]!)) { limit = index; break }
+  }
   for (let index = 0; index < count && messages[index]!.role === 'system'; index++) mark(messages[index]!)
   if (!limit) return { messages, anchor: null }
   const single = policy.singleHistoryCacheAnchor(config), strategy = single ? 'single' : 'multi', previous = record(previousAnchor)

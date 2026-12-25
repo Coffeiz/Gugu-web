@@ -240,9 +240,12 @@ describe('OpenAI缓存、分片与真实请求边界', () => {
     expect(next.anchor!.baseline_digest).toBe(first.anchor!.baseline_digest)
     const image = { role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }] }
     const bounded = prepareOpenAiCache([...history, image, { role: 'user', content: '图片之后' }], openaiPolicy, { model: 'm' }, digest, 5)
-    expect(JSON.stringify(bounded.messages.slice(4))).not.toContain('cache_control')
-    expect(prepareOpenAiCache([image], openaiPolicy, { model: 'm' }, digest, 1).anchor).toBeNull()
-    expect(prepareOpenAiCache([{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } }] }], openaiPolicy, { model: 'm' }, digest, 1).anchor).toBeNull()
+    expect(JSON.stringify(bounded.messages[4])).toContain('cache_control')
+    expect(JSON.stringify(bounded.messages[5])).not.toContain('cache_control')
+    const legacy = prepareOpenAiCache([...history, image, { role: 'user', content: '图片之后' }], openaiPolicy, { model: 'm' }, digest, 5, undefined, { cacheHistoricalImages: false })
+    expect(JSON.stringify(legacy.messages.slice(4))).not.toContain('cache_control')
+    expect(prepareOpenAiCache([image], openaiPolicy, { model: 'm' }, digest, 1, undefined, { cacheHistoricalImages: false }).anchor).toBeNull()
+    expect(prepareOpenAiCache([{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } }] }], openaiPolicy, { model: 'm' }, digest, 1, undefined, { cacheHistoricalImages: false }).anchor).toBeNull()
     const recovered = prepareOpenAiCache([{ role: 'user', content: '下一轮稳定消息' }, { role: 'assistant', content: '下一轮稳定回复' }], openaiPolicy, { model: 'm' }, digest, 2)
     expect(recovered.messages[1]!.content).toEqual([{ type: 'text', text: '下一轮稳定回复', cache_control: { type: 'ephemeral' } }])
     const single = prepareOpenAiCache(history, customPolicy({ singleHistoryCacheAnchor: () => true }), { model: 'm' }, digest, 4)
@@ -360,10 +363,11 @@ describe('OpenAI缓存、分片与真实请求边界', () => {
     expect(next.requests).toHaveLength(1)
   })
 
-  it('Chat媒体未获当前模型声明时在发送前拒绝', async () => {
-    const f = transport({})
-    await expect(openaiDriver.complete(invocation({ history: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'synthetic-image' } }] }] }), f.deps)).rejects.toMatchObject({ code: 'unsupported' })
-    expect(f.requests).toEqual([])
+  it('Chat图片未获当前模型声明时降级为占位文本而非拒绝', async () => {
+    const f = transport({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] })
+    await openaiDriver.complete(invocation({ history: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'synthetic-image' } }] }] }), f.deps)
+    expect(f.requests).toHaveLength(1)
+    expect(JSON.stringify(f.requests[0]!.body)).toContain('当前模型不支持图片输入')
   })
   it('URL猜出的Ollama策略不赋予普通BYOK内网权限，必须显式local配置', async () => {
     const policy = customPolicy({ name: 'ollama' })

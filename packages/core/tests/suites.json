@@ -447,6 +447,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/agent/context/image-replay.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/context/budget-compaction-reflection.test.ts": {
     "markers": [],
     "layer": "L1",

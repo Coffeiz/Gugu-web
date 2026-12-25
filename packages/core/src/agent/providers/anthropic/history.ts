@@ -1,5 +1,6 @@
 import type { CanonicalMessage, Json } from '../../models.js'
 import { renderCanonicalEvents, toolResultIsError } from '../../context/history/canonical-history.js'
+import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../context/history/image-replay.js'
 import type { JsonObject, ProjectionOptions, ProviderConfig, ProviderPolicy, WireTransformStage } from '../contracts.js'
 import { ProviderError } from '../errors.js'
 import { array, clone, object, record, text } from '../values.js'
@@ -35,7 +36,12 @@ function contentBlocks(message: CanonicalMessage, config: ProviderConfig, policy
     } else if (type === 'text') {
       if (text(block.text)) result.push({ type: 'text', text: text(block.text), ...(block.cache_control ? { cache_control: clone(block.cache_control) as Json } : {}) })
     } else if (type === 'image' || type === 'image_url' || type === 'input_image') {
-      if (!mediaAllowed(config, policy, 'image')) throw new ProviderError('unsupported')
+      if (!mediaAllowed(config, policy, 'image')) {
+        const previous = result.at(-1)
+        if (!(previous?.type === 'text' && previous.text === MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER))
+          result.push({ type: 'text', text: MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER })
+        continue
+      }
       if (type === 'image') result.push(object(block))
       else {
         const url = text(record(block.image_url).url || block.image_url || block.url)

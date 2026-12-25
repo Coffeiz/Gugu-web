@@ -132,10 +132,17 @@ describe('Responses独立item、媒体及原生前缀协议', () => {
   it.each([
     { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } },
     { type: 'input_image', image_url: 'data:image/png;base64,AAAA' },
+  ] as JsonObject[])('能力未声明的图片%j降级为占位文本而非抛错', async media => {
+    const f = transport({ output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'ok' }] }] })
+    await responsesDriver.complete(invocation({ history: [{ role: 'user', content: [media] }] }), f.deps)
+    expect(f.requests).toHaveLength(1)
+    expect(JSON.stringify(f.requests[0]!.body)).toContain('当前模型不支持图片输入')
+  })
+  it.each([
     { type: 'video_url', video_url: { url: 'https://synthetic.example/video' } },
     { type: 'input_video', video_url: 'https://synthetic.example/video' },
     { type: 'input_audio', input_audio: { data: 'AAAA', format: 'wav' } },
-  ] as JsonObject[])('能力未声明的媒体%j在网络调用前明确拒绝', async media => {
+  ] as JsonObject[])('能力未声明的音视频%j在网络调用前明确拒绝', async media => {
     const f = transport({})
     await expect(responsesDriver.complete(invocation({ history: [{ role: 'user', content: [media] }] }), f.deps)).rejects.toMatchObject({ code: 'unsupported' })
     expect(f.requests).toEqual([])

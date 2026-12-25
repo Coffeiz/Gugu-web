@@ -93,6 +93,8 @@ import { createLocalAgentKnowledgeDeletePort, createLocalAgentKnowledgeWritePort
 import { createAgentImChannelLoader } from '../modules/agent/context/channels.js'
 import { createLocalPreferenceTextFiles } from '../modules/preferences/persistence/personality-files.js'
 import { createWebCurrentMessageMaterializer, createWebSteeredAttachmentResolver } from '../modules/agent/context/message.js'
+import { createWebHistoryImageReplayPort } from '../modules/agent/context/history-images.js'
+import { withHistoryImageReferences } from '@gugu/core/agent'
 import { formatAgentHistoryMessageTime } from '../modules/agent/context/time.js'
 import { createWebAgentReconstructor, createWebAgentRagResources } from '../modules/agent/run/reconstruct.js'
 import { createWebLoopScopeTrace } from '../modules/loopscope/trace.js'
@@ -902,17 +904,19 @@ export async function createAgentServices(options: AgentDependencies) {
       async authorize() { throw Object.assign(new Error('Web Agent 执行能力未启用'), { code: 'denied' }) },
       executor: { async execute() { throw new Error('Web Agent 执行能力未启用') } },
     }
+    const replayImages = createWebHistoryImageReplayPort(pool, config.storageLocalPath)
     const baseContext = {
       digest,
       nextId: randomUUID,
       finalization: { async complete(input: { identity: RunIdentity }) { options.publishPersonalHistoryChanged?.(input.identity.ownerId) } },
-      references: withViewMediaReferences({
+      references: withHistoryImageReferences(withViewMediaReferences({
         async dehydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
         async hydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
-      }),
+      }), replayImages),
       preparation: {
         async buildRag() { return { tail: [] } },
         formatMessageTime: formatAgentHistoryMessageTime,
+        replayImages,
       },
       compaction: { async summarize() { throw new Error('Web Agent 压缩服务未绑定') } },
       async prepareRequest() { throw new Error('Web Agent Provider 请求服务未绑定') },
