@@ -217,7 +217,9 @@ async function refreshMailbox() {
   } catch (cause) {
     if (version === requestVersion) {
       failedRetry.value = 'folders'
-      refreshError.value = errorMessage(cause)
+      const message = errorMessage(cause)
+      if (hasList.value) refreshError.value = message
+      else error.value = message
     }
   } finally {
     if (version === requestVersion) loading.value = false

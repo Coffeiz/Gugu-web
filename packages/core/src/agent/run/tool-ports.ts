@@ -38,7 +38,9 @@ export function createAgentRunToolPorts(options: {
     if (!builtins.some(tool => tool.name === 'call_tool') || !builtins.some(tool => tool.name === 'search_tools')) return builtins
     const dynamic = (await options.registry.capabilities(identity, lookup)).filter(tool => tool.name.startsWith('mcp_'))
     signal.throwIfAborted()
-    return lookup.server ? dynamic : [...builtins, ...dynamic]
+    // MCP 异步查询期间内置工具可能已被撤权，返回前重新核对一次内置可用集合。
+    const freshBuiltins = lookup.server ? [] : await configuredDefinitions(signal, configuration)
+    return lookup.server ? dynamic : [...freshBuiltins, ...dynamic]
   }
   async function mayForward(name: string, signal: AbortSignal) {
     const permitted = new Set((await discoverRelatedTools(signal, name.startsWith('mcp_') ? { names: [name] } : undefined)).map(definition => definition.name))
