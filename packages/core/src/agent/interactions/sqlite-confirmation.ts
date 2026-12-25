@@ -171,7 +171,9 @@ export function createSqliteToolConfirmation(
         }
         if (!rows.length && input && typeof input === 'object' && typeof (input as { project?: unknown }).project === 'string') {
           const found = await projects.findByName((input as { project: string }).project)
-          rows.push(...found.slice(0, 1))
+          // 与 resolveProject 选择顺序保持一致：优先未归档项目，避免描述与实际执行目标不一致。
+          const active = found.filter(project => !project.archived)
+          rows.push(...(active.length ? active : found).slice(0, 1))
         }
         summary = rows.length ? describeProjectDeleteTargets(rows) : '删除项目（目标未能解析，请重新指定）'
       } else if (action === 'delete_event') {

@@ -1166,15 +1166,23 @@ try {
           const compensateIfUncommitted = async () => {
             if (!pendingRollback) return
             const compensation = pendingRollback
-            pendingRollback = undefined
             const current = await runtime.db.selectFrom('projects').select(['deleted_at'])
               .where('user_id', '=', ownerId.replaceAll('-', ''))
               .where('id', '=', compensation.projectId)
               .executeTakeFirst()
               .catch(() => undefined)
-            // 提交结果未知时先核对数据库状态，只有仍与操作前一致才反向搬移目录。
-            if (!current || (current.deleted_at ?? null) !== compensation.beforeDeletedAt) return
-            await compensation.revert().catch(() => undefined)
+            // 提交结果未知时先核对数据库状态，无法确认或反向搬移失败时保留 pending 并显式报错。
+            if (!current) throw new CoreError('storage_error', '无法确认项目撤销事务状态，请核对项目目录')
+            if ((current.deleted_at ?? null) !== compensation.beforeDeletedAt) {
+              pendingRollback = undefined
+              return
+            }
+            try {
+              await compensation.revert()
+              pendingRollback = undefined
+            } catch {
+              throw new CoreError('storage_error', '撤销失败且项目目录回滚未能完成，请核对项目目录')
+            }
           }
           try {
             const { result: outcome, replayed } = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,

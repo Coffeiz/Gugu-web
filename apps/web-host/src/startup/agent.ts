@@ -765,7 +765,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const purgeFile = allowsConfirmation && makeConfirmation(lease, 'permanent_delete', authorize)
       return createOwnerFileTools({
         shell, read, mounts: shellMounts, viewMedia: mediaTool(lease, binding.resolve, binding.selection.modelIdentity, authorize),
-        ...(deleteItem && restoreItem && purgeFile ? { trash: {
+        ...(process.platform === 'linux' && deleteItem && restoreItem && purgeFile ? { trash: {
           pool, storageRoot: config.storageLocalPath,
           automatic: () => sessionAutomaticMode(lease.identity),
           async authorize(identity, signal) {

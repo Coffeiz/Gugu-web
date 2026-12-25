@@ -7,6 +7,7 @@ export const filesUi = {
 Object.assign(filesUi['zh-CN'], {
   loading: '加载中…', loadMoreFolders: '加载更多文件夹',
   desktopReferenceOnly: '请在已连接该工作区的咕咕桌面应用中打开此文件。',
+  droppedReferenceDesktopOnly: '请在当初拖入该文件的咕咕桌面应用中打开。',
   fileNameWithoutExtension: '文件名（不含后缀）', fileExtension: '文件后缀', extensionInvalid: '请输入 1 到 10 位字母、数字、下划线或连字符；不能使用 FILE。',
   compress: '压缩', extract: '解压', archiveCompressTitle: '压缩所选内容', archiveExtractTitle: '解压文件',
   archiveCompressHint: '源文件总大小上限为 512 MB。',
@@ -18,8 +19,8 @@ Object.assign(filesUi['zh-CN'], {
   archiveFailed: '操作失败，请稍后重试。',
   downloadFailed: '下载失败，请稍后重试。',
 })
-Object.assign(filesUi['ja-JP'], { loading: '読み込み中…', loadMoreFolders: 'フォルダーをさらに表示', desktopReferenceOnly: 'このワークスペースに接続済みの GUGU デスクトップアプリでファイルを開いてください。' })
-Object.assign(filesUi['en-US'], { loading: 'Loading…', loadMoreFolders: 'Load more folders', desktopReferenceOnly: 'Open this file in the GUGU desktop app connected to this workspace.' })
+Object.assign(filesUi['ja-JP'], { loading: '読み込み中…', loadMoreFolders: 'フォルダーをさらに表示', desktopReferenceOnly: 'このワークスペースに接続済みの GUGU デスクトップアプリでファイルを開いてください。', droppedReferenceDesktopOnly: 'このファイルをドロップした GUGU デスクトップアプリで開いてください。' })
+Object.assign(filesUi['en-US'], { loading: 'Loading…', loadMoreFolders: 'Load more folders', desktopReferenceOnly: 'Open this file in the GUGU desktop app connected to this workspace.', droppedReferenceDesktopOnly: 'Open this file in the GUGU desktop app where it was dropped.' })
 Object.assign(filesUi['ja-JP'], {
   fileNameWithoutExtension: 'ファイル名（拡張子なし）', fileExtension: 'ファイル拡張子', extensionInvalid: '拡張子は英数字、アンダースコア、ハイフンの 1～10 文字で入力してください。FILE は使用できません。',
   compress: '圧縮', extract: '解凍', archiveCompressTitle: '選択項目を圧縮', archiveExtractTitle: 'ファイルを解凍',

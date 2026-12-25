@@ -70,7 +70,8 @@ export function createUseSkillTool(ports: AgentSkillRuntimePorts): ToolDefinitio
       scope.signal.throwIfAborted()
       const skill = visible.find(item => item.id === id)
       if (!skill) throw new SkillRegistryError('unavailable')
-      const definitions = skill.related_tools?.length && scope.discoverRelatedTools ? await scope.discoverRelatedTools() : []
+      const definitions = skill.related_tools?.length && scope.discoverRelatedTools
+        ? await scope.discoverRelatedTools({ names: skill.related_tools }) : []
       const latest = definitions.length > 0 ? (await ports.skills.catalog(scope.identity)).find(item => item.id === id) : skill
       if (!latest) throw new SkillRegistryError('unavailable')
       scope.signal.throwIfAborted()

@@ -125,7 +125,7 @@ export function useMindRefActions() {
     if (refType === 'file' && typeof refId === 'string' && refId.startsWith('drop-')) {
       if (!droppedFileReferenceIdPattern.test(refId)) return false
       if (!fileOpenAccess?.openDroppedReference) {
-        showAppNotice(i18n.global.t('filesUi.desktopReferenceOnly'))
+        showAppNotice(i18n.global.t('filesUi.droppedReferenceDesktopOnly'))
         return true
       }
       try { await fileOpenAccess.openDroppedReference(refId); return true }
