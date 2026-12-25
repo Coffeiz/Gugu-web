@@ -55,6 +55,7 @@ it('opencode 联网搜索调用 console/api/websearch 并使用 Bearer 鉴权', 
     { provider: 'opencode', api_key: 'oc_sk_test', model: 'gpt-5' },
     { query: 'latest Bun release notes' },
     {
+      digest: () => '',
       transport: {
         async request(req) {
           captured = { url: req.url, auth: req.headers.Authorization, body: req.body }

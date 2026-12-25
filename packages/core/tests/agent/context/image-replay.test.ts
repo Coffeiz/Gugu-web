@@ -147,7 +147,7 @@ describe('prepareOpenAiCache R3 历史图片缓存锚点', () => {
     explicitCache: () => true,
     singleHistoryCacheAnchor: () => true,
   })
-  const history = [
+  const history: import('../../../src/agent/providers/contracts.js').JsonObject[] = [
     { role: 'system', content: 'sys' },
     { role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }, { type: 'text', text: 'turn1' }] },
     { role: 'assistant', content: 'answer1' },
@@ -210,7 +210,7 @@ describe('createCanonicalContextPort 历史图片脱水回归', () => {
     const prepared = await contextPort.prepare({ ownerId: 'owner-1', sessionId: '1', runId: 'run-1' }, new AbortController().signal)
     expect('earlyExitReason' in prepared).toBe(false)
     // 持久化 checkpoint 只包含稳定 attachment_ref，不包含 base64 媒体载荷
-    if (!('earlyExitReason' in prepared)) {
+    if (!('earlyExitReason' in prepared) && 'prepared' in prepared) {
       const savedJson = JSON.stringify(prepared.prepared)
       expect(savedJson).toContain('"type":"attachment_ref"')
       expect(savedJson).toContain(id)
@@ -238,7 +238,7 @@ describe('createCanonicalContextPort 历史图片脱水回归', () => {
           { type: 'attachment_ref', kind: 'image', attach_id: idMissing },
         ],
       },
-    } as never, { ownerId: 'owner-1', sessionId: '1', runId: 'run-9' })
+    } as never, { ownerId: 'owner-1', sessionId: '1', runId: 'run-9' } as never)
     const blocks = result.content as Array<{ type: string; source?: { type: string; media_type: string; data: string }; text?: string }>
     expect(blocks[0]).toEqual({
       type: 'image',
@@ -275,7 +275,7 @@ describe('createCanonicalContextPort 历史图片脱水回归', () => {
     const hydrated = await wrapped.hydrate({
       sequence: 1, revision: 1, id: 'm16', source: 'user',
       message: { role: 'user', content: [{ type: 'attachment_ref', kind: 'image', attach_id: id16 }] },
-    } as never, { ownerId: 'owner-1', sessionId: '1', runId: 'run-16' })
+    } as never, { ownerId: 'owner-1', sessionId: '1', runId: 'run-16' } as never)
     expect((hydrated.content as Array<{ type: string }>)[0]?.type).toBe('image')
   })
 })

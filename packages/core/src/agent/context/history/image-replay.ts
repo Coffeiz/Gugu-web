@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { ContextReferenceCodec } from '../../ports.js'
 import type { Block, CanonicalMessage, HistoryIdentity, Json, PersistedHistoryRow } from '../../models.js'
 import type { HistoryImageReplayPort } from '../../ports.js'
@@ -42,10 +41,16 @@ export function resolveMaxImagesPerRequest(config?: Pick<ProviderConfig, 'base_u
   return Math.min(MAX_IMAGES_PER_REQUEST, declared ?? MAX_IMAGES_PER_REQUEST, hostLimit ?? MAX_IMAGES_PER_REQUEST)
 }
 
-/** 生成确定性的历史回放图片键：使用完整 SHA-256 摘要 + 所属消息 ID，避免局部字节碰撞或跨消息串用 attach_id。 */
-export function replayedImageKey(historyId: unknown, mime: string, base64Data: string): string {
-  const hash = createHash('sha256').update(base64Data).digest('hex')
-  return `${typeof historyId === 'string' ? historyId : ''}:${mime}:${hash}`
+/** 生成确定性的历史回放图片键：避免引入 node:crypto 破坏可移植边界，传入 digest 时使用宿主摘要，否则使用完整载荷键。 */
+export function replayedImageKey(
+  historyId: unknown,
+  mime: string,
+  base64Data: string,
+  digest?: (value: unknown) => string,
+): string {
+  const id = typeof historyId === 'string' ? historyId : ''
+  const fingerprint = digest ? digest(base64Data) : `${base64Data.length}:${base64Data}`
+  return `${id}:${mime}:${fingerprint}`
 }
 
 export interface HistoryImageRef {
@@ -148,6 +153,7 @@ export async function replayHistoricalImages(
     sessionId: string
     runId?: string
     port: HistoryImageReplayPort
+    digest?: (value: unknown) => string
     maxImages?: number
     currentTurnImages?: number
     signal?: AbortSignal
@@ -207,7 +213,7 @@ export async function replayHistoricalImages(
         remaining--
         stats.replayed++
         const data = Buffer.from(image.bytes).toString('base64')
-        const digestKey = replayedImageKey(entry.message._history_id, image.mime, data)
+        const digestKey = replayedImageKey(entry.message._history_id, image.mime, data, options.digest)
         const list = replayedIdsByDigest.get(digestKey) ?? []
         list.push(ref.attachId)
         replayedIdsByDigest.set(digestKey, list)

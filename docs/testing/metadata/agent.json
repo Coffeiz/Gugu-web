@@ -1,4 +1,28 @@
 {
+  "apps/web-host/tests/agent/context/history-images.test.ts": {
+    "domain": "agent-context",
+    "layer": "L2",
+    "owner": "apps/web-host/src/modules/agent/context/history-images.ts",
+    "productionEntry": "Web 会话历史图片回放 → Postgres chat_attachments 校验与缩放读取",
+    "keyBehavior": "按 ownerId 和 sessionId 校验归属，兼容合法附件读取并拒绝跨账号或缺失文件",
+    "ci": "web-host"
+  },
+  "packages/core/tests/agent/context/image-replay.test.ts": {
+    "domain": "agent-context",
+    "layer": "L1",
+    "owner": "packages/core/src/agent/context/history/image-replay.ts",
+    "productionEntry": "Agent 上下文装配与恢复 → 历史图片回放、裁剪、脱水与切模型降级",
+    "keyBehavior": "配额裁剪保留最新图片、支持 16/32 位 attach_id、缺失降级占位、R3 缓存锚点及 checkpoint 脱水往返",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/providers/opencode.test.ts": {
+    "domain": "agent-providers",
+    "layer": "L1",
+    "owner": "packages/core/src/agent/providers/opencode/policy.ts",
+    "productionEntry": "OpenCode Provider 策略与联网搜索适配",
+    "keyBehavior": "验证协议推断、模型列表地址解析、Bearer 鉴权及 console/api/websearch 请求契约",
+    "ci": "core-node"
+  },
   "apps/web-host/tests/agent/memory/intervals.postgres.test.ts": {
     "domain": "agent-memory",
     "layer": "L2",
