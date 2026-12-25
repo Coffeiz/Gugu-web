@@ -208,15 +208,14 @@ describe('createCanonicalContextPort 历史图片脱水回归', () => {
       },
     })
     const prepared = await contextPort.prepare({ ownerId: 'owner-1', sessionId: '1', runId: 'run-1' }, new AbortController().signal)
-    expect('earlyExitReason' in prepared).toBe(false)
+    expect('prepared' in prepared).toBe(true)
+    if (!('prepared' in prepared)) throw new Error('预期返回已准备上下文，而非 early_exit')
     // 持久化 checkpoint 只包含稳定 attachment_ref，不包含 base64 媒体载荷
-    if (!('earlyExitReason' in prepared) && 'prepared' in prepared) {
-      const savedJson = JSON.stringify(prepared.prepared)
-      expect(savedJson).toContain('"type":"attachment_ref"')
-      expect(savedJson).toContain(id)
-      expect(savedJson).not.toContain('"type":"image"')
-      expect(savedJson).not.toContain(pngBytes.toString('base64'))
-    }
+    const savedJson = JSON.stringify(prepared.prepared)
+    expect(savedJson).toContain('"type":"attachment_ref"')
+    expect(savedJson).toContain(id)
+    expect(savedJson).not.toContain('"type":"image"')
+    expect(savedJson).not.toContain(pngBytes.toString('base64'))
   })
 
   it('withHistoryImageReferences 在空 hydrate 宿主（如 Web Host）上还原 attachment_ref 为 base64 图片，缺失时显式占位', async () => {

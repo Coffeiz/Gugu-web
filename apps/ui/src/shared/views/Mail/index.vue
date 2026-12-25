@@ -293,7 +293,7 @@ async function loadMessages(before?: number, moreInbox = false, background = fal
         if (background && unreadOnly.value) lastRequestedCursor = undefined
         aggregate.value = result
         if (!moreInbox) {
-          error.value = ''
+          if (!background || !(activeMessage.value && !selected.value)) error.value = ''
           rememberMailList(listKey, result)
         }
       }
@@ -313,7 +313,7 @@ async function loadMessages(before?: number, moreInbox = false, background = fal
       messages.value = older.length ? { ...next, items: [...next.items, ...older], next: previous.next } : next
     } else messages.value = next
     if (!append) {
-      error.value = ''
+      if (!background || !(activeMessage.value && !selected.value)) error.value = ''
       rememberMailList(listKey, next)
     }
   } catch (cause) {

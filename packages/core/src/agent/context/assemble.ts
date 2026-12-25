@@ -65,13 +65,17 @@ function wrapReferencesForReplayedImages(
   return {
     hydrate: base.hydrate.bind(base),
     async dehydrate(entry, identity, signal) {
-      const next = await base.dehydrate(entry, identity, signal)
-      return dehydrateReplayedImages(next, refs, digest)
+      // 先按历史消息身份还原旧 attach_id，再交给基础 codec 处理当前轮次图片，避免同图重传被覆盖。
+      const message = dehydrateReplayedImages(entry.message, refs, digest)
+      return base.dehydrate(message === entry.message ? entry : { ...entry, message }, identity, signal)
     },
     ...(base.dehydrateBatch ? {
       async dehydrateBatch(entries, identity, signal, timing) {
-        const next = await base.dehydrateBatch!(entries, identity, signal, timing)
-        return next.map(message => dehydrateReplayedImages(message, refs, digest))
+        const mapped = entries.map(entry => {
+          const message = dehydrateReplayedImages(entry.message, refs, digest)
+          return message === entry.message ? entry : { ...entry, message }
+        })
+        return base.dehydrateBatch!(mapped, identity, signal, timing)
       },
     } : {}),
   }

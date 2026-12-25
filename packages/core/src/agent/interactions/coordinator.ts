@@ -130,6 +130,12 @@ export async function* resumeWaitingRun<C>(scope: RunCoordination<C>, resolution
     return true
   }
   if (pending.kind !== 'confirmation' || denied) {
+    // 拒绝串行确认时替换掉 toolResults 中残留的 waiting 回执，避免恢复阶段重新弹出确认。
+    if (denied && scope.state.toolResults.some(item => item.callId === pending.toolCall.id && item.result.kind === 'waiting')) {
+      await scope.cacheResult(pending.toolCall, {
+        kind: 'completed', value: { status: 'cancelled' }, successful: false, mutated: false,
+      })
+    }
     yield (await scope.commit({}, 'tool_done', { toolCallId: pending.toolCall.id, name: pending.toolCall.name, status: denied ? 'cancelled' : 'success' }))!
     const next = await scope.activateNextInteraction()
     if (next)
