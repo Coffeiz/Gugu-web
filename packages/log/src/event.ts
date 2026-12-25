@@ -23,7 +23,7 @@ import { errorFrames, failureCode, runFields, runPhase } from './redact.js'
 
 const runtimeFailures = new Set([
   'publish_failed', 'release_failed', 'unsubscribe_failed',
-  'context_release_failed', 'finalization_hook_failed',
+  'context_release_failed', 'finalization_hook_failed', 'tool_receipt_failed',
 ])
 
 /** 两端使用同一事件投影。宿主提供指纹密钥及两个独立的日志出口。 */
@@ -59,9 +59,10 @@ export function createAgentLog({ regular, diagnostic, fingerprint, now = Date.no
         })
         return
       }
-      if (code === 'finalization_hook_failed' && failure) {
-        // 可见日志已有收尾警告；异常细节只保留白名单字段和脱敏堆栈。
-        writeLogRecord(diagnostic, { time, level: 'warn', event: 'agent.run.finalization_failed',
+      if ((code === 'finalization_hook_failed' || code === 'tool_receipt_failed') && failure) {
+        // 可见日志已有对应警告；异常细节只保留白名单字段和脱敏堆栈。
+        writeLogRecord(diagnostic, { time, level: code === 'tool_receipt_failed' ? 'error' : 'warn',
+          event: code === 'tool_receipt_failed' ? 'agent.tool_receipt.failure' : 'agent.run.finalization_failed',
           run: runId(failure.identity),
           attributes: { phase: runPhase(failure.phase), errorCode: failureCode(failure.error) },
           frames: errorFrames(failure.error) })

@@ -5,6 +5,7 @@ import { throwIfCancelled } from './errors.js'
 import type { BranchProviderPort, CanonicalContextPorts, ContextReferenceCodec, ContextServices, ProviderPort, SummaryGenerationPorts } from '../ports.js'
 import type { BranchInput, BranchName, CanonicalRunContext, FrozenProviderRequest, Json, ProviderEvent, ProviderRequest, RunIdentity } from '../models.js'
 import { hasInitialInlineImage,restorePreparedContext } from '../context/history/attachment-refs.js'
+import { limitRequestImages,resolveMaxImagesPerRequest } from '../context/history/image-replay.js'
 import type { HistorySanitization, JsonObject, ProviderCompletion, ProviderConfig, ProviderConnectionTiming, ProviderDriverDependencies, ProviderInvocation, ProviderProjection, ProviderTransport, ProviderTransportFactory, ProviderWire } from './contracts.js'
 import { providerSelection } from './registry.js'
 import { ProviderError, classifyProviderError, providerFailureFields } from './errors.js'
@@ -294,10 +295,13 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     const privateRun = context.prepared.area.entries.some(isRunQuestionAnswer)
     if (privateRun) this.#requests.delete(this.#key(identity))
     const stableMessages = [...area.requestPrefix, ...area.messages]
+    const allMessages = [...stableMessages, ...area.dynamicTail]
+    const { messages: boundedMessages } = limitRequestImages(allMessages, resolveMaxImagesPerRequest(config))
+    const boundedStable = boundedMessages.slice(0, stableMessages.length)
     const projectionOptions = { continuation, digest: this.options.digest, preserveNativeThinking: true, dynamicTailSize: area.dynamicTail.length }
-    const stableHistory = driver.project(formatToolResults(stableMessages), config, policy, { ...projectionOptions, dynamicTailSize: 0 })
+    const stableHistory = driver.project(formatToolResults(boundedStable), config, policy, { ...projectionOptions, dynamicTailSize: 0 })
     let historySanitization: HistorySanitization | undefined
-    const history = driver.project(formatToolResults([...stableMessages, ...area.dynamicTail]), config, policy, { ...projectionOptions, onSanitization: value => { historySanitization = value } })
+    const history = driver.project(formatToolResults(boundedMessages), config, policy, { ...projectionOptions, onSanitization: value => { historySanitization = value } })
     const storedAnchor = record(context.sourceEffects?.sessionSnapshot.state.context?.provider_cache_anchor)
     const tools = providerToolSchemas(context.capabilities)
     const cacheScope = driver.protocol === 'anthropic' ? this.options.digest({ accessScopeHash, config, systemPrompt, tools }) : undefined

@@ -31,6 +31,29 @@ function dehydrateReplayedImages(message: CanonicalMessage, refs: Map<string, st
   return changed ? { ...message, content } : message
 }
 
+function recordHydratedReplayedImages(
+  before: CanonicalMessage,
+  after: CanonicalMessage,
+  refs: Map<string, string[]>,
+): void {
+  if (before.role !== 'user' || after.role !== 'user' || !Array.isArray(before.content) || !Array.isArray(after.content)) return
+  if (before.content.length !== after.content.length) return
+  for (let i = 0; i < before.content.length; i++) {
+    const raw = before.content[i]
+    const hydrated = after.content[i]
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.type !== 'attachment_ref'
+      || raw.kind !== 'image' || typeof raw.attach_id !== 'string' || !raw.attach_id) continue
+    if (!hydrated || typeof hydrated !== 'object' || Array.isArray(hydrated) || hydrated.type !== 'image') continue
+    const source = hydrated.source
+    if (!source || typeof source !== 'object' || Array.isArray(source) || source.type !== 'base64'
+      || typeof source.data !== 'string' || typeof source.media_type !== 'string') continue
+    const k = replayedImageKey(after._history_id ?? before._history_id, source.media_type, source.data)
+    const existing = refs.get(k)
+    if (!existing) refs.set(k, [raw.attach_id])
+    else if (!existing.includes(raw.attach_id)) existing.push(raw.attach_id)
+  }
+}
+
 function wrapReferencesForReplayedImages(
   base: CanonicalContextPorts['references'],
   area: MessageArea,
@@ -359,14 +382,26 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
     return pending.then(copy)
   }
   async function restore(state: CanonicalRunContext, signal?: AbortSignal): Promise<PreparedContext> {
-    return restorePreparedContext(state.prepared, state.identity, {
+    const refs = new Map<string, string[]>()
+    const trackingReferences: CanonicalContextPorts['references'] = {
+      ...ports.references,
+      async hydrate(entry, identity, currentSignal) {
+        const before = entry.message
+        const after = await ports.references.hydrate(entry, identity, currentSignal)
+        recordHydratedReplayedImages(before, after, refs)
+        return after
+      },
+    }
+    const prepared = await restorePreparedContext(state.prepared, state.identity, {
       digest: ports.digest, nextId: ports.nextId,
       prepareRequest: () => request(state, signal),
-    }, ports.references, signal)
+    }, trackingReferences, signal)
+    if (refs.size) replayedImageRefsByArea.set(prepared.area, refs)
+    return prepared
   }
   async function save(state: CanonicalRunContext, prepared: PreparedContext, signal?: AbortSignal): Promise<CanonicalRunContext> {
     prepared.protectedHistoryStart = prepared.area.protectedHistoryStart
-    const checkpoint = await savePreparedContext(prepared, state.identity, ports.references, signal)
+    const checkpoint = await savePreparedContext(prepared, state.identity, wrapReferencesForReplayedImages(ports.references, prepared.area), signal)
     let pendingRound = state.pendingRound
     if (pendingRound?.resultEntryId) {
       const message = checkpoint.area.entries.find((entry) => entry.entryId === pendingRound!.resultEntryId)?.message

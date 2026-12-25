@@ -503,7 +503,7 @@ export interface AgentRunnerPorts<C> {
   /** 可信显示配置。每张新工具卡片只读取一次，状态更新沿用首次标签。 */
   readonly toolLabelOverride?: (name: string) => string | undefined
   readonly publish: (event: RunEvent, signal?: AbortSignal) => Promise<void>
-  readonly diagnose: (code: 'publish_failed' | 'release_failed' | 'unsubscribe_failed' | 'context_release_failed' | 'finalization_hook_failed' | 'run_failed', failure?: {
+  readonly diagnose: (code: 'publish_failed' | 'release_failed' | 'unsubscribe_failed' | 'context_release_failed' | 'finalization_hook_failed' | 'tool_receipt_failed' | 'run_failed', failure?: {
     readonly identity: RunIdentity
     readonly phase: RunCheckpoint<C>['phase']
     readonly error: unknown
