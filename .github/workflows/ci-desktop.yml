@@ -25,10 +25,16 @@ jobs:
       - uses: ./.github/actions/setup-desktop
       - name: 单次构建共享包与桌面运行时
         run: pnpm --filter @gugu/desktop run pretest
-      - name: Core 单元与 IPC
+      - name: Core 平台相关与 IPC
         shell: bash
         run: |
-          GUGU_CORE_TEST_SUITE=unit pnpm --filter @gugu/core exec vitest run
+          # 全量 unit 已在 Linux core 任务覆盖，Win/Mac 仅保留平台相关测试与边界检查。
+          pnpm --filter @gugu/core exec vitest run \
+            tests/runtime/desktop-host-shell.test.ts \
+            tests/runtime/desktop-shell.test.ts \
+            tests/agent/run/sqlite-run-store.test.ts \
+            tests/unit/domain/executor.test.ts \
+            tests/agent/core/portable-boundary.test.ts
           GUGU_CORE_TEST_SUITE=ipc pnpm --filter @gugu/core exec vitest run
       - name: 桌面类型与宿主回归
         shell: bash
