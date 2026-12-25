@@ -7,7 +7,7 @@ import type { ContextSourcePorts, CanonicalContextPorts, AgentRunnerPorts } from
 import type { CanonicalRunContext, CanonicalMessage, Json, ProviderEvent } from '../../../src/agent/models.js'
 import { agentContextSnapshotPrefix, createWebAgentContextBuilder, contextAccessScopeHash, createCanonicalContextPort, createCanonicalRunner, createCanonicalSourceLoader, createCompactionSummarizer, isEarlyExit, MessageArea, stableJson } from '../../../src/agent/index.js'
 import { connectProviderHarness } from '../../../src/agent/providers/runtime.js'
-import { ProviderError, classifyProviderError } from '../../../src/agent/providers/errors.js'
+import { ProviderError, classifyProviderError, providerErrorMessage } from '../../../src/agent/providers/errors.js'
 import { openaiPolicy } from '../../../src/agent/providers/openai/driver.js'
 import { streamWithRetry } from '../../../src/agent/providers/retry.js'
 import { InProcessPrefixCoordinator, providerCacheSupported } from '../../../src/agent/providers/cache.js'
@@ -1029,4 +1029,26 @@ it('MiniMax 1008 提示检查订阅，不能跳转咕咕云充值或重试', () 
   expect(error).toMatchObject({ code: 'minimax_balance_insufficient', options: { retryable: false } })
   expect(error.message).not.toContain('synthetic-private')
   expect(classifyProviderError(response, { providerUrl: 'https://other.example/v1' }).code).not.toBe(error.code)
+})
+
+it('prepare 阶段 accessScopeHash 变化时记录安全的 prepareReason，且不发起上游请求', async () => {
+  const write = vi.fn()
+  const value = setup([], { scopeHash: digest('changed-scope'), log: { write } })
+  const result = await collect(value.harness.start(identity))
+  expect(result.state.status).toBe('failed')
+  expect(value.sent).toHaveLength(0)
+  const logged = write.mock.calls.map(([entry]) => entry).find(entry => entry.event === 'agent.provider.error')
+  expect(logged?.attributes).toMatchObject({
+    providerErrorCode: 'input_rejected',
+    providerStage: 'prepare',
+    prepareReason: 'access_scope_changed',
+  })
+  expect(providerErrorMessage(new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'access_scope_changed' }))).toBe('模型或工作区配置已变化，请重新发起任务')
+})
+
+it('prepareReason 返回固定中文提示且不包含原始敏感信息', () => {
+  expect(providerErrorMessage(new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'selection_invalid' }))).toBe('模型配置或路由解析结果无效，请检查模型设置后重试')
+  expect(providerErrorMessage(new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'identity_mismatch' }))).toBe('请求身份校验不一致，请重新发起任务')
+  expect(providerErrorMessage(new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'continuation_scope_mismatch' }))).toBe('续接上下文与当前模型或工作区不匹配，请重新发起任务')
+  expect(providerErrorMessage(new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'continuation_unavailable' }))).toBe('续接上下文已失效或不可用，请重新发起任务')
 })

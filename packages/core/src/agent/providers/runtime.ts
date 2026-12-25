@@ -144,7 +144,8 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     try { selected = await this.options.resolve(identity, modelIdentity, signal, purpose) }
     catch (error) { this.#diagnose('provider_selection', error); throwIfCancelled(signal); throw classifyProviderError(error) }
     throwIfCancelled(signal)
-    if (!selected.modelIdentity || selected.modelIdentity !== modelIdentity || !selected.accessScopeHash || typeof selected.systemPrompt !== 'string') throw new ProviderError('input_rejected')
+    if (!selected.modelIdentity || selected.modelIdentity !== modelIdentity || !selected.accessScopeHash || typeof selected.systemPrompt !== 'string')
+      throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'selection_invalid' })
     return { ...providerSelection({ ...selected.config, api_key: normalizedApiKey(selected.config.api_key) }), systemPrompt: selected.systemPrompt, accessScopeHash: selected.accessScopeHash }
   }
   #transport(identity: RunIdentity, config: ProviderConfig, policy: ProviderInvocation['policy'], scope = this.#key(identity)): ProviderTransport {
@@ -187,11 +188,11 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     try {
       if (local && (this.#key(local.identity) !== this.#key(context.identity)
         || local.modelIdentity !== context.modelIdentity || local.accessScopeHash !== context.accessScopeHash))
-        throw new ProviderError('input_rejected')
+        throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'continuation_scope_mismatch' })
       const stored = local ?? await this.options.continuationStore?.read(context, reference)
       if (!stored) {
         this.#diagnose('provider_continuation_unavailable', { modelIdentity: context.modelIdentity })
-        throw new ProviderError('input_rejected')
+        throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'continuation_unavailable' })
       }
       this.#observeContinuation(context.identity, 'restore', stored.round, startedAt, 'success', {
         source: local ? 'memory' : 'store', state_digest: stored.areaDigest,
@@ -283,9 +284,11 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     let preparationObserved = false
     let responseStatus: number | undefined
     let retryAttempt = 0
-    if (this.#key(context.identity) !== this.#key(identity)) throw new ProviderError('input_rejected')
+    if (this.#key(context.identity) !== this.#key(identity))
+      throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'identity_mismatch' })
     const { config, policy, driver, systemPrompt: boundSystem, accessScopeHash } = await this.#selection(identity, context.modelIdentity, signal)
-    if (accessScopeHash !== context.accessScopeHash) throw new ProviderError('input_rejected')
+    if (accessScopeHash !== context.accessScopeHash)
+      throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'access_scope_changed' })
     const systemPrompt = context.providerSystemPrompt ?? boundSystem
     if (context.continuationRef) await this.options.ensureContinuation?.(context, signal)
     throwIfCancelled(signal)

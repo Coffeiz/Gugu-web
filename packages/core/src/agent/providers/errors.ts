@@ -8,6 +8,16 @@ export type ProviderProtocolDetail = 'sse_invalid_json' | 'stream_invalid_utf8' 
 
 export type ProviderFailureStage = 'prepare' | 'transport' | 'http' | 'decode' | 'stream' | 'continuation'
 
+export type ProviderPrepareReason = 'identity_mismatch' | 'selection_invalid' | 'access_scope_changed' | 'continuation_scope_mismatch' | 'continuation_unavailable'
+
+const prepareReasonMessages: Record<ProviderPrepareReason, string> = {
+  identity_mismatch: '请求身份校验不一致，请重新发起任务',
+  selection_invalid: '模型配置或路由解析结果无效，请检查模型设置后重试',
+  access_scope_changed: '模型或工作区配置已变化，请重新发起任务',
+  continuation_scope_mismatch: '续接上下文与当前模型或工作区不匹配，请重新发起任务',
+  continuation_unavailable: '续接上下文已失效或不可用，请重新发起任务',
+}
+
 /** 可见消息是固定文案；原始响应、请求和凭据不能成为 Error 字段或 cause。 */
 export class ProviderError extends Error {
   constructor(readonly code: ProviderErrorCode, readonly options: {
@@ -17,6 +27,7 @@ export class ProviderError extends Error {
     readonly upstreamCode?: string
     readonly upstreamType?: string
     readonly stage?: ProviderFailureStage
+    readonly prepareReason?: ProviderPrepareReason
     readonly retryAttempt?: number
     readonly retryable?: boolean
     readonly requestStarted?: boolean
@@ -41,6 +52,8 @@ export class ProviderError extends Error {
 export function providerErrorMessage(error: ProviderError): string {
   if (error.options.interruption && ['upstream', 'network', 'protocol', 'stream_incomplete'].includes(error.code))
     return '模型响应中断，未能安全续接。此前已完成的操作仍然有效，请核对后继续。'
+  if (error.code === 'input_rejected' && error.options.prepareReason)
+    return prepareReasonMessages[error.options.prepareReason]
   const video = error.options.videoWireProbe
   if (error.code === 'input_rejected' && error.options.status === 400 && video
     && video.topLevel + video.nested > 0)
@@ -94,6 +107,7 @@ export function providerFailureFields(error: unknown) {
     ...(safeUpstreamLabel(options.upstreamCode) ? { upstreamCode: options.upstreamCode } : {}),
     ...(safeUpstreamLabel(options.upstreamType) ? { upstreamType: options.upstreamType } : {}),
     providerStage: options.stage ?? 'prepare',
+    ...(options.prepareReason ? { prepareReason: options.prepareReason } : {}),
     ...(options.streamBlockType ? { streamBlockType: options.streamBlockType } : {}),
     ...(options.streamDeltaType ? { streamDeltaType: options.streamDeltaType } : {}),
     ...(options.streamEvent ? { streamEvent: options.streamEvent } : {}),
