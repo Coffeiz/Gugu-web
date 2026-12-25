@@ -1,9 +1,9 @@
 # PRD：历史图片装载与切模型降级
 
-> 状态：核心功能与双端接入已完成，待真实模型多轮与 A/B 缓存实测后收尾
+> 状态：已完成（核心功能、双端接入、共享读取/水合缓存、真实模型多轮与 A/B 缓存对比及 PR #145 审查修复均已完成）
 > 创建：2026-12-25
 > 最近更新：2026-12-25
-> 关联模块：`packages/core/src/agent/context/history/image-replay.ts`、`packages/core/src/agent/context/assemble.ts`、`packages/core/src/agent/providers/openai/history.ts`、`apps/desktop/src/main/agent/runtime/runner.ts`、`apps/web-host/src/modules/agent/context/history-images.ts`
+> 关联模块：`packages/core/src/agent/context/history/image-replay.ts`、`packages/core/src/agent/attachments/fitted-image-reader.ts`、`packages/core/src/agent/context/assemble.ts`、`packages/core/src/agent/providers/openai/history.ts`、`apps/desktop/src/main/agent/runtime/runner.ts`、`apps/web-host/src/modules/agent/context/history-images.ts`
 > 背景参考：[2026-12-25-历史图片装载与切模型降级方案.md](../development/2026-12-25-历史图片装载与切模型降级方案.md)
 
 ## 0. 实际状态
@@ -11,12 +11,12 @@
 | 能力 / 结果 | 状态 | 说明 |
 | --- | --- | --- |
 | 统一图片上限与预算分配（S1） | ✅ 已完成 | `MAX_IMAGES_PER_REQUEST = 20`、模型级覆盖及 Mistral 官方主机上限 `8` 已落地 |
-| 历史图片按预算回放与双端接入（S2） | ✅ 已完成 | `HistoryImageReplayPort` / `PreparationPorts.replayImages` 已接入 Core、Desktop 与 Web Host |
-| 切模型降级为占位文本与切回恢复（S3） | ✅ 已完成 | `anthropic/history.ts`、`openai/driver.ts`、`openai/responses.ts` 已落地 |
+| 历史图片按预算回放与双端接入（S2） | ✅ 已完成 | `HistoryImageReplayPort` / `PreparationPorts.replayImages` 已接入 Core、Desktop 与 Web Host，并共享 `createFittedImageCache` 与 `withHistoryImageReferences` |
+| 切模型降级为占位文本与切回恢复（S3） | ✅ 已完成 | `anthropic/history.ts`、`openai/driver.ts`、`openai/responses.ts` 已落地并合并相邻占位符 |
 | 稳定前缀确定性历史图片缓存锚点 R3（S4） | ✅ 已完成 | `prepareOpenAiCache` 已支持 `cacheHistoricalImages`（默认 `true`） |
-| 单元/集成测试与类型构建验证 | ✅ 已完成 | `image-replay`、`openai`、`openai-responses`、`runtime` 及 `check:shared-ts` 已通过 |
-| 真实模型多轮免工具问答与 A/B1/B2 缓存对比 | 🔲 待评估 | 需本机注入模型 API Key 后执行实测 |
-| 方案提交与审查收尾（S5） | 🔲 待评估 | 关联改动目前仍在工作区，待实测/确认后统一提交 |
+| 单元/集成测试与类型构建验证 | ✅ 已完成 | `image-replay`（10/10）、`openai`、`openai-responses`、`runtime`、`history-images`（2/2）及 `check:shared-ts` 已通过 |
+| 真实模型多轮免工具问答与 A/B1/B2 缓存对比 | ✅ 已完成 | `MiniMax-M3.1-Flash`（Anthropic 端点）实测：A 组 0/2 答对且命中率 2.33%；B1 组 2/2 答对、94.16%；B2 组 2/2 答对、94.70%（`+92.37 pp` vs A，`+0.54 pp` vs B1） |
+| 方案提交与审查收尾（S5） | ✅ 已完成 | 已提交推送 `60c8a79fc`、`8900a7208`，CodeRabbit 审查有效项已修复并推送 |
 
 ## 1. 背景与目标
 
