@@ -309,7 +309,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     db, ownerId, databasePath, signal: subagentWakeAbort.signal, running, runTasks,
     scheduleSubagentWake, agentWorkspaces, digest, runModel: (sessionId, runId) => sessionRuns.runModel(sessionId, runId),
     hostRequest, reflectionModelIdentity,
-    scheduledAgentProxy, configuredAgentTools, moveShellTargetToTrash, resolveReferencedFile,
+    scheduledAgentProxy, authorizeCloudModel: (id, url, signal) => authorizeCloudModel(id, url, signal),
+    configuredAgentTools, moveShellTargetToTrash, resolveReferencedFile,
     readDesktopShellPreferences, observation, unavailable, notify,
   })
   const { desktopSubagents, scheduleAdmittedRuns, dispatchAdmittedChild } = subagentRuntime

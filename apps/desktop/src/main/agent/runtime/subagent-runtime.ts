@@ -17,7 +17,8 @@ import { createDesktopContinuationStore } from '#core-source/runtime/desktop-con
 import type { DelegatedAgentLaunch } from '#core-source/agent/subagent/contracts.js'
 import type { ProviderConfig } from '#core-source/agent/providers/contracts.js'
 import { createDesktopAppearanceService } from '#core-source/preferences/desktop-appearance.js'
-import { createNodeProviderTransport, desktopTransportOptions, createNodeProviderTransportFactory, desktopModelTransportOptions, type ProxyEndpoint } from '#core-source/agent/providers/transport/node.js'
+import { createDesktopRunModelTransport } from '#core-source/runtime/desktop-model-transport.js'
+import { createNodeProviderTransport, desktopTransportOptions, type ProxyEndpoint } from '#core-source/agent/providers/transport/node.js'
 import { createWebSearchTool } from '#core-source/agent/tools/search/index.js'
 import { createSearcherReferenceSearch, createSearcherReferenceShell } from '#core-source/agent/subagent/searcher/references.js'
 import { createHttpGetTool } from '#core-source/agent/tools/web/index.js'
@@ -63,6 +64,7 @@ export function createDesktopSubagentRuntime(options: {
   hostRequest: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
   reflectionModelIdentity: (config: ProviderConfig) => string
   scheduledAgentProxy: (url: URL, signal?: AbortSignal) => Promise<ProxyEndpoint | undefined>
+  authorizeCloudModel: Parameters<typeof createDesktopRunModelTransport>[3]
   configuredAgentTools: (names: readonly string[], signal?: AbortSignal) => Promise<string[]>
   moveShellTargetToTrash: (target: Awaited<ReturnType<typeof desktopTrashTarget>>, cwd: string, workspace: string | undefined, signal: AbortSignal) => Promise<unknown>
   resolveReferencedFile: (id: string, signal?: AbortSignal) => Promise<{ path: string; fileIdentity: string } | null>
@@ -72,7 +74,7 @@ export function createDesktopSubagentRuntime(options: {
   notify: (sessionId: number, runId: string, interactionChanged?: true) => void
 }) {
   const { db, ownerId, databasePath, signal, running, runTasks, scheduleSubagentWake, agentWorkspaces,
-    digest, runModel, hostRequest, reflectionModelIdentity, scheduledAgentProxy, configuredAgentTools,
+    digest, runModel, hostRequest, reflectionModelIdentity, scheduledAgentProxy, authorizeCloudModel, configuredAgentTools,
     moveShellTargetToTrash, resolveReferencedFile, readDesktopShellPreferences, observation, unavailable, notify } = options
   let subagents: ReturnType<typeof createSubagentService> | undefined
   let childScan: Promise<void> | undefined
@@ -294,7 +296,7 @@ export function createDesktopSubagentRuntime(options: {
         if (!matches(candidate)) throw new CoreError('conflict', '子运行身份无效')
         return { config, modelIdentity, accessScopeHash, systemPrompt: '' }
       },
-      transportFactory: createNodeProviderTransportFactory(desktopModelTransportOptions(config, resolveProxy)),
+      transportFactory: createDesktopRunModelTransport(config, modelId ?? undefined, resolveProxy, authorizeCloudModel),
     })
     const harness = createDelegatedAgentHarness(searcherPreset, launch, {
       context: connected.context,
