@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  desktop-node:
-    name: 平台测试 / ${{ matrix.os }}
+  desktop:
+    name: 桌面测试与制品冒烟 / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -28,9 +28,8 @@ jobs:
       - name: Core 平台相关与 IPC
         shell: bash
         run: |
-          # 全量 unit 已在 Linux core 任务覆盖，Win/Mac 仅保留平台相关测试与边界检查。
+          # 全量 unit 已在 Linux core 任务覆盖；desktop-host-shell 属 process 套件，Win/Mac 仅保留平台相关 unit 与 ipc。
           pnpm --filter @gugu/core exec vitest run \
-            tests/runtime/desktop-host-shell.test.ts \
             tests/runtime/desktop-shell.test.ts \
             tests/agent/run/sqlite-run-store.test.ts \
             tests/unit/domain/executor.test.ts \
@@ -41,22 +40,6 @@ jobs:
         run: |
           pnpm --filter @gugu/desktop typecheck
           pnpm --filter @gugu/desktop exec vitest run
-
-  package:
-    name: 制品冒烟 / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    env:
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-desktop
-      - run: pnpm --filter @gugu/auth... run build
       - name: 复用同平台同编译参数的媒体工具
         uses: actions/cache@v4
         id: media
