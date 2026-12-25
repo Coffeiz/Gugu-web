@@ -292,7 +292,10 @@ async function loadMessages(before?: number, moreInbox = false, background = fal
         }
         if (background && unreadOnly.value) lastRequestedCursor = undefined
         aggregate.value = result
-        if (!moreInbox) rememberMailList(listKey, result)
+        if (!moreInbox) {
+          error.value = ''
+          rememberMailList(listKey, result)
+        }
       }
       return
     }
@@ -309,7 +312,10 @@ async function loadMessages(before?: number, moreInbox = false, background = fal
       const older = previous.items.filter(item => item.uid < cursor)
       messages.value = older.length ? { ...next, items: [...next.items, ...older], next: previous.next } : next
     } else messages.value = next
-    if (!append) rememberMailList(listKey, next)
+    if (!append) {
+      error.value = ''
+      rememberMailList(listKey, next)
+    }
   } catch (cause) {
     if (version === requestVersion) {
       if (!append) failedRetry.value = 'messages'
@@ -675,8 +681,10 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
         </header>
         <div class="mail-pane-scroll scroll-surface" :class="{ 'empty-state-viewport': !visibleMessages?.length }"
           @scroll.passive="onListScroll">
-        <h3 class="mail-list-title">{{ unreadOnly ? $t('pageUi.unreadMail') : isAggregate ? $t('pageUi.allInbox') : currentFolder && folderLabel(currentFolder) }}</h3>
-        <p v-if="updatingList" class="mail-update-status" role="status">{{ $t('pageUi.updatingMail') }}</p>
+        <div class="mail-list-heading">
+          <h3 class="mail-list-title">{{ unreadOnly ? $t('pageUi.unreadMail') : isAggregate ? $t('pageUi.allInbox') : currentFolder && folderLabel(currentFolder) }}</h3>
+          <span v-if="updatingList" class="mail-update-status" role="status">{{ $t('pageUi.updatingMail') }}</span>
+        </div>
         <div v-if="refreshError && (!error || visibleMessages?.length)" class="mail-error-banner" role="status">
           <PhWarningCircle :size="16" class="mail-error-icon" aria-hidden="true" />
           <span class="mail-error-text">{{ $t('pageUi.mailUpdateFailed') }}{{ refreshError }}</span>
@@ -899,7 +907,8 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-compose-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; gap: var(--space-sm); }
 .mail-row .mail-snippet { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mail-pane-scroll .mail-loading-state { flex: 1 1 auto; min-height: 0; height: auto; }
-.mail-update-status { margin: 0; padding: 0 var(--space-sm) var(--space-sm); color: var(--content-secondary); font-size: var(--font-size-sm); }
+.mail-list-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); padding-inline-end: var(--space-sm); }
+.mail-update-status { margin: 0; flex-shrink: 0; white-space: nowrap; color: var(--content-tertiary); font-size: var(--font-size-xs); font-weight: 400; }
 .mail-load-more.app-action-button, .mail-pagination-status { width: 100%; }
 .mail-pagination-status {
   display: grid; place-items: center; min-height: 34px;
