@@ -1193,11 +1193,8 @@ try {
                     externalCompensation: true,
                     directory: {
                       move: async (project, direction) => {
-                        const movedResult = await hostRequest('agent.projects.restoreDirectory', {
-                          id: project.id, direction, name: project.name,
-                          start_date: project.startDate, created_at: project.createdAt,
-                        })
-                        if (movedResult && typeof movedResult === 'object' && 'moved' in movedResult && movedResult.moved === false) return
+                        // 在派发前先登记补偿意图：宿主 moveProjectDirectory 由同项目目录锁串行化且自身幂等，
+                        // 即使 15s IPC 超时后宿主才完成搬移，补偿调用也会排队等到原操作释放锁后再安全复原或空操作。
                         pendingRollback = {
                           projectId: project.id,
                           beforeDeletedAt: project.deletedAt ?? null,
@@ -1211,6 +1208,12 @@ try {
                             })
                           },
                         }
+                        const movedResult = await hostRequest('agent.projects.restoreDirectory', {
+                          id: project.id, direction, name: project.name,
+                          start_date: project.startDate, created_at: project.createdAt,
+                        })
+                        if (movedResult && typeof movedResult === 'object' && 'moved' in movedResult && movedResult.moved === false)
+                          pendingRollback = undefined
                       },
                     },
                   }),

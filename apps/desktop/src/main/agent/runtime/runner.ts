@@ -227,11 +227,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         externalCompensation: true,
         directory: {
           move: async (project, direction) => {
-            const movedResult = await hostRequest('agent.projects.restoreDirectory', {
-              id: project.id, direction, name: project.name,
-              start_date: project.startDate, created_at: project.createdAt,
-            })
-            if (movedResult && typeof movedResult === 'object' && 'moved' in movedResult && movedResult.moved === false) return
+            // 与 worker.ts 保持一致：派发前先登记补偿意图，超时后借助宿主目录锁与幂等搬移安全复原。
             pendingUndoDirectoryRollback = {
               projectId: project.id,
               beforeDeletedAt: project.deletedAt ?? null,
@@ -245,6 +241,12 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
                 })
               },
             }
+            const movedResult = await hostRequest('agent.projects.restoreDirectory', {
+              id: project.id, direction, name: project.name,
+              start_date: project.startDate, created_at: project.createdAt,
+            })
+            if (movedResult && typeof movedResult === 'object' && 'moved' in movedResult && movedResult.moved === false)
+              pendingUndoDirectoryRollback = undefined
           },
         },
       }),
