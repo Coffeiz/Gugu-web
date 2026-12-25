@@ -1102,7 +1102,15 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     ) => fittedImages.readAndFit({
       key: `${identity.ownerId}:${identity.sessionId}:${id}`,
       expectedSize: file.size_bytes,
-      open: async () => ({ handle: await openFile(join(file.root, file.relativePath), fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)) }),
+      open: async () => {
+        try {
+          return { handle: await openFile(join(file.root, file.relativePath), fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)) }
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException)?.code
+          if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP' || code === 'EACCES') return null
+          throw error
+        }
+      },
       fit: (bytes, abortSignal) => imageProcessor.fit({ bytes, ext: file.extension }, imageLimits, abortSignal),
       signal,
     })

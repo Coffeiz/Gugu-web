@@ -130,9 +130,12 @@ describe('切模型图片降级', () => {
     ])
   })
 
-  it('Responses 内容转换遇到不支持视觉的模型时替换 input_text 占位符', () => {
+  it('Responses 内容转换遇到不支持视觉的模型时替换 input_text 占位符并合并相邻重复项', () => {
     const content = responsesContent(
-      [{ type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }],
+      [
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } },
+        { type: 'input_image', image_url: 'data:image/png;base64,BBBB' },
+      ],
       { image: false, audio_formats: [], video: false },
     )
     expect(content).toEqual([{ type: 'input_text', text: MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER }])
@@ -185,6 +188,7 @@ describe('createCanonicalContextPort 历史图片脱水回归', () => {
       compaction: { async summarize() { return '' } },
       async prepareRequest() { return { model: 'm', messages: [] } as never },
       currentRequest() { return null },
+      diagnoseCompactionFailure() {},
       async stageContinuation() { throw new Error('unused') },
       async releaseContinuations() {},
       async load(identity) {

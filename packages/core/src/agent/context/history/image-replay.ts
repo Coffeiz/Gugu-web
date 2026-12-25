@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { ContextReferenceCodec } from '../../ports.js'
 import type { Block, CanonicalMessage, HistoryIdentity, Json, PersistedHistoryRow } from '../../models.js'
 import type { HistoryImageReplayPort } from '../../ports.js'
@@ -39,6 +40,12 @@ export function resolveMaxImagesPerRequest(config?: Pick<ProviderConfig, 'base_u
   const declared = typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0 ? raw : undefined
   const hostLimit = knownHostImageLimit(config?.base_url)
   return Math.min(MAX_IMAGES_PER_REQUEST, declared ?? MAX_IMAGES_PER_REQUEST, hostLimit ?? MAX_IMAGES_PER_REQUEST)
+}
+
+/** 生成确定性的历史回放图片键：使用完整 SHA-256 摘要 + 所属消息 ID，避免局部字节碰撞或跨消息串用 attach_id。 */
+export function replayedImageKey(historyId: unknown, mime: string, base64Data: string): string {
+  const hash = createHash('sha256').update(base64Data).digest('hex')
+  return `${typeof historyId === 'string' ? historyId : ''}:${mime}:${hash}`
 }
 
 export interface HistoryImageRef {
@@ -200,9 +207,10 @@ export async function replayHistoricalImages(
         remaining--
         stats.replayed++
         const data = Buffer.from(image.bytes).toString('base64')
-        const list = replayedIdsByDigest.get(`${image.mime}:${data.length}:${data.slice(0, 32)}:${data.slice(-32)}`) ?? []
+        const digestKey = replayedImageKey(entry.message._history_id, image.mime, data)
+        const list = replayedIdsByDigest.get(digestKey) ?? []
         list.push(ref.attachId)
-        replayedIdsByDigest.set(`${image.mime}:${data.length}:${data.slice(0, 32)}:${data.slice(-32)}`, list)
+        replayedIdsByDigest.set(digestKey, list)
         outcomes[r] = {
           ref,
           block: {

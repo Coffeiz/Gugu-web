@@ -6,7 +6,7 @@ import { collapseConsumedImage,createToolResultCheckpoint,hasInitialInlineImage,
 import { appendCanonicalEvents,blocks,canonicalizeMessage,canonicalToolRound,copy,isRunQuestionAnswer,mediaTypes,MessageArea,portableSnapshot,redactToolRequestHeaders,refreshCanonicalToolSchemas } from './history/canonical-history.js'
 import { resolveCallTool } from '../tools/meta/call-adapter.js'
 import { hasOnlyLegacyTimeContext,isInternalUserMessage,protectedMessageIds,restoreHistoryForRequest,userTextFromMessage,validateHistoryRows,wrapMessageTime } from './history/ordering.js'
-import { countImageBlocks,MAX_IMAGES_PER_REQUEST,replayHistoricalImages } from './history/image-replay.js'
+import { countImageBlocks,MAX_IMAGES_PER_REQUEST,replayedImageKey,replayHistoricalImages } from './history/image-replay.js'
 
 const replayedImageRefsByArea = new WeakMap<MessageArea, Map<string, string[]>>()
 
@@ -19,7 +19,7 @@ function dehydrateReplayedImages(message: CanonicalMessage, refs: Map<string, st
     const source = block.source
     if (!source || typeof source !== 'object' || Array.isArray(source) || source.type !== 'base64'
       || typeof source.data !== 'string' || typeof source.media_type !== 'string') return block
-    const key = `${source.media_type}:${source.data.length}:${source.data.slice(0, 32)}:${source.data.slice(-32)}`
+    const key = replayedImageKey(message._history_id, source.media_type, source.data)
     const ids = refs.get(key)
     if (!ids?.length) return block
     const index = occurrences.get(key) ?? 0

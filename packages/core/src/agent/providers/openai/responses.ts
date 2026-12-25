@@ -18,18 +18,33 @@ function contentEmpty(content: unknown): boolean {
 
 export function responsesContent(content: Json, capabilities: ResponsesInputCapabilities): Json {
   if (!Array.isArray(content)) return content || ''
-  return content.map(raw => {
+  const result: Json[] = []
+  for (const raw of content) {
     const part = clone(record(raw)), type = text(part.type)
-    if (type === 'text') return { ...part, type: 'input_text' } as JsonObject
+    if (type === 'text') {
+      result.push({ ...part, type: 'input_text' } as JsonObject)
+      continue
+    }
     if (type === 'image_url' || type === 'input_image') {
-      if (!capabilities.image) return { type: 'input_text', text: MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } as JsonObject
-      if (type === 'input_image') return part as JsonObject
+      if (!capabilities.image) {
+        const previous = result.at(-1)
+        if (!(previous && typeof previous === 'object' && !Array.isArray(previous)
+          && previous.type === 'input_text' && previous.text === MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER))
+          result.push({ type: 'input_text', text: MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } as JsonObject)
+        continue
+      }
+      if (type === 'input_image') {
+        result.push(part as JsonObject)
+        continue
+      }
       const image = record(part.image_url), detail = text(part.detail || image.detail)
-      return { ...part, type: 'input_image', image_url: typeof part.image_url === 'string' ? part.image_url : text(image.url), ...(detail ? { detail } : {}) } as JsonObject
+      result.push({ ...part, type: 'input_image', image_url: typeof part.image_url === 'string' ? part.image_url : text(image.url), ...(detail ? { detail } : {}) } as JsonObject)
+      continue
     }
     if (type === 'video_url' || type === 'input_video') {
       if (!capabilities.video) throw new ProviderError('unsupported')
-      return { ...part, type: 'input_video', ...(type === 'video_url' ? { video_url: text(record(part.video_url).url) || text(part.video_url) } : {}) } as JsonObject
+      result.push({ ...part, type: 'input_video', ...(type === 'video_url' ? { video_url: text(record(part.video_url).url) || text(part.video_url) } : {}) } as JsonObject)
+      continue
     }
     if (type === 'input_audio') {
       const audio = record(part.input_audio)
@@ -42,10 +57,12 @@ export function responsesContent(content: Json, capabilities: ResponsesInputCapa
         format = expected; data = match[2]!
       }
       if (!capabilities.audio_formats.includes(format)) throw new ProviderError('unsupported')
-      return { ...part, input_audio: { ...audio, format, data } } as JsonObject
+      result.push({ ...part, input_audio: { ...audio, format, data } } as JsonObject)
+      continue
     }
-    return part as JsonObject
-  })
+    result.push(part as JsonObject)
+  }
+  return result
 }
 
 /** Responses 是独立 item 协议，不能只把 Chat 的路径改成 /responses。 */
