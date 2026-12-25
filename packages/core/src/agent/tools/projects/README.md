@@ -170,7 +170,7 @@
 
 共享契约见 [delete-project.ts](./delete-project.ts)，Web Host 与桌面端共用同一份模型可见参数与描述；两端回收站实现不同（Web 用文件表墓碑与目录回收站，桌面用项目目录暂存与项目表软删），确认门与执行链各自接入宿主要求。
 
-Web 实现见 [createProjectDeleteTool](./tools.ts#L493)，桌面实现见 [project-tools.ts](../../../../../apps/desktop/src/main/agent/runtime/project-tools.ts)。执行类型为 `write`，两端都需可信确认。
+Web 实现见 [createProjectDeleteTool](./tools.ts#L493)，桌面实现见 [project-tools.ts](../../../../../../apps/desktop/src/main/agent/runtime/project-tools.ts)。执行类型为 `write`，两端都需可信确认。
 
 失败语义：确认前不删除任何项目；批量目标缺失时整批不删；桌面端删除后会回读项目确认 `deleted_at` 已置位，未生效按失败上报，逐项结果在 `results` 与 `failed` 中分别列出。
 

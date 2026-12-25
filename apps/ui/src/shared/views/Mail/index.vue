@@ -196,7 +196,7 @@ function retryMailbox() {
   failedRetry.value = null
   if (retry === 'accounts' || !accounts.value.length) return loadAccounts(accountId.value, hasList.value)
   if (retry === 'folders' || (accountId.value && !folder.value))
-    return hasList.value ? refreshMailbox() : chooseAccount(accountId.value)
+    return (hasList.value || folder.value) ? refreshMailbox() : chooseAccount(accountId.value)
   return preserveList ? refreshMailbox() : loadMessages()
 }
 

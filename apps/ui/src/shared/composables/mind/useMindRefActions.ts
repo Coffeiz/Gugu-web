@@ -19,7 +19,7 @@ import { errorMessage, showAppError, showAppNotice } from '@/composables/core/us
 import { i18n } from '@/i18n'
 
 import { decodeMindFileReference, isMindFileReference, isWorkspaceFileReference } from './fileReference'
-import { encodeFileReferenceId } from '@gugu/core/file-reference'
+import { droppedFileReferenceIdPattern, encodeFileReferenceId } from '@gugu/core/file-reference'
 
 type LocateSessionMessage = (messageId: number) => Promise<{ id: number; sessionId: number }>
 export const locateSessionMessageKey: InjectionKey<LocateSessionMessage> = Symbol('locateSessionMessage')
@@ -123,6 +123,7 @@ export function useMindRefActions() {
       }
     }
     if (refType === 'file' && typeof refId === 'string' && refId.startsWith('drop-')) {
+      if (!droppedFileReferenceIdPattern.test(refId)) return false
       if (!fileOpenAccess?.openDroppedReference) {
         showAppNotice(i18n.global.t('filesUi.desktopReferenceOnly'))
         return true
