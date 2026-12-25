@@ -454,7 +454,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           const call = state.calls.find((item) => item.id === id)!
           const previous = state.toolResults.find((item) => item.callId === id)?.result
           if (previous) {
-            if (call.name === 'shell' && previous.kind === 'waiting' && previous.interaction.kind === 'confirmation') return
+            if (previous.kind === 'waiting' && previous.interaction.kind === 'confirmation') return
             serialWaiting ||= previous.kind === 'waiting' || previous.kind === 'unknown'
             continue
           }
@@ -516,8 +516,8 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             if (terminalRunStates.has(state.status))
               return
           }
-          // Shell 保持串行；确认重投完成后再派发剩余调用，保留各自的确认门。
-          if (call.name === 'shell' && cached.kind === 'waiting' && cached.interaction.kind === 'confirmation') return
+          // 确认门工具保持串行：当前确认重投完成后再派发剩余调用，避免同轮其余工具被标成 deferred。
+          if (cached.kind === 'waiting' && cached.interaction.kind === 'confirmation') return
         }
       }
       finally {
@@ -739,7 +739,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             const stored = state.toolResults.find((item) => item.callId === call.id)?.result
             if (!stored) {
               if (!state.toolsDispatched && state.queuedInteractions.some(item =>
-                item.kind === 'confirmation' && item.toolCall.name === 'shell')) break
+                item.kind === 'confirmation')) break
               throw new AgentRunError('invalid_state', '工具收据缺失')
             }
             yield await applyTool(call, await hydrateResult(call, stored))
