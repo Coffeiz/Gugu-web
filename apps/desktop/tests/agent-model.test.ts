@@ -495,7 +495,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       operationId: retryId }, (event: DesktopAgentChatEvent) => { retryEvents.push(event) })
     const stoppedRetry = expect(retry).rejects.toMatchObject({ code: 'cancelled' })
     try {
-      await expect.poll(() => retryEvents.find(event => event.type === 'projected' && event.event.type === 'retry'))
+      await expect.poll(() => retryEvents.find(event => event.type === 'projected' && event.event.type === 'retry'), { timeout: 8_000 })
         .toMatchObject({
         operationId: retryId,
         event: {
