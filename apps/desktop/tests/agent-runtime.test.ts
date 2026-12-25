@@ -441,7 +441,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     expect((await listUserSkillBundles(directory, ownerId)).skills).toHaveLength(1)
   })
 
-  it('图片随本机和 QQ 首轮请求原生发送，后续轮次历史不带图片数据', async () => {
+  it('图片随本机和 QQ 首轮请求原生发送，后续轮次按配额回放历史图片', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-inline-image-'))
     const path = join(directory, 'core.db')
     await initializeSqlite(path)
@@ -494,7 +494,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     expect(JSON.stringify(streams[0]?.messages)).toContain('data:image/png;base64,')
     const second = await runs.start(session.id, '继续', 'synthetic-inline-next', config)
     await expect.poll(async () => (await read(session.id, second.run_id, 0)).status, { timeout: 8_000 }).toBe('completed')
-    expect(JSON.stringify(streams[1]?.messages)).not.toContain('data:image/png;base64,')
+    expect(JSON.stringify(streams[1]?.messages)).toContain('data:image/png;base64,')
 
     const connection = { platform: 'qq' as const, connectionId: 'b'.repeat(64) }
     const qqId = randomUUID().replaceAll('-', '')

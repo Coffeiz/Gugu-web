@@ -1168,7 +1168,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         expect.objectContaining({ role: 'user', text: '', files: [expect.objectContaining({ attach_id: uploadedImageId })] }),
         expect.objectContaining({ role: 'assistant', text: '已查看本机图片' }),
       ]))
-      expect(providerBodies[photoRequestIndex]).toContain(uploadedImageId)
+      expect(providerBodies[photoRequestIndex]).toContain(`data:image/png;base64,${png.toString('base64')}`)
       expect(providerBodies[photoRequestIndex + 1]!.includes(`data:image/png;base64,${png.toString('base64')}`)).toBe(true)
       localImageRound = 0
       const photoReferencePath = join(directory(), '合成引用图片.png')
