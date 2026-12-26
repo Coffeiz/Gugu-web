@@ -1,3 +1,4 @@
+import { providerToolPayload } from '../../helpers/provider-tool-payload.js'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
@@ -95,20 +96,12 @@ async function runProjectRound(core: SqlDataRuntime, projects: ProjectCreateRunt
       const messages = body.messages as Array<{ role: string; tool_call_id?: string; content?: unknown }>
       const result = messages.find(message => message.role === 'tool' && message.tool_call_id === 'create')
       assert.ok(result)
-      let content = result.content
-      if (Array.isArray(content)) content = content[0].text
-      assert.equal(typeof content, 'string')
-      if ((content as string).startsWith('[工具结果]')) {
-          const committed = committedToolResults.findLast(entry => entry.callId === 'create')?.result
-          assert.ok(committed?.kind === 'completed')
-          const envelope = typeof committed.value === 'string' ? JSON.parse(committed.value) : committed.value
-          assert.equal(envelope.type, 'harness-tool-result-checkpoint')
-          assert.equal(envelope.scope.callId, 'create')
-          assert.match(content as string, committed.successful ? /(?:\[执行状态\]成功|\[工具结果\].* · 成功)/u : /(?:\[执行状态\]失败|\[工具结果\].* · 失败)/u)
-          wireResults.set('create', JSON.parse(JSON.stringify(envelope.payload)))
-        } else wireResults.set('create', JSON.parse(content as string))
+      wireResults.set('create', providerToolPayload(result, committedToolResults))
       if (invalid || seedConflict) {
-        assert.deepEqual(wireResults.get('create'), { error: expectText(wireResults.get('create')), success: false, error_code: seedConflict ? 'conflict' : 'invalid_request', tool: 'create_project', usage_hint: '工具执行失败。先根据错误信息判断下一步；需要用户补充信息时先询问，不要重复提交相同参数。', next_action: '根据错误信息修正或向用户询问缺失信息；确认没有新信息前不要盲目重试。' })
+        const text = Array.isArray(result.content) ? result.content[0].text : result.content
+        assert.ok(String(text).includes('[error]' + expectText(wireResults.get('create'))))
+        assert.match(String(text), /\[next_action\].+/u)
+        assert.doesNotMatch(String(text), /\[(tool|success|_schema_recovery)\]/u)
         if (seedConflict) assert.equal((wireResults.get('create') as { error: string }).error, '该 Idempotency-Key 已用于不同的创建内容')
       } else assert.equal((wireResults.get('create') as { success: boolean }).success, true)
       return response({ content: '完成。' }, 'stop')

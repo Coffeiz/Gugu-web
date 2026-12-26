@@ -1,3 +1,4 @@
+import { formatToolResults } from '../providers/tool-result-format.js'
 import { PROTECTED_HISTORY_ROUNDS } from './history/retention.js'
 import type { BranchResult,CanonicalMessage,CompactionResult,CompactionSummaryInput,Json,OpaqueProviderProjection,ProtectedWindow,SummaryGenerationConfig } from '../models.js'
 import type { MessageArea } from './history/canonical-history.js'
@@ -50,7 +51,7 @@ export function contentText(value: Json): string {
   if (type === 'tool_call' || type === 'tool_use')
     return `[工具调用:${value.name || '未知工具'}]\n${stableJson(value.input ?? value.arguments ?? {})}`
   if (type === 'tool_result')
-    return `[工具结果${value.tool_use_id || value.tool_call_id ? `:${value.tool_use_id || value.tool_call_id}` : ''}]\n${contentText(value.content ?? '')}`
+    return contentText(value.content ?? '')
   return stableJson(Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'cache_control')))
 }
 
@@ -142,7 +143,7 @@ export async function compactContext<Wire>(area: MessageArea, port: CompactionPo
   keep.delete(injectionIndex)
   const isQuestionBatch = (sourceIndex: number) => questionBatches.has(entries[sourceIndex]!.batchId)
   const compressible = normal.filter((_, index) => index !== injectionIndex && !keep.has(index) && !isQuestionBatch(indexes[index]!))
-  const compressibleContent = compressible.map(message => {
+  const compressibleContent = formatToolResults(compressible).map(message => {
     const text = contentText(message.content).trim()
     return text ? `${message.role === 'user' ? '用户' : '咕咕'}：${text}` : ''
   }).filter(Boolean)

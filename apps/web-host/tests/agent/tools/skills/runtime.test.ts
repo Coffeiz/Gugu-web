@@ -66,7 +66,7 @@ async function runReadRound(core: SqlDataRuntime, ownerId: string, timezone: str
     presentError: () => ({ code: 'failed', text: '合成运行失败' }), presentToolResult: async value => value,
     publish: async () => {}, diagnose: () => {},
   }
-  const wireResults = new Map<string, unknown>()
+  const wireResults = new Map<string, string>()
   let requests = 0
   const instance = createAgentRuntime({ context, runtime,
     executor: { authorize: async () => { throw new Error('只读工具不得授权执行器') }, executor: { execute: async () => { throw new Error('只读工具不得执行进程') } } },
@@ -86,7 +86,7 @@ async function runReadRound(core: SqlDataRuntime, ownerId: string, timezone: str
       const actual = messages.filter(message => message.role === 'tool')
       assert.deepEqual(actual.map(message => message.tool_call_id), requests === 2 ? ['skill'] : ['skill', 'skill-again'])
       for (const message of actual) {
-        // 真实Provider缓存投影可把JSON文本包为单个ephemeral text块；仍读取实际wire正文。
+        // 真实Provider缓存投影可把回执包为单个ephemeral text块；仍读取实际wire正文。
         let content = message.content
         if (typeof content !== 'string') {
           assert.ok(Array.isArray(content))
@@ -97,7 +97,9 @@ async function runReadRound(core: SqlDataRuntime, ownerId: string, timezone: str
           content = content[0].text
         }
         assert.equal(typeof content, 'string')
-        wireResults.set(message.tool_call_id!, JSON.parse(content as string))
+        assert.match(content as string, /^\[tool_result\]use_skill · /u)
+        assert.doesNotMatch(content as string, /_capability_usage/u)
+        wireResults.set(message.tool_call_id!, content as string)
       }
       if (!reject && requests === 2) return response({ tool_calls: [{ index: 0, id: 'skill-again', type: 'function', function: { name: 'use_skill', arguments: JSON.stringify({ id: 'S1' }) } }] }, 'tool_calls')
       return response({ content: reject ? '部分查询未完成。' : '查询结果已读取。' }, 'stop')
@@ -128,11 +130,11 @@ test('Core Agent Runtime 经 Markdown 注册器加载技能并送入 Provider �
     // 此测试不调用数据库；Provider、RunStore、租约、授权及上下文源均为测试替身。
     const core = {} as SqlDataRuntime
     const result = await runReadRound(core, 'owner-a', 'UTC', skills)
-    assert.equal((result.wireResults.get('skill') as { content: string }).content, '合成正文')
-    assert.equal((result.wireResults.get('skill-again') as { already_loaded: boolean }).already_loaded, true)
-    assert.equal(JSON.stringify(result.wireResults.get('skill-again')).includes('合成正文'), false)
+    assert.match(result.wireResults.get('skill')!, /\[content\]合成正文/u)
+    assert.match(result.wireResults.get('skill-again')!, /\[already_loaded\]true/u)
+    assert.doesNotMatch(result.wireResults.get('skill-again')!, /合成正文/u)
     const denied = await runReadRound(core, 'owner-a', 'UTC', skills, true)
-    assert.equal(JSON.stringify(denied.wireResults.get('skill')).includes('合成正文'), false)
-    assert.ok((denied.wireResults.get('skill') as { error: unknown }).error)
+    assert.doesNotMatch(denied.wireResults.get('skill')!, /合成正文/u)
+    assert.match(denied.wireResults.get('skill')!, /\[error\].+/u)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })

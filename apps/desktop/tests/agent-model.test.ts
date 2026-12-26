@@ -19,6 +19,12 @@ const desktopAgentRuntimeModule = fileURLToPath(new URL('../.tools/agent/runtime
 const launchCoreHost = (node: string, entry: string, database: string) =>
   CoreHost.launch(node, entry, database, undefined, undefined, undefined, undefined, desktopAgentRuntimeModule)
 
+function toolText(content: string | Array<{ text: string }>): string {
+  const text = typeof content === 'string' ? content : content[0]!.text
+  expect(text).toMatch(/^\[tool_result\].* · success/u)
+  return text
+}
+
 it('桌面端无凭据预览读取离线供应项和推理能力', () => {
   const service = createDesktopAgentModelService({} as ReturnType<typeof createDesktopAgentModelStore>)
   const preview = service.capabilities({ provider: 'minimax', apiFormat: 'anthropic', model: 'DeepSeek-Flash',
@@ -179,9 +185,9 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
             : { knowledge_id: knowledgeId }
         let reply = '合成知识操作失败'
         if (result) {
-          const value = JSON.parse(typeof result.content === 'string' ? result.content : result.content[0].text)
-          if (knowledgeTool === 'save_knowledge' && value.success === true) knowledgeId = value.id
-          if (knowledgeTool === 'read_knowledge' ? JSON.stringify(value).includes('合成更新正文') : value.success === true)
+          const value = toolText(result.content)
+          if (knowledgeTool === 'save_knowledge') knowledgeId = value.match(/\[id\]([^\n]+)/u)?.[1]
+          if (knowledgeTool !== 'read_knowledge' || value.includes('合成更新正文'))
             reply = '合成知识操作完成'
         }
         const delta = result ? { content: reply } : { tool_calls: [{ index: 0, id: knowledgeTool, type: 'function',
@@ -655,16 +661,15 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     await send({ action: 'send', id: freshMemorySession.id, text: '合成记忆读取', operationId: randomUUID() })
     expect(JSON.stringify(initialMemoryRequest)).toContain('合成用户偏好晨间阅读')
     const searchContent = memorySearchResult!.content
-    expect(JSON.parse(typeof searchContent === 'string' ? searchContent : searchContent[0]!.text)).toMatchObject({
-      strategy: 'hybrid', results: [expect.objectContaining({ text: expect.stringContaining('合成用户偏好晨间阅读') })],
-    })
+    for (const field of ['[strategy]hybrid', '[results]', '合成用户偏好晨间阅读'])
+      expect(toolText(searchContent)).toContain(field)
     await send({ action: 'send', id: memorySession.id, text: '合成记忆删除', operationId: randomUUID() })
     await runtime.close()
     runtime = await launchCoreHost(process.execPath, entry, join(directory, 'chat.db'))
     send = sessionHandler(runtime)
     await send({ action: 'send', id: memorySession.id, text: '合成记忆读取', operationId: randomUUID() })
     const afterForget = memorySearchResult!.content
-    expect(JSON.parse(typeof afterForget === 'string' ? afterForget : afterForget[0]!.text)).toMatchObject({ results: [] })
+    expect(toolText(afterForget)).toContain('[results][]')
     const systemMessage = (initialMemoryRequest as Array<{ role: string; content: unknown }>)
       .find(message => message.role === 'system')
     expect(JSON.stringify(systemMessage)).not.toContain('合成用户偏好晨间阅读')
@@ -704,54 +709,49 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     expect(JSON.stringify(conversationResults[1])).toContain('待摘要历史回复')
     await send({ action: 'send', id: searchSession.id, text: '合成画布引用检索', operationId: randomUUID() })
     const placeables = conversationResults.at(-1) as string | Array<{ text: string }>
-    expect(JSON.parse(typeof placeables === 'string' ? placeables : placeables[0]!.text)).toMatchObject({
-      matches: [{ title: '合成上下文项目', ref_type: 'project', already_placed: false }],
-    })
+    for (const field of ['[matches]', '[title]合成上下文项目', '[ref_type]project', '[already_placed]false'])
+      expect(toolText(placeables)).toContain(field)
 
     await runtime.request('schedules.create', { fields: {
       name: '合成独立提醒', schedule_kind: 'once', start_at: new Date(Date.now() + 60_000).toISOString(),
     } })
     await send({ action: 'send', id: searchSession.id, text: '合成定时任务查询', operationId: randomUUID() })
     const tasks = conversationResults.at(-1) as string | Array<{ text: string }>
-    expect(JSON.parse(typeof tasks === 'string' ? tasks : tasks[0]!.text)).toMatchObject([
-      { name: '合成独立提醒', schedule_kind: 'once', filesystem_authorized: false },
-    ])
+    for (const field of ['[name]合成独立提醒', '[schedule_kind]once', '[filesystem_authorized]false'])
+      expect(toolText(tasks)).toContain(field)
 
     const attachmentId = randomBytes(16).toString('hex')
     await runtime.request('agent.attachments.stage', { attachment: { attachId: attachmentId,
       name: '合成图片.png', ext: 'png', mime: 'image/png', size: 12, voice: false } })
     await send({ action: 'send', id: searchSession.id, text: '合成近期附件查询', operationId: randomUUID() })
     const recentResult = conversationResults.at(-1) as string | Array<{ text: string }>
-    const recent = JSON.parse(typeof recentResult === 'string' ? recentResult : recentResult[0]!.text)
-    expect(recent).toMatchObject({ count: 1, items: [{ attach_id: attachmentId, name: '合成图片.png', state: 'draft' }] })
-    expect(JSON.stringify(recent)).not.toContain('.chat_attachments/')
+    for (const field of ['[items]', '[attach_id]' + attachmentId, '[name]合成图片.png', '[state]draft'])
+      expect(toolText(recentResult)).toContain(field)
+    expect(toolText(recentResult)).not.toContain('.chat_attachments/')
 
     await send({ action: 'send', id: searchSession.id, text: '合成文件预览', operationId: randomUUID() })
     expect(presentedFiles).toEqual([JSON.stringify({ path: '/personal/合成预览.png' })])
     const presented = conversationResults.at(-1) as string | Array<{ text: string }>
-    expect(JSON.parse(typeof presented === 'string' ? presented : presented[0]!.text)).toMatchObject({
-      ok: true, message: '已在桌面预览窗口打开《合成预览.png》。', name: '合成预览', ext: 'png',
-    })
+    for (const field of ['[message]已在桌面预览窗口打开《合成预览.png》。', '[name]合成预览', '[ext]png'])
+      expect(toolText(presented)).toContain(field)
 
     skillId = 'synthetic-user-skill'
     await createUserSkillBundle(directory, runtime.ownerId!, skillId,
       '---\nname: 合成用户技能\ndescription: 合成技能摘要\n---\n合成技能正文')
     await send({ action: 'send', id: searchSession.id, text: '合成用户技能读取', operationId: randomUUID() })
     const loadedSkill = conversationResults.at(-1) as string | Array<{ text: string }>
-    expect(JSON.parse(typeof loadedSkill === 'string' ? loadedSkill : loadedSkill[0]!.text)).toMatchObject({
-      skill_id: skillId, skill_name: '合成用户技能', content: '合成技能正文',
-    })
+    for (const field of ['[skill_id]' + skillId, '[skill_name]合成用户技能', '[content]合成技能正文'])
+      expect(toolText(loadedSkill)).toContain(field)
 
     await send({ action: 'send', id: searchSession.id, text: '合成内置技能读取', operationId: randomUUID() })
     const builtinSkill = conversationResults.at(-1) as string | Array<{ text: string }>
-    expect(JSON.parse(typeof builtinSkill === 'string' ? builtinSkill : builtinSkill[0]!.text)).toMatchObject({
-      skill_id: 'S2', skill_name: '图表与数学表达', content: expect.stringContaining('Mermaid'),
-    })
+    for (const field of ['[skill_id]S2', '[skill_name]图表与数学表达', 'Mermaid'])
+      expect(toolText(builtinSkill)).toContain(field)
 
     await send({ action: 'send', id: searchSession.id, text: '合成通用工具调用', operationId: randomUUID() })
     const forwardedTool = conversationResults.at(-1) as string | Array<{ text: string }>
     expect(typeof forwardedTool === 'string' ? forwardedTool : forwardedTool[0]!.text)
-      .toContain('[时区]' + Intl.DateTimeFormat().resolvedOptions().timeZone)
+      .toContain('[timezone]' + Intl.DateTimeFormat().resolvedOptions().timeZone)
 
     await send({ action: 'send', id: searchSession.id, text: '合成未开放工具调用', operationId: randomUUID() })
     expect(JSON.stringify(conversationResults.at(-1))).toContain('工具不存在或未开放')
@@ -783,9 +783,9 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
 
     await send({ action: 'send', id: searchSession.id, text: '合成技能创建', operationId: randomUUID() })
     const skillCreation = conversationResults.at(-1) as string | Array<{ text: string }>
-    const createdSkill = JSON.parse(typeof skillCreation === 'string' ? skillCreation : skillCreation[0]!.text) as { success: boolean; skill: { id: string } }
-    expect(createdSkill.success).toBe(true)
-    const createdDocument = await readFile(join(directory, runtime.ownerId!, '.agent/skills/user', createdSkill.skill.id, 'SKILL.md'), 'utf8')
+    const createdSkillId = toolText(skillCreation).match(/\[skill\]\n(?:  .*\n)*?  \[id\]([^\n]+)/u)?.[1]
+    expect(createdSkillId).toBeTruthy()
+    const createdDocument = await readFile(join(directory, runtime.ownerId!, '.agent/skills/user', createdSkillId!, 'SKILL.md'), 'utf8')
     expect(createdDocument).toContain('合成 Agent 技能')
     expect(createdDocument).toContain('get_current_time')
 

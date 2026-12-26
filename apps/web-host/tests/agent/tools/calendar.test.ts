@@ -1,3 +1,4 @@
+import { providerToolPayload } from '../../helpers/provider-tool-payload.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
@@ -276,18 +277,7 @@ test('实际 Core Agent Runtime 续轮日历与画布写入并恢复五项危险
         }
         const messages = body.messages as Array<{ role: string; tool_call_id?: string; content?: unknown }>
         for (const message of messages.filter(value => value.role === 'tool')) {
-          let content = message.content
-          if (Array.isArray(content)) content = (content[0] as { text?: unknown }).text
-          assert.equal(typeof content, 'string')
-          if ((content as string).startsWith('[工具结果]')) {
-            const committed = committedToolResults.findLast(entry => entry.callId === message.tool_call_id)?.result
-            assert.ok(committed?.kind === 'completed')
-            const envelope = typeof committed.value === 'string' ? JSON.parse(committed.value) : committed.value
-            assert.equal(envelope.type, 'harness-tool-result-checkpoint')
-            assert.equal(envelope.scope.callId, message.tool_call_id)
-            assert.match(content as string, committed.successful ? /(?:\[执行状态\]成功|\[工具结果\].* · 成功)/u : /(?:\[执行状态\]失败|\[工具结果\].* · 失败)/u)
-            toolResults.set(message.tool_call_id!, JSON.parse(JSON.stringify(envelope.payload)))
-          } else toolResults.set(message.tool_call_id!, JSON.parse(content as string))
+          toolResults.set(message.tool_call_id!, providerToolPayload(message, committedToolResults))
         }
         if (requests.length === 2) {
           const created = toolResults.get('create-event') as { success: boolean; event_id: number; reminders: unknown[] }

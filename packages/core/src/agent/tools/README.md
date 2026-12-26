@@ -34,6 +34,54 @@
 
 每组以 `index.ts` 为入口。小组可直接定义工具，涉及独立端口、事务或共享解析时再拆文件。每组 README 记录工具名、输入字段、返回形状、授权、确认、宿主依赖和失败语义。以注册器暴露的 Schema 和实际校验为准。
 
+## 模型可见的工具结果
+
+工具返回结构化的 `ToolResult.value`。如完整结果与模型需要的内容不同，提供 `modelValue`。不要预先把对象序列化成字符串，也不要在工具或宿主中拼接展示文本。下文各工具契约中的 JSON 描述内部数据。
+
+普通续轮、分支、历史压缩与聊天工具详情共用[结果格式化器](../providers/tool-result-format.ts)。模型收到的文本遵循以下约定。
+
+- 首行写 `[tool_result]工具名 · 状态`。字段沿用契约中的英文原名和大小写，写成 `[field]value`。不维护翻译表，不翻译正文、用户数据或外部工具的自定义键。
+- 对象缩进两格，数组按原顺序用 `[1]`、`[2]` 分项。顶层数组和标量分别用 `[items]`、`[value]`。保留 `0`、`false`、`null`、`""`、`[]` 和 `{}` 的区别。多行正文和终端输出使用比正文中最长连续反引号更长的代码围栏。
+- 保留完成下一步需要的标识、版本、候选项、分页、截断标记、错误和纠正建议。批量结果逐项保留状态。图片、音视频和调用配对沿用原生协议。历史、检查点、审计和撤销仍读取结构化数据，禁止反向解析展示文本执行业务操作。
+
+```text
+[tool_result]create_project · success
+[project_id]42
+[name]作品集改版
+[stage_details]
+  [1]
+    [key]s0
+    [label]初稿
+    [todo_count]2
+```
+
+### 可按行编辑的正文
+
+- 提供按行写入能力时，配套的详情读取工具向模型只展示一份带行号的 `[content]`，使用[共享物理行规则](../../shared/physical-lines.ts)。行号从 1 开始，格式为 `L行号:原文`。冒号后不补空格，原始缩进照留。标题、空行和代码围栏均计数，编辑器自动折行不计数。
+- 范围读取沿用原文绝对行号。CRLF 只算一个换行，末尾换行不额外生成一行。带行号视图统一用 LF 分隔，内部原文保留原始换行。空正文返回空字符串。
+- 行号仅用于定位。写入时按工具契约传入数字范围、原文校验值和版本，不能把展示前缀写回。冲突后重新读取。回归测试应覆盖空行、缩进、范围起点、混合换行和原文不匹配。
+- 搜索摘要、普通命令输出和只支持全文替换的内容无需加行号。笔记示例见 [note_get](./note/README.md#note_get)。
+
+### 字段审计
+
+仅对内置工具的指定路径裁剪。其他工具默认保留业务字段，动态 MCP 结果不套用内置字段规则。新规则须同时测试应省略与不能省略的情况。
+
+| 工具或场景 | 模型可省略的字段 | 判断依据 |
+| --- | --- | --- |
+| 内置工具 | 顶层 `ok`、`success`、`status` | 仅省略与首行一致的值，任务运行状态、子项和冲突信息保留 |
+| 内置工具报错 | 同名 `tool`、`_schema_recovery` | 工具名见首行，定义恢复由运行器负责，保留 `issues` 和 `next_action` |
+| 等待交互 | `pending: true`、`interaction_id` | 首行标记 `waiting`，宿主负责恢复交互，保留 `kind` |
+| `use_skill` | `_capability_usage` | 加载去重、内容摘要与归属指纹仅供运行器使用 |
+| `search_tools` | `results[].schema` | 沿用独立定义事件和 `schema_in_context`，避免重复注入 |
+| `shell` | `scope`、`network_access` | 宿主执行策略，保留退出码、输出、超时与错误 |
+| `background_task` | 顶层及 `items[]` 的 `run_id`、`tool_call_id` | 继续查询或取消使用 `task_id` |
+| `create_project` | `stages` | 只在与 `stage_details[].label` 逐项相同时省略 |
+| `note_get` | `node.content_md`、`content_plain`、`preview`、旧 `numbered_content` | 从原始 Markdown 生成唯一的 `node.content`，保留版本、关系和引用。精确替换和行编辑共用这份正文 |
+| `note_search`、`note_create`、`note_update`、`note_restore` | `matches[]` 或 `note` 中的 `preview`、`content_plain` | 仅在有非空 `content_md` 时省略 |
+| `get_upcoming`、`list_recent_attachments` | `count` | 仅当与返回条数相等时省略 |
+| `global_search`、`group_context_search` | 分别为 `query`、`keyword` | 仅当 `queries` 已含完全相同的值时省略 |
+| `list_mail` | 空的 `accounts`、`unavailable_accounts`，为零的 `marked_read`、`mark_read_failed`，列出账号时的空 `items` | 保留无匹配邮件时的空列表、异常账号、非零计数和操作所需的 `account`、`validity`、`uid` |
+
 ## 删除操作的确认门
 
 桌面端和 Web Host 共用 [reversibleApprovalMode](./confirmation.ts)。下表只适用于已经获得工具和资源访问权的运行。普通模式逐次确认，缺少自动批准能力时也逐次确认。

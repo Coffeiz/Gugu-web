@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isCompactedSummaryMessage, stableJson } from '../context/history/canonical-history.js'
 import { contentText, deterministicSummary, formatCompactedSummary, unwrapCompactedSummary, validateCompactSummary } from '../context/compaction.js'
+import { formatToolResults } from '../providers/tool-result-format.js'
 import { updateBaselineSnapshot } from '../context/prepare.js'
 import { protectedMessageIds } from '../context/history/retention.js'
 import type { CanonicalMessage, CanonicalRunContext, Json } from '../models.js'
@@ -59,8 +60,9 @@ export function reusableHistorySummary(context: CanonicalRunContext, covered: re
 }
 
 export function historyCompactionMessages(covered: readonly HistoryCompactionRow[]): CanonicalMessage[] {
-  return covered.flatMap(row => {
-    const content = contentText((row.content_json ?? row.content) as Json).trim()
+  const messages = covered.map(row => ({ role: row.role, content: (row.content_json ?? row.content) as Json }))
+  return formatToolResults(messages).flatMap(row => {
+    const content = contentText(row.content).trim()
     return content ? [{ role: row.role === 'user' ? 'user' : 'assistant', content }] : []
   })
 }

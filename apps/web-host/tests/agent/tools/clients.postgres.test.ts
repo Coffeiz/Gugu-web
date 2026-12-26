@@ -1,3 +1,4 @@
+import { providerToolPayload } from '../../helpers/provider-tool-payload.js'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
@@ -82,18 +83,7 @@ async function runClientRound(core: SqlDataRuntime, ownerId: string, otherId: nu
       const messages = body.messages as Array<{ role: string; tool_call_id?: string; content?: unknown }>
       const actual = messages.filter(message => message.role === 'tool')
       for (const message of actual) {
-        let content = message.content
-        if (Array.isArray(content)) content = content[0].text
-        assert.equal(typeof content, 'string')
-        if ((content as string).startsWith('[工具结果]')) {
-          const committed = committedToolResults.findLast(entry => entry.callId === message.tool_call_id)?.result
-          assert.ok(committed?.kind === 'completed')
-          const envelope = typeof committed.value === 'string' ? JSON.parse(committed.value) : committed.value
-          assert.equal(envelope.type, 'harness-tool-result-checkpoint')
-          assert.equal(envelope.scope.callId, message.tool_call_id)
-          assert.match(content as string, committed.successful ? /(?:\[执行状态\]成功|\[工具结果\].* · 成功)/u : /(?:\[执行状态\]失败|\[工具结果\].* · 失败)/u)
-          wireResults.set(message.tool_call_id!, JSON.parse(JSON.stringify(envelope.payload)))
-        } else wireResults.set(message.tool_call_id!, JSON.parse(content as string))
+        wireResults.set(message.tool_call_id!, providerToolPayload(message, committedToolResults))
       }
       if (requests === 2) {
         const created = wireResults.get('create') as { success: boolean; contact_id: number }
@@ -112,7 +102,7 @@ async function runClientRound(core: SqlDataRuntime, ownerId: string, otherId: nu
         assert.ok((wireResults.get('other') as { error: unknown }).error)
       } else {
         assert.equal((wireResults.get('update') as { success: boolean }).success, true)
-        assert.equal((JSON.parse(wireResults.get('other') as string) as { error: string }).error, '联系人不存在')
+        assert.equal((wireResults.get('other') as { error: string }).error, '联系人不存在')
       }
       return response({ content: '完成。' }, 'stop')
     } } },

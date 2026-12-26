@@ -715,9 +715,9 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(resolveImage).toHaveBeenCalled()
       expect(generate).not.toHaveBeenCalled()
       expect(toolResults).toHaveLength(1)
-      expect(JSON.parse(toolResults[0]!)).toMatchObject(allowed
-        ? { results: [expect.objectContaining({ name: 'generate_image' })], rejected: [] }
-        : { results: [], rejected: ['generate_image'] })
+      expect(toolResults[0]).toContain('[tool_result]search_tools · success')
+      expect(toolResults[0]).toContain(allowed ? '[name]generate_image' : '[results][]')
+      expect(toolResults[0]).toContain(allowed ? '[rejected][]' : '[rejected]\n  [1]generate_image')
     } finally { await host.close() }
   })
 
@@ -1099,8 +1099,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(page.events).toEqual(expect.arrayContaining([
         expect.objectContaining({ type: 'tool_done', name: 'get_project', status: 'success' }),
       ]))
-      expect(providerBodies[6]?.includes('[文件总数]2')).toBe(true)
-      expect(providerBodies[6]?.includes('[根目录文件数]1')).toBe(true)
+      expect(providerBodies[6]?.includes('[total_file_count]2')).toBe(true)
+      expect(providerBodies[6]?.includes('[root_file_count]1')).toBe(true)
       expect(providerBodies[6]?.includes('合成项目详情')).toBe(true)
       await expect(host.request('agent.sessions.messages', { id: session.id }))
         .resolves.toEqual(expect.arrayContaining([expect.objectContaining({ role: 'assistant', text: expect.stringContaining('文件工具已连通') })]))
