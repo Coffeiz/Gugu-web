@@ -932,6 +932,30 @@ it('日历回执展示事件标识、时间、提醒与批量结果', () => {
   expect(failure).toContain('[id]7')
 })
 
+it('回放旧的 Shell 回执时隐藏时限快照，保留状态、日志原文和外部工具同名字段', () => {
+  const task = { task_id: 'bg_example', status: 'timed_out', max_runtime_seconds: 1200, idle_timeout_seconds: 600 }
+  const raw = [
+    ['shell', task],
+    ['background_task', { ...task, content: '日志提到 max_runtime_seconds' }],
+    ['background_task', { items: [task] }],
+    ['mcp_example_list', task],
+  ] as const
+  const history: CanonicalMessage[] = [{ role: 'user', content: raw.map(([tool_name, value], index) => ({
+    type: 'tool_result', tool_name, tool_call_id: String(index), content: JSON.stringify(value),
+  })) }]
+  const original = structuredClone(history)
+  const [message] = formatToolResults(history)
+  const blocks = message!.content as { content: string }[]
+  for (const { content } of blocks.slice(0, 3)) {
+    expect(content).toContain('[task_id]bg_example')
+    expect(content).toContain('[status]timed_out')
+    expect(content).not.toMatch(/\[(max_runtime_seconds|idle_timeout_seconds)\]/u)
+  }
+  expect(blocks[1]!.content).toContain('日志提到 max_runtime_seconds')
+  expect(blocks[3]!.content).toContain('[max_runtime_seconds]1200')
+  expect(history).toEqual(original)
+})
+
 it('内部关联字段仅从对应回执移除，保留可操作标识与外部工具同名数据', () => {
   const format = (name: string, value: unknown) => formatToolResult(name, JSON.stringify(value), false)
   const task = { task_id: 'task', run_id: 'internal', tool_call_id: 'internal' }

@@ -40,7 +40,9 @@ Windows 本机 Shell 使用 PowerShell，隔离 Shell 使用 CMD。传入绝对 
 
 在已开放后台能力的主会话中，长任务传 `background: true`，例如 `{"command":"python3 build.py","background":true,"description":"生成项目报告","timeout":1200}`。授权与同步执行共用。拿到 `task_id` 只表示已受理。桌面端和 Web Host 在同一用户的所有会话间共享三个并发槽位，超限直接拒绝。
 
-同步与后台共用同一个 `timeout`：同步时是本次调用的最长等待时间，后台时就是该任务的最长运行时间。模型不再单独设置后台销毁上限，超时一律由平台到点终止。
+同步与后台都用 `timeout` 指定最长运行时间。上例中，执行器和后台自动终止计时器共用 1200 秒的时限。到期后平台终止进程组，保留可查询的状态和日志。
+
+启动回执返回 `task_id`、`status`、`description` 和 `started_at`。任务记录中的 `max_runtime_seconds`、`idle_timeout_seconds` 仅供宿主使用。工具不接受这两个参数，启动、查询、取消及旧回执回放也不向模型返回这两个字段。
 
 | 想做什么 | 调用 |
 |---|---|

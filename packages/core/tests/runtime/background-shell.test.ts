@@ -65,7 +65,9 @@ it('独立控制器、会话隔离、取消与加密完成回执', async () => {
     notifications++
   })
   try {
-    const run = async (signal: AbortSignal) => {
+    let executionSeconds = 0
+    const run = async (signal: AbortSignal, seconds: number) => {
+      executionSeconds = seconds
       shellActivity.getStore()!.start()
       shellActivity.getStore()!.output('stdout', Buffer.from('probe'))
       await sleep(10000, undefined, { signal })
@@ -76,10 +78,23 @@ it('独立控制器、会话隔离、取消与加密完成回执', async () => {
     expect(tasks.hasLiveTasks()).toBe(false)
     expect(await tasks.launch(who, 'call', { timeout: 1.5 }, 'sandbox', run)).toMatchObject({ successful: false })
     expect(tasks.hasLiveTasks()).toBe(false)
-    const first = await tasks.launch(who, 'call', {}, 'sandbox', run)
+    const first = await tasks.launch(who, 'call', { timeout: 1200 }, 'sandbox', run)
     expect(tasks.hasLiveTasks()).toBe(true)
-    expect(first).toMatchObject({ successful: true, value: { max_runtime_seconds: 3600 } })
-    const id = first.kind === 'completed' && (first.value as { task_id: string }).task_id
+    expect(first).toMatchObject({ successful: true, value: { status: 'running' } })
+    if (first.kind !== 'completed') throw new Error('未取得后台任务回执')
+    const id = (first.value as { task_id: string }).task_id
+    expect(executionSeconds).toBe(1200)
+    const stored = await sql`SELECT max_runtime_seconds FROM agent_background_tasks WHERE id=${id}`.execute(db)
+    expect(stored.rows).toEqual([{ max_runtime_seconds: executionSeconds }])
+    const checkReceipt = (value: unknown) => {
+      expect(value).toMatchObject({ task_id: id })
+      expect(value).not.toHaveProperty('max_runtime_seconds')
+      expect(value).not.toHaveProperty('idle_timeout_seconds')
+    }
+    checkReceipt(first.value)
+    const list = await tasks.query(who, { action: 'list' }) as { items: unknown[] }
+    checkReceipt(list.items[0])
+    checkReceipt(await tasks.query(who, { action: 'status', task_id: id }))
     expect(await tasks.launch(who, 'call', {}, 'sandbox', run)).toMatchObject({ successful: false })
     expect(await tasks.query({ ...who, sessionId: '999' }, { action: 'cancel', task_id: id })).toHaveProperty('error')
     expect(await tasks.query({ ...who, ownerId: 'other' }, { action: 'logs', task_id: id })).toHaveProperty('error')
@@ -102,10 +117,14 @@ it('独立控制器、会话隔离、取消与加密完成回执', async () => {
     await sleep(160)
     expect(tasks.hasLiveTasks()).toBe(true)
     await sql`DROP TRIGGER deny_finish`.execute(db)
-    expect(await cancelling).toMatchObject({ status: 'cancelled' })
+    const cancelled = await cancelling
+    expect(cancelled).toMatchObject({ status: 'cancelled' })
+    checkReceipt(cancelled)
     expect(await tasks.query(who, { action: 'logs', task_id: id, offset: 0, tail_chars: 2 })).toMatchObject({ content: 'pr', has_more: true })
     expect(await tasks.query({ ...who, ownerId: 'other' }, { action: 'logs', task_id: id, offset: 2 })).toHaveProperty('error')
-    expect(await tasks.query(who, { action: 'logs', task_id: id, offset: 2 })).toMatchObject({ content: 'obe', has_more: false })
+    const nextPage = await tasks.query(who, { action: 'logs', task_id: id, offset: 2 })
+    expect(nextPage).toMatchObject({ content: 'obe', has_more: false })
+    checkReceipt(nextPage)
     expect(await tasks.query(who, { action: 'logs', task_id: id })).toMatchObject({ content: 'probe' })
     expect(tasks.hasLiveTasks()).toBe(false)
     expect(notifications).toBe(1)

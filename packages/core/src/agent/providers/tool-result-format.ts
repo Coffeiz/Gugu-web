@@ -14,9 +14,15 @@ function noteDetail(value: Json): Json {
   return detail
 }
 
+// 旧会话的任务回执可能包含内部计时快照。只处理回执字段，保留命令输出和日志原文。
+function shellReceipt(fields: Fields): Fields {
+  const { run_id, tool_call_id, max_runtime_seconds, idle_timeout_seconds, ...task } = fields
+  return task
+}
+
 // 按工具和明确的路径裁剪。批量子项、外部工具和业务正文中的同名字段有独立含义。
 function visibleFields(name: string, fields: Fields, failed: boolean, outcome: string): Fields {
-  const result = { ...fields }
+  const result = name === 'shell' || name === 'background_task' ? shellReceipt(fields) : { ...fields }
   if (result.success === !failed) delete result.success
   if (result.ok === !failed) delete result.ok
   if (result.status === outcome) delete result.status
@@ -33,14 +39,10 @@ function visibleFields(name: string, fields: Fields, failed: boolean, outcome: s
     delete result.scope
     delete result.network_access
   }
-  if (name === 'background_task') {
-    delete result.run_id
-    delete result.tool_call_id
-    if (Array.isArray(result.items)) result.items = result.items.map(item => {
+  if (name === 'background_task' && Array.isArray(result.items)) {
+    result.items = result.items.map(item => {
       const row = object(item)
-      if (!row) return item
-      const { run_id, tool_call_id, ...task } = row
-      return task
+      return row ? shellReceipt(row) : item
     })
   }
   if (name === 'create_project' && Array.isArray(result.stage_details) && Array.isArray(result.stages)) {

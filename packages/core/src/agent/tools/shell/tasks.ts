@@ -39,7 +39,6 @@ type Row = {
   started_at: number | null
   finished_at: number | null
   last_output_at: number | null
-  max_runtime_seconds: number
   termination_reason: string | null
   exit_code: number | null
   log_ref: string | null
@@ -315,7 +314,6 @@ export class BackgroundShell {
         status: task.started ? 'running' : 'queued',
         started_at: iso(task.started),
         description,
-        max_runtime_seconds: seconds,
       },
     }
   }
@@ -325,7 +323,7 @@ export class BackgroundShell {
     const cached = input.action === 'logs' && this.page?.key === key ? this.page : undefined
     const { rows } =
       await sql<Row>`SELECT id,run_id,tool_call_id,description,status,started_at,last_output_at,finished_at,
-      max_runtime_seconds,termination_reason,exit_code,signal,truncated ${input.action === 'logs' && !cached ? sql`,log_ref` : sql``}
+      termination_reason,exit_code,signal,truncated ${input.action === 'logs' && !cached ? sql`,log_ref` : sql``}
       FROM agent_background_tasks WHERE ${where(who)} ${input.task_id ? sql`AND id=${input.task_id}` : sql``}
       ORDER BY CASE WHEN ${active} THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 51 OFFSET ${input.action === 'list' ? input.offset ?? 0 : 0}`.execute(this.db)
     const items = rows.map((r) => {
@@ -344,7 +342,6 @@ export class BackgroundShell {
         last_output_at: iso(task?.last ?? r.last_output_at),
         elapsed_ms: start ? Math.max(0, Number(r.finished_at ?? Date.now()) - Number(start)) : 0,
         truncated: task?.log.truncated ?? !!r.truncated,
-        max_runtime_seconds: r.max_runtime_seconds,
         progress: task?.log.progress ?? null,
         sampling_limited: task?.watch?.limited ?? false,
       }

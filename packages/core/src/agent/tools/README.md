@@ -74,7 +74,7 @@
 | `use_skill` | `_capability_usage` | 加载去重、内容摘要与归属指纹仅供运行器使用 |
 | `search_tools` | `results[].schema` | 沿用独立定义事件和 `schema_in_context`，避免重复注入 |
 | `shell` | `scope`、`network_access` | 宿主执行策略，保留退出码、输出、超时与错误 |
-| `background_task` | 顶层及 `items[]` 的 `run_id`、`tool_call_id` | 继续查询或取消使用 `task_id` |
+| `shell`、`background_task` | 回执及任务列表 `items[]` 中的 `run_id`、`tool_call_id`、`max_runtime_seconds`、`idle_timeout_seconds` | 用 `task_id` 查询或取消。计时快照仅供宿主使用，旧回执回放时同样隐藏。不得改写日志正文或外部工具的同名字段 |
 | `create_project` | `stages` | 只在与 `stage_details[].label` 逐项相同时省略 |
 | `note_get` | `node.content_md`、`content_plain`、`preview`、旧 `numbered_content` | 从原始 Markdown 生成唯一的 `node.content`，保留版本、关系和引用。精确替换和行编辑共用这份正文 |
 | `note_search`、`note_create`、`note_update`、`note_restore` | `matches[]` 或 `note` 中的 `preview`、`content_plain` | 仅在有非空 `content_md` 时省略 |
