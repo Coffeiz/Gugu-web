@@ -2,23 +2,19 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：方案已确认，待实施
+> 状态：🔲 恢复方案待实施。已有 Run 身份和供应商结束原因记录，尚未形成拦截后恢复流程。
 > 创建：2026-10-02
-> 最近更新：2026-10-02
-> 关联模块：`backend/agent/providers/`、`backend/agent/errors.py`、`backend/agent/run/`、`backend/agent/context/`、`backend/app/models/`、`backend/app/api/v1/agent.py`、`frontend/src/components/common/gugu-chat/`
+> 最近更新：2026-12-26
+> 关联模块：`packages/core/src/agent/providers/errors.ts`、`packages/core/src/agent/run/`、`packages/core/src/agent/runner/`、`apps/ui/src/shared/components/common/gugu-chat/`
 > 背景参考：`docs/prds/completed/[已完成]PRD-LLM-29-统一Canonical消息区域与持久化增量.md`、MiniMax Speech-to-Text 错误码文档、MiniMax 文本模型错误码文档
 
-## 0. 代码调查结论
+## 0. 实际状态
 
-| 项目 | 当前实现 | 对本需求的影响 |
-|---|---|---|
-| 用户消息保存 | Web 和新 Run 路径均在模型调用前保存用户消息 | Provider 拒绝后原消息仍会在后续历史中出现，这是上下文污染的直接入口 |
-| Run 身份 | `ConversationMessage` 已有 `run_id` / `round_id`；常规收尾时才给用户消息补 `run_id` | 失败 Run 可能没有完整、持久的消息归属，需在 Run 开始时建立身份 |
-| Canonical 历史 | `MessageArea` 与持久化增量已成为当前架构边界 | 污染排除应作用于 canonical history，再生成 Provider 投影；不能只改 UI 或临时 wire list |
-| 历史压缩 | 旧消息仍保留；当前摘要通过 `covers_until_id` 和 session baseline 覆盖旧历史 | 过滤单条消息不够；摘要可能已包含污染轮次，恢复必须回退水位并重建摘要 |
-| Provider 推理状态 | 已有统一失效机制，支持 `provider_rejected`、`baseline_changed` 等原因 | 恢复历史时应一并失效跨请求续接状态 |
-| 会话 UI | 支持新建会话、加载消息、工具与 assistant 时间线；无现成的单消息撤回或干净历史恢复接口 | 需要新的恢复 API、会话状态和对应操作界面 |
-| MiniMax 错误分类 | `minimax.py` 解析供应商错误码；1026/1027 已区分输入/输出敏感检查 | 可扩展为结构化安全分类；不能仅按通用 HTTP 状态判定 |
+| 能力 | 状态 | 说明 |
+| --- | --- | --- |
+| 识别拦截 | 🟡 部分完成 | [错误分类](../../packages/core/src/agent/providers/errors.ts)和[诊断字段](../../packages/core/src/agent/runner/provider-diagnostics.ts)已识别 `content_filter`，还需区分端点、输入和输出。 |
+| 追踪运行 | 🟡 部分完成 | [会话服务](../../packages/core/src/agent/chat-service.ts)已有运行身份。需核对双宿主在失败、恢复和重试下的消息关联，避免重复建立 Run 身份。 |
+| 恢复会话 | 🔲 待实施 | 排除受影响轮次需同步核对历史、压缩摘要、附件与工具收据，并由用户确认恢复。诊断记录不能触发自动撤回。 |
 
 ### 0.1 核心判定边界
 
@@ -102,7 +98,7 @@ Provider adapter 返回与普通错误分离的结构化安全标签：
 - MiniMax 文本输入/输出拦截分别以已确认的 1026/1027 错误码分类。
 - MiniMax HTTP 422 只在经验证的 Speech-to-Text 端点契约中分类为 `sensitive_media`；其他端点仅凭状态码不得分类。
 - Provider 未返回明确且可信的安全标签时，继续走普通 Provider 错误，不显示“敏感内容”结论，也不污染 Run。
-- `errors.py` 负责跨 Provider 的稳定错误展示契约；供应商码和端点知识留在对应 Provider adapter，不建立供应商专属码到通用层的硬编码表。
+- `packages/core/src/agent/providers/errors.ts` 负责跨 Provider 的稳定错误展示契约；供应商码和端点知识留在对应 Provider adapter，不建立供应商专属码到通用层的硬编码表。
 - 错误响应正文只用于进程内解析；可见错误和日志遵守脱敏约束。
 
 ### FR-LLM32-02：稳定 Run 身份与状态
@@ -332,7 +328,7 @@ POST /api/v1/agent/sessions/{session_id}/recover-context
 
 - [x] LLM32-001 状态：方案已确认。同一会话后缀撤回，消息保留但退出模型上下文。
 - [ ] LLM32-002 状态：待实施。冻结 Provider/endpoint 安全错误分类 allowlist，纠正 MiniMax 通用 422 误分类边界。
-- [ ] LLM32-003 状态：待实施。新增稳定 Run 身份和终态事实源，贯通 Web、IM 与后台入口。
+- [ ] LLM32-003 状态：待实施。复用现有 Run 身份和终态，补齐失败消息归属，贯通 Web、IM 与后台入口。
 - [ ] LLM32-004 状态：待实施。实现最早污染边界恢复、summary/baseline 重建和 Provider 状态失效。
 - [ ] LLM32-005 状态：待实施。实现会话恢复提示、确认交互、撤回状态展示和 i18n。
 - [ ] LLM32-006 状态：待实施。覆盖错误分类、压缩竞态、工具往返、附件隔离和跨入口一致性验收。

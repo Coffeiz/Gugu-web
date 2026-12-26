@@ -1,7 +1,10 @@
 # PRD-UI-11 选区工具栏与咕咕修改引用
 
-状态：选区引用与笔记写入已实现，文件条件写入与双端实机验收待完成
-适用端：Web、Electron 桌面
+> 状态：🟡 已支持选区引用、笔记写入和桌面文件服务条件替换。Web 文件服务、主 Run 接入和双端实机验收待完成。
+> 最近更新：2026-12-26
+> 适用端：Web、Electron 桌面
+
+[工具栏](../../apps/ui/tests/common/FileSelectionToolbar.test.ts)和[引用回归](../../apps/ui/tests/chat/selection-reference.test.ts)覆盖前端行为。[桌面文件服务](../../apps/desktop/src/main/files/service.ts)提供条件替换，仍需从实际授权会话验证并发冲突与原文定位。Office 部件级编辑由 [FS-6](PRD-FS-6-Agent办公文档结构化编辑.md) 单独验收。
 
 ## 目标
 

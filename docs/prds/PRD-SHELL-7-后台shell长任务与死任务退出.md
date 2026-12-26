@@ -1,11 +1,15 @@
 # PRD：后台 Shell 长任务、GuguChat 状态呈现与死任务退出机制
 
-- **状态**：草案（待评审）
+> 状态：🔲 待评审。现有 [Shell 工具](../../packages/core/src/agent/tools/shell/index.ts) 是同步调用，尚缺后台任务标识、停止操作和聊天任务条。
+> 最近更新：2026-12-26
+
 - **日期**：2026-12-23
 - **适用范围**：Web Host（`apps/web-host`）、桌面端（`apps/desktop`）、共享层（`packages/core`、`packages/sandbox`、`apps/ui`）
 - **关联现状**：同步 `shell` 超时上限已统一放宽至 `1800s`（默认 `180s`），异步唤醒基础设施（`agent_inbox` / `agent_wait`）已就绪。
 
 ---
+
+进程退出、日志访问及超时清理归本文。[AGENT-7](PRD-AGENT-7-目标任务生命周期与续跑.md) 负责目标是否继续，[AGENT-8](PRD-AGENT-8-可组合上下文与子Agent运行时.md) 负责父子会话通信。收到唤醒事件后仍须核对进程的真实退出状态。
 
 ## 1. 背景与问题
 

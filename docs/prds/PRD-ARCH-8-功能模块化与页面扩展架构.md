@@ -7,6 +7,8 @@
 > 关联模块：`packages/external-agents`、`packages/module-sdk`、`apps/ui`、`apps/desktop`、`apps/web-host`\
 > 关联文档：[HOST-1](completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) · [AGENT-11](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) · [内置 Agent 迁移计划](../refactor/Gugu-2.0-Core与Agent解耦及Worker迁移计划.md)
 
+[首个试点](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 用于检验同一功能包能否交付运行入口和页面。现有 [agent-adapter](../../packages/agent-adapter/) 只提供驱动相关能力。模块清单、宿主选择和未启用端产物排除仍需独立验收。
+
 ## 1. 背景与目标
 
 用户希望按工作方式组合页面。例如开发者启用「智能体」后，在侧栏进入会话、连接本机工具、处理审批。未来设计师可以安装素材库，一次获得页面、索引服务和设置，还能把最近素材放在自己的首页。

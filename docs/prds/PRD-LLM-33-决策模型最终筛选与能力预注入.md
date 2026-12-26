@@ -4,15 +4,15 @@
 
 > 状态：方案待确认，尚未实施
 > 创建：2026-10-08
-> 最近更新：2026-10-08
-> 关联模块：`backend/agent/rag/`、`backend/agent/capabilities/`、`backend/agent/run/preparation.py`、`backend/agent/providers/`、`backend/app/byok/`、`backend/app/api/v1/`、`frontend/src/components/common/profile/ProfileByokPane.vue`、Admin Agent 配置页
+> 最近更新：2026-12-26
+> 关联模块：`packages/core/src/agent/rag/`、`packages/core/src/agent/capabilities/`、`packages/core/src/agent/context/`、`packages/model-gateway/`、`apps/ui/`
 > 背景参考：`docs/prds/completed/[已完成]PRD-RAG-1-统一知识召回与索引.md`、`docs/prds/completed/[已完成]PRD-RAG-4-召回评分过滤与质量控制.md`、`docs/prds/completed/[已完成]PRD-LLM-9-工具与Skill注册制及按需注入.md`、`docs/prds/completed/[已完成]PRD-LLM-30-Provider思考深度与API格式能力配置.md`；TypeSafe 官方 [API](https://api.typesafe.ai/redoc)、[RAG passage 分类示例](https://docs.typesafe.ai/cookbooks/classifying_rag_passages)、[Skill suggestion 示例](https://docs.typesafe.ai/cookbooks/skill_suggestion)
 
 ## 0. 实际状态
 
 | 能力 | 结果 | 状态 | 说明 |
 |---|---|---|---|
-| RAG 召回与注入 | BM25 / hybrid 召回由 Python/Cython 融合、排序、过滤和预算裁剪；Python 执行最终 owner/scope 复核与上下文组装 | ✅ 已完成 | 当前没有生产决策模型最终筛选；统一排序限制可能使上游无法取得更大的候选池。 |
+| RAG 召回与注入 | [Core 召回](../../packages/core/src/agent/rag/README.md)完成候选排序、过滤与预算裁剪 | ✅ 已完成 | 尚无独立决策模型做最终筛选。检索算法对照见 [RAG-11](PRD-RAG-11-全量KNN与HNSW检索评估.md)。 |
 | 工具能力选择 | Registry/授权快照与能力目录推荐已存在；推荐只重排，不裁掉授权工具 | 🟡 部分完成 | 全量 Schema 与简介/固定 Adapter 两种注入模式已存在；当前没有按本轮语义预先选择并直接注入具体 Schema 的决策策略。 |
 | Skill 注入 | Run 准备阶段提供 Skill metadata；Skill 正文通过 `use_skill` 按需加载 | 🟡 部分完成 | 当前没有基于决策模型的本轮 Skill 正文预注入。 |
 | 决策模型配置与协议 | 主 LLM、Embedding 与 Provider 配置已有独立路径 | 🔲 待实施 | 尚无独立 `decision` 模型角色、决策协议适配器或 Admin/用户决策模型设置。 |
@@ -41,7 +41,7 @@
 
 - 不让 Jev 生成自由文本、最终回答、工具参数或可执行代码；不以 Jev 替代主 LLM。
 - 不让决策模型修改工具注册表、用户授权、群/项目 ACL、危险操作确认门或执行结果。
-- 不替换 BM25、Embedding、RRF、索引、来源 Adapter 或现有 Python/Cython RAG 检索链；不对全量知识库逐条询问决策模型。
+- 不替换 BM25、Embedding、RRF、索引、来源 Adapter 或现有 TypeScript RAG 检索链；不对全量知识库逐条询问决策模型。
 - 不让工具选择模型读取完整工具 Schema 或 Skill 正文；候选判断只使用经授权的短描述和必要上下文。
 - 不要求所有用户配置 Jev，也不因开启一个场景自动开启另一场景。
 - 首版不建立通用自动 Planner、不对内部每个工具 Round 重复运行预选择、不做模型自我训练。
@@ -72,10 +72,10 @@
 当 `rag_final_selection` 为 Shadow 或 Active 且决策模型有效时，RAG 按以下顺序处理：
 
 1. 先按现有来源、scope、owner 和查询约束执行 BM25 / hybrid 候选召回与融合；候选来源与既有确定性分数保留。
-2. 在将正文发送给外部决策 Provider 前，由可信 Python 层完成 owner/scope 复核；越权候选不得进入决策请求。
+2. 在将正文发送给外部决策 Provider 前，由可信 Core 层完成 owner/scope 复核；越权候选不得进入决策请求。
 3. 将有界候选池交给决策模型评分或选择。候选包含稳定 ID、必要来源元数据与裁剪后的正文片段；不发送无关用户字段或完整历史。
 4. 代码验证结果后，根据场景化的、可版本化的阈值/策略、来源限制、去重、多样性及字符/token 预算确定注入内容。决策分数不是权限分数、事实可信度或 citation。
-5. 注入前再次执行 Python owner/scope 和来源 ID 复核；保留来源引用映射，确保回答引用仍指向正确的原始对象。
+5. 注入前再次执行 Core owner/scope 和来源 ID 复核；保留来源引用映射，确保回答引用仍指向正确的原始对象。
 
 必须区分 `candidate_pool_limit` 和 `injection_limit`。RAG worker 不得先按最终注入数截断，再把剩余少数候选送给决策模型。worker 应提供稳定、受权限约束的过取结果或等价的两阶段契约；过取池仍受硬上限保护。显式搜索、精确对象读取和非自动 RAG 路径不受本功能改写。
 
@@ -131,7 +131,7 @@ Active 的启用门槛必须由咕咕基线评测冻结：相较当前实现不�
 Admin / 用户决策模型设置
           ↓ 按场景解析有效配置与凭据
 Decision Provider Adapter（独立于聊天 Provider）
-          ├─ RAG：授权 Top-K → 最终评分/选择 → 确定性预算与过滤 → Python 最终复核 → 注入
+          ├─ RAG：授权 Top-K → 最终评分/选择 → 确定性预算与过滤 → Core 最终复核 → 注入
           └─ 能力：授权 Snapshot → 工具/Skill 候选选择 → Schema/正文注入 → Agent Loop
                                                                     ↓
                                                Registry / Dispatch / 确认门 / 执行器
@@ -147,9 +147,9 @@ RAG 与能力选择可复用 Decision Provider 请求适配、凭据解析、超
 
 ### 3.3 RAG 候选池与最终注入
 
-在 `UnifiedQueryRetriever` / Cython 排序边界区分检索过取和最终注入参数。候选池须保持稳定 ID、source/scope、原始与融合排序信息；Python 在外发前对候选做权限复核。决策模型只在候选池上做语义判断，不负责检索或授权。Active 决策结果与现有确定性 score、过滤原因、内容预算共同生成最终选择；策略和版本可被复现，阈值通过离线集校准而非硬编码供应商概率。
+在 Core 召回与排序边界区分检索过取和最终注入参数。候选池须保持稳定 ID、source/scope、原始与融合排序信息；Core 在外发前对候选做权限复核。决策模型只在候选池上做语义判断，不负责检索或授权。Active 决策结果与现有确定性 score、过滤原因、内容预算共同生成最终选择；策略和版本可被复现，阈值通过离线集校准而非硬编码供应商概率。
 
-若当前检索链无法提供可供决策的扩展候选，增加受限 `candidate_limit` 或两阶段候选接口；不得通过简单增加最终 `limit` 破坏最大正文预算、来源多样性、父文档约束或 IPC 负载。Python 最终 owner/scope 复核仍保留在决策之后。
+若当前检索链无法提供可供决策的扩展候选，增加受限 `candidate_limit` 或两阶段候选接口；不得通过简单增加最终 `limit` 破坏最大正文预算、来源多样性、父文档约束或 IPC 负载。Core 最终 owner/scope 复核仍保留在决策之后。
 
 ### 3.4 工具 / Skill 选择与注入
 
@@ -166,28 +166,17 @@ Shadow 不能复用或持久化含原始用户内容的结果缓存。若缓存�
 ### 3.6 文件范围
 
 ```text
-backend/
-├── agent/
-│   ├── decision/                         【新增】通用决策请求/结果、策略与 Provider 适配边界
-│   ├── rag/service.py                    【修改】输出有界过取候选并串联最终决策与回退
-│   ├── rag/batch_retriever.py             【条件】若 worker 参数需从 Python 扩展则修改
-│   ├── capabilities/selector.py           【修改】添加模型决策策略；保留 Registry/RAG 现有策略
-│   ├── capabilities/injector.py           【修改】将决策选择映射到现有 Schema/Skill 注入方式
-│   └── run/preparation.py                 【修改】按用户 Run 解析配置并执行一次场景选择
-├── app/
-│   ├── byok/                              【修改】增加独立 decision capability 的校验、解析和密钥隔离
-│   ├── api/v1/                            【修改】Admin/用户模型设置与决策连接测试 API
-│   ├── core/config.py                     【修改】平台默认值、Provider 白名单与资源预算
-│   └── models/ + alembic/versions/        【条件】仅当现有凭据 capability/schema 不能存储 decision 时调整
-└── tests/                                 【新增/修改】协议、策略、权限、回退和端到端行为测试
-
-frontend/src/
-├── components/common/profile/ProfileByokPane.vue  【修改】用户决策模型配置和逐场景开关
-├── views/Admin/Agent/                              【修改】平台默认模型与策略控制
-└── i18n/                                           【修改】中文、英文、日文文案
+packages/core/src/agent/
+├── rag/                候选过取、来源和授权复核
+├── capabilities/       允许的工具与技能候选
+└── context/            最终预算与注入顺序
+packages/model-gateway/  模型请求与网络策略
+apps/web-host/           管理配置与账号凭据
+apps/desktop/            本地凭据和宿主装配
+apps/ui/                 用户偏好、管理设置与多语言
 ```
 
-关键边界：Admin 页面遵循 Admin 前端拆分约定，新增配置优先进入独立组件/composable/service；不把外部决策请求放进通用聊天 Provider 的 `complete()`；不修改业务 Registry/执行器以接受模型输出的任意能力名；不增加原始内容观测表或日志。RAG 候选池扩展应通过现有 Python 检索服务与 Cython 内核契约实现，不新增 TypeScript RAG worker；索引 schema 和索引写入流程不变。
+关键边界：Admin 页面遵循 Admin 前端拆分约定，新增配置优先进入独立组件/composable/service；不把外部决策请求放进通用聊天 Provider 的 `complete()`；不修改业务 Registry/执行器以接受模型输出的任意能力名；不增加原始内容观测表或日志。RAG 候选池扩展应通过现有 Core 检索服务与 Cython 内核契约实现，不新增 TypeScript RAG worker；索引 schema 和索引写入流程不变。
 
 ## 4. 验证与上线
 
@@ -230,7 +219,7 @@ frontend/src/
 
 ### Phase 2：RAG 最终筛选
 
-- [ ] `LLM33-007` 拆分 RAG 候选过取与最终注入限制，贯通授权候选到 Python 决策点；验收：worker 端到端返回多于最终注入量的有界候选池，scope/owner 过滤、候选稳定 ID、去重和预算不变量测试通过。
+- [ ] `LLM33-007` 拆分 RAG 候选过取与最终注入限制，贯通授权候选到 Core 决策点；验收：worker 端到端返回多于最终注入量的有界候选池，scope/owner 过滤、候选稳定 ID、去重和预算不变量测试通过。
 - [ ] `LLM33-008` 实现 RAG 决策 Shadow/Active、场景策略和确定性回退；验收：Shadow 不改变当前注入，Active 输出通过二次 owner/scope 复核；无效、超时、无候选和低置信场景均可回退，离线结果达到预先冻结的质量非劣门槛后才允许测试用户 Active。
 
 ### Phase 3：工具 / Skill 预注入与逐场景放量

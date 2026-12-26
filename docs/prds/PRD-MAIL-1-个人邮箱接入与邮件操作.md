@@ -1,9 +1,9 @@
 # PRD-MAIL-1：个人邮箱接入与邮件操作
 
-> 状态：Web 和 Desktop 已接入 IMAP/SMTP 邮箱界面与账户操作，待用真实提供商账号验收。OAuth 和咕咕邮箱工具尚未实施。
+> 状态：🟡 双端已有 IMAP/SMTP。桌面已接入 Gmail、Outlook OAuth 和个人邮箱工具。Web 授权、工具接入及真实投递待验收或实施。
 > 创建：2026-11-20  
-> 最近更新：2026-11-20  
-> 关联模块：`packages/core/src/agent/tools/email.ts`、`apps/web-host/src/adapters/email/smtp-email.ts`、`apps/web/src/components/common/layout/AppSidebar.vue`、`apps/desktop/src/ui/shell/components/DesktopSidebar.vue`  
+> 最近更新：2026-12-26
+> 关联模块：`packages/core/src/agent/tools/email/`、`apps/desktop/src/main/mail/`、`apps/web-host/src/modules/mail/`、`apps/ui/src/shared/views/`
 > 背景参考：[Gmail 权限](https://developers.google.com/workspace/gmail/api/auth/scopes)、[Google 桌面 OAuth](https://developers.google.com/identity/protocols/oauth2/native-app)、[Microsoft OAuth](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)、[Microsoft Graph 权限](https://learn.microsoft.com/en-us/graph/permissions-reference)、[QQ 邮箱](https://hiflow.tencent.com/docs/applications/qq-mail/)、[网易客户端授权码](https://help.mail.126.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac286624f309a1a7089)、[iCloud 邮箱](https://support.apple.com/en-ie/102525)、[Yahoo 邮箱](https://help.yahoo.com/kb/imap-settings-sln4075.html)
 
 ## 0. 实际状态
@@ -13,7 +13,8 @@
 | 既有邮件发送 | ✅ 已完成 | Core 有 `send_email` 工具，Web Host 有 SMTP 发送适配器。 |
 | 双端邮箱入口与账户管理 | 🟡 部分完成 | 共用邮箱界面，Web 账户按 owner 隔离，Desktop 账户绑定本机凭据存储。 |
 | IMAP 与 SMTP | 🟡 部分完成 | 已接入授权码验证、邮件查询、草稿、整理、附件保存与文本发信。已通过协议边界替身测试，真实账号收发尚待验收。 |
-| Gmail 和 Outlook 授权 | 🔲 待评估 | 开发者注册、授权范围和发布方式待验证。 |
+| Gmail 和 Outlook 授权 | 🟡 部分完成 | [桌面 OAuth](../../apps/desktop/src/main/mail/oauth.ts) 用 OAuth 凭据连接 IMAP/SMTP。Web 授权和真实服务商撤权仍待验证。 |
+| 个人邮箱工具 | 🟡 部分完成 | [工具契约](../../packages/core/src/agent/tools/email/README.md) 支持桌面查信、草稿和发送。Web 的 SMTP 发送不能代表已绑定个人邮箱。 |
 
 ## 1. 背景与目标
 
@@ -124,6 +125,6 @@ apps/
 - [ ] `MAIL1-001` 🟡 双端入口与账户管理已接线，待真实账户验收。提供「联系 → 邮箱」及账户管理。验收：Web 和 Desktop 可添加、切换和断开测试账户，跨用户访问返回拒绝。
 - [ ] `MAIL1-002` 🟡 IMAP 操作已接线，待真实账户验收。接通 IMAP 读取与整理。验收：测试邮箱可搜索、标记、归档、移入垃圾箱并恢复，UID 失效时返回可处理提示。
 - [ ] `MAIL1-003` 🟡 草稿与文本发信已接线，待真实投递及已发送副本验收。接通草稿和 SMTP 发送。验收：接收账户收到测试邮件，已发送文件夹只有一份副本，模拟结果不明时不会自动重发。
-- [ ] `MAIL1-004` 接入 Gmail OAuth 和操作映射。验收：Web 和 Desktop 完成测试账户授权、刷新、收发与撤销，发布范围符合 Google 权限要求。
-- [ ] `MAIL1-005` 接入 Outlook 个人账号及 Graph 操作。验收：测试账号完成双端授权、刷新、草稿、发送与邮件整理。
-- [ ] `MAIL1-006` 接通咕咕的邮箱工具。验收：个人会话可以查询和起草，发送和移入垃圾箱需确认，群聊目录不展示个人邮箱工具。
+- [ ] `MAIL1-004` 核验桌面 Gmail OAuth，补齐 Web 授权与操作映射。验收：Web 和 Desktop 完成测试账户授权、刷新、收发与撤销，发布范围符合 Google 权限要求。
+- [ ] `MAIL1-005` 核验桌面 Outlook OAuth，补齐 Web 授权。当前走 IMAP/SMTP，原提案中的 Graph 路径未交付，是否需要另行评审。验收：测试账号完成双端授权、刷新、草稿、发送与邮件整理。
+- [ ] `MAIL1-006` 补齐 Web 个人邮箱工具和双端操作权限验收。验收：个人会话可以查询和起草，发送和移入垃圾箱需确认，群聊目录不展示个人邮箱工具。

@@ -2,11 +2,12 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：提案
+> 状态：🟡 已能从 ClawHub 安装技能包。通用 Git 导入、受审命令执行与依赖隔离仍待评估。
 > 创建：2026-09-16
+> 最近更新：2026-12-26
 > 所属层：Agent / Skill Registry / Sandbox Runtime
 > 关联文档：`PRD-LLM-9-工具与Skill注册制及按需注入.md`、`PRD-LLM-13-用户Skill注册与咕咕创建.md`
-> 关联模块：`backend/agent/skills/`、`backend/agent/capabilities/`、用户沙盒、Tool Registry、权限确认门
+> 关联模块：`packages/core/src/agent/skills/`、`packages/core/src/agent/tools/skill-management/`、`packages/sandbox/`
 
 ## 1. 摘要
 
@@ -42,10 +43,10 @@ Skill 元数据审核与注册
 - 通过 `use_skill` 注入正文；
 - 由 Tool Registry、ownership 和确认门决定实际权限。
 
-当前明确不支持：
+[技能包规范](../../packages/core/src/agent/skills/README.md) 已定义下载校验和安装事务。[Web 安装测试](../../apps/web-host/tests/skills/clawhub-install.test.ts)覆盖撤销、重名保护及登记失败回滚。安装包中的脚本不会在下载时执行。本文仍待验证的专用运行能力包括：
 
-- 从远程仓库导入 Skill；
-- 安装 Node/Python/其他运行时依赖；
+- 直接从受支持的 Git 仓库审核和导入 Skill；
+- 按审核清单自动安装隔离的运行时依赖；
 - 注册外部可执行命令；
 - 将第三方 Skill 的 CLI 输出接入 Agent Loop。
 
@@ -362,24 +363,16 @@ FlyAI 的 API Key 通过用户私有配置管理；命令结果按 JSON 解析�
 
 ## 11. 模块划分
 
+实施时复用现有技能包注册、校验与撤销流程。外部命令仍须经过权限确认和沙盒。[ARCH-8](PRD-ARCH-8-功能模块化与页面扩展架构.md) 的页面扩展不提供脚本执行授权。
+
 建议新增或扩展：
 
 ```text
-backend/agent/capabilities/
-├── external_skill_registry.py      # 外部 Skill 元数据与 ownership
-├── external_skill_importer.py      # 仓库/包解析、digest、manifest 校验
-└── external_skill_validator.py     # 来源、字段、命令和权限验证
-
-backend/agent/tools/
-└── external_skill.py               # 安装、测试、运行和管理 Tool
-
-backend/app/services/
-└── external_skill_runtime.py       # 沙盒安装、进程执行、资源限制
-
-backend/tests/
-├── test_external_skill_import.py
-├── test_external_skill_permissions.py
-└── test_external_skill_runtime.py
+packages/core/src/agent/skills/                  【修改】来源、摘要、清单和权限校验
+packages/core/src/agent/tools/skill-management/  【修改】安装、测试、管理与执行工具
+packages/sandbox/                               【条件】受限进程与资源边界
+apps/web-host/、apps/desktop/                    【修改】注入账户目录和受控执行端口
+packages/core/tests/、宿主测试                    【新增】导入、授权、执行和撤销回归
 ```
 
 核心 Agent Loop 只负责调用统一 Tool，不负责解析第三方仓库、拼接 shell 命令或判断外部 Skill 权限。
