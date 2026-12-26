@@ -420,7 +420,7 @@ async function stageForStorage(sourcePath: string, destination: string, state: U
 async function storeOverwrite(
   client: PoolClient, options: UploadStoreOptions, state: UploadStoreState,
   userId: string, upload: StagedUpload, metadata: { undoContextId: string | null },
-  target: Target, before: FileRow,
+  before: FileRow,
 ): Promise<FileRow> {
   if (!isOwnedFilePath(userId, before.path)) throw new CoreError('not_found', '文件不存在')
   const destination = (await storagePath(options.storageRoot, before.path)).target
@@ -602,7 +602,7 @@ export function createPostgresFileUploadOperations(
         const before = await loadOverwriteTarget(client, userId, upload)
         if (before) validateOverwriteTarget(before, upload, userId, target, displayName, ext)
         const row = before
-          ? await storeOverwrite(client, options, state, userId, upload, metadata, target, before)
+          ? await storeOverwrite(client, options, state, userId, upload, metadata, before)
           : await storeNewFile(client, options, state, userId, upload, metadata, target, displayName, ext,
             operation && (operation.receipt.method ?? downloadMethod) === downloadMethod ? 'web_download' : 'file_upload')
         await options.afterStore?.()

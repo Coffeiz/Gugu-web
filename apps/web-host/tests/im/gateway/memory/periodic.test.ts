@@ -12,7 +12,6 @@ import {createImReflectionFiles,reflectionFileKey} from '../../../../src/modules
 import type {ImReflectionJob,ImReflectionRuntime} from '../../../../src/modules/im/gateway/memory/contracts.js'
 import {context} from '../run-sender.fixtures.js'
 
-const entries=(count:number):[string,string][]=>Array.from({length:count},(_,n)=>[`2026-11-${String(18-Math.floor(n/40)).padStart(2,'0')}`,`合成owner事件${n}`])
 const oldMemory='## 记录长期记忆：旧事件\n\n2020-01-02 旧资料仅存本地，不送整份Provider'
 const addition='## 合成新事件\n2026-11-18 完成公开展览\n\n## 合成新事件\n2026-11-18 完成公开展览'
 async function fixture(){

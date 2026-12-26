@@ -109,7 +109,6 @@ test('定时结果附带 owner 的库文件与本轮产物，无法读取或超�
   const sent: SmtpTestDelivery[] = []
   const email = createPostgresScheduledTaskTestEmailDelivery(database as never, {
     secretKey: secret, globalSmtp,
-    storageRoot: root,
     async openPath(ownerId, path) {
       assert.equal(ownerId, owner)
       if (path !== '/个人文件/报告.txt') return null
@@ -240,7 +239,7 @@ test('PostgreSQL 定时邮件只读取未删除的 owner 文件', { skip: !pgUrl
     await writeFile(join(root, foreignKey), 'secret')
     const sent: SmtpTestDelivery[] = []
     const email = createPostgresScheduledTaskTestEmailDelivery(database, {
-      secretKey: secret, globalSmtp, storageRoot: root,
+      secretKey: secret, globalSmtp,
       async openPath(ownerId, requested) {
         assert.equal(ownerId, owner)
         if (requested !== '/personal/report.txt') return null

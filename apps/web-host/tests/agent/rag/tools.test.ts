@@ -258,10 +258,6 @@ test('delete_project 经生产 Run 注册器受 lease 和持久确认门控制',
       assert.deepEqual(values, [ownerId, identity.sessionId, identity.runId, lease.token, lease.fence])
       return { rowCount: active ? 1 : 0, rows: [] }
     } }
-    const preparation = { async configuration() {
-      return { identity: { ownerId, subject: { kind: 'session' as const, id: identity.sessionId }, workspaceId: null },
-        source: 'web' as const, toolNames: ['delete_project'] }
-    } }
     const ports = createAuthorizedWebAgentProductionRagRunPorts({
       core: runtime, pool: pool as never, storageRoot: join(directory, 'storage'), lease,
       selection: { contextPolicy: { loadOwnerContext: true, memoryEnabled: true }, contextScopeKey: lease.input.accessVersion, modelIdentity: 'synthetic-model' },
@@ -973,7 +969,7 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
     assert.ok(createdNote.kind === 'completed' && createdNote.successful && createdNote.mutated, JSON.stringify(createdNote))
     assert.match(JSON.stringify(createdNote), /代理新便签/u)
     const newNodeId = Number(await runtime.db.selectFrom('mind_nodes').select('id').where('user_id', '=', ownerKey).where('title', '=', '代理新便签').executeTakeFirstOrThrow().then(row => row.id))
-    const newItemId = Number(await runtime.db.selectFrom('mind_canvas_items').select('id').where('user_id', '=', ownerKey).where('node_id', '=', newNodeId).executeTakeFirstOrThrow().then(row => row.id))
+    await runtime.db.selectFrom('mind_canvas_items').select('id').where('user_id', '=', ownerKey).where('node_id', '=', newNodeId).executeTakeFirstOrThrow()
     const noteUpdated = await ports.toolRegistry.tools.dispatch({ id: 'canvas-note-update', name: 'canvas_update_note', input: { node_id: newNodeId, title: '代理已更新便签', content: '更新后的正文' } }, scope)
     assert.ok(noteUpdated.kind === 'completed' && noteUpdated.successful && noteUpdated.mutated, JSON.stringify(noteUpdated))
     assert.equal(await runtime.db.selectFrom('mind_nodes').select('title').where('id', '=', newNodeId).executeTakeFirstOrThrow().then(row => row.title), '代理已更新便签')

@@ -24,6 +24,7 @@ test('reference node creation snapshots the owned target, records compatible Und
   let event: unknown
   const runtime: MindRefNodeCreateRuntime = {
     async transaction(ownerId, work) {
+      assert.equal(ownerId, 'owner-a')
       const result = await work({
         async create(requestOwner, refType, refId) {
           order.push(`target:${requestOwner}:${refType}:${refId}`)

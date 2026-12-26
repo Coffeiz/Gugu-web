@@ -8,7 +8,7 @@ test('管理员邮件测试按locale及回退选择完整内容，覆盖十种�
  const cases=[];for(const theme of ['light','dark'])for(const palette of ['cafe','neutral','red','blue','green'])cases.push({...draft,theme,palette,test_locale:'ja-JP'},{...draft,theme,palette,test_locale:'zh-CN'})
  cases.push({...draft,test_locale:'en-US'},{...draft,test_locale:'zh-CN'})
  const settings={host:'smtp.example.test',port:465,user:'sender@example.test',password:'synthetic',from_addr:'测试咕咕',to_addr:'',test_to_addr:'',use_ssl:true}
- for(const [index,item] of cases.entries()){
+ for(const item of cases){
   let message:unknown
   const result=await testAdminEmail(item,settings,async delivery=>{message={...delivery.message,images:delivery.message.images.map(image=>({cid:image.cid,filename:image.filename,sha256:createHash('sha256').update(Buffer.from(image.base64,'base64')).digest('hex')}))};assert.equal(delivery.toAddress,item.recipient)})
   assert.equal(result.ok,true)

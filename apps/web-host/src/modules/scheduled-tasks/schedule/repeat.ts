@@ -1,4 +1,4 @@
-import { createScheduledTaskTimer, dispatchRepeatingFire, expiredBefore, timerFireToleranceMs, type ScheduledFire,
+import { createScheduledTaskTimer, dispatchRepeatingFire, expiredBefore, timerFireToleranceMs,
   type AssertScheduledTaskLease, type ScheduledTaskExecutionCallback, type ScheduledTaskLease } from '@gugu/scheduler'
 import { type RepeatingTask, createKyselyRepeatingTaskRepository, createKyselyScheduledFireReceipts } from '@gugu/core/tasks/schedule-storage'
 import { randomUUID } from 'node:crypto'

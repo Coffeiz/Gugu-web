@@ -66,7 +66,7 @@ test('四平台制品透传真实调用者取消：上传中止后无后续消�
 
 test('飞书/QQ/微信上传阶段撤权后不发消息或后续分片确认，已启动流程不盲重传', async () => temporary(async root => {
   for (const [kind, phase] of [['feishu', 'upload'], ['qq', 'prepare'], ['qq', 'upload'], ['wechat', 'prepare'], ['wechat', 'upload']] as const) {
-    const c = context(kind), db = fakeDatabase()
+    const c = context(kind)
     // 此用例仅PG查询为受控替身；底层sender/client/media和本地文件读取均为实际实现。
     const pool = { async query(sql: string) { if (sql.includes('gugu_im_inbound_receipts')) return { rows: [{ id: '11', message_seq: '3', ...receipt(c) }] }
       return { rows: [{ name: '合成报告', ext: 'txt', mime: 'text/plain', size: data.length, storage_key: stored,

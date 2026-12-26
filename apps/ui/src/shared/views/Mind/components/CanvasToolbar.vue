@@ -149,11 +149,6 @@ function cardTitle(item: MindCanvasItem) {
   const contentTitle = item.node.kind === 'canvas_note' ? splitMindTitleBody(item.node.contentMd).titleRaw : ''
   return contentTitle || item.node.title || t('mindUi.unnamedObject')
 }
-function cardType(item: MindCanvasItem) {
-  if (item.node.kind === 'canvas_note') return t('mindEditorUi.referenceTypes.canvas_note')
-  const refType = item.node.refType || 'event'
-  return t('mindEditorUi.referenceTypes.' + refType, t('mindUi.object'))
-}
 function locateCard(nodeId: number) {
   emit('locateCard', nodeId)
   locateOpen.value = false

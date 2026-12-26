@@ -72,7 +72,7 @@ test('PATCH maps pre-lookup schema errors to HTTP 422 without opening persistenc
   let transactions = 0
   const userFromRequest = (() => ({ id: unrelatedUserId, requestContext: { data: { ownerId } } })) as unknown as UserFromRequest
   const runtime = {
-    async transaction<T>() {
+    async transaction() {
       transactions += 1
       throw new Error('schema validation must happen before persistence')
     },

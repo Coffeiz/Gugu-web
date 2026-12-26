@@ -77,7 +77,7 @@ export function createSandboxRuntimeUpdater(path: string, lock: ConfigOverrideLo
 }
 
 export function registerSandboxEnableRoute(app: FastifyInstance, options: SandboxEnableRouteOptions): void {
-  app.post('/api/v1/admin/sandbox/enable', { preHandler: options.requireAdmin }, async (request, reply) => {
+  app.post('/api/v1/admin/sandbox/enable', { preHandler: options.requireAdmin }, async (_request, reply) => {
     const [settings, runtime] = await Promise.all([options.readSettings(), options.readiness()])
     if (!(runtime.supported && settings.sandboxReady || runtime.ptySupported && settings.ptyReady)) {
       return reply.code(409).send({ detail: settings.sandboxReason ?? runtime.reason ?? 'Shell 隔离执行环境尚未就绪' })

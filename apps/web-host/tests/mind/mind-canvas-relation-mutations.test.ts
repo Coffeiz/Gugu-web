@@ -151,6 +151,7 @@ test('global relation delete hides canvas relations, records null-canvas Undo an
   let event: unknown
   const runtime: GlobalRelationDeleteRuntime = {
     async transaction(ownerId, work) {
+      assert.equal(ownerId, 'owner-a')
       const result = await work({
         async deleteGlobal(requestOwner, id) {
           order.push(`delete:${requestOwner}:${id}`)

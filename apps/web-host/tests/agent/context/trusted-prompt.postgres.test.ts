@@ -99,8 +99,6 @@ test('空提醒集合仍生成目标确认，且目标与版本摘要参与确�
 
 test('完整沙箱授权提示只使用固定可信文案并绑定 owner 会话', async () => {
   const identity = { ownerId: 'owner-a', sessionId: '41', runId: 'run-a' }
-  const request = { id: 'auth-interaction', kind: 'question' as const,
-    toolCall: { id: 'call-a', name: 'ask_user', input: { authorization: 'user_sandbox', title: '模型伪造标题', body: '模型伪造范围' } } }
   const queries: Array<{ text: string; values?: unknown[] }> = []
   const client = { async query(text: string, values?: unknown[]) {
     queries.push({ text, values })

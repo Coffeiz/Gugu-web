@@ -25,7 +25,7 @@ test('创建凭据时保留通用模型默认绑定、隔离 owner 并回滚失�
   await pool.query('INSERT INTO users VALUES ($1),($2)',[a,b])
   const transaction=async<T>(work:(q:(sql:string,v:readonly unknown[])=>Promise<{rows:Record<string,any>[]}>)=>Promise<T>)=>{const client=await pool.connect();try{await client.query('BEGIN');const out=await work((sql,v)=>client.query(sql,[...v]));await client.query('COMMIT');return out}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}}
   let fail=false
-  const create=createCredentialCreator({transaction,enabled:()=>true,encrypt:async(value,allowEmpty)=>{if(fail)throw Error('synthetic');return {ciphertext:`cipher:${value}`,nonce:'n',encryptedDataKey:'k',keyVersion:1}}})
+  const create=createCredentialCreator({transaction,enabled:()=>true,encrypt:async(value)=>{if(fail)throw Error('synthetic');return {ciphertext:`cipher:${value}`,nonce:'n',encryptedDataKey:'k',keyVersion:1}}})
   await pool.query("INSERT INTO provider_reasoning_states(user_id,status,encrypted_payload,payload_nonce,encrypted_data_key,payload_size,version) VALUES($1,'active','cipher','nonce','wrapped',3,1)",[a])
   const initial = await create(a,{provider:'openai',capability:'llm',value:'one'})
   const saved = await create(a, {provider:'openai', capability:'llm', value:'saved'}, false)

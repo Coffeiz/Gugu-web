@@ -30,11 +30,11 @@ test('PostgreSQL Local 复制创建重名副本，覆盖更新正文与版本并
       INSERT INTO files(user_id,display_name,ext,space,stage_name,path,storage_backend,version,size,size_bytes,mime_type,created_at,updated_at)
       VALUES('${owner}','doc','txt','personal','','${owner}/个人文件/doc.txt','local',1,'4 B',4,'text/plain',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
         ('${owner}','doc','txt','personal','','${owner}/个人文件/target/doc.txt','local',1,'3 B',3,'text/plain',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
-        ('${other}','private','txt','personal','','${other}/个人文件/private.txt','local',1,'3 B',3,'text/plain',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+        ('${other}','private','txt','personal','','${foreignPath}','local',1,'3 B',3,'text/plain',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
     `)
     const source=path.join(root,owner,'个人文件','doc.txt');await mkdir(path.dirname(source),{recursive:true});await writeFile(source,'body')
     const target=path.join(root,owner,'个人文件','target','doc.txt');await mkdir(path.dirname(target),{recursive:true});await writeFile(target,'old')
-    const foreign=path.join(root,other,'个人文件','private.txt');await mkdir(path.dirname(foreign),{recursive:true});await writeFile(foreign,'nope')
+    const foreign=path.join(root,foreignPath);await mkdir(path.dirname(foreign),{recursive:true});await writeFile(foreign,'nope')
     const ops=createPostgresFileCopyOperations(pool,{storageRoot:root,fileSyncEnabled:false,removeCommittedBackup(){throw new Error('模拟同步清理失败')},async publishChanged(e){events.push([e.entityId,e.operation])}})
     const copy=await ops.copy(owner,sourcePath,{folderPath:null,projectId:null,workspaceDirectoryId:null,onConflict:'keep_both',overwriteFilePath:null},{idempotencyKey:null,undoContextId:'copy-tab',clientId:'renderer'}) as {filePath:string;displayName:string;version:number}
     assert.equal(copy.filePath,`${owner}/个人文件/doc(1).txt`);assert.equal(copy.displayName,'doc(1)');assert.equal(copy.version,1)

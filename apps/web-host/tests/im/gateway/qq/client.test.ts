@@ -22,7 +22,7 @@ function fixture(sandbox = false, options: { resolveProxy?: (url: URL, signal: A
   let first401 = false, throwNetwork = false;
   let gate: Promise<void> | undefined;
   const requests: ProviderHttpRequest[] = [];
-  const transport: ProviderTransport = { async request(input, signal) {
+  const transport: ProviderTransport = { async request(input) {
     requests.push(input); const auth = input.url.includes('getAppAccessToken');
     if (auth) { tokens++; if (gate) await gate; }
     if (!auth && throwNetwork) throw new Error('synthetic-secret');

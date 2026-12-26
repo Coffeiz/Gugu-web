@@ -489,7 +489,7 @@ test('画布创建便签/放置引用/端点更新经真实Host与PG续轮，不
  const admin=new Pool({connectionString:databaseUrl,max:1});await admin.query('CREATE SCHEMA "'+schema+'"')
  const pool=new Pool({connectionString:databaseUrl,options:'-c search_path='+schema,max:2})
  const core=await createPostgresRuntime({url:databaseUrl!,schema,maxConnections:3})
- const owner=randomUUID(),other=randomUUID(),names=['canvas_create_note','canvas_add_node','canvas_update_anchor','canvas_connect'];let allowed=true,events=0
+ const owner=randomUUID(),names=['canvas_create_note','canvas_add_node','canvas_update_anchor','canvas_connect'];let allowed=true,events=0
  try{
   await prepareAgentIndexJobs(pool,owner)
   const ddl=tablesSql('postgres')

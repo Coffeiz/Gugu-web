@@ -9,7 +9,7 @@ import { EmailAttachmentError, renderSmtpDraftMessage, emailComposePresentation,
 import { createDurableAgentEmailDelivery, createSendEmailTool, type AgentEmailAutomationClaim, type AgentEmailPort } from '@gugu/core/tools'
 import { createWorkspaceFileReads } from '../../workspaces/files.js'
 import {
-  createPostgresEmailAttachmentResolver, preferences, readEmailProfile, sender, smtpSettings,
+  createHostEmailAttachmentResolver, preferences, readEmailProfile, sender, smtpSettings,
   type SmtpFallback,
 } from '../../scheduled-tasks/delivery/email.js'
 
@@ -42,7 +42,7 @@ export function createWebAgentEmailTool(options: {
 } & ({ confirmation: Confirmation } | { automation: AgentEmailAutomationClaim })) {
   const confirmation = 'confirmation' in options ? options.confirmation : undefined
   const pathFiles = createWorkspaceFileReads(options.pool, options.storageRoot)
-  const attachments = createPostgresEmailAttachmentResolver(options.pool, { storageRoot: options.storageRoot,
+  const attachments = createHostEmailAttachmentResolver({
     async openPath(owner, path, signal) {
       signal.throwIfAborted()
       try {

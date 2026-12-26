@@ -929,7 +929,6 @@ export async function createWebUiApp(
       secretKey: config.secretKey,
       globalSmtp: config.smtp,
       send: createSmtpTestDelivery(env),
-      storageRoot: config.storageLocalPath,
       openPath: scheduledAttachments.openLibraryFile,
       downloadGenerated: downloadAttachment,
     }),

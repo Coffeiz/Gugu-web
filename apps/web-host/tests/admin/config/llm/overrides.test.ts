@@ -2,7 +2,7 @@ import { bindModelSecrets } from '../../../../src/adapters/config/model-secrets.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises'
-import {join,resolve} from 'node:path'
+import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createLlmCapabilityOverrideSetter} from '@gugu/core/agent/config/llm-capability-overrides'
 import {createLlmStrategyFileMutator} from '../../../../src/modules/admin/llm-strategy.js'
