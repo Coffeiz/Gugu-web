@@ -37,6 +37,7 @@ Gugu 2.0 is in beta.
 - [Desktop] Fix mailbox connections on networks that use a DNS proxy.
 - Improve the Gugu floating button icon contrast in dark mode.
 - Prevent duplicate notifications after reconnecting.
+- [Web Host] Fix an upgrade error after restoring a PostgreSQL backup with `pg_restore`.
 - Keep selected table cells visible across dark and light rows in Markdown notes.
 - Fix occasional freezes when placing files on the canvas and stale search results in large chat histories.
 
@@ -67,6 +68,7 @@ Gugu 2.0 is in beta.
 - [Desktop] 修复部分代理环境下无法连接邮箱的问题。
 - 改善咕咕球在暗色模式下的图标辨识度。
 - 修复重新连接后通知重复弹出的问题。
+- [Web Host] 修复用 `pg_restore` 恢复 PostgreSQL 备份后，升级可能被误拒的问题。
 - 修复 Markdown 表格深色行看不清选区的问题，跨行拖选时高亮保持连贯。
 - 修复拖入文件时画布偶发卡住，以及会话记录较多时检索结果未及时更新的问题。
 
