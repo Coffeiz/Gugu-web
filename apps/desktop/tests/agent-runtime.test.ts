@@ -8,10 +8,10 @@ import { desktopFileReferenceKey } from '@gugu/core/host/sessions'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { createDesktopContinuationStore } from '@gugu/core/host/storage'
-import { anthropicRequest } from '@gugu/core/host/providers'
-import { prepareAnthropicCache } from '@gugu/core/host/providers'
-import type { JsonObject } from '@gugu/core/providers'
-import { minimaxPolicy } from '@gugu/core/providers'
+import { anthropicRequest } from '@gugu/model-gateway/providers/anthropic/driver'
+import { prepareAnthropicCache } from '@gugu/model-gateway/providers/cache'
+import type { JsonObject } from '@gugu/model-gateway/providers'
+import { minimaxPolicy } from '@gugu/model-gateway/providers'
 import { createServer, type Server } from 'node:http'
 import { createHash, randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -941,7 +941,7 @@ data: [DONE]
   const imageProviders = {
     minimax: { provider: 'minimax', baseUrl: 'https://api.minimax.cn', model: 'MiniMax-H3-Image' },
     volcengine: { provider: 'volcengine', baseUrl: 'https://ark.cn-beijing.volces.com', model: 'doubao-seedream-5-5-261028' },
-  } satisfies Record<import('@gugu/core/host/providers').ImageGenerationDestination['provider'],
+  } satisfies Record<import('@gugu/model-gateway/providers/media/image-destination').ImageGenerationDestination['provider'],
     { provider: string; baseUrl: string; model: string }>
   it.each(Object.values(imageProviders))('群聊主人可用 $provider 生图，Shell 跟随会话模式，普通成员不继承权限', async imageProvider => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-im-mode-'))

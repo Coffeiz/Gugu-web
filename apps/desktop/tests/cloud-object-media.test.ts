@@ -2,7 +2,7 @@ import { mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it } from 'vitest'
-import type { ProviderTransportFactory, ProviderHttpRequest } from '@gugu/core/providers'
+import type { ProviderTransportFactory, ProviderHttpRequest } from '@gugu/model-gateway/providers'
 import { uploadCloudObject } from '../src/main/modules/agent/cloud/object-media.js'
 
 it('桌面只向 SaaS 申请授权，媒体使用带长度的独立 PUT 流', async () => {

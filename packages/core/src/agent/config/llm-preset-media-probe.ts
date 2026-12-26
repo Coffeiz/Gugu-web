@@ -1,4 +1,4 @@
-import { capabilitySnapshot, type ProviderConfig } from '../providers/index.js'
+import { capabilitySnapshot, type ProviderConfig } from '@gugu/model-gateway/providers'
 import { ensureLlmPresets, LlmStrategyConfigurationError, type LlmStrategyMutator } from './llm-strategy.js'
 
 type Document = Record<string, unknown>

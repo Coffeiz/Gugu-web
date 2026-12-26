@@ -1,4 +1,4 @@
-import { capabilitySnapshot, providerDiagnosticRequest } from '../providers/index.js'
+import { capabilitySnapshot, providerDiagnosticRequest } from '@gugu/model-gateway/providers'
 import type { ProviderConfig, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 
 export class LlmPresetTestError extends Error {

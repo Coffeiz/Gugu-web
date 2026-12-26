@@ -1,5 +1,5 @@
 import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
-import type { ProviderConfig } from '@gugu/core/providers'
+import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import { readConfigOverride } from '../adapters/config/config-override-file.js'
 import { objectSetting } from './settings.js'
 

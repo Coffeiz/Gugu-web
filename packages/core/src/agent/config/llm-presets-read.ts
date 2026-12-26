@@ -1,4 +1,4 @@
-import { capabilitySnapshot, type ProviderConfig } from '../providers/index.js'
+import { capabilitySnapshot, type ProviderConfig } from '@gugu/model-gateway/providers'
 import { maskSecret } from '../../shared/secret-mask.js'
 
 type RecordValue = Record<string, unknown>

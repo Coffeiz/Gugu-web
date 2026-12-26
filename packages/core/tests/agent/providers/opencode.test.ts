@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { adapterFor, capabilitySnapshot, opencodeModelsUrl, providerDiagnosticRequest, providerSearchSchema, searchProvider, supportsProviderSearch } from '../../../src/agent/providers/index.js'
+import { adapterFor, capabilitySnapshot, opencodeModelsUrl, providerDiagnosticRequest, providerSearchSchema, searchProvider, supportsProviderSearch } from '@gugu/model-gateway/providers'
 
 it('opencode 策略支持按名称与域名识别，并返回各协议默认地址', () => {
   expect(adapterFor({ provider: 'opencode', model: 'claude-sonnet-4-6' }).name).toBe('opencode')

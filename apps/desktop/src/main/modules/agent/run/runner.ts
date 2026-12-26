@@ -62,11 +62,12 @@ import {
   mapGlobalSearchResultToPlaceableReferences,
 } from '@gugu/core/mind'
 import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
-import type { ProviderConfig, ProviderRuntime } from '@gugu/core/providers'
+import type { ProviderRuntime } from '@gugu/core/providers'
+import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import {
   adapterFor, ProviderError, providerErrorMessage, ProviderStreamSanitizer, readSearchResponse, stripThinking,
   supportsCrossRunProviderReasoning,
-} from '@gugu/core/providers'
+} from '@gugu/model-gateway/providers'
 import {
   createNodeProviderTransport, createNodeProviderTransportFactory, desktopModelTransportOptions,
   desktopTransportOptions, type NodeProviderTransportOptions, type ProxyEndpoint,

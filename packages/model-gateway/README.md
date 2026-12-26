@@ -4,6 +4,18 @@
 
 包入口为 [src/index.ts](src/index.ts)。它提供协议、网络、模型选择和用量解析，Core 依赖网关，由宿主进程直接调用，无需单独部署。即时通讯的连接、收发和事件处理见 [IM 网关](../gateway/README.md)。
 
+## 接入哪个入口？
+
+| 需要的能力 | 公开入口 |
+| --- | --- |
+| 对话、流式响应、厂商协议 | `@gugu/model-gateway/providers` |
+| Node 网络与代理 | `@gugu/model-gateway/node` |
+| 媒体探测、生图 | `@gugu/model-gateway/media-probe`、`@gugu/model-gateway/image-generation` |
+| 目录合并、默认项与恢复 | `@gugu/model-gateway/catalog`、`@gugu/model-gateway/selection` |
+| Agent 会话上下文与续跑 | `@gugu/core/providers` |
+
+宿主直接导入网关。Core 的 Provider 入口只导出会话运行时及其接线契约。浏览器使用纯规则入口，不加载 Node 传输。
+
 ## 桌面端发送消息后，由谁调用模型？
 
 **模型配置的位置决定请求从哪里发出。** 本机配置由桌面端直接调用。选择 WebHost 的管理员预设或个人配置时，桌面端把请求交给 WebHost，由它校验权限并调用模型。
