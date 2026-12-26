@@ -703,10 +703,17 @@ it('批量发送能为同目录 Markdown 和 Word 的宿主绝对路径生成文
   await expect(files.agentLibraryFileReference({ path: join(root, '不存在.md') }, signal)).resolves.toBeNull()
 })
 
-it('图片按用户偏好选择预览或系统打开，不支持预览的文件交给系统', () => {
+it('图片、视频与 Office 文档按用户偏好选择预览或系统打开，未知格式与压缩包交给系统', () => {
   expect(shouldOpenFileInSystem('preview', 'jpg', 'image/jpeg')).toBe(false)
+  expect(shouldOpenFileInSystem('preview', 'mp4', 'video/mp4')).toBe(false)
+  expect(shouldOpenFileInSystem('preview', 'docx')).toBe(false)
+  expect(shouldOpenFileInSystem('preview', 'xlsx')).toBe(false)
+  expect(shouldOpenFileInSystem('preview', 'pptx')).toBe(false)
   expect(shouldOpenFileInSystem('system', 'jpg', 'image/jpeg')).toBe(true)
+  expect(shouldOpenFileInSystem('preview', 'clip')).toBe(true)
+  expect(shouldOpenFileInSystem('preview', 'psd')).toBe(true)
   expect(shouldOpenFileInSystem('preview', 'zip')).toBe(true)
+  expect(shouldOpenFileInSystem('preview', 'tar.gz')).toBe(true)
 })
 
 it('授权后的本机绝对路径可打开库内文件，并以只读内容流展示库外原件', async () => {

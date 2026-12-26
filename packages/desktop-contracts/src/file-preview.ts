@@ -42,7 +42,7 @@ export function isTextExt(ext?: string | null, mime?: string | null) {
   // （聊天里的 image/* 等）仍走媒体分支，不落到文本。
   return !ext && !isMediaMime(mime)
 }
-/** 未知扩展名也允许尝试预览，最终是否为文本由下载内容探测决定。 */
+/** 显式「在咕咕中预览」时允许未知扩展名尝试内容探测，不作为默认打开分流依据。 */
 export function isTextFallbackCandidate(ext?: string | null, mime?: string | null) {
   const normalizedExt = (ext ?? '').trim().replace(/^\./, '').toUpperCase()
   if (!normalizedExt || PREVIEWABLE.has(normalizedExt) || BINARY_EXTS.has(normalizedExt)) return false
@@ -61,14 +61,13 @@ export function isFloatingPreviewable(ext?: string | null, mime?: string | null)
 
 export function isPreviewable(ext?: string | null, mime?: string | null) {
   return PREVIEWABLE.has((ext ?? '').toUpperCase()) || isFloatingPreviewable(ext, mime)
-    || isTextFallbackCandidate(ext, mime)
 }
 
-/** 文件库与桌面展示工具共用打开方式，预览器不支持的类型交给系统。 */
+/** 文件库与桌面展示工具共用打开方式，仅白名单支持预览的类型进预览器，其余交给系统。 */
 export function shouldOpenFileInSystem(preference: 'preview' | 'system' | undefined, ext?: string | null, mime?: string | null,
   options?: { audioPlayerAvailable: boolean }) {
   // 有迷你播放器的界面直接播放音乐；用户仍可从文件菜单显式使用系统应用。
   if (isAudioExt(ext)) return !options?.audioPlayerAvailable
   if (preference === 'system') return true
-  return !isFloatingPreviewable(ext, mime) && !isTextFallbackCandidate(ext, mime)
+  return !isFloatingPreviewable(ext, mime)
 }

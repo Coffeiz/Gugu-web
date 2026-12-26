@@ -23,10 +23,24 @@ describe('文件预览类型判断', () => {
     expect(shouldOpenFileInSystem('preview', 'zip', null, options)).toBe(true)
   })
 
-  it('预览优先覆盖浮动预览及文本探测，排除抽屉预览', () => {
+  it('预览优先仅覆盖白名单浮动预览，未知扩展名与抽屉预览交给系统', () => {
     expect(shouldOpenFileInSystem('preview', 'pdf', 'application/pdf')).toBe(true)
-    expect(shouldOpenFileInSystem('preview', 'custom', 'application/octet-stream')).toBe(false)
+    expect(shouldOpenFileInSystem('preview', 'clip', 'application/octet-stream')).toBe(true)
+    expect(shouldOpenFileInSystem('preview', 'psd', null)).toBe(true)
+    expect(shouldOpenFileInSystem('preview', 'custom', 'application/octet-stream')).toBe(true)
     expect(shouldOpenFileInSystem('system', 'custom', 'application/octet-stream')).toBe(true)
+  })
+
+  it('图片、视频、Office、文本与常见压缩包保持预期打开分流', () => {
+    const options = { audioPlayerAvailable: true }
+    for (const ext of ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'mp4', 'webm', 'mov', 'm4v', 'ogv', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md', 'json', 'csv']) {
+      expect(isPreviewable(ext, 'application/octet-stream'), ext).toBe(true)
+      expect(shouldOpenFileInSystem('preview', ext, 'application/octet-stream', options), ext).toBe(false)
+    }
+    for (const ext of ['zip', 'tar', 'gz', 'tgz', '7z', 'rar', 'clip']) {
+      expect(isPreviewable(ext, 'application/octet-stream'), ext).toBe(false)
+      expect(shouldOpenFileInSystem('preview', ext, 'application/octet-stream', options), ext).toBe(true)
+    }
   })
 
   it('允许未知扩展名通过文本 MIME 预览和编辑', () => {
@@ -34,10 +48,10 @@ describe('文件预览类型判断', () => {
     expect(isPreviewable('custom', 'text/plain')).toBe(true)
   })
 
-  it('未知格式不直接判成文本，但允许预览链路后续探测实际内容', () => {
+  it('未知格式默认不视为可预览，仅显式预览时仍保留文本内容探测候选', () => {
     expect(isTextExt('custom', 'application/octet-stream')).toBe(false)
+    expect(isPreviewable('custom', 'application/octet-stream')).toBe(false)
     expect(isTextFallbackCandidate('custom', 'application/octet-stream')).toBe(true)
-    expect(isPreviewable('custom', 'application/octet-stream')).toBe(true)
   })
 
   it.each(['yml', 'yaml', 'mjs', 'cjs', 'mts', 'cts', 'jsx', 'tsx', 'VUE', 'example'])(
@@ -64,9 +78,9 @@ describe('文件预览类型判断', () => {
     expect(isCsvExt('txt')).toBe(false)
   })
 
-  it('未知扩展名可尝试内容探测，明确的二进制/媒体类型不走文本兜底', () => {
+  it('显式预览时未知扩展名可尝试内容探测，默认仍不视作可预览且二进制/媒体类型不兜底', () => {
     expect(isTextFallbackCandidate('custom', 'application/octet-stream')).toBe(true)
-    expect(isPreviewable('custom', 'application/octet-stream')).toBe(true)
+    expect(isPreviewable('custom', 'application/octet-stream')).toBe(false)
     expect(isTextFallbackCandidate('exe', null)).toBe(false)
     expect(isTextFallbackCandidate('blend', null)).toBe(false)
     expect(isTextFallbackCandidate('custom', 'video/x-custom')).toBe(false)
