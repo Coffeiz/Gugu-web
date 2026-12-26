@@ -119,4 +119,4 @@ corepack pnpm --filter @gugu/model-gateway test
 
 [网络回归测试](tests/network.test.ts)使用临时代理、合成 DNS 结果和模拟响应，覆盖开发代理与直连的边界、私网拒绝、流式取消、重定向及协议参数。宿主的账号隔离、并发调用与断流取消另见 [WebHost 个人配置测试](../../apps/web-host/tests/byok/desktop-inference.test.ts)和[平台模型测试](../../apps/web-host/tests/byok/desktop-platform.test.ts)。
 
-后续设计见[模型网关独立化与宿主边界 PRD](../../docs/prds/PRD-LLM-34-模型网关独立化与宿主边界.md)。
+实施记录见[模型网关独立化与宿主边界 PRD](../../docs/prds/completed/%5B已完成%5DPRD-LLM-34-模型网关独立化与宿主边界.md)。

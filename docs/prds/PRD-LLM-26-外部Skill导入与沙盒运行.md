@@ -9,6 +9,17 @@
 > 关联文档：`PRD-LLM-9-工具与Skill注册制及按需注入.md`、`PRD-LLM-13-用户Skill注册与咕咕创建.md`
 > 关联模块：`packages/core/src/agent/skills/`、`packages/core/src/agent/tools/skill-management/`、`packages/sandbox/`
 
+## 0. 当前交付范围
+
+| 项目 | 状态 | 验收依据或剩余工作 |
+| --- | --- | --- |
+| ClawHub 搜索与预览 | 已交付 | [界面测试](../../apps/ui/tests/skills/ClawHubSearch.test.ts) |
+| 下载、校验、安装与回滚 | 已交付 | [下载校验](../../packages/core/src/agent/skills/clawhub-download.ts)和[安装回归](../../apps/web-host/tests/skills/clawhub-install.test.ts)覆盖目录冲突和登记失败清理 |
+| 通用 Git 导入 | 待评估 | 定义来源、锁定修订和审核流程 |
+| 外部命令与依赖 | 待评估 | 独立验证命令授权、用户沙盒、依赖隔离和 FlyAI 样例 |
+
+下文保留完整方案。安装 ClawHub 技能不会向第三方授予运行任意命令的权限。
+
 ## 1. 摘要
 
 为咕咕增加第三方 Skill 导入能力，使用户可以从公开 Git 仓库或兼容的 Skill 分发源安装 Skill，并在当前用户的沙盒中运行其声明的 CLI 能力。

@@ -11,10 +11,10 @@
 | 能力/结果 | 状态 | 说明 |
 |---|---|---|
 | 既有邮件发送 | ✅ 已完成 | Core 有 `send_email` 工具，Web Host 有 SMTP 发送适配器。 |
-| 双端邮箱入口与账户管理 | 🟡 部分完成 | 共用邮箱界面，Web 账户按 owner 隔离，Desktop 账户绑定本机凭据存储。 |
-| IMAP 与 SMTP | 🟡 部分完成 | 已接入授权码验证、邮件查询、草稿、整理、附件保存与文本发信。已通过协议边界替身测试，真实账号收发尚待验收。 |
-| Gmail 和 Outlook 授权 | 🟡 部分完成 | [桌面 OAuth](../../apps/desktop/src/main/modules/mail/oauth.ts) 与 [Web 授权](../../apps/web-host/src/modules/mail/oauth.ts) 共用 PKCE 和令牌刷新，真实授权仍待验证。 |
-| 个人邮箱工具 | 🟡 部分完成 | [工具契约](../../packages/core/src/agent/tools/email/README.md) 支持双端账户查询、读信、整理、草稿和发送。 |
+| 双端邮箱入口与账户管理 | 已接入，待实测 | 共用邮箱界面，Web 账户按 owner 隔离，Desktop 账户绑定本机凭据存储。 |
+| IMAP 与 SMTP | 已接入，待实测 | 已接入授权码验证、邮件查询、草稿、整理、附件保存与文本发信。已通过协议边界替身测试，真实账号收发尚待验收。 |
+| Gmail 和 Outlook 授权 | 已接入，待实测 | [桌面 OAuth](../../apps/desktop/src/main/modules/mail/oauth.ts) 与 [Web 授权](../../apps/web-host/src/modules/mail/oauth.ts) 共用 PKCE 和令牌刷新，真实授权仍待验证。 |
+| 个人邮箱工具 | 已接入，待实测 | [工具契约](../../packages/core/src/agent/tools/email/README.md) 支持双端账户查询、读信、整理、草稿和发送。 |
 
 ## 1. 背景与目标
 
@@ -88,9 +88,18 @@ Web 使用站点独立注册的客户端。真实租户限制、应用审核和�
 
 ## 6. 唯一实施 TODO
 
-- [ ] `MAIL1-001` 🟡 双端入口与账户管理已接线，待真实账户验收。提供「联系 → 邮箱」及账户管理。验收：Web 和 Desktop 可添加、切换和断开测试账户，跨用户访问返回拒绝。
-- [ ] `MAIL1-002` 🟡 IMAP 操作已接线，待真实账户验收。接通 IMAP 读取与整理。验收：测试邮箱可搜索、标记、归档、移入垃圾箱并恢复，UID 失效时返回可处理提示。
-- [ ] `MAIL1-003` 🟡 草稿与文本发信已接线，待真实投递及已发送副本验收。接通草稿和 SMTP 发送。验收：接收账户收到测试邮件，已发送文件夹只有一份副本，模拟结果不明时不会自动重发。
-- [ ] `MAIL1-004` 核验双端 Gmail OAuth。验收：Web 和 Desktop 完成测试账户授权、刷新、收发与撤销，发布范围符合 Google 权限要求。
-- [ ] `MAIL1-005` 核验双端 Outlook OAuth。验收：测试账号完成双端授权、刷新、草稿、发送与邮件整理。
-- [ ] `MAIL1-006` 双端个人邮箱工具已接线，待实机验收。验收：个人会话可以查询和起草，发送和移入垃圾箱需确认，群聊目录不展示个人邮箱工具。
+### 已实现
+
+- [x] `MAIL1-001` 双端邮箱入口、账户切换、断开和用户隔离。见 [Web 账户回归](../../apps/web-host/tests/mail/host.test.ts)。
+- [x] `MAIL1-002` IMAP 搜索、读取、标记、归档与移入垃圾箱，操作前复核目标。
+- [x] `MAIL1-003` 草稿、SMTP 文本发信与已发送副本检查，投递结果未知时禁止自动重发。
+- [x] `MAIL1-004` Gmail 授权、PKCE 与刷新。见 [Web OAuth 回归](../../apps/web-host/tests/mail/oauth.test.ts)。
+- [x] `MAIL1-005` Outlook 授权与令牌刷新。见 [桌面 OAuth 回归](../../apps/desktop/tests/mail-oauth.test.ts)。
+- [x] `MAIL1-006` 双端个人会话读信、整理与发送，危险操作确认和防重放。见 [工具回归](../../apps/desktop/tests/mail-agent.test.ts)。
+
+### 真实邮箱验收
+
+- [ ] Web 与桌面分别用 Gmail、Outlook 测试账户完成授权、刷新、切换账号、断开与撤权，核对租户同意策略和发布权限。
+- [ ] 在两个服务商上搜索、标记、归档、移入垃圾箱并恢复测试邮件，确认 UID 失效提示，复查账号隔离。
+- [ ] 验证收件人实际收到邮件，已发送文件夹最终只有一份副本，确认投递超时不会重复发送。
+- [ ] 在个人会话核验起草、发送和移入垃圾箱的确认流程，在群聊核验工具不可见。
