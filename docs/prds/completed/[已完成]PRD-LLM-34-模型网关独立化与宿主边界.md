@@ -219,7 +219,8 @@ sequenceDiagram
 - [迁移 0084](../../../packages/database/src/migrations/0084_relay_usage.ts)在 PostgreSQL 按账号和调用 ID 去重。已在隔离库核验重复迁移、并发重复写入、断流和估算来源。更新 WebHost 前需执行迁移。
 - MG-07 已移除 Core 的 Node 传输、媒体探测、生图和宿主协议转导出，协议驱动不再通过 Core 聚合导出。入口见[网关公开清单](../../../packages/model-gateway/package.json)与[运行时契约](../../../packages/core/src/agent/providers/index.ts)。
 - 桌面验证覆盖模型选择、媒体和运行时。macOS 目录制品通过独立启动、重启持久化、渲染进程隔离与回执检查。WebHost 通过类型检查、隔离数据库回归和生产依赖装配验证。
-- 验收使用合成厂商响应和隔离环境。未使用真实付费凭据，不对各厂商线上状态、跨平台签名安装器或离线沙盒分发包作结论。
+- 自动化回归使用合成厂商响应和隔离环境。跨平台签名安装器和离线沙盒分发包另行验收。
+- 补充实测：桌面主进程登录 Web Host 后，从管理员预设中解析 MiniMax-M3.1-Flash。通过桌面模型传输和 Web Host 网关调用真实上游，首轮返回 `tool_use`，执行邮箱账户查询后回传数量，次轮返回 `end_turn`。两次请求均成功，桌面无需配置厂商密钥。
 
 ## 7. 验收矩阵
 

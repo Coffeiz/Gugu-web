@@ -12,14 +12,39 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { renderSmtpDraftMessage } from '@gugu/core/email/smtp-test'
 import { DESKTOP_CHANNELS, MAX_FRAME } from '@gugu/core/desktop'
+import * as gateway from '@gugu/model-gateway/node'
+import * as mailTransport from '@gugu/email/transport'
+import { createLocalDesktopEncryption } from '../src/main/modules/auth/store.js'
 import type { MailTransport } from '@gugu/email/service'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { desktopMailAttachmentDigest } from '../src/main/modules/mail/attachments.js'
 import { createDesktopMailService } from '../src/main/modules/mail/index.js'
 
 describe('桌面 Agent 邮件宿主端口', () => {
   const directories: string[] = []
   afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))) })
+
+  it('邮箱连接使用桌面解析结果，并拒绝混入内网地址的解析结果', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-mail-network-'))
+    directories.push(directory)
+    const options = gateway.desktopTransportOptions()
+    const network = vi.spyOn(gateway, 'desktopTransportOptions').mockReturnValue({
+      ...options,
+      resolve: async host => host === 'imap.example.test'
+        ? [{ address: '8.8.8.8', family: 4 }]
+        : [{ address: '8.8.8.8', family: 4 }, { address: '127.0.0.1', family: 4 }],
+    })
+    const transport = vi.spyOn(mailTransport, 'createMailTransport')
+    try {
+      createDesktopMailService(directory, createLocalDesktopEncryption(directory))
+      const policy = transport.mock.calls[0]![0]
+      await expect(policy.resolveAddress('imap.example.test', 993)).resolves.toBe('8.8.8.8')
+      await expect(policy.resolveAddress('smtp.example.test', 465)).rejects.toMatchObject({ code: 'input_rejected' })
+    } finally {
+      transport.mockRestore()
+      network.mockRestore()
+    }
+  })
 
   it('整理邮件先确认，变更目标或重复消费不能触发第二次移动', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-confirm-'))

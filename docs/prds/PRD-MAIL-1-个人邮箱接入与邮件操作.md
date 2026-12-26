@@ -1,6 +1,6 @@
 # PRD-MAIL-1：个人邮箱接入与邮件操作
 
-> 状态：🟡 双端已接入，剩余真实邮箱收发、服务商授权和撤权验收。
+> 状态：🟡 双端已通过 QQ 邮箱连接和模型账户查询，剩余真实邮箱收发、服务商授权和撤权验收。
 > 创建：2026-11-20  
 > 最近更新：2026-12-26
 > 关联模块：`packages/core/src/agent/tools/email/`、`apps/desktop/src/main/modules/mail/`、`apps/web-host/src/modules/mail/`、`apps/ui/src/shared/views/`
@@ -11,10 +11,10 @@
 | 能力/结果 | 状态 | 说明 |
 |---|---|---|
 | 既有邮件发送 | ✅ 已完成 | Core 有 `send_email` 工具，Web Host 有 SMTP 发送适配器。 |
-| 双端邮箱入口与账户管理 | 已接入，待实测 | 共用邮箱界面，Web 账户按 owner 隔离，Desktop 账户绑定本机凭据存储。 |
-| IMAP 与 SMTP | 已接入，待实测 | 已接入授权码验证、邮件查询、草稿、整理、附件保存与文本发信。已通过协议边界替身测试，真实账号收发尚待验收。 |
+| 双端邮箱入口与账户管理 | QQ 连接通过 | 共用邮箱界面，Web 账户按 owner 隔离，Desktop 账户绑定本机凭据存储。 |
+| IMAP 与 SMTP | QQ 登录通过 | 已接入授权码验证、邮件查询、草稿、整理、附件保存与文本发信。已通过协议边界替身测试，真实账号收发尚待验收。 |
 | Gmail 和 Outlook 授权 | 已接入，待实测 | [桌面 OAuth](../../apps/desktop/src/main/modules/mail/oauth.ts) 与 [Web 授权](../../apps/web-host/src/modules/mail/oauth.ts) 共用 PKCE 和令牌刷新，真实授权仍待验证。 |
-| 个人邮箱工具 | 已接入，待实测 | [工具契约](../../packages/core/src/agent/tools/email/README.md) 支持双端账户查询、读信、整理、草稿和发送。 |
+| 个人邮箱工具 | 账户查询通过 | [工具契约](../../packages/core/src/agent/tools/email/README.md) 支持双端账户查询、读信、整理、草稿和发送。 |
 
 ## 1. 背景与目标
 
@@ -98,6 +98,9 @@ Web 使用站点独立注册的客户端。真实租户限制、应用审核和�
 - [x] `MAIL1-006` 双端个人会话读信、整理与发送，危险操作确认和防重放。见 [工具回归](../../apps/desktop/tests/mail-agent.test.ts)。
 
 ### 真实邮箱验收
+
+- [x] Web Host 与桌面端分别使用 QQ 邮箱授权码通过 IMAP 登录和 SMTP 验证，重新加载加密账户后列出文件夹。桌面端遇到代理合成地址时复用桌面 DNS 解析，仍拒绝包含非公网地址的结果。见[桌面邮箱回归](../../apps/desktop/tests/mail-agent.test.ts)。
+- [x] MiniMax-M3.1-Flash 在两条链路中均发起 `list_mail` 调用，限定 `account=all` 和 `accounts_only=true`。工具返回一个已连接账户，未改变已读状态。仅将数量回传给模型，确认最终回答与实际数量一致。该验收不涉及邮件内容或投递。
 
 - [ ] Web 与桌面分别用 Gmail、Outlook 测试账户完成授权、刷新、切换账号、断开与撤权，核对租户同意策略和发布权限。
 - [ ] 在两个服务商上搜索、标记、归档、移入垃圾箱并恢复测试邮件，确认 UID 失效提示，复查账号隔离。

@@ -99,7 +99,8 @@ export function createDesktopMailService(
         && account.oauth.refreshToken === previous.refreshToken
         ? { ...account, oauth: { ...previous, refreshToken } } : account)),
   }) : undefined
-  const imageTransport = createNodeProviderTransport(desktopTransportOptions(false, resolveImageProxy))
+  const network = desktopTransportOptions(false, resolveImageProxy)
+  const imageTransport = createNodeProviderTransport(network)
   transport ??= createMailTransport({
     sanitizeHtml: sanitizeEmailHtml,
     resizeImage,
@@ -108,7 +109,7 @@ export function createDesktopMailService(
     }, signal),
     oauthAccessToken: oauth?.accessToken,
     async resolveAddress(host, port) {
-      return (await resolvePinnedTarget(`https://${host}:${port}`, { timeoutMs: 5000 })).target.address
+      return (await resolvePinnedTarget(`https://${host}:${port}`, { resolve: network.resolve, timeoutMs: 5000 })).target.address
     },
   })
   const mailTransport = transport
