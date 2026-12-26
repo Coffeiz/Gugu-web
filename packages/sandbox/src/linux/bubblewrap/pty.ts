@@ -1,4 +1,4 @@
-import { watchSandboxAuthorization } from './authorization.js'
+import { watchSandboxAuthorization } from '../../authorization.js'
 import { once } from 'node:events'
 import { Writable } from 'node:stream'
 import type { PtyBridge, PtyHandle, PtyLaunchSpec } from '../../contracts.js'

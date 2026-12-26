@@ -1,3 +1,4 @@
+import { shellActivity } from '../../activity.js'
 export { builtinProxy, testProxyConnection } from './controlled-proxy.js'
 export { normalizeSandboxProxyUrl } from '../../proxy.js'
 export { containerIsolationChecks } from './resource-scope.js'
@@ -28,11 +29,13 @@ export function runContainerSystemCommand(command: string, cwd: string, limits: 
 
 async function runCommand(start: () => ReturnType<typeof spawnBubblewrap> | ReturnType<typeof spawnContainerSystemShell>,
   limits: BubblewrapCommandLimits, signal?: AbortSignal, onOutput?: (stream: 'stdout' | 'stderr', text: string) => void) {
-  if (!Number.isInteger(limits.timeoutMs) || limits.timeoutMs < 100 || limits.timeoutMs > 1_800_000
+  if (!Number.isInteger(limits.timeoutMs) || limits.timeoutMs < 100 || limits.timeoutMs > (shellActivity.getStore() ? 7_200_000 : 1_800_000)
     || !Number.isInteger(limits.outputBytes) || limits.outputBytes < 1 || limits.outputBytes > 1_048_576)
     throw new Error('沙盒执行限额无效')
   signal?.throwIfAborted()
   const { child, terminate: stop } = await start()
+  const observer = shellActivity.getStore()
+  observer?.start(child.pid)
   let timedOut = false
   let truncated = false
   let remaining = limits.outputBytes
@@ -46,6 +49,7 @@ async function runCommand(start: () => ReturnType<typeof spawnBubblewrap> | Retu
     try { if (text) onOutput?.(stream, text) } catch { /* 通知失败不影响执行。 */ }
   }
   for (const stream of ['stdout', 'stderr'] as const) child[stream]!.on('data', (chunk: Buffer) => {
+    observer?.output(stream, chunk)
     const selected = chunk.subarray(0, remaining)
     remaining -= selected.length
     if (!truncated && selected.length !== chunk.length) {

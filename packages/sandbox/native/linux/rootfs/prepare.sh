@@ -28,6 +28,9 @@ rm -rf usr/lib/*/dri usr/lib/*/libLLVM-*.so* usr/lib/*/libz3.so.* usr/lib/*/mfx 
 find usr/share/locale -mindepth 1 -maxdepth 1 -type d ! -name 'zh*' ! -name 'ja*' ! -name 'en*' -exec rm -rf {} +
 rm -f usr/share/unicode/*Test.txt
 # 默认嵌入可提取文字的字体，避免 CJK 字体按 Type 3 输出后丢失 Unicode 映射。
+sed -E '/^[[:space:]]*(font\.sans-serif|pdf\.fonttype)[[:space:]]*:/d' etc/matplotlibrc > tmp/matplotlibrc.clean
+cat tmp/matplotlibrc.clean > etc/matplotlibrc
+rm tmp/matplotlibrc.clean
 printf '\nfont.sans-serif: Noto Sans CJK JP, DejaVu Sans\npdf.fonttype: 42\n' >> etc/matplotlibrc
 run() {
     env -i PATH=/usr/sbin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 MPLBACKEND=Agg \

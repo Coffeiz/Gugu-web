@@ -1,9 +1,11 @@
+import { shellActivity } from '../activity.js'
 import { decodeWindowsOutput } from '../windows/output.js'
 import { ExecutionError } from '../contracts.js'
 import type { ExecutionBackend, ExecutionPolicy, ExecutionResult } from '../contracts.js'
 import type { Readable } from 'node:stream'
 
 export interface NativeProcess {
+  readonly id?: number
   standardOutput: Readable | null
   standardError: Readable | null
   kill(): void
@@ -37,6 +39,7 @@ export class MxcExecutor implements ExecutionBackend {
   constructor(private spawn: NativeSpawn, private containment: 'process' | 'seatbelt' = 'process') {}
   async execute(policy: ExecutionPolicy, signal?: AbortSignal, onOutput?: (stream: 'stdout' | 'stderr', chunk: Uint8Array) => void): Promise<ExecutionResult> {
     if (signal?.aborted) throw new ExecutionError('cancelled', '执行已取消')
+    const observer = shellActivity.getStore()
     let child: NativeProcess | undefined
     const output: Buffer[] = [],
       errors: Buffer[] = []
@@ -52,10 +55,10 @@ export class MxcExecutor implements ExecutionBackend {
     }
     const collect = (target: Buffer[], stream: 'stdout' | 'stderr') => (value: Buffer | string) => {
       const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value)
+      observer?.output(stream, chunk)
       size += chunk.length
       if (size > policy.maxOutputBytes) {
-        exceeded = true
-        cancel()
+        if (!observer) { exceeded = true; cancel() }
       } else {
         target.push(chunk)
         try { onOutput?.(stream, chunk) } catch { /* 通知失败不能中断命令执行。 */ }
@@ -95,6 +98,7 @@ export class MxcExecutor implements ExecutionBackend {
         },
         inheritDefaultEnvironment: false,
       })
+      observer?.start(child.id)
       child.standardOutput?.on('data', stdout)
       child.standardError?.on('data', stderr)
       child.standardOutput?.on('error', streamError)

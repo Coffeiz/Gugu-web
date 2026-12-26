@@ -64,6 +64,7 @@ export function bubblewrapArguments(request: BubblewrapLaunch, filterFd?: number
     '--chdir', request.cwd, '--clearenv', '--setenv', 'PATH', '/usr/bin:/bin',
     '--setenv', 'LANG', 'C.UTF-8', '--setenv', 'HOME', '/tmp',
     '--setenv', 'MPLBACKEND', 'Agg', '--setenv', 'PYTHONDONTWRITEBYTECODE', '1',
+    '--setenv', 'OPENBLAS_NUM_THREADS', '1', '--setenv', 'OMP_NUM_THREADS', '1',
     ...(filterFd !== undefined
       ? ['--setenv', 'MALLOC_ARENA_MAX', '1', '--setenv', 'NODE_OPTIONS', '--jitless --max-old-space-size=96'] : []),
     ...(request.interactive ? ['--setenv', 'TERM', 'xterm-256color', '--setenv', 'PS1', 'gugu-sandbox:\\w\\$ '] : []),

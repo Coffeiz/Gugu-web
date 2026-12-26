@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { watchSandboxAuthorization } from './authorization.js'
+import { watchSandboxAuthorization } from '../../authorization.js'
 import { spawnBubblewrap } from './resource-scope.js'
 
 /** 标准流服务只能看到固定的默认工作区。没有配置代理、环境继承和自定义挂载入口。 */
