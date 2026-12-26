@@ -1,3 +1,4 @@
+import { createSessionHistoryMaintenance } from '#core-source/agent/sessions/retention.js'
 import { desktopSessionDeliveryTarget } from '#core-source/agent/sessions/session-tools.js'
 import { randomUUID } from 'node:crypto'
 import { admitSqliteBackgroundWake, registerSqliteAgentRun } from '#core-source/agent/run/sqlite-admission.js'
@@ -45,6 +46,14 @@ export function createDesktopSessionRuns(options: {
     reflectionModelIdentity, isDesktopChatMessage, scheduleAdmittedRuns, scheduleSubagentWake, cancelChildren, notify } = options
   const responding = new Set<number>()
 
+  const history = createSessionHistoryMaintenance(db, 'sqlite')
+  async function finishRun(sessionId: number, runId: string) {
+    if (running.get(sessionId)?.runId === runId) running.delete(sessionId)
+    notify(sessionId, runId)
+    try { await history.trim(ownerId, sessionId) }
+    catch { /* 已提交的回答不受影响，定期维护会重试。 */ }
+  }
+
   async function runModel(sessionId: number, runId: string) {
     const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
     const { rows: [row] } = await sql<{ model_id: string }>`SELECT model_id FROM desktop_agent_run_models
@@ -89,8 +98,7 @@ export function createDesktopSessionRuns(options: {
       } finally {
         try { await agent.close() }
         finally {
-          if (running.get(sessionId)?.runId === identity.runId) running.delete(sessionId)
-          notify(sessionId, identity.runId)
+          await finishRun(sessionId, identity.runId)
         }
       }
     })()
@@ -142,8 +150,7 @@ export function createDesktopSessionRuns(options: {
       } finally {
         try { await agent.close() }
         finally {
-          if (running.get(sessionId)?.runId === identity.runId) running.delete(sessionId)
-          notify(sessionId, identity.runId)
+          await finishRun(sessionId, identity.runId)
         }
       }
     })()
@@ -230,8 +237,7 @@ export function createDesktopSessionRuns(options: {
         } finally {
           try { await agent.close() }
           finally {
-            if (running.get(row.id)?.runId === row.run_id) running.delete(row.id)
-            notify(row.id, row.run_id)
+            await finishRun(row.id, row.run_id)
           }
         }
       })()
@@ -275,8 +281,7 @@ export function createDesktopSessionRuns(options: {
           finally {
             try { await agent.close() }
             finally {
-              if (running.get(sessionId)?.runId === runId) running.delete(sessionId)
-              notify(sessionId, runId)
+              await finishRun(sessionId, runId)
             }
           }
         })()
@@ -350,8 +355,7 @@ export function createDesktopSessionRuns(options: {
             } finally {
               try { await agent.close() }
               finally {
-                if (running.get(sessionId)?.runId === runId) running.delete(sessionId)
-                notify(sessionId, runId)
+                await finishRun(sessionId, runId)
               }
             }
           })()

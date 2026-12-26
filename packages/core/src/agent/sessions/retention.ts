@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
-import { integer } from '../../data/codec.js'
+import { integer, uuid } from '../../data/codec.js'
 
 const retain = 2000
 const batchSize = 500
@@ -8,7 +8,8 @@ const pendingRunPrefix = 'im-pending:'
 
 /** 分批裁剪摘要覆盖范围内的历史，每批提交后才尝试回收不再被引用的附件。 */
 export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'postgres' | 'sqlite',
-  removeUnreferenced?: (ownerId: string, storageKey: string) => Promise<boolean>) {
+  removeUnreferenced?: (ownerId: string, storageKey: string) => Promise<boolean>,
+  ordinaryOnly = false) {
   return async (rawOwnerId: string, sessionId: number): Promise<void> => {
     const owner = dataContext(rawOwnerId).ownerId
     const storedOwner = backend === 'sqlite' ? owner.replaceAll('-', '') : owner
@@ -20,6 +21,7 @@ export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'pos
         const session = (await sql<{ baseline_message_seq: number | string }>`
           SELECT baseline_message_seq FROM agent_sessions
           WHERE id=${sessionId} AND user_id=${storedOwner} AND execution_state='idle' AND active_run_id IS NULL
+          ${ordinaryOnly ? sql`AND (source='web' OR source IS NULL) AND pending_message_count=0 AND last_message_seq > ${retain}` : sql``}
           ${backend === 'postgres' ? sql`FOR UPDATE` : sql``}`.execute(tx)).rows[0]
         if (!session) return null
         if (!started && !(await sql`SELECT 1 FROM agent_messages WHERE session_id=${sessionId}
@@ -36,6 +38,10 @@ export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'pos
         const { rows } = await sql<{ id: number }>`SELECT id FROM agent_messages
           WHERE session_id=${sessionId} AND ${order}<=${baseline} AND role<>'summary'
             AND (run_id IS NULL OR run_id NOT LIKE ${pendingRunPrefix + '%'})
+            AND NOT EXISTS (SELECT 1 FROM agent_session_pins p
+              WHERE p.session_id=${sessionId} AND p.message_id=agent_messages.id)
+            ${backend === 'sqlite' ? sql`AND NOT EXISTS (SELECT 1 FROM chat_attachments a
+              WHERE a.user_id=${storedOwner} AND a.message_id=agent_messages.id)` : sql``}
             AND id NOT IN (SELECT id FROM agent_messages WHERE session_id=${sessionId}
               ORDER BY ${order} DESC,message_seq DESC LIMIT ${retain})
           ORDER BY ${order},CASE WHEN history_anchor_seq IS NOT NULL THEN 0 ELSE 1 END,message_seq
@@ -48,10 +54,13 @@ export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'pos
           return null
         }
         const ids = sql.join(rows.map(row => row.id))
-        // SQLite 的正式会话 schema 没有聊天附件持久表。
+        // 桌面端保留含附件的原消息，Web 端提交后由存储服务核对引用再回收。
         const removedAttachments = backend === 'postgres' ? (await sql<{ storage_key: string }>`
           DELETE FROM chat_attachments WHERE user_id=${storedOwner} AND message_id IN (${ids})
           RETURNING storage_key`.execute(tx)).rows : []
+        // 增量重建不会再扫描被删除的消息，同一事务清除旧索引及正文。
+        await sql`DELETE FROM knowledge_index_entries WHERE owner_user_id=${storedOwner}
+          AND source_type='conversation' AND source_id IN (${sql.join(rows.map(row => String(row.id)))})`.execute(tx)
         await sql`DELETE FROM agent_messages WHERE session_id=${sessionId} AND id IN (${ids})`.execute(tx)
         return [...new Set(removedAttachments.map(row => row.storage_key))]
       })
@@ -62,4 +71,26 @@ export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'pos
       }
     }
   }
+}
+
+/** 普通会话结束时按需清理，定期按主键分页补扫，IM 与子 Agent 由各自的生命周期负责。 */
+export function createSessionHistoryMaintenance<DB>(db: Kysely<DB>, backend: 'postgres' | 'sqlite',
+  removeUnreferenced?: (ownerId: string, storageKey: string) => Promise<boolean>) {
+  const trim = createSqlSessionHistoryTrimmer(db, backend, removeUnreferenced, true)
+  async function sweep(shouldStop: () => boolean = () => false) {
+    let cursor = 0
+    while (!shouldStop()) {
+      const page = await sql<{ id: number; user_id: string }>`SELECT id,user_id FROM agent_sessions
+        WHERE id>${cursor} AND user_id IS NOT NULL AND (source='web' OR source IS NULL)
+          AND last_message_seq>${retain} AND execution_state='idle' AND active_run_id IS NULL
+        ORDER BY id LIMIT 32`.execute(db)
+      if (!page.rows.length) return
+      for (const session of page.rows) {
+        if (shouldStop()) return
+        cursor = integer(session.id)
+        await trim(uuid(session.user_id), cursor)
+      }
+    }
+  }
+  return { trim, sweep }
 }

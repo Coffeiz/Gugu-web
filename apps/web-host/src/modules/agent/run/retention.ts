@@ -40,6 +40,7 @@ export function startAgentRunRetentionWorker(options: {
   intervalMs?: number
   retentionMs?: number
   now?: () => Date
+  sweepHistory?(shouldStop: () => boolean): Promise<void>
   onError(): void
 }): { stop(): Promise<void> } {
   const interval = options.intervalMs ?? 3_600_000
@@ -60,6 +61,7 @@ export function startAgentRunRetentionWorker(options: {
       try {
         await cleanupSubagents()
         await cleanupExpiredAgentRuns(options.pool, options.now?.() ?? new Date(), options.retentionMs)
+        await options.sweepHistory?.(() => stopped)
       } catch {
         try { options.onError() } catch { /* 诊断失败不能终止后续清理 */ }
       }

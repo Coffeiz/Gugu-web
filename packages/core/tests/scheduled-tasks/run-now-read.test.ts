@@ -9,7 +9,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import type { SqlDataRuntime } from '../../src/data/runtime.js'
 import { createKyselyScheduledTaskExecutionReader, createKyselyScheduledTaskRunNowReader } from '../../src/tasks/run-now-read.js'
 import { createSqlImPushWriter } from '../../src/agent/sessions/im-push.js'
-import { createSqlSessionHistoryTrimmer } from '../../src/agent/sessions/retention.js'
+import { createSqlSessionHistoryTrimmer, createSessionHistoryMaintenance } from '../../src/agent/sessions/retention.js'
 
 let directory: string
 let runtime: SqlDataRuntime
@@ -91,6 +91,45 @@ it('裁剪按摘要水位和锚点顺序保留最新消息，并跳过异主、�
     AND (message_seq<=5 OR role='summary') ORDER BY message_seq`.execute(runtime.db)).rows
   expect(remaining.map(row => row.message_seq)).toEqual([1, 2, 5, 2004])
   expect(await count()).toBe(2002)
+})
+
+it('普通聊天维护分批清理存量并保留置顶、未覆盖和最近消息，下一轮不复用序号', async () => {
+  const write = createSqlImPushWriter(runtime.db, 'sqlite')
+  const id = await write({ ownerId: owner, boundSessionId: null, title: '合成会话', text: '置顶消息',
+    peer: { platform: 'wechat', botId: '7', chatType: 'c2c', recipient: 'synthetic-peer' } })
+  const history = createSessionHistoryMaintenance(runtime.db, 'sqlite')
+  const time = '2026-01-01 00:00:00.000000'
+  await sql`INSERT INTO agent_messages (session_id,message_seq,role,content,created_at)
+    WITH RECURSIVE series(seq) AS (SELECT 2 UNION ALL SELECT seq+1 FROM series WHERE seq<3100)
+    SELECT ${id},seq,'user','合成历史',${time} FROM series`.execute(runtime.db)
+  await sql`UPDATE agent_messages SET role='summary',covers_until_seq=1099
+    WHERE session_id=${id} AND message_seq=3100`.execute(runtime.db)
+  await sql`UPDATE agent_sessions SET last_message_seq=3100 WHERE id=${id}`.execute(runtime.db)
+  await sql`INSERT INTO agent_session_pins(id,session_id,message_id,event_id,pinned_at)
+    SELECT 'pin',session_id,id,'',${time} FROM agent_messages WHERE session_id=${id} AND message_seq=1`.execute(runtime.db)
+  await sql`INSERT INTO knowledge_index_entries(owner_user_id,source_type,source_id,document_id,document_version,content_hash)
+    SELECT ${owner.replaceAll('-', '')},'conversation',id,id,'1','hash' FROM agent_messages
+    WHERE session_id=${id} AND message_seq IN (1,2)`.execute(runtime.db)
+  const stats = async () => (await sql`SELECT count(*) AS n,max(message_seq) AS last FROM agent_messages
+    WHERE session_id=${id}`.execute(runtime.db)).rows[0]
+  await history.sweep()
+  expect(await stats()).toEqual({ n: 3100, last: 3100 })
+  await sql`UPDATE agent_sessions SET source='web',pending_message_count=1 WHERE id=${id}`.execute(runtime.db)
+  await history.trim(owner, id)
+  expect(await stats()).toEqual({ n: 3100, last: 3100 })
+  await sql`UPDATE agent_sessions SET pending_message_count=0 WHERE id=${id}`.execute(runtime.db)
+  await history.sweep()
+  await history.sweep()
+  expect(await stats()).toEqual({ n: 2002, last: 3100 })
+  expect((await sql`SELECT message_seq FROM agent_messages WHERE session_id=${id}
+    AND message_seq<=1100 ORDER BY message_seq`.execute(runtime.db)).rows).toEqual([{ message_seq: 1 }, { message_seq: 1100 }])
+  expect((await sql`SELECT count(*) AS n FROM knowledge_index_entries WHERE source_type='conversation'`
+    .execute(runtime.db)).rows[0]).toEqual({ n: 1 })
+  await sql`UPDATE agent_messages SET covers_until_seq=1500 WHERE session_id=${id} AND role='summary'`.execute(runtime.db)
+  await history.trim(owner, id)
+  expect(await stats()).toEqual({ n: 2001, last: 3100 })
+  expect((await sql`SELECT last_message_seq FROM agent_sessions WHERE id=${id}`.execute(runtime.db)).rows[0])
+    .toEqual({ last_message_seq: 3100 })
 })
 
 describe('一次运行任务的 Core owner 读取合同', () => {

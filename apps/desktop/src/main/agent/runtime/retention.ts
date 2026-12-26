@@ -1,3 +1,4 @@
+import { createSessionHistoryMaintenance } from '#core-source/agent/sessions/retention.js'
 import type { SqlDataRuntime } from '#core-source/data/runtime.js'
 import { cleanupSubagentSessions } from '#core-source/agent/subagent/retention.js'
 import { cleanupSqliteAgentRunRetention, compactSqliteAgentRunStorage } from '#core-source/agent/run/sqlite-retention.js'
@@ -7,19 +8,20 @@ const AGENT_RUN_RETENTION_FIRST_DELAY_MS = 30_000
 const AGENT_RUN_RETENTION_INTERVAL_MS = 6 * 60 * 60 * 1000
 
 export function startDesktopAgentRetention(db: SqlDataRuntime['db'], hasActiveRuns: () => boolean) {
-  // Agent Run 的事件与检查点从建表起没有任何删除路径，桌面端按保留期回收并压缩磁盘。
+  const history = createSessionHistoryMaintenance(db, 'sqlite')
   const retentionAbort = new AbortController()
   let retentionTimer: ReturnType<typeof setTimeout> | undefined
   let compactPending = false
   async function runRetentionMaintenance(): Promise<void> {
     if (retentionAbort.signal.aborted) return
     try {
-      const removedSubagents = await cleanupSubagentSessions(db, 'sqlite')
-      const cleaned = await cleanupSqliteAgentRunRetention(db)
-      if (removedSubagents || cleaned.freedBytes > 0) compactPending = true
-      if (compactPending && !hasActiveRuns()) {
+      await cleanupSubagentSessions(db, 'sqlite')
+      await cleanupSqliteAgentRunRetention(db)
+      await history.sweep(() => retentionAbort.signal.aborted || hasActiveRuns())
+      // 单轮结束时也会释放消息页，统一在闲时按数据库空闲字节阈值压缩。
+      compactPending = hasActiveRuns()
+      if (!compactPending && !retentionAbort.signal.aborted) {
         await compactSqliteAgentRunStorage(db)
-        compactPending = false
       }
     } catch {
       /* 保留期清理失败只影响磁盘占用，不能影响运行正确性。 */
