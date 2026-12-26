@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {descriptionForProvider,descriptionShortOf,prefixedToolName,sanitizeInputSchema,validateInputSchema} from '../../../../../../packages/core/src/mcp/schema-adapter.js'
+import {descriptionForProvider,descriptionShortOf,prefixedToolName,sanitizeInputSchema,validateInputSchema} from '@gugu/core/mcp/schema-adapter'
 
 test('MCP 工具名按服务命名空间限定并拒绝非法工具名',()=>{
  const romanize=(value:string)=>value==='高德'?'gaode':value

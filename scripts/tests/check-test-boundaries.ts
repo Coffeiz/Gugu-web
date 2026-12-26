@@ -13,7 +13,7 @@ const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'
 const testLike = files.filter(file => testPattern.test(file) || /\/check-[^/]+\.ts$/.test(file))
 
 const known = file => (
-  /^packages\/(?:agent-adapter|core|email|fs|gateway|model-gateway|sandbox|updater)\/tests\/.+\.test\.(ts|mjs)$/.test(file)
+  /^packages\/(?:acp|agent-adapter|core|email|fs|gateway|model-gateway|sandbox|updater)\/tests\/.+\.test\.(ts|mjs)$/.test(file)
   || /^packages\/charts\/test\/.+\.test\.ts$/.test(file)
   || /^packages\/loopscope\/trace\.test\.ts$/.test(file)
   || /^apps\/(web-host|desktop)\/tests\/.+\.test\.ts$/.test(file)

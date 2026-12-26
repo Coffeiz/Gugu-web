@@ -3,11 +3,15 @@ import assert from 'node:assert/strict'
 import { plan, targets, verify } from './plan.ts'
 import { distribute } from './webhost.ts'
 
-test('全量与安装包覆盖所有模块，未知变更和无基线时保守全跑', () => {
+test('全量与安装包覆盖所有模块，快速模式即使扩大范围也不打包', () => {
   for (const mode of ['full','package']) assert.deepEqual(plan(mode,['docs/a']).jobs,targets)
   assert.ok(plan('package',['docs/a']).installers)
-  for (const files of [[],['new-area/a'],['pnpm-lock.yaml'],['apps/desktop/native/new']]) {
-    assert.deepEqual(plan('quick',files).jobs,targets)
+  assert.ok(plan('full',['docs/a']).jobs.includes('desktop_smoke'))
+  const quick = plan('quick', ['apps/desktop/src/main/index.ts'])
+  assert.ok(quick.jobs.includes('desktop'))
+  assert.ok(!quick.jobs.includes('desktop_smoke'))
+  for (const files of [[],['new-area/a'],['pnpm-lock.yaml'],['apps/desktop/native/new'],['apps/desktop/src/main/platform/updater/index.ts']]) {
+    assert.deepEqual(plan('quick',files).jobs,targets.filter(job => job !== 'desktop_smoke'))
     for (const mode of ['full', 'quick']) assert.equal(plan(mode,files).installers, false)
   }
 })
@@ -24,6 +28,10 @@ test('任务缺失、意外跳过、取消或失败均阻止通过', () => {
   for (const result of ['cancelled','skipped','failure']) {
     assert.ok(!verify(targets,{...results,core:{result}}))
   }
+  const skipped = { ...results, desktop_smoke: { result: 'skipped' } }
+  assert.ok(verify(plan('quick', []).jobs, skipped))
+  assert.ok(!verify(plan('full', []).jobs, skipped))
+  assert.ok(!verify(plan('package', []).jobs, { ...results, desktop_smoke: { result: 'failure' } }))
   delete results.core
   assert.ok(!verify(targets,results))
 })

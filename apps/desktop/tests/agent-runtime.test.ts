@@ -1,17 +1,17 @@
-import { dataContext } from '../../../packages/core/src/contracts/index.js'
-import { createDesktopChatAttachmentStore } from '../../../packages/core/src/agent/attachments/desktop-store.js'
-import { desktopFiles } from '../src/main/files/ipc.js'
+import { dataContext } from '@gugu/core/contracts'
+import { createDesktopChatAttachmentStore } from '@gugu/core/host/tools'
+import { desktopFiles } from '../src/main/modules/files/ipc.js'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
-import { createUserSkillBundle, listUserSkillBundles } from '../../../packages/core/src/agent/skills/bundle-store.js'
-import { loadSqliteAgentRunSecret } from '../../../packages/core/src/agent/run/sqlite-secret.js'
-import { desktopFileReferenceKey } from '../../../packages/core/src/agent/sessions/desktop-references.js'
+import { createUserSkillBundle, listUserSkillBundles } from '@gugu/core/skills'
+import { loadSqliteAgentRunSecret } from '@gugu/core/agent'
+import { desktopFileReferenceKey } from '@gugu/core/host/sessions'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { createDesktopContinuationStore } from '../../../packages/core/src/runtime/desktop-continuation.js'
-import { anthropicRequest } from '@gugu/model-gateway/providers/anthropic/driver'
-import { prepareAnthropicCache } from '@gugu/model-gateway/providers/cache'
-import type { JsonObject } from '@gugu/model-gateway/providers/contracts'
-import { minimaxPolicy } from '@gugu/model-gateway/providers/minimax/policy'
+import { createDesktopContinuationStore } from '@gugu/core/host/storage'
+import { anthropicRequest } from '@gugu/core/host/providers'
+import { prepareAnthropicCache } from '@gugu/core/host/providers'
+import type { JsonObject } from '@gugu/core/providers'
+import { minimaxPolicy } from '@gugu/core/providers'
 import { createServer, type Server } from 'node:http'
 import { createHash, randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -19,28 +19,28 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from '../../../packages/core/node_modules/kysely/dist/index.js'
-import { initializeSqlite, openSqliteRuntime } from '../../../packages/core/src/data/sqlite.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
 import { createDesktopAgentRuns } from '../.tools/agent/runtime.mjs'
-import { admitDesktopImEvent, prepareDesktopImEvent, recordDesktopImGroupMessage } from '../../../packages/core/src/im/desktop-inbox.js'
-import { resolveImActor } from '../../../packages/core/src/im/access.js'
-import { createDesktopLoopScope } from '../../../packages/core/dist/runtime/desktop-loopscope.js'
-import { createDesktopProjectUndoAdapter } from '../../../packages/core/src/runtime/desktop-project-undo.js'
-import { createRuntimeUndoTransactionPort, createUndoStateMachine } from '../../../packages/core/src/undo/state-machine.js'
-import { desktopScheduleImConnection, type DesktopScheduleImTarget } from '../../../packages/core/src/tasks/desktop-im.js'
-import { createDesktopMemoryFiles } from '../../../packages/core/src/agent/memory/desktop-files.js'
-import { readSqliteAgentMemory } from '../../../packages/core/src/agent/memory/sqlite.js'
-import { createSqlAgentPendingQueue } from '../../../packages/core/src/agent/sessions/pending-queue.js'
-import { createSqliteAgentAdmission } from '../../../packages/core/src/agent/run/sqlite-admission.js'
-import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../packages/core/src/agent/run/sqlite-store.js'
-import type { CanonicalRunContext, RunCheckpoint } from '../../../packages/core/src/agent/models.js'
-import { createDesktopAgentSession, manageDesktopSessionShellMode, listDesktopAgentSessions, readDesktopAgentHistoryPage } from '../../../packages/core/src/agent/sessions/desktop.js'
-import { createFirstTurnTitleWriter } from '../../../packages/core/src/agent/sessions/title.js'
-import { createDesktopAgentEventReader } from '../../../packages/core/src/runtime/desktop-agent-events.js'
-import { stableJson } from '../../../packages/core/dist/agent/context/history/canonical-history.js'
-import { createLocalPreferenceTextFiles } from '../../../packages/core/src/preferences/text-files.js'
-import { desktopAgentPreference } from '../../../packages/core/src/preferences/desktop-agent.js'
-import { createDesktopAppearanceService } from '../../../packages/core/src/preferences/desktop-appearance.js'
-import { createKyselyPreferenceDocumentStore } from '../../../packages/core/src/preferences/document-store.js'
+import { admitDesktopImEvent, prepareDesktopImEvent, recordDesktopImGroupMessage } from '@gugu/core/host/im'
+import { resolveImActor } from '@gugu/core/im/access'
+import { createDesktopLoopScope } from '@gugu/core/host/storage'
+import { createDesktopProjectUndoAdapter } from '@gugu/core/host/storage'
+import { createRuntimeUndoTransactionPort, createUndoStateMachine } from '@gugu/core/undo'
+import { desktopScheduleImConnection, type DesktopScheduleImTarget } from '@gugu/core/host/tasks'
+import { createDesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
+import { readSqliteAgentMemory } from '@gugu/core/host/memory'
+import { createSqlAgentPendingQueue } from '@gugu/core/agent-sessions'
+import { createSqliteAgentAdmission } from '@gugu/core/host/run'
+import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '@gugu/core/agent'
+import type { CanonicalRunContext, RunCheckpoint } from '@gugu/core/agent'
+import { createDesktopAgentSession, manageDesktopSessionShellMode, listDesktopAgentSessions, readDesktopAgentHistoryPage } from '@gugu/core/host/sessions'
+import { createFirstTurnTitleWriter } from '@gugu/core/agent'
+import { createDesktopAgentEventReader } from '@gugu/core/host/storage'
+import { stableJson } from '@gugu/core/agent'
+import { createLocalPreferenceTextFiles } from '@gugu/core/host/preferences'
+import { desktopAgentPreference } from '@gugu/core/host/preferences'
+import { createDesktopAppearanceService } from '@gugu/core/host/preferences'
+import { createKyselyPreferenceDocumentStore } from '@gugu/core/host/preferences'
 import { closeHttpServer } from './support/http-server.js'
 
 describe('Desktop Agent Run 真实本机 Provider 接线', () => {
@@ -941,7 +941,7 @@ data: [DONE]
   const imageProviders = {
     minimax: { provider: 'minimax', baseUrl: 'https://api.minimax.cn', model: 'MiniMax-H3-Image' },
     volcengine: { provider: 'volcengine', baseUrl: 'https://ark.cn-beijing.volces.com', model: 'doubao-seedream-5-5-261028' },
-  } satisfies Record<import('@gugu/model-gateway/providers/media/image-destination').ImageGenerationDestination['provider'],
+  } satisfies Record<import('@gugu/core/host/providers').ImageGenerationDestination['provider'],
     { provider: string; baseUrl: string; model: string }>
   it.each(Object.values(imageProviders))('群聊主人可用 $provider 生图，Shell 跟随会话模式，普通成员不继承权限', async imageProvider => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-im-mode-'))
@@ -1903,7 +1903,7 @@ it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主
   async function startPausedWorker(sessionId: number, task: string) {
     const script = join(directory, 'searcher-worker.mjs')
     const bundledRuntime = new URL('../.tools/agent/runtime.mjs', import.meta.url).href
-    const sqlite = new URL('../../../packages/core/dist/data/sqlite.js', import.meta.url).href
+    const sqlite = import.meta.resolve('@gugu/core/data')
     await writeFile(script, `import { openSqliteRuntime } from ${JSON.stringify(sqlite)}
 import { createDesktopAgentRuns } from ${JSON.stringify(bundledRuntime)}
 import { dirname } from 'node:path'

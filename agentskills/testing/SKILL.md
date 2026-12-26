@@ -5,6 +5,10 @@ description: Node.js 后端、Vitest 与 Playwright 测试约定，涵盖测试�
 
 # 测试约定
 
+## 远端测试分层
+
+手动触发须获授权，按[运行指南](../../docs/ops/ci.md)指定目标分支。开发默认 `quick`，只跑受影响模块，桌面跳过制品任务。合并前显式指定 `full`，检查最新 SHA、桌面回归与独立目录制品冒烟。main 自动执行相同范围。安装脚本、更新器、原生依赖专项可选择 `package`，正式 tag 使用该模式。检查 Windows 直接解压时必须使用真实安装器。
+
 ## 回归测试与主动脚本分层
 
 - 自动回归断言与人工发起的诊断、基准、冒烟脚本分开存放。Node Web Host 回归测试放在 `apps/web-host/tests/`，Core 回归测试放在 `packages/core/tests/`，前端 Vitest 放在 `apps/ui/tests/`，Playwright 放在 `apps/ui/e2e/`。主动脚本按用途放在对应 Node package 的 `scripts/` 或仓库 `scripts/` 下。

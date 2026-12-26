@@ -1,3 +1,4 @@
+import { filterConfiguredAgentTools } from '@gugu/core/agent'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, unlink, writeFile } from 'node:fs/promises'
@@ -7,7 +8,7 @@ import test from 'node:test'
 import { Pool } from 'pg'
 import { createPostgresRuntime, tablesSql } from '@gugu/core/data'
 import { createLocalAgentRememberPort } from '../../../src/modules/agent/tools/memory/write.js'
-import { createAgentToolRegistry, filterConfiguredWebAgentTools } from '../../../src/modules/agent/tools/registry.js'
+import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import { createAgentRagRebuildWorker } from '../../../src/modules/agent/rag/rebuild.js'
 import { applyRagIndexMigration } from '@gugu/database/postgres/migrations/0011_rag_index'
 
@@ -81,7 +82,7 @@ test('remember 读写真实档案，提交失败后恢复同一写入、向量�
           }),
         },
       }) })
-    assert.deepEqual(filterConfiguredWebAgentTools(['remember', 'unknown_tool']), ['remember'])
+    assert.deepEqual(filterConfiguredAgentTools(['remember', 'unknown_tool']), ['remember'])
     const scope = { identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       async execute(): Promise<never> { throw new Error('记忆工具不调用进程') } }
     const call = { id: 'remember', name: 'remember', input: {

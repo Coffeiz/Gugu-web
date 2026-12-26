@@ -4,7 +4,7 @@ import test from 'node:test'
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
-import {createLlmCapabilityOverrideSetter} from '../../../../../../packages/core/src/agent/config/llm-capability-overrides.js'
+import {createLlmCapabilityOverrideSetter} from '@gugu/core/agent/config/llm-capability-overrides'
 import {createLlmStrategyFileMutator} from '../../../../src/modules/admin/llm-strategy.js'
 
 test('人工能力覆盖校验白名单、替换、清指纹、保留独立配置及错误顺序',async()=>{

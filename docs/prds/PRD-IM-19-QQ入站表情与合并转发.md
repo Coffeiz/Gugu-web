@@ -3,7 +3,7 @@
 > 状态：🔲 待评估。普通表情已可解析，跨消息图片复用和合并转发仍需独立验证。
 > 创建：2026-12-26
 > 最近更新：2026-12-26
-> 关联模块：[QQ 入站解析](../../packages/gateway/src/platforms/qq/)、[桌面接入](../../apps/desktop/src/main/im/gateway/platforms/qq/)、[Web 附件暂存](../../apps/web-host/src/modules/im/gateway/inbound/attachments.ts)
+> 关联模块：[QQ 入站解析](../../packages/gateway/src/platforms/qq/)、[桌面接入](../../apps/desktop/src/main/modules/im/gateway/platforms/qq/)、[Web 附件暂存](../../apps/web-host/src/modules/im/gateway/inbound/attachments.ts)
 > 历史依据：[IM-5 表情缓存](archived/%5B已归档%5DPRD-IM-5-QQ表情本地缓存.md)、[IM-10 合并转发调查](archived/%5B已归档%5DPRD-IM-10-QQ合并转发消息支持.md)
 
 ## 0. 实际状态

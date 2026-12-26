@@ -3,8 +3,8 @@ import { expect, it, vi } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { projectWindowChannels } from '@gugu/desktop-contracts'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
-import { registerProjectWindows } from '../src/main/project-windows.js'
-import { presentDesktopSecondaryWindow } from '../src/main/windows.js'
+import { registerProjectWindows } from '../src/main/platform/project-windows.js'
+import { presentDesktopSecondaryWindow } from '../src/main/platform/windows.js'
 
 vi.mock('electron', () => ({
   BrowserWindow: class extends EventEmitter {
@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
     getDisplayNearestPoint: () => ({ workArea: {} }),
   },
 }))
-vi.mock('../src/main/windows.js', () => ({
+vi.mock('../src/main/platform/windows.js', () => ({
   createProjectWindowBoundsStore: () => ({ read: () => null }),
   desktopWindowMaterial: () => ({}),
   fitProjectWindowBounds: () => ({}),

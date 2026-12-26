@@ -1,12 +1,12 @@
-import { createOrganizeMailTool } from '../../../packages/core/src/agent/tools/email/organize.js'
-import { createSqliteToolConfirmation } from '../../../packages/core/src/agent/interactions/sqlite-confirmation.js'
-import { consumeSqliteInteraction } from '../../../packages/core/src/agent/interactions/sqlite-consume.js'
+import { createOrganizeMailTool } from '@gugu/core/host/tools'
+import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
+import { consumeSqliteInteraction } from '@gugu/core/host/sessions'
 import { createHash } from 'node:crypto'
 import { sql } from 'kysely'
-import { initializeSqlite, openSqliteRuntime } from '../../../packages/core/src/data/sqlite.js'
-import { createSqliteInteractionActivator } from '../../../packages/core/src/agent/interactions/sqlite-activate.js'
-import { desktopFileReferenceKey } from '../../../packages/core/src/agent/sessions/desktop-references.js'
-import { createDesktopEmailTool } from '../src/main/agent/runtime/email-tools.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
+import { createSqliteInteractionActivator } from '@gugu/core/host/sessions'
+import { desktopFileReferenceKey } from '@gugu/core/host/sessions'
+import { createDesktopEmailTool } from '../src/main/modules/agent/tools/email-tools.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,8 +14,8 @@ import { renderSmtpDraftMessage } from '@gugu/core/email/smtp-test'
 import { DESKTOP_CHANNELS, MAX_FRAME } from '@gugu/core/desktop'
 import type { MailTransport } from '@gugu/email/service'
 import { afterEach, describe, expect, it } from 'vitest'
-import { desktopMailAttachmentDigest } from '../src/main/mail/attachments.js'
-import { createDesktopMailService } from '../src/main/mail/index.js'
+import { desktopMailAttachmentDigest } from '../src/main/modules/mail/attachments.js'
+import { createDesktopMailService } from '../src/main/modules/mail/index.js'
 
 describe('桌面 Agent 邮件宿主端口', () => {
   const directories: string[] = []
@@ -361,7 +361,7 @@ describe('桌面 Agent 邮件宿主端口', () => {
     await initializeSqlite(database)
     const { runtime, ownerId } = await openSqliteRuntime(database)
     try {
-      // 模拟桌面打包版中宿主 RPC（dist bundle）与 agent-runtime（#core-source bundle）的跨 bundle CoreError。
+      // 模拟桌面打包版中宿主 RPC（dist bundle）与 agent-runtime（独立运行模块）的跨 bundle CoreError。
       const { CoreError } = await import('@gugu/core/contracts')
       const { listMail } = createDesktopEmailTool({
         core: runtime, ownerId, enabled: true,

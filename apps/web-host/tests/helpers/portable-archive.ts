@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises'
-import { encryptDataImportUpload } from '../../../../packages/core/src/data-portability/archive-writer-node.js'
+import { encryptDataImportUpload } from '@gugu/core/host/data-portability'
 
 /** 与正式上传相同的分块加密格式，使用隔离的合成测试密钥。 */
 export async function writePortableArchive(path: string, context: string, plain: Uint8Array) {

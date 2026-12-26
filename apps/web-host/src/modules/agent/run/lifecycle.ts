@@ -109,12 +109,10 @@ export function createWebAgentRunLifecycle(options: {
       },
       async runExclusive(task, owner, session) {
         if (await isChild(owner, session)) return task()
-        const result = await runAgent(task)
-        if (result === 'settled' && history) {
-          try { await history.trim(owner, Number(session)) }
-          catch { options.diagnose('worker_failed') }
-        }
-        return result
+        return runAgent(task)
+      },
+      async afterSettled(owner, session) {
+        await history?.afterSettled(owner, session, () => options.diagnose('worker_failed'))
       },
     },
     supervisor: {

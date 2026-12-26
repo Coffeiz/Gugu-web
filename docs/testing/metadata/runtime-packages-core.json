@@ -203,7 +203,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/agent/security/host-file-policy.ts；apps/desktop/src/main/agent/runtime/file-tools.ts；apps/desktop/src/main/agent/runtime/attachment-tools.ts",
+    "productionEntry": "packages/core/src/agent/security/host-file-policy.ts；apps/desktop/src/main/modules/agent/tools/file-tools.ts；apps/desktop/src/main/modules/agent/tools/attachment-tools.ts",
     "keyBehavior": "区分文件库逻辑路径、宿主机绝对路径与非法路径；敏感文件名不额外拦截，越界或含控制字符的路径一律判为非法",
     "ci": "core-node"
   },
@@ -371,7 +371,7 @@
     "domain": "mind",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/mind/placeable-files.ts；apps/desktop/src/main/agent/runtime/runner.ts；apps/web-host/src/modules/mind/file-references.ts",
+    "productionEntry": "packages/core/src/mind/placeable-files.ts；apps/desktop/src/main/modules/agent/run/runner.ts；apps/web-host/src/modules/mind/file-references.ts",
     "keyBehavior": "统一构造 global_search 查询并把每类条数钳制在 1..20；传 null 时保留调用方给定的探测上限",
     "ci": "core-node"
   },

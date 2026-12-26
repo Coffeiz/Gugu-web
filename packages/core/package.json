@@ -8,6 +8,23 @@
     "node": ">=26.13.0 <27"
   },
   "exports": {
+    "./host/providers": "./dist/host/providers.js",
+    "./host/tools": "./dist/host/tools.js",
+    "./host/storage": "./dist/host/storage.js",
+    "./host/sessions": "./dist/host/sessions.js",
+    "./host/im": "./dist/host/im.js",
+    "./host/preferences": "./dist/host/preferences.js",
+    "./host/memory": "./dist/host/memory.js",
+    "./host/context": "./dist/host/context.js",
+    "./host/run": "./dist/host/run.js",
+    "./host/tasks": "./dist/host/tasks.js",
+    "./host/scenes": "./dist/host/scenes.js",
+    "./host/email": "./dist/host/email.js",
+    "./host/mind": "./dist/host/mind.js",
+    "./host/data-portability": "./dist/host/data-portability.js",
+    "./desktop/stdio": "./dist/runtime/transport/stdio.js",
+    "./desktop/worker": "./dist/runtime/worker.js",
+
     "./providers/image-generation": "./dist/agent/providers/minimax/image-generation.js",
     "./tools/media-generation": "./dist/agent/tools/media-generation/index.js",
     "./agent/scenes/chat": "./dist/agent/scenes/chat/tools.js",

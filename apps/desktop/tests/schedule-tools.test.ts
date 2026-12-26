@@ -2,11 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { initializeSqlite, openSqliteRuntime } from '#core-source/data/sqlite.js'
-import { createToolRegistry } from '#core-source/agent/tools/registry.js'
-import { desktopScheduledTasks } from '#core-source/tasks/desktop.js'
-import { createKyselyScheduledTaskReader, createScheduledTaskQueries } from '#core-source/tasks/task-list.js'
-import { createDesktopScheduleTools } from '../src/main/agent/runtime/schedule-tools.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
+import { createToolRegistry } from '@gugu/core/tools'
+import { desktopScheduledTasks } from '@gugu/core/host/tasks'
+import { createKyselyScheduledTaskReader, createScheduledTaskQueries } from '@gugu/core/tasks/list'
+import { createDesktopScheduleTools } from '../src/main/modules/agent/tools/schedule-tools.js'
 
 it('桌面会话可以恢复指令任务，改渠道时保留模式和原指令', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-schedule-'))

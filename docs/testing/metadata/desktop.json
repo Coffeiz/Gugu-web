@@ -2,15 +2,15 @@
   "apps/desktop/tests/files.test.ts": {
     "domain": "desktop-files",
     "layer": "L2",
-    "owner": "apps/desktop/src/main/files",
-    "productionEntry": "apps/desktop/src/main/files/ipc.ts",
+    "owner": "apps/desktop/src/main/modules/files",
+    "productionEntry": "apps/desktop/src/main/modules/files/ipc.ts",
     "keyBehavior": "本地工作区文件可上传、引用、回收与恢复，禁止路径越界、链接访问和隐式覆盖",
     "ci": "desktop-node"
   },
   "apps/desktop/tests/remote-account.test.ts": {
     "domain": "desktop-auth",
     "layer": "L2",
-    "owner": "apps/desktop/src/main/auth",
+    "owner": "apps/desktop/src/main/modules/auth",
     "productionEntry": "createRemoteAccountHandlers",
     "keyBehavior": "跨重启恢复加密会话，断网保留，失效和退出清除，令牌按服务器来源隔离",
     "ci": "desktop-node"
@@ -18,7 +18,7 @@
   "apps/desktop/tests/account-workspaces.test.ts": {
     "domain": "desktop-auth",
     "layer": "L2",
-    "owner": "apps/desktop/src/main/auth",
+    "owner": "apps/desktop/src/main/modules/auth",
     "productionEntry": "createDesktopWorkspaces → CoreHost.launch",
     "keyBehavior": "旧数据迁移、并行启动本地与远程 Core 时的 SQLite 与文件隔离、同步待上传记录保留、跨服务器 UID 冲突处理",
     "ci": "desktop-node"
@@ -59,7 +59,7 @@
     "domain": "desktop",
     "layer": "L1",
     "owner": "apps/desktop",
-    "productionEntry": "apps/desktop/src/main/agent/cloud/image.ts",
+    "productionEntry": "apps/desktop/src/main/modules/agent/cloud/image.ts",
     "keyBehavior": "云端生图重试沿用原始身份，拒绝账号变化后继续请求",
     "ci": "desktop-node"
   },
@@ -75,7 +75,7 @@
     "domain": "desktop",
     "layer": "L1",
     "owner": "apps/desktop",
-    "productionEntry": "apps/desktop/src/main/windows.ts",
+    "productionEntry": "apps/desktop/src/main/platform/windows.ts",
     "keyBehavior": "第二窗口展示等待首屏绘制信号，并按窗口身份确认可见状态",
     "ci": "desktop-node"
   },
@@ -83,7 +83,7 @@
     "domain": "desktop",
     "layer": "L1",
     "owner": "apps/desktop",
-    "productionEntry": "apps/desktop/src/main/project-windows.ts；apps/desktop/src/main/windows.ts",
+    "productionEntry": "apps/desktop/src/main/platform/project-windows.ts；apps/desktop/src/main/platform/windows.ts",
     "keyBehavior": "项目详情慢时先显示窗口，校验完成前等待项目文件授权",
     "ci": "desktop-node"
   },
@@ -99,14 +99,14 @@
     "domain": "desktop",
     "layer": "L1",
     "owner": "apps/desktop",
-    "productionEntry": "apps/desktop/src/main/workspace-window-order.ts",
+    "productionEntry": "apps/desktop/src/main/platform/workspace-window-order.ts",
     "keyBehavior": "从工作区恢复主窗口时保留原来的前后顺序",
     "ci": "desktop-node"
   },
   "apps/desktop/tests/contact-sync.test.ts": {
     "domain": "desktop",
     "layer": "L1",
-    "owner": "apps/desktop/src/main/auth/project-sync.ts",
+    "owner": "apps/desktop/src/main/modules/auth/project-sync.ts",
     "productionEntry": "桌面账号同步 → 联系人双向同步",
     "keyBehavior": "托管与自部署两种提供方都按游标拉取和上传联系人，回执不产生重复上传，删除随同步下发",
     "ci": "desktop-node"
@@ -138,7 +138,7 @@
   "apps/desktop/tests/agent-delete-tools.test.ts": {
     "domain": "desktop-agent",
     "layer": "L2",
-    "owner": "apps/desktop/src/main/agent/runtime/project-tools.ts",
+    "owner": "apps/desktop/src/main/modules/agent/tools/project-tools.ts",
     "productionEntry": "桌面端 Agent 删除文件与删除项目工具 → Core 删除与撤销栈",
     "keyBehavior": "删除前整体核对目标并经过确认；删除项目连同项目目录移入回收站；撤销可恢复项目、同批日历活动与项目目录，目录搬移失败不留半恢复中间态",
     "ci": "desktop-node"

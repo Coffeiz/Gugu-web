@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
 import {registerLlmPresetSelectionRoutes} from '../../../../src/modules/admin/llm.js'
-import {createLlmPresetSelection} from '../../../../../../packages/core/src/agent/config/llm-preset-selection.js'
+import {createLlmPresetSelection} from '@gugu/core/agent/config/llm-preset-selection'
 import {installHttpErrorHandler} from '../../../../src/http/errors.js'
 
 test('管理员删除权限、旧激活接口下线及持久化失败边界',async()=>{

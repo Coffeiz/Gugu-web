@@ -831,12 +831,28 @@
     "keyBehavior": "SQLite 快照失效、并发 epoch 和用户隔离",
     "ci": "core-node"
   },
+  "packages/core/tests/agent/sessions/retention.sqlite.test.ts": {
+    "domain": "agent-sessions",
+    "layer": "L1",
+    "owner": "packages/core/src/agent/sessions",
+    "productionEntry": "packages/core/src/agent/sessions/retention.ts",
+    "keyBehavior": "SQLite 结算后复核归属和待处理状态，保留置顶并支持幂等补扫",
+    "ci": "core-node"
+  },
   "packages/core/tests/agent/sessions/refresh.postgres.test.ts": {
     "domain": "agent-sessions",
     "layer": "L2",
     "owner": "packages/core/src/agent/sessions",
     "productionEntry": "packages/core/src/agent/sessions/refresh.ts",
     "keyBehavior": "隔离 PostgreSQL 快照失效与并发 epoch 契约",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/sessions/retention.postgres.test.ts": {
+    "domain": "agent-sessions",
+    "layer": "L2",
+    "owner": "packages/core/src/agent/sessions",
+    "productionEntry": "packages/core/src/agent/sessions/retention.ts",
+    "keyBehavior": "PostgreSQL 结算后复核归属和待处理状态，保留置顶并支持幂等补扫",
     "ci": "core-node"
   },
   "packages/core/tests/agent/context/messages.test.ts": {

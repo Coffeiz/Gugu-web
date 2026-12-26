@@ -57,7 +57,7 @@ packages/scheduler/
 
 Core 的 `packages/core/src/tasks/` 装配任务读写、执行计划、仓储和授权。桌面本地 SQLite 与 IM 的适配也放在这里，Core runtime 负责接收命令和跟踪运行。定时任务 Agent 的工具和上下文装配位于 `agent/scenes/task/`。
 
-桌面宿主在 `apps/desktop/src/main/scheduled-tasks/` 实现轮询、IPC 和系统通知。Web Host 在 `apps/web-host/src/modules/scheduled-tasks/` 装配 HTTP、后台计时器、租约及投递。两端通过 Core 使用同一份到期清理仓储，桌面按当前用户和在途任务保护集合收敛删除范围，Web Host 按任务租约避免与投递并发删除。
+桌面宿主在 `apps/desktop/src/main/modules/scheduled-tasks/` 实现轮询、IPC 和系统通知。Web Host 在 `apps/web-host/src/modules/scheduled-tasks/` 装配 HTTP、后台计时器、租约及投递。两端通过 Core 使用同一份到期清理仓储，桌面按当前用户和在途任务保护集合收敛删除范围，Web Host 按任务租约避免与投递并发删除。
 
 `fire-window.ts` 维护触发和过期窗口。手动执行按当前时间判断，计划执行允许恰好等于结束时间的触发。Web Host 计时器允许迟到 1 秒，桌面轮询允许在 2 分钟内补领。
 

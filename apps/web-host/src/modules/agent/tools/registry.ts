@@ -1,13 +1,7 @@
-import { filterConfiguredAgentTools } from '@gugu/core/agent'
 import { createOwnerToolRegistry, type OwnerToolOptions } from '@gugu/core/tools/owner'
 import type { PoolClient } from 'pg'
 import type { AgentPromptDescriptionPorts, AgentRunBinding } from '@gugu/core/agent'
 import type { AgentDispatchLease } from '../run/dispatch.js'
-
-/** 静态名称须在 Web 白名单内。动态 MCP 名称来自可信目录，仍由当前租约的 MCP 注册器校验。 */
-export function filterConfiguredWebAgentTools(names: readonly string[]): string[] {
-  return filterConfiguredAgentTools(names)
-}
 
 export type AgentToolRegistryOptions = OwnerToolOptions
 export { createOwnerToolRegistry as createAgentToolRegistry }

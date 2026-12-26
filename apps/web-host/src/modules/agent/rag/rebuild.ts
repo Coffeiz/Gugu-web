@@ -1,20 +1,12 @@
-import { configureRagJieba,
-  createCalendarRagSource,
-  createCanvasRagSource,
-  createSessionRagSource,
-  createKnowledgeRagSource,
-  createMemoryRagSource,
-  createNoteRagSource,
-  createProjectRagSource,
-  createScheduledTaskRagSource,
-  createSqlRagRebuildWorker,
-  enqueueMissingAgentRagBaselines,
-  createSqlMemoryScopeStateReader } from '@gugu/core/agent/rag'
-import { createKyselyCalendarReadPort } from '@gugu/core/calendar'
+import { createHostRagSources } from '@gugu/core/agent/rag'
+import {
+configureRagJieba, createKnowledgeRagSource,
+createMemoryRagSource, createSqlRagRebuildWorker,
+enqueueMissingAgentRagBaselines,
+createSqlMemoryScopeStateReader
+} from '@gugu/core/agent/rag'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import type { AgentKnowledgeReadStore } from '@gugu/core/agent/knowledge/overview'
-import { createSqlMindCanvasReader, createSqlMindNoteReader } from '@gugu/core/mind'
-import { createKyselyScheduledTaskRagReader } from '@gugu/core/tasks/list'
 import { startRagIndexWorker, type RagIndexWorkerOptions } from './worker.js'
 import { createLocalAgentMemoryRagStore } from './memory.js'
 import { createPostgresAgentMemoryIndexScopeReader } from './scopes.js'
@@ -30,12 +22,7 @@ import { getAgentRagJieba } from './jieba.js'
 export function createAgentRagRebuildWorker(core: SqlDataRuntime, options: { knowledgeStore?: AgentKnowledgeReadStore; memoryStorageRoot?: string } = {}) {
   const memoryStore = options.memoryStorageRoot ? createLocalAgentMemoryRagStore(options.memoryStorageRoot) : undefined
   const sources = {
-    project: createProjectRagSource(core),
-    calendar: createCalendarRagSource(createKyselyCalendarReadPort(core.db, core.backend)),
-    note: createNoteRagSource(createSqlMindNoteReader(core.db, core.backend)),
-    scheduled_task: createScheduledTaskRagSource(createKyselyScheduledTaskRagReader(core.db, core.backend)),
-    conversation: createSessionRagSource(core.db, core.backend),
-    canvas: createCanvasRagSource(createSqlMindCanvasReader(core.db, core.backend)),
+    ...createHostRagSources(core),
     ...(options.knowledgeStore ? { knowledge: createKnowledgeRagSource(options.knowledgeStore) } : {}),
     ...(memoryStore ? { memory: createMemoryRagSource({
       storage: memoryStore,

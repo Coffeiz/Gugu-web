@@ -15,7 +15,7 @@
 | 文件技能 | `.agent/skills/user/`、`.agent/skills/clawhub/` | 同样按账号和来源分开 |
 | 记忆 | `.agent/memories/` | 按当前账号解析记忆文件根 |
 
-Web 文件目录的实际规则见 [roots.ts](../../apps/web-host/src/modules/workspaces/roots.ts)、[files.ts](../../apps/web-host/src/modules/workspaces/files.ts) 和[项目路径](../../apps/web-host/src/modules/files/paths.ts)。桌面见[工作区绑定](../../apps/desktop/src/main/files/workspaces.ts)。路径属于内部定位信息，不能由标题、显示名或用户传入的绝对路径直接拼接。
+Web 文件目录的实际规则见 [roots.ts](../../apps/web-host/src/modules/workspaces/roots.ts)、[files.ts](../../apps/web-host/src/modules/workspaces/files.ts) 和[项目路径](../../apps/web-host/src/modules/files/paths.ts)。桌面见[工作区绑定](../../apps/desktop/src/main/modules/files/workspaces.ts)。路径属于内部定位信息，不能由标题、显示名或用户传入的绝对路径直接拼接。
 
 ## 工作区和虚拟路径
 
@@ -35,7 +35,7 @@ WebHost 通过共享文件模块在用户存储根内创建工作区，新增目
 3. 清理草稿、消息和会话时检查引用，区分数据库提交和磁盘回收。清理失败先核对记录和引用，不能直接删除整个目录。
 4. 备份和恢复时保留数据库与附件目录的对应关系。已执行的桌面 `0074` 和 Web `0075` 登记继续有效，后续变更采用统一编号。迁移后分别验证历史图片、下载、当前账号访问和跨账号拒绝。
 
-相关实现见 [Core 附件](../../packages/core/src/agent/attachments/)、[Web 路由与持久化](../../apps/web-host/src/modules/agent/attachments/) 和[桌面运行时](../../apps/desktop/src/main/agent/runtime/runner.ts)。
+相关实现见 [Core 附件](../../packages/core/src/agent/attachments/)、[Web 路由与持久化](../../apps/web-host/src/modules/agent/attachments/) 和[桌面运行时](../../apps/desktop/src/main/modules/agent/run/runner.ts)。
 
 ## 技能、记忆和检索
 

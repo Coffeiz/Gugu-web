@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import Fastify from 'fastify'
 import { createApp } from '../../../../src/app.js'
-import { providerCapabilityPreview } from '@gugu/model-gateway/providers/registry'
+import { providerCapabilityPreview } from '@gugu/core/providers'
 
 const apps: Array<ReturnType<typeof Fastify>> = []
 afterEach(async () => { await Promise.all(apps.splice(0).map(app => app.close())) })

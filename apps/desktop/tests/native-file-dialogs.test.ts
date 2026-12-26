@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createNativeFileDialogs } from '../src/main/native-file-dialogs.js'
+import { createNativeFileDialogs } from '../src/main/platform/native-file-dialogs.js'
 
 vi.mock('electron', () => ({
   app: { focus: vi.fn() },

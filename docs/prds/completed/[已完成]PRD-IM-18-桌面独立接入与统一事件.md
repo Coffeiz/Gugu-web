@@ -6,7 +6,7 @@
 > 创建：2026-11-21
 > 最近更新：2026-12-26
 > 验收依据：用户已确认四平台 IM 测试正常。以下为实现过程和各平台原验收场景，其中待实测标注记录当时情况。未单独复测第三方相似图搜索或独立后台常驻。
-> 关联模块：`packages/gateway`、`packages/core/src/im`、`apps/desktop/src/main/im`、`apps/web-host/src/modules/im`
+> 关联模块：`packages/gateway`、`packages/core/src/im`、`apps/desktop/src/main/modules/im`、`apps/web-host/src/modules/im`
 > 背景参考：PRD-IM-2、PRD-IM-15
 
 [桌面网关测试](../../../apps/desktop/tests/qq-gateway.test.ts)与[共享消息测试](../../../packages/gateway/tests/qq-message.test.ts)覆盖合成事件。四平台由用户确认验收。新增的 QQ 表情缓存和合并转发调查由 [IM-19](../PRD-IM-19-QQ入站表情与合并转发.md) 跟踪，不增加本次接入验收范围。
@@ -90,7 +90,7 @@ packages/gateway/
 | `packages/gateway/src/platforms/` | 集中维护各平台的授权协议、身份绑定交互、连接、事件映射及回复适配。 |
 | `packages/gateway/src/ir/` 与 `runtime/` | 定义事件契约，执行 IM 权限校验、去重、会话路由与运行投递。 |
 | `packages/core/` | 提供通用 Agent、用户身份、工具权限及运行接口。 |
-| `apps/desktop/src/main/im/` | 装配本地连接和桌面 IPC，提供加密凭据、SQLite 入站及投递记录、本地 Agent 调度。 |
+| `apps/desktop/src/main/modules/im/` | 装配本地连接和桌面 IPC，提供加密凭据、SQLite 入站及投递记录、本地 Agent 调度。 |
 | `apps/web-host/src/modules/im/` | 继续装配服务器端的可信账号、配置、持久化和调度，逐步接入相同契约。 |
 | `ImConnectPane.vue` | 共用平台列表、连接状态和表单交互。通过运行时适配层获取能力及执行操作。 |
 
@@ -103,7 +103,7 @@ Desktop 与 WebUI 的界面入口使用相同的 `im/` 相对结构。Desktop �
 | 层 | Desktop 根目录 | Web 根目录 | 两端共用的相对路径 |
 |---|---|---|---|
 | 设置与连接界面 | `apps/ui/src/desktop/im/` | `apps/ui/src/shared/im/` | 共享入口位于 `connect/`；桌面专属连接适配器位于 `apps/ui/src/desktop/im/connect/platforms/<platform>/` |
-| 宿主接入 | `apps/desktop/src/main/im/` | `apps/web-host/src/modules/im/` | `connect/` 为连接配置和绑定装配，`gateway/platforms/<platform>/` 为平台装配，`gateway/{inbound,interactions,delivery}/` 为消息、回调和回复入口 |
+| 宿主接入 | `apps/desktop/src/main/modules/im/` | `apps/web-host/src/modules/im/` | `connect/` 为连接配置和绑定装配，`gateway/platforms/<platform>/` 为平台装配，`gateway/{inbound,interactions,delivery}/` 为消息、回调和回复入口 |
 
 **UI 源码归属**：共享面板、平台列表、通用交互、状态展示及样式统一维护在 `apps/ui/src/shared/im/`，以 WebUI 的行为和界面为准；桌面只在 `apps/ui/src/desktop/im/` 放置桌面专属桥接与适配器。WebUI 直接使用共享 `ImConnectPane.vue`，Desktop 通过类型化适配器接入同一面板。两个 UI 目录采用一致的 `im/connect/platforms/<platform>/` 组织方式。该约定仅适用于 UI；Desktop 仍在本机完成绑定、收发和 Agent 调度。
 

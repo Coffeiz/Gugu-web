@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { createDesktopImPendingAskStore } from '../src/main/im/gateway/inbound/pending-asks.js'
+import { createDesktopImPendingAskStore } from '../src/main/modules/im/gateway/inbound/pending-asks.js'
 
 it('群消息活动会使旧延迟唤醒失效，并在安静窗口后从加密存储恢复', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-im-pending-'))

@@ -1,3 +1,8 @@
+import { createAccountRoutes } from './accounts.js'
+import { createWebCalendarSync, registerCalendarSchedulers } from './calendar.js'
+import { filterConfiguredAgentTools } from '@gugu/core/agent'
+import { createUserAuth, noRedisEvents } from './user-auth.js'
+import { imMaintenanceProviderConfig } from './im-maintenance.js'
 import { modelNetwork, modelTransport } from '@gugu/model-gateway'
 import { preferredPreset } from '../modules/byok/preference.js'
 import { createModelCatalog } from '../modules/byok/model-catalog.js'
@@ -10,14 +15,11 @@ import { createSessionPins } from '@gugu/core/agent-sessions'
 import { startScheduledTaskRefresh, notifyScheduledTaskWorker } from './scheduled-worker.js'
 import { createWebProjectWorkspaceSelection } from '../modules/workspaces/project-links.js'
 import { hasProjectExpiryJournalSchema, purgeDeletedProject } from '../modules/projects/lifecycle/expiry.js'
-import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
 import { createSerialWorker } from '../workers/admission.js'
 import { shutdownStep } from '../shared/shutdown.js'
 import { createWebRuntimeLog } from '../shared/log-files.js'
 import { createGatewayConfigChangePublisher } from '../modules/im/gateway/bot-config.js'
-import bcrypt from 'bcryptjs'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { createProfileUpdater } from '../modules/auth/account/profile-update.js'
 import { createDataExportCreator } from '@gugu/core/data-portability/create-export'
 import { createDataExportPreviewReader } from '@gugu/core/data-portability/export-preview'
 import { createDataImportResumer } from '@gugu/core/data-portability/resume-import'
@@ -36,8 +38,7 @@ import { createLlmCapabilityOverrideSetter } from '@gugu/core/agent/config/llm-c
 import { createLlmPresetMutations } from '@gugu/core/agent/config/llm-preset-mutations'
 import { createLlmModelDirectory } from '@gugu/core/agent/config/llm-model-directory'
 import { createAdminModelDirectory } from '@gugu/core/agent/config/admin-model-directory'
-import { createNodeProviderTransport, createNodeProviderTransportFactory } from '@gugu/model-gateway/node'
-import type { ProviderConfig } from '@gugu/model-gateway/providers'
+import { createNodeProviderTransport, createNodeProviderTransportFactory } from '@gugu/model-gateway/providers/transport/node'
 import { createLlmStrategyFileMutator } from '../modules/admin/llm-strategy.js'
 import { createAdminMisreadReader } from '@gugu/core/perception-recent-misread'
 import { createPerceptionEventExporter } from '@gugu/core/perception-export'
@@ -57,14 +58,13 @@ import { createVoicePresetFileMutations } from '../modules/admin/voice.js'
 import { createDataExportCanceler } from '@gugu/core/data-portability/cancel-export'
 import { createPostgresDataExportDeleter, createPostgresDataImportDeleter, createPostgresDataImportCanceler, createPostgresDataImportPreflightStore } from '../modules/data-portability/store.js'
 import { createDataImportPreflighter } from '@gugu/core/data-portability/preflight-import'
-import { createPostgresDataReplacementWriteGate } from '../modules/data-portability/gate.js'
 import { withPostgresTransaction } from '../adapters/database/postgres-transaction.js'
 import { createTerminalDeletion } from '@gugu/core/terminals/delete'
 import {
-  createPostgresTerminalCreator,
-  createPostgresTerminalReopener,
-  createPostgresTerminalLifecycle,
-  createTerminalRuntime,
+createPostgresTerminalCreator,
+createPostgresTerminalReopener,
+createPostgresTerminalLifecycle,
+createTerminalRuntime,
 } from '../modules/terminals/service.js'
 import { createTerminalPtyManager } from '../modules/terminals/pty/manager.js'
 import { createTerminalPtyRuntime } from '../modules/terminals/pty/runtime.js'
@@ -75,17 +75,17 @@ import { createBubblewrapPtyBridge } from '@gugu/sandbox/linux/pty'
 import { createIsolatedShellReadiness, resolveBubblewrapRootfs } from '@gugu/sandbox/linux/readiness'
 import { createPostgresTerminalPtyStateOperations } from '../modules/terminals/pty/state.js'
 import {
-  createTerminalAccessReader,
-  createTerminalRuntimeSettingsReader,
+createTerminalAccessReader,
+createTerminalRuntimeSettingsReader,
 } from '../modules/terminals/settings.js'
 import { createTerminalCancellationMarkers } from '../modules/terminals/shell/cancel.js'
 import { createTerminalActiveLease } from '../modules/terminals/pty/lease.js'
 import {
-  createPostgresTerminalMetricsReader,
-  createPostgresTerminalListReader,
-  createPostgresTerminalDetailReader,
-  createPostgresTerminalRenamer,
-  createPostgresTerminalEventStream,
+createPostgresTerminalMetricsReader,
+createPostgresTerminalListReader,
+createPostgresTerminalDetailReader,
+createPostgresTerminalRenamer,
+createPostgresTerminalEventStream,
 } from '../modules/terminals/store.js'
 import { createVoicePresetsFileReader } from '../modules/admin/voice.js'
 import { createAdminLlmPresetReader } from '../modules/admin/llm.js'
@@ -116,10 +116,10 @@ import { openLocalFile, removeLocalTree, UnsafeLocalPathError } from '@gugu/fs/n
 import { createPostgresRedisBindingCodeIssuer } from '../modules/im/connect/code.js'
 import { createTaskFilesystemRevoker } from '@gugu/core/workspaces/task-filesystem-revoke'
 import {
-  createPostgresTaskWrites,
-  type TaskWriteOptions,
-  createPostgresTaskResolver,
-  createPostgresTaskExternal,
+createPostgresTaskWrites,
+type TaskWriteOptions,
+createPostgresTaskResolver,
+createPostgresTaskExternal,
 } from '../modules/scheduled-tasks/store.js'
 import { validateTaskCron } from '@gugu/scheduler'
 import { createRedisFilesystemRevokeMetric } from '../adapters/cache/redis-events.js'
@@ -160,7 +160,6 @@ import { createTelegramConnector, createTelegramConnectHostOptions } from '../mo
 import { createRedisUserBotReachCleaner } from '../adapters/cache/redis-events.js'
 import { createRedisAccountAttachmentCleaner } from '../adapters/cache/redis-events.js'
 import { createPostgresAccountDeleter, createPostgresAccountPasswordVerifier, createPostgresAdminAccountDeleter } from '../modules/auth/account/delete-store.js'
-import { createPostgresProfileUpdateStore } from '@gugu/users/postgres'
 import { encryptEncryptedString, decryptEncryptedString } from '../adapters/security/encrypted-string.js'
 import { createPortabilityJobReader } from '@gugu/core/data-portability/read-jobs'
 import { createPostgresUserBotsReader } from '../modules/im/bots.js'
@@ -184,7 +183,7 @@ import { createAdminIndexRebuildRuntime } from '../modules/admin/index-rebuild.j
 import { createRedisAdminIndexRebuildState } from '../modules/admin/index-rebuild.js'
 import { createStorageLiveTotals } from '../modules/admin/storage.js'
 import { migrateWebSkillOwners } from '../modules/skills/migrate.js'
-import { createAgentToolRegistry, filterConfiguredWebAgentTools } from '../modules/agent/tools/registry.js'
+import { createAgentToolRegistry } from '../modules/agent/tools/registry.js'
 import { createCapabilityCatalog } from '@gugu/core/agent/capabilities'
 import { createBuiltinSkillDefinitions, createClawHubDownload, createClawHubPreview, createClawHubSearchWithTransport, createClawHubTrendingWithTransport, listUserSkillBundles, mergeSkillToolCatalog } from '@gugu/core/skills'
 import { createBundledSkillDocuments } from '@gugu/core/skills/bundled'
@@ -211,22 +210,16 @@ import { createPostgresGlobalSearchSources } from '@gugu/core/search/postgres'
 import { createGlobalSearchOperations } from '@gugu/search'
 import { createKyselyPreferenceDocumentStore, type Fields, type RequestContext } from '@gugu/core'
 import { createApp, type WriteRequestMetadata } from '../app.js'
-import type { UserAuthOptions } from '../modules/auth/contracts.js'
 import { type WebUiConfig } from '../config.js'
 import { readConfigOverride, resolveConfigOverridePath } from '../adapters/config/config-override-file.js'
 import { checkDatabaseReadiness } from '../database.js'
 import { createUserRepository } from '../modules/auth/account/store.js'
 import { createRedisLiveSubscription } from '../adapters/cache/redis-live-subscription.js'
-import { createPostgresUserUsageTrendsReader } from '../modules/auth/usage-trends.js'
 import { createPostgresUserAvatarOperations } from '../modules/auth/account/avatar-store.js'
-import { createWebHostPreferenceSync, notifyWebHostPreferences } from '../modules/preferences/sync.js'
+import { createWebHostPreferenceSync } from '../modules/preferences/sync.js'
 import { createPostgresPreferencesStore } from '../modules/preferences/persistence/postgres.js'
 import { createKyselyOnboardingStore } from '@gugu/core/onboarding'
-import { createRedisRegistrationCodeStore } from '../modules/auth/registration/codes.js'
-import { createPostgresRegistrationOperations } from '../modules/auth/registration/store.js'
-import { createPostgresPasswordResetStore } from '../modules/auth/password-reset.js'
-import { createPostgresEmailChangeStore } from '../modules/auth/email-change.js'
-import { createAuthEmailSender, createSmtpTransport } from '../adapters/email/smtp-email.js'
+import { createSmtpTransport } from '../adapters/email/smtp-email.js'
 import { createProjectFileCountListing, createProjectGetter, createProjectListing, readProjectFileCount } from '../modules/projects/store.js'
 import { projectResponse } from '@gugu/core'
 import { createClientOperations } from '../modules/clients/service.js'
@@ -270,35 +263,31 @@ import { createTrackOperations } from '../modules/site/track.js'
 import { createFeedbackNotifier, createFeedbackService, createFeedbackSubmission, createKyselyFeedbackOperations } from '@gugu/core/feedback'
 import { runBestEffort } from '../shared/best-effort.js'
 import { createWebPush } from '../modules/notifications/push.js'
-import { revokeUserSessions } from '@gugu/auth/postgres'
 import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
 import { createProjectCreator } from '@gugu/core/project-create'
 import {
-  createPostgresProjectUpdateRuntime,
-  createLocalProjectDirectoryRenamer,
-  createProjectPostCommitPublisher,
+createPostgresProjectUpdateRuntime,
+createLocalProjectDirectoryRenamer,
+createProjectPostCommitPublisher,
 } from '../modules/projects/update.js'
 import { createProjectUpdater } from '@gugu/core/project-update'
 import { createProjectTrashService } from '@gugu/core/project-trash'
 import { createPostgresProjectTrashRuntime } from '../modules/projects/lifecycle/store.js'
 import {
-  createLocalProjectTrashStorage,
-  createProjectTrashOriginalStorageKeyResolver,
-  createPostgresProjectTrashPathMetadataReader,
+createLocalProjectTrashStorage,
+createProjectTrashOriginalStorageKeyResolver,
+createPostgresProjectTrashPathMetadataReader,
 } from '../modules/projects/lifecycle/storage.js'
 import { createCalendarEvent } from '@gugu/core/calendar'
 import { createCalendarEventPostCommitPublisher, createCalendarMutationPostCommitPublisher } from '../modules/calendar/publish.js'
-import { createWebGoogleCalendarOAuth } from '../modules/calendar/sync/google-oauth.js'
-import { createWebCalendarFeeds } from '../modules/calendar/sync/ics.js'
-import { createCalendarSyncCoordinator, createCalendarSyncStore, createGoogleCalendarConnection, startCalendarSyncScheduler } from '@gugu/core/calendar'
 import { importCalendarFile, createCalendarEventReader, createKyselyCalendarReadPort, createKyselyCalendarCreateStore, createKyselyCalendarMutationStores } from '@gugu/core/calendar'
 import { deleteCalendarEvent } from '@gugu/core/calendar'
 import { updateCalendarEvent } from '@gugu/core/calendar'
 import {
-  createPostgresWorkspaceCreator,
-  createPostgresWorkspaceUpdater,
-  createPostgresWorkspaceLister,
-  createPostgresWorkspaceDeleter,
+createPostgresWorkspaceCreator,
+createPostgresWorkspaceUpdater,
+createPostgresWorkspaceLister,
+createPostgresWorkspaceDeleter,
 } from '../modules/workspaces/store.js'
 import { createPostgresWorkspaceBindingOperations } from '../modules/workspaces/bindings.js'
 import { createPostgresWorkspaceDirectoryOperations } from '../modules/workspaces/directories.js'
@@ -324,17 +313,17 @@ import { BUILTIN_AGENT_TOOL_STATE_LABELS, DEFAULT_AGENT_STATE_LABELS } from '@gu
 import { createAgentStateLabelOverrides } from '../modules/agent/sessions/labels.js'
 import { createAgentStateLabelOperations } from '../modules/admin/llm-strategy.js'
 import {
-  createPostgresFileReadOperations,
+createPostgresFileReadOperations,
 } from '../modules/files/browse.js'
 import { createPostgresXlsxPreviewOperations, createPostgresFileContentOperations } from '../modules/files/content.js'
 import { createPublicAgentEgress } from '../adapters/network/safe-egress-proxy.js'
 import { createCitationSiteLookup } from '@gugu/core/agent/citation-site'
 import {
-  createPostgresFileDeleteOperations,
-  createPostgresFileRestoreOperations,
+createPostgresFileDeleteOperations,
+createPostgresFileRestoreOperations,
 } from '../modules/files/trash/service.js'
 import { createPostgresFileUpdateOperations, createPostgresFileCopyOperations } from '../modules/files/store.js'
-import { createRedisRateLimitCommands, createRedisRegistrationCodeCommands, createRedisPasswordResetCommands, createRedisAgentCancellationCommands, createRedisAgentRunRecoveryState, createRedisAgentSessionReflectionCleaner, createRedisLeaseCommands, createRedisFilesystemAuthorizationCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
+import { createRedisRateLimitCommands, createRedisAgentCancellationCommands, createRedisAgentRunRecoveryState, createRedisAgentSessionReflectionCleaner, createRedisLeaseCommands, createRedisFilesystemAuthorizationCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
 import { createRedisRateLimiter } from '../modules/auth/rate-limit.js'
 import { createWebOnlineDevices } from '../modules/auth/session/online-devices.js'
 import { createPostgresAdminStorageSnapshotQuery, diskUsageForStorage } from '../modules/admin/storage.js'
@@ -342,68 +331,10 @@ import { createPostgresAdminUserStatusStore } from '../modules/admin/user-status
 import { resolveAdminDebugLogFiles } from '../modules/admin/logs.js'
 import { createSecurityEventFingerprint } from '../modules/admin/audit.js'
 import { createAdminAuth } from './admin.js'
-import { booleanSetting, objectSetting, serverTimezoneSetting } from './settings.js'
+import { booleanSetting, serverTimezoneSetting } from './settings.js'
 import { createMindServices } from './mind.js'
 import { createWebWorkers } from './workers.js'
 import { createAgentServices } from './agent.js'
-
-const noRedisEvents: RedisEventPublisher = {
-  async publishAuthStateChanged() { return false },
-  async bumpContextRevision() { return false },
-  async publishResourceChanged() { return false },
-  async publishAgentRunChanged() { return false },
-}
-
-function createUserAuth(
-  pool: Pool,
-  secret: string,
-  tokenExpiresMinutes: number,
-  redisEvents?: RedisEventPublisher,
-  rateLimit = createRedisRateLimiter(null),
-): UserAuthOptions {
-  return {
-    secret,
-    tokenExpiresMinutes,
-    ...createUserRepository(pool),
-    isDataReplacementWriteLocked: createPostgresDataReplacementWriteGate(pool),
-    getUsageTrends: createPostgresUserUsageTrendsReader(pool, serverTimezoneSetting()),
-    async revokeUserSessions(userId) {
-      await revokeUserSessions(pool, userId)
-    },
-    publishAuthStateChanged: (userId: string) => (redisEvents ?? noRedisEvents).publishAuthStateChanged(userId),
-    rateLimit,
-  }
-}
-
-function imMaintenanceProviderConfig(environment: NodeJS.ProcessEnv, path: string): ProviderConfig {
-  const values = objectSetting(readConfigOverride(path).ai)
-  const text = (key: string, envKey: string, fallback: string) => environment[envKey] ?? String(values[key] ?? fallback)
-  const integer = (key: string, envKey: string, fallback: number) => {
-    const raw = environment[envKey] === undefined ? values[key] : environment[envKey]
-    if (raw === undefined || raw === null || raw === '') return fallback
-    const parsed = Number(raw)
-    if (!Number.isSafeInteger(parsed) || parsed <= 0) throw new Error('IM 记忆维护模型配置无效')
-    return parsed
-  }
-
-  return {
-    provider: text('provider', 'AI__PROVIDER', 'qwen'),
-    api_key: text('api_key', 'AI__API_KEY', ''),
-    base_url: text('base_url', 'AI__BASE_URL', 'https://dashscope.aliyuncs.com/compatible-mode/v1'),
-    model: text('model', 'AI__MODEL', 'qwen-max'),
-    api_format: text('api_format', 'AI__API_FORMAT', ''),
-    thinking: text('thinking', 'AI__THINKING', ''),
-    reasoning_effort: text('reasoning_effort', 'AI__REASONING_EFFORT', ''),
-    ollama_mode: text('ollama_mode', 'AI__OLLAMA_MODE', 'local'),
-    ollama_api_mode: text('ollama_api_mode', 'AI__OLLAMA_API_MODE', 'native'),
-    max_tokens: integer('max_tokens', 'AI__MAX_TOKENS', DEFAULT_LLM_OUTPUT_TOKENS),
-    context_tokens: integer('context_tokens', 'AI__CONTEXT_TOKENS', DEFAULT_LLM_CONTEXT_TOKENS),
-    timeout_ms: 300_000,
-    ...(objectSetting(values.capability_overrides) ? { capability_overrides: values.capability_overrides as Record<string, boolean> } : {}),
-  }
-}
-
-
 
 export async function createWebUiApp(
   config: WebUiConfig,
@@ -696,28 +627,7 @@ export async function createWebUiApp(
     config.redisUrl ? createRedisRateLimitCommands(config.redisUrl) : null,
     (scope, category) => console.error(`gugu-webui 注册限流失败 scope=${scope} category=${category}`),
   )
-  const registrationCodeStore = config.redisUrl
-    ? createRedisRegistrationCodeStore(
-      createRedisRegistrationCodeCommands(config.redisUrl),
-      config.secretKey,
-    )
-    : undefined
-  const passwordResetRedis = config.redisUrl
-    ? createRedisPasswordResetCommands(config.redisUrl)
-    : null
-  const authEmailSender = createAuthEmailSender(config.smtp)
   const onboarding = createKyselyOnboardingStore(core.db, 'postgres')
-  const registrationOperations = createPostgresRegistrationOperations(pool, {
-    // 关闭验证码时不会调用此端口；启用验证码但 Redis 不可用时保持 fail-closed。
-    registrationCodes: registrationCodeStore ?? {
-      async remainingTtlMs() { throw new Error('Registration code store is unavailable') },
-      async consume() { return false },
-      async restore() { throw new Error('Registration code store is unavailable') },
-    },
-    onCodeRestoreFailure() {
-      console.error('gugu-webui registration code recovery failed')
-    },
-  })
   const feedbackStore = createFeedbackService(createKyselyFeedbackOperations(core.db, 'postgres'))
   const prepareFeedbackNotice = createFeedbackNotifier(createKyselyPreferenceDocumentStore(core.db, 'postgres'), config.smtp, createSmtpTransport(config.smtp))
   const feedback = createFeedbackSubmission(feedbackStore, prepareFeedbackNotice, (send) => {
@@ -1112,32 +1022,7 @@ export async function createWebUiApp(
     digest: (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
     imageStorageRoot: config.storageLocalPath,
   }
-  const calendarSync = (() => {
-    const clientId = env.GUGU_GOOGLE_CALENDAR_CLIENT_ID
-    const clientSecret = env.GUGU_GOOGLE_CALENDAR_CLIENT_SECRET
-    const redirectUri = env.GUGU_GOOGLE_CALENDAR_REDIRECT_URI
-    const store = createCalendarSyncStore(core.db)
-    const publishCalendarSync = (ownerId: string) => publisher.publishResourceChanged({ ownerId, resource: 'calendar', operation: 'refresh' })
-    const base = {
-      store,
-      coordinator: createCalendarSyncCoordinator(target => publishCalendarSync(target.ownerId)),
-      ics: createWebCalendarFeeds(store, config.secretKey, (url, signal) => attachmentEgress.open(url.toString(), signal)),
-      async publish(ownerId: string) {
-        await publishCalendarSync(ownerId)
-      },
-    }
-    if (!clientId || !clientSecret || !redirectUri) return { ...base, oauth: undefined, google: undefined }
-    const redirect = new URL(redirectUri)
-    if (redirect.protocol !== 'https:' || redirect.username || redirect.password || redirect.hash)
-      throw new Error('Google 日历 Web 回调地址无效')
-    const request = (url: URL, init: RequestInit) => fetch(url, { ...init, redirect: 'error' })
-    const oauth = createWebGoogleCalendarOAuth({ db: core.db, clientId, clientSecret, redirectUri, secretKey: config.secretKey, request })
-    return {
-      ...base,
-      oauth,
-      google: createGoogleCalendarConnection({ store, token: oauth.token, request }),
-    }
-  })()
+  const calendarSync = createWebCalendarSync(env, core, config, publisher, attachmentEgress)
   const { rows: [projectSchema] } = await pool.query("SELECT to_regclass('public.projects') IS NOT NULL AND to_regclass('projects')=to_regclass('public.projects') AS supported")
   if (projectSchema?.supported) {
     await installEnterpriseProjectSync(pool)
@@ -1186,82 +1071,7 @@ export async function createWebUiApp(
     onboarding,
     feedback,
     adminFeedback: feedback,
-    registration: {
-      secret: config.secretKey,
-      verificationRequired: config.publicSiteConfig.registrationVerificationEnabled,
-      rateLimit,
-      userExists: registrationOperations.userExists,
-      async verifyRegistrationCode(email, code) {
-        if (!registrationCodeStore) throw new Error('Registration code store is unavailable')
-        return registrationCodeStore.verify(email, code)
-      },
-      registerUser: registrationOperations.registerUser,
-      async initializeGuide(user) {
-        await onboarding.updateGuide(user.id, { enabled: true })
-      },
-      tokenExpiresMinutes: config.accessTokenExpiresMinutes,
-    },
-    registrationCode: {
-      registrationVerificationEnabled: config.publicSiteConfig.registrationVerificationEnabled,
-      systemEmailAvailable: config.publicSiteConfig.passwordResetEnabled,
-      rateLimit,
-      async emailIsOccupied(email) {
-        const result = await pool.query<{ present: boolean }>(
-          `SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($1)) AS present`,
-          [email],
-        )
-        return result.rows[0]?.present ?? false
-      },
-      codeStore: registrationCodeStore,
-      ...(authEmailSender ? { sendRegistrationVerification: async (email: string, code: string) =>
-        authEmailSender.sendRegistrationVerification({ to: email, code }) } : {}),
-    },
-    passwordReset: {
-      store: createPostgresPasswordResetStore(pool),
-      redis: passwordResetRedis,
-      rateLimit,
-      systemEmailAvailable: config.publicSiteConfig.passwordResetEnabled,
-      publicAppUrl: config.publicAppUrl,
-      sendResetEmail: authEmailSender?.sendResetEmail ?? (async () => false),
-      async publishAuthStateChanged(userId) {
-        await publisher.publishAuthStateChanged(userId)
-      },
-    },
-    emailChange: {
-      store: createPostgresEmailChangeStore(pool),
-      rateLimit,
-      systemEmailAvailable: config.publicSiteConfig.passwordResetEnabled,
-      publicAppUrl: config.publicAppUrl,
-      mail: authEmailSender ? {
-        sendVerification: ({ to, username, link }) =>
-          authEmailSender.sendEmailChangeVerification({ to, username, link }),
-        sendNotice: ({ to, username, kind }) =>
-          authEmailSender.sendEmailChangeNotice({ to, username, kind }),
-      } : null,
-      async publishAuthStateChanged(userId) {
-        await publisher.publishAuthStateChanged(userId)
-      },
-    },
-    profile: {
-      updateProfile: createProfileUpdater({
-        ...createPostgresProfileUpdateStore(pool),
-        verifyPassword: (password, hash) => bcrypt.compare(password, hash),
-        hashPassword: (password) => bcrypt.hash(password, 12),
-      }),
-      secret: config.secretKey,
-      tokenExpiresMinutes: config.accessTokenExpiresMinutes,
-      lookupUser: userRepository.lookupUser,
-      async bumpContextRevision(userId, resource) {
-        await publisher.bumpContextRevision(userId, resource)
-        if (projectSchema?.supported) await Promise.allSettled([
-          notifyWebHostPreferences(pool, userId),
-          publisher.publishResourceChanged({ ownerId: userId, resource: 'preferences', operation: 'refresh' }),
-        ])
-      },
-      async publishAuthStateChanged(userId) {
-        await publisher.publishAuthStateChanged(userId)
-      },
-    },
+    ...createAccountRoutes(config, pool, publisher, userRepository, rateLimit, onboarding, Boolean(projectSchema?.supported)),
     listProjects: createProjectListing(core, pool, config.storageLocalPath),
     listProjectFileCounts: createProjectFileCountListing(pool, config.storageLocalPath),
     getProject: createProjectGetter(core, pool, config.storageLocalPath),
@@ -1562,7 +1372,7 @@ export async function createWebUiApp(
     },
     adminAgentStateLabels: createAgentStateLabelOperations({
       path: runtimeConfigPath,
-      toolLabels: Object.fromEntries(filterConfiguredWebAgentTools(Object.keys(BUILTIN_AGENT_TOOL_STATE_LABELS))
+      toolLabels: Object.fromEntries(filterConfiguredAgentTools(Object.keys(BUILTIN_AGENT_TOOL_STATE_LABELS))
         .map(name => [name, BUILTIN_AGENT_TOOL_STATE_LABELS[name]!])),
     }),
     adminConfig: config.configOverridePath ? { path: config.configOverridePath, env } : undefined,
@@ -1991,33 +1801,7 @@ export async function createWebUiApp(
   })
   if (agentRunLifecycle)
     app.addHook('preClose', async () => { await shutdownStep(runtimeLog, 'agent_runs', () => agentRunLifecycle.close()) })
-  if (calendarSync && !schedulerOnly) {
-    const calendarSchedulers: ReturnType<typeof startCalendarSyncScheduler>[] = []
-    app.addHook('onReady', async () => {
-      for (const provider of ['ics', 'google'] as const) {
-      if (provider === 'google' && !calendarSync.google) continue
-      calendarSchedulers.push(startCalendarSyncScheduler({
-        scan: after => calendarSync.store.scanSelectedCalendars(provider, after),
-        async sync(target, signal) {
-          const account = await pool.query("SELECT 1 FROM users WHERE id = $1 AND is_active = TRUE AND account_status = 'active'", [target.ownerId])
-          if (!account.rows.length) return 'disconnected'
-          signal.throwIfAborted()
-          const result = await calendarSync.coordinator.run(target, async abort => ({
-            status: provider === 'ics'
-              ? await calendarSync.ics.refresh(target.ownerId, target.connectionId, abort)
-              : await calendarSync.google?.syncCalendar(target.ownerId, target.connectionId, target.calendarId, abort) ?? 'disconnected',
-          }), signal, true)
-          return result.status
-        },
-        publish: async () => {},
-        report: error => runtimeLog('calendar.sync_failed', { error }),
-      }))
-      }
-    })
-    app.addHook('preClose', async () => {
-      await Promise.all([calendarSync.coordinator.close(), ...calendarSchedulers.map(scheduler => scheduler.close())])
-    })
-  }
+  if (!schedulerOnly) registerCalendarSchedulers(app, calendarSync, pool, runtimeLog)
   app.addHook('onClose', async () => {
     if (webPush) await shutdownStep(runtimeLog, 'web_push', () => webPush.close())
     if (accountMemoryCleanup) await shutdownStep(runtimeLog, 'account_memory', () => accountMemoryCleanup.close())

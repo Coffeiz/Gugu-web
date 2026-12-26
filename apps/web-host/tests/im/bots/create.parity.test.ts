@@ -6,8 +6,8 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {Pool} from 'pg'
-import {createPostgresRuntime} from '../../../../../packages/core/src/data/postgres.js'
-import {createQqBotCreator,invalidateOwnerImSnapshots} from '../../../../../packages/core/src/im/user-bot-create.js'
+import {createPostgresRuntime} from '@gugu/core/data'
+import {createQqBotCreator,invalidateOwnerImSnapshots} from '@gugu/core/im/user-bot-create'
 import {encryptEncryptedString,decryptEncryptedString} from '../../../src/adapters/security/encrypted-string.js'
 const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL
 

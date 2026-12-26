@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { completeStandaloneText } from '@gugu/model-gateway/providers'
-import type { ContextReferenceCodec } from '#core-source/agent/ports.js'
-import type { MessageEntry } from '#core-source/agent/models.js'
-import { createDesktopRunModelTransport } from '#core-source/runtime/desktop-model-transport.js'
-import { cloudAttachmentReferences, createCloudAttachmentCodec } from '../src/main/agent/cloud/attachments.js'
+import type { ContextReferenceCodec } from '@gugu/core/agent'
+import type { MessageEntry } from '@gugu/core/agent'
+import { createDesktopRunModelTransport } from '@gugu/core/desktop/model-transport'
+import { cloudAttachmentReferences, createCloudAttachmentCodec } from '../src/main/modules/agent/cloud/attachments.js'
 
 it.each([
   { provider: 'openai', model: 'gpt-audio', api_format: 'openai', kind: 'audio', ext: 'wav', suffix: 'chat/completions', wireType: 'input_audio' },

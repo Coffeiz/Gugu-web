@@ -820,7 +820,19 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/agent/sessions/retention.sqlite.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/sessions/refresh.postgres.test.ts": {
+    "markers": [
+      "external_service"
+    ],
+    "layer": "L2",
+    "purpose": "postgres"
+  },
+  "tests/agent/sessions/retention.postgres.test.ts": {
     "markers": [
       "external_service"
     ],

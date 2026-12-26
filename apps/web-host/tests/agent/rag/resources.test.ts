@@ -12,7 +12,7 @@ import { createWebAgentRagResources } from '../../../src/modules/agent/run/recon
 import { createWebOwnerAgentKnowledgeReadPort } from '../../../src/modules/agent/tools/knowledge/list.js'
 import { createLocalAgentKnowledgeWritePort } from '../../../src/modules/agent/tools/knowledge/write.js'
 import { createLocalAgentKnowledgeReadStore } from '../../../src/modules/agent/rag/knowledge.js'
-import { createSqlRagPersistentIndexWriter } from '../../../../../packages/core/src/agent/rag/persistent-writer.js'
+import { createSqlRagPersistentIndexWriter } from '@gugu/core/host/memory'
 
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 

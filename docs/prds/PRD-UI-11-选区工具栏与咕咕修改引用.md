@@ -4,7 +4,7 @@
 > 最近更新：2026-12-26
 > 适用端：Web、Electron 桌面
 
-[工具栏](../../apps/ui/tests/common/FileSelectionToolbar.test.ts)和[引用回归](../../apps/ui/tests/chat/selection-reference.test.ts)覆盖前端行为。[桌面文件服务](../../apps/desktop/src/main/files/service.ts)提供条件替换，仍需从实际授权会话验证并发冲突与原文定位。Office 部件级编辑由 [FS-6](PRD-FS-6-Agent办公文档结构化编辑.md) 单独验收。
+[工具栏](../../apps/ui/tests/common/FileSelectionToolbar.test.ts)和[引用回归](../../apps/ui/tests/chat/selection-reference.test.ts)覆盖前端行为。[桌面文件服务](../../apps/desktop/src/main/modules/files/service.ts)提供条件替换，仍需从实际授权会话验证并发冲突与原文定位。Office 部件级编辑由 [FS-6](PRD-FS-6-Agent办公文档结构化编辑.md) 单独验收。
 
 ## 目标
 

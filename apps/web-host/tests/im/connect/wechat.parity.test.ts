@@ -9,11 +9,11 @@ import {execFileSync} from 'node:child_process'
 import {Pool} from 'pg'
 import {createServer} from 'node:https'
 import {NodeProviderTransport} from '@gugu/model-gateway/providers/transport/node'
-import {createPostgresRuntime} from '../../../../../packages/core/src/data/postgres.js'
+import {createPostgresRuntime} from '@gugu/core/data'
 import {createWechatConnector} from '../../../src/modules/im/connect/platforms/wechat/index.js'
 import {createRedisExpiringValueStore} from '../../../src/adapters/cache/redis-events.js'
 import {encryptEncryptedString,decryptEncryptedString} from '../../../src/adapters/security/encrypted-string.js'
-import type {ProviderHttpRequest,ProviderTransport} from '@gugu/model-gateway/providers/contracts'
+import type {ProviderHttpRequest,ProviderTransport} from '@gugu/core/providers'
 
 test('微信扫码协议、owner挑战、加密PG与gateway消费，事务失败不清挑战或发布',async()=>{
  const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL,redisUrl=process.env.GUGU_WEBUI_TEST_REDIS_URL;assert.ok(databaseUrl);assert.ok(redisUrl);assert.ok(redisUrl.endsWith('/9'))

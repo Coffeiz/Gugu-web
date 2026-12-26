@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { createServer } from 'node:net'
 import { Pool } from 'pg'
 import test from 'node:test'
-import { tablesSql } from '../../../../../../packages/core/src/data/schema.js'
+import { tablesSql } from '@gugu/core/data'
 import { startServer } from '../../../../src/main.js'
 
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL

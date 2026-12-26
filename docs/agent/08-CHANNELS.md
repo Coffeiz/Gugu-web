@@ -47,7 +47,7 @@ Web 与桌面是对话入口，也能分别托管 IM 机器人。下表按仓库
 1. **展示设置**。QQ、飞书、Telegram 新建配置默认开启私聊流式回复。群聊初始回复方式为仅响应提及。开启群聊与启用自动回复是两项设置。工具通知、输入状态、临时草稿与最终消息分别核对。
 2. **交互权限**。[主人确认规则](../../packages/core/src/agent/scenes/im/owner/tools.ts)只约束需要确认的动作。能看见工具不保证当前渠道能完成确认。群里不收集凭据，按提示转到登录后的私密页面。引用作者只用于解释上下文。
 3. **媒体处理**。语音能否进入模型取决于平台是否给出转写或可读取音频、宿主是否配置语音能力。表中上限来自[共享出站校验](../../packages/gateway/src/runtime/media-delivery.ts)，不代表平台或具体媒体类型一定接受该大小。群图表需有渲染器，按正文顺序穿插 PNG。平台结果未知时先核对回执，避免重复投递。
-4. **接入新渠道**。先实现[平台适配器](../../packages/gateway/src/platforms/)，再分别接入 [Web Host](../../apps/web-host/src/modules/im/gateway/connections.ts) 和 [Desktop](../../apps/desktop/src/main/im/gateway/platforms/)。用合成事件验证重复入站、主人与成员权限、引用缺失、交互过期和发送结果未知。同步更新两版矩阵。
+4. **接入新渠道**。先实现[平台适配器](../../packages/gateway/src/platforms/)，再分别接入 [Web Host](../../apps/web-host/src/modules/im/gateway/connections.ts) 和 [Desktop](../../apps/desktop/src/main/modules/im/gateway/platforms/)。用合成事件验证重复入站、主人与成员权限、引用缺失、交互过期和发送结果未知。同步更新两版矩阵。
 
 ## 群消息经过的三道判断
 
@@ -80,11 +80,11 @@ flowchart TD
 - [Desktop](../../apps/desktop/README.md) 由本机宿主管理连接、账号与本地数据。休眠恢复后检查网关连接状态、事件是否已入站、Run 是否已认领、平台是否接受出站。
 - 切换宿主前先停止原消费者，核实对应账号、平台绑定和未完成投递。切换消费者不会搬迁账号、文件或会话数据。
 
-实现入口见 [Web 网关](../../apps/web-host/src/modules/im/gateway/) 和 [桌面 IM](../../apps/desktop/src/main/im/)。调试平台消息时用合成输入，普通日志不记录正文、附件名和访问凭据。
+实现入口见 [Web 网关](../../apps/web-host/src/modules/im/gateway/) 和 [桌面 IM](../../apps/desktop/src/main/modules/im/)。调试平台消息时用合成输入，普通日志不记录正文、附件名和访问凭据。
 
 ## 桌面私聊收到跨会话消息
 
-桌面 [Runner](../../apps/desktop/src/main/agent/runtime/runner.ts)核对会话所属账号、私聊绑定与当前连接。目标运行输出非空最终文本时，按目标运行回执匹配绑定，使用主动投递通道。排查时分开看入库、目标运行和出站事件 `agent.session.im.sent` 或 `agent.session.im.failed`。平台是否展示仍需在接收端核对。
+桌面 [Runner](../../apps/desktop/src/main/modules/agent/run/runner.ts)核对会话所属账号、私聊绑定与当前连接。目标运行输出非空最终文本时，按目标运行回执匹配绑定，使用主动投递通道。排查时分开看入库、目标运行和出站事件 `agent.session.im.sent` 或 `agent.session.im.failed`。平台是否展示仍需在接收端核对。
 
 ## 源码入口
 

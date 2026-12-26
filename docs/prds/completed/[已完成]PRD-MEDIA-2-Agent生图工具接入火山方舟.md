@@ -6,7 +6,7 @@
 >
 > 最近更新：2026-12-19
 >
-> 关联模块：`packages/core/src/agent/providers/volcengine/`、`packages/core/src/agent/tools/media-generation/`、`apps/desktop/src/main/agent/runtime/`、`apps/web-host/src/modules/agent/tools/`
+> 关联模块：`packages/core/src/agent/providers/volcengine/`、`packages/core/src/agent/tools/media-generation/`、`apps/desktop/src/main/modules/agent/tools/`、`apps/web-host/src/modules/agent/tools/`
 >
 > 背景参考：[火山方舟生图 API](https://console.volcengine.com/ark/region:cn-beijing/docs/image-generation-api)、[MiniMax 生图 PRD](%5B已完成%5DPRD-MEDIA-1-Agent生图工具与MiniMax接入.md)
 
@@ -66,7 +66,7 @@ packages/core/
 │   └── tools/media-generation/                         【修改】按 Run 绑定选择适配器
 └── tests/agent/tools/image-generation.test.ts          【修改】字段隔离与协议回归
 apps/
-├── desktop/src/main/agent/runtime/image-generation.ts  【修改】装配方舟绑定
+├── desktop/src/main/modules/agent/tools/image-generation.ts  【修改】装配方舟绑定
 ├── web-host/src/modules/agent/tools/image-generation.ts 【修改】装配方舟绑定
 ├── web-host/tests/agent/tools/image-generation.test.ts  【修改】配置和授权回归
 └── ui/src/                                             【修改】现有个人生图与 Admin 预设配置入口

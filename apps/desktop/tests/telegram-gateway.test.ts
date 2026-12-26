@@ -1,7 +1,7 @@
-import { writeDesktopAgentAttachment } from '../src/main/agent/attachments.js'
-import type { IpcHost } from '../src/main/ipc/types.js'
+import { writeDesktopAgentAttachment } from '../src/main/modules/agent/attachments.js'
+import type { IpcHost } from '../src/main/adapters/ipc/types.js'
 import { telegramPrivateReply } from '../../../packages/gateway/tests/fixtures/private-replies.js'
-import type { createDesktopImDispatch } from '../src/main/im/gateway/delivery/dispatch.js'
+import type { createDesktopImDispatch } from '../src/main/modules/im/gateway/delivery/dispatch.js'
 import { telegramPrivateMessage } from '../../../packages/gateway/tests/fixtures/telegram-private-message.js'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { expect, it, vi } from 'vitest'
 import { connectTelegramPolling, createTelegramSender, TelegramApiError, type createTelegramAdapter } from '@gugu/gateway/telegram'
-import { createDesktopTelegramGateway } from '../src/main/im/gateway/platforms/telegram/index.js'
+import { createDesktopTelegramGateway } from '../src/main/modules/im/gateway/platforms/telegram/index.js'
 
 it('Telegram 使用一次性私聊绑定码，收件箱仅保存绑定后的授权私聊并从持久游标续拉', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-telegram-'))

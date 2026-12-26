@@ -1,9 +1,9 @@
-import { desktopImEventKey } from '../src/main/im/gateway/inbound/inbox.js'
+import { desktopImEventKey } from '../src/main/modules/im/gateway/inbound/inbox.js'
 import { expect, it, vi } from 'vitest'
-import { createDesktopImDispatch, stopDesktopImRun, tryDesktopImRunControl } from '../src/main/im/gateway/delivery/dispatch.js'
+import { createDesktopImDispatch, stopDesktopImRun, tryDesktopImRunControl } from '../src/main/modules/im/gateway/delivery/dispatch.js'
 import { DesktopError } from '../src/main/core-host.js'
 import { createRuntimeLog } from '@gugu/log/runtime'
-import type { IpcHost } from '../src/main/ipc/types.js'
+import type { IpcHost } from '../src/main/adapters/ipc/types.js'
 
 it.each([true, false])('本机投递先登记并防止发送状态恢复时重复回复（首次登记 %s）', async firstAttempt => {
   const controller = new AbortController()
@@ -37,7 +37,7 @@ it.each([true, false])('本机投递先登记并防止发送状态恢复时重�
 })
 
 it('微信回复凭据随事件加密，数据库索引只使用摘要', async () => {
-  const { createDesktopImInbox } = await import('../src/main/im/gateway/inbound/inbox.js')
+  const { createDesktopImInbox } = await import('../src/main/modules/im/gateway/inbound/inbox.js')
   const request = vi.fn(async (_method: string, _params: unknown) => true)
   const encryptStringAsync = vi.fn(async (_value: string) => Buffer.from([1]))
   const admit = createDesktopImInbox({ request: request as IpcHost['request'] }, {
@@ -59,7 +59,7 @@ it('微信回复凭据随事件加密，数据库索引只使用摘要', async (
 })
 
 it('桌面 IM 等待 MCP 凭据时在普通收件入队前拦截私聊输入', async () => {
-  const { createDesktopImInbox } = await import('../src/main/im/gateway/inbound/inbox.js')
+  const { createDesktopImInbox } = await import('../src/main/modules/im/gateway/inbound/inbox.js')
   const request = vi.fn(async () => ({ pending: true }))
   const encryptStringAsync = vi.fn()
   const admit = createDesktopImInbox({ request: request as IpcHost['request'] }, {
@@ -116,7 +116,7 @@ it.each([
   { text: '合成值', value: '合成值' },
   { text: '合成服务凭据 example-value', value: '合成服务凭据 example-value' },
 ])('私聊凭据只走敏感表单入口，重放时不再提交', async ({ text, value }) => {
-  const { createDesktopImInbox } = await import('../src/main/im/gateway/inbound/inbox.js')
+  const { createDesktopImInbox } = await import('../src/main/modules/im/gateway/inbound/inbox.js')
   let replayed = 0
   const target = { pending: true, awaiting: 1, field: 'key', sessionId: 8, runId: 'run', promptId: 7 }
   const request = vi.fn(async (method: string) => {
@@ -494,7 +494,7 @@ it('桌面 QQ 重复附件收件只清理本次文件，并将原附件交给 Ag
   const { mkdtemp, readFile, readdir, rm } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
-  const { createDesktopImInbox } = await import('../src/main/im/gateway/inbound/inbox.js')
+  const { createDesktopImInbox } = await import('../src/main/modules/im/gateway/inbound/inbox.js')
   const directory = await mkdtemp(join(tmpdir(), 'gugu-im-media-'))
   const controller = new AbortController()
   const connection = { platform: 'qq', ownerId: 'desktop', botId: 'bot' } as const

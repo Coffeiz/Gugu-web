@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Pool } from 'pg'
 import { GLOBAL_SEARCH_TYPES, type GlobalSearchOperations } from '@gugu/search'
-import { createMindReferenceSuggester } from '../../../../packages/core/src/mind/ref-suggest.js'
+import { createMindReferenceSuggester } from '@gugu/core/mind'
 import { createPostgresMindReferenceSuggestionPorts } from '../../src/modules/mind/references.js'
 
 const ownerId = 'd1e37042-3229-4cbe-a260-a63dcb95e001'

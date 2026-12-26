@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { hostBoundaryErrors } from './host-boundaries.ts'
+
 const packages = new URL('../../packages/', import.meta.url)
 const failures = new Set<string>()
 const repo = fileURLToPath(new URL('../', packages))
@@ -19,6 +21,9 @@ const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'
   cwd: repo, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
 }).split('\0')
 for (const file of files) {
+  if (file.endsWith('.ts') && /^(?:apps\/(?:desktop|web-host)|packages\/[^/]+\/src)\//u.test(file) && existsSync(join(repo, file))) {
+    for (const error of hostBoundaryErrors(file, readFileSync(join(repo, file), 'utf8'))) failures.add(file + ' ' + error)
+  }
   if (/\.(?:[cm]?jsx?|py)$/.test(file) && !exceptions.has(file) && existsSync(join(repo, file))) failures.add(file)
 }
 function checkTarget(name, target) {

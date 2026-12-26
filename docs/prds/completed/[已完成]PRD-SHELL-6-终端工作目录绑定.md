@@ -3,7 +3,7 @@
 > 状态：已完成。桌面端与 WebHost 的目录选择、持久化绑定、项目联动均已实现，2026-12-19 用户实测通过。
 > 创建：2026-12-12
 > 最近更新：2026-12-19
-> 关联模块：`apps/ui/src/shared/views/Terminals`、`apps/desktop/src/main/terminal`、`apps/web-host/src/modules/terminals`
+> 关联模块：`apps/ui/src/shared/views/Terminals`、`apps/desktop/src/main/modules/terminals`、`apps/web-host/src/modules/terminals`
 > 背景参考：GuguChat 工作区选择、项目编辑卡、PRD-SHELL-3
 
 ## 0. 实际状态

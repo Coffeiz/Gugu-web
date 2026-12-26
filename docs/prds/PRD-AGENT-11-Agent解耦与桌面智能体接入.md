@@ -5,7 +5,7 @@
 > 最近更新：2026-12-26\
 > 所属层：共享运行时、宿主装配、桌面产品\
 > 关联模块：`packages/core`、`packages/agent`、`packages/business-contracts`、`packages/external-agents`、`packages/module-sdk`、`packages/model-gateway`、`apps/desktop`、`apps/web-host`、`apps/ui`\
-> 关联文档：[ARCH-8](PRD-ARCH-8-功能模块化与页面扩展架构.md) · [HOST-1](PRD-HOST-1-双宿主模块与运行生命周期统一.md) · [迁移与恢复手册](../refactor/Gugu-2.0-Core与Agent解耦及Worker迁移计划.md) · [现有适配包](../../packages/agent-adapter/README.md)
+> 关联文档：[ARCH-8](PRD-ARCH-8-功能模块化与页面扩展架构.md) · [HOST-1](completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) · [迁移与恢复手册](../refactor/Gugu-2.0-Core与Agent解耦及Worker迁移计划.md) · [现有适配包](../../packages/agent-adapter/README.md)
 
 [现有驱动](../../packages/agent-adapter/src/drivers/) 包含 ACP、Claude 和 Codex。验收还需覆盖 Codex 与 Antigravity 在桌面的会话、工具确认和恢复。包的入口与页面装配由 ARCH-8 维护，本文只验收具体智能体行为。
 
