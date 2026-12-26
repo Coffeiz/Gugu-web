@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, globSync, readFileSync } from 'node:fs'
 
-export const targets = ['quality','core','webhost','desktop','desktop_smoke','ui','runtime','e2e','loopscope','docker']
+export const targets = ['quality','core','webhost','desktop','ui','runtime','e2e','loopscope','docker']
+const desktopArtifacts = new Map([['quick', 'none'], ['full', 'directory'], ['package', 'installers']])
 const hosts = ['core','webhost','desktop','e2e','docker']
 const roots: Record<string,string[]> = {
   'apps/ui': ['ui','desktop','e2e','docker'],
@@ -22,7 +23,8 @@ export function consumers() {
 }
 
 export function plan(mode: string, changes: string[], graph = consumers()) {
-  if (!['quick','full','package'].includes(mode)) throw Error('未知 CI 类型')
+  const desktopArtifact = desktopArtifacts.get(mode)
+  if (!desktopArtifact) throw Error('未知 CI 类型')
   const selected = new Set(['quality'])
   let runAll = mode !== 'quick' || !changes.length
   const seen = new Set<string>()
@@ -47,7 +49,7 @@ export function plan(mode: string, changes: string[], graph = consumers()) {
     }
   }
   const jobs = runAll ? targets : [...selected]
-  return { mode, installers: mode === 'package', jobs: mode === 'quick' ? jobs.filter(job => job !== 'desktop_smoke') : jobs }
+  return { mode, jobs, desktopArtifact }
 }
 
 export function verify(expected: string[], results: Record<string,{result:string}>) {
@@ -71,9 +73,9 @@ if (import.meta.main) {
     const result = plan(process.env.MODE || 'full', changes)
     console.log(result)
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
-      'jobs=' + JSON.stringify(result.jobs) + '\ninstallers=' + result.installers + '\n')
+      'jobs=' + JSON.stringify(result.jobs) + '\ndesktop_artifact=' + result.desktopArtifact + '\n')
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
       '### ' + result.mode + ' · ' + changes.length + ' 个变更文件\n' + result.jobs.join(' · ') +
-      '\n\n安装包验证 ' + (result.installers ? '开启' : '关闭') + '\n')
+      '\n\n桌面制品 ' + result.desktopArtifact + '\n')
   }
 }

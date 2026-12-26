@@ -1,12 +1,17 @@
 name: desktop
 on:
   workflow_call:
+    inputs:
+      artifact:
+        description: 快检 none，完整验收 directory，安装包验收 installers
+        required: true
+        type: string
 permissions:
   contents: read
 
 jobs:
   desktop:
-    name: 桌面回归 / ${{ matrix.os }}
+    name: 桌面验收 / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -35,3 +40,70 @@ jobs:
         run: pnpm --filter @gugu/desktop typecheck
       - name: 桌面宿主回归
         run: pnpm --filter @gugu/desktop exec vitest run
+      # 正常打包会重建应用到独立暂存目录，冒烟使用临时用户目录。
+      - name: 复用同平台同编译参数的媒体工具
+        if: inputs.artifact != 'none'
+        uses: actions/cache@v4
+        id: media
+        with:
+          path: apps/desktop/resources/media-tools
+          key: desktop-media-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/scripts/build/prepare-media-tools.ts') }}
+      # 保持平台默认 Shell，Git Bash 的 tar 会把 Windows 盘符当成远程主机。
+      - name: 准备 Windows 媒体工具编译环境
+        if: inputs.artifact != 'none' && runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@v2
+        id: msys
+        with:
+          msystem: UCRT64
+          install: make diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib
+      - name: 构建真实应用与独立 Core
+        if: inputs.artifact != 'none'
+        env:
+          GUGU_MSYS2_ROOT: ${{ steps.msys.outputs.msys2-location }}
+          GUGU_RELEASE_API_ORIGIN: ${{ vars.GUGU_RELEASE_API_ORIGIN }}
+          # 未设置时回落到 apps/desktop/config/origins.json 的 official 段。
+          GUGU_CLOUD_ORIGIN: ${{ vars.GUGU_CLOUD_ORIGIN }}
+        run: pnpm --dir apps/desktop build ${{ inputs.artifact == 'directory' && '--dir' || '' }}
+      - name: 检查 Windows 安装器直接解压应用文件
+        if: inputs.artifact == 'installers' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem apps/desktop/release -Filter 'gugu-desktop-*-win-x64.exe' -File -Recurse)
+          if ($installers.Count -ne 1) { throw '未找到唯一的 Windows 安装器' }
+          $entries = 7z l -slt $installers[0].FullName
+          if ($LASTEXITCODE -ne 0 -or $entries -notcontains 'Solid = -' -or
+              !($entries -match '^Path = .*resources[\\/]app\.asar$') -or
+              ($entries -match '^Path = .*app-(x64|arm64|ia32)\.(7z|zip)$')) {
+            throw '安装器必须直接包含应用文件，禁止固实压缩或嵌套应用归档'
+          }
+      - name: 真实应用创建、重启、收据与 Renderer 隔离
+        if: inputs.artifact != 'none'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            executable=$(find apps/desktop/release/win-unpacked -maxdepth 1 -name '*.exe' -print -quit)
+          else
+            application=$(find apps/desktop/release -maxdepth 2 -name '*.app' -type d -print -quit)
+            test -n "$application"
+            executable="$application/Contents/MacOS/咕咕"
+            node apps/desktop/scripts/verify/smoke-sidecar.ts --root "$application/Contents/Resources/core-sidecar"
+          fi
+          test -n "$executable"
+          node apps/desktop/scripts/verify/smoke.ts --app "$executable"
+      - name: 保留平台安装制品
+        if: inputs.artifact == 'installers'
+        shell: bash
+        run: |
+          cd apps/desktop/release
+          shopt -s nullglob
+          files=(gugu-desktop-*.exe gugu-desktop-*.dmg gugu-desktop-*.zip gugu-desktop-*.blockmap)
+          test "${#files[@]}" -gt 0
+          wc -c "${files[@]}"
+          tar -cf "../../../desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar" "${files[@]}"
+      - uses: actions/upload-artifact@v4
+        if: inputs.artifact == 'installers'
+        with:
+          compression-level: 0
+          name: desktop-electron-${{ runner.os }}-${{ runner.arch }}
+          path: desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar
+          if-no-files-found: error
