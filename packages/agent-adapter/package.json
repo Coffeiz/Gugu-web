@@ -1,10 +1,13 @@
 {
-  "name": "@gugu/acp",
+  "name": "@gugu/agent-adapter",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "engines": { "node": ">=26.13.0 <27" },
-  "exports": { ".": "./dist/index.js" },
+  "exports": {
+    ".": "./dist/index.js",
+    "./acp": "./dist/drivers/acp/index.js"
+  },
   "files": ["dist", "README.md"],
   "scripts": {
     "build": "tsc -p tsconfig.json",

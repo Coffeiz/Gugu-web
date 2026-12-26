@@ -82,7 +82,7 @@ flowchart TB
 | [`packages/charts/`](../../packages/charts/README.md)、[`packages/log/`](../../packages/log/README.md) | 图表渲染与结构化日志 |
 | [`packages/loopscope/`](../../packages/loopscope/README.md)、`loopscope/` | Trace 接入与独立 Collector、存储和查看工具 |
 | `packages/sync/`、`packages/scheduler/`、`packages/email/`、`packages/search/` | 同步契约与规则、任务调度、邮件处理和检索 |
-| `packages/cli/`、`packages/acp/` | 桌面命令行客户端与 Agent Client Protocol 类型及常量 |
+| `packages/cli/`、[`packages/agent-adapter/`](../../packages/agent-adapter/README.md) | 桌面命令行客户端与外部 Agent 适配层 |
 | [`packages/updater/`](../../packages/updater/README.md) | 版本发现、渠道与平台选择、发布清单和制品校验 |
 | `Dockerfile`、`compose.yaml`、`apps/web-host/deploy/`、`scripts/` | Web Host 构建、部署与维护 |
 | `agentskills/`、`docs/` | 工程约定、设计和运行说明 |

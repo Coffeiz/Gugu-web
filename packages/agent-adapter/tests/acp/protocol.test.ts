@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNotification, isRequest, isResponse, type JsonRpcMessage } from '../src/index.js'
+import { isNotification, isRequest, isResponse, type JsonRpcMessage } from '../../src/drivers/acp/index.js'
 
 describe('ACP 双向 JSON-RPC 消息分流', () => {
   it.each([

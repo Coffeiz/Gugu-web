@@ -17,7 +17,7 @@ packages:
   - "packages/sandbox"
   - "packages/search"
   - "packages/cli"
-  - "packages/acp"
+  - "packages/agent-adapter"
   - "apps/desktop"
   - "apps/web-host"
   - "apps/ui"
