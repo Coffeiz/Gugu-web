@@ -105,16 +105,29 @@ export function createSqlRagPersistentIndexReader(db:Kysely<any>,backend:'postgr
     : sql`scope_type='owner' OR scope_type=''`
    if (backend === 'sqlite' && options.cacheSqliteOwner && scope.scope_type === 'owner' && !scope.scope_id) {
     const owner = ownerKey(rawOwner)
-    const readGeneration = async () => {
+    const readGeneration = async (abort?: AbortSignal, report?: SnapshotTiming) => {
      const started=performance.now()
      const { rows } = await sql<{ generation: string }>`SELECT CAST(generation AS TEXT) AS generation
        FROM rag_snapshot_generations WHERE owner_user_id=${owner}`.execute(db)
-     signal?.throwIfAborted()
-     timing?.('snapshot_generation_ms',performance.now()-started)
+     abort?.throwIfAborted()
+     report?.('snapshot_generation_ms',performance.now()-started)
      return rows[0]?.generation ?? '0'
     }
     const cached = recentSqliteOwnerSnapshots.get(db)
-    const generation = await readGeneration()
+    const generation = await readGeneration(signal, timing)
+    const publish = async (snapshot: RagIndexSnapshot, abort?: AbortSignal, report?: SnapshotTiming) => {
+     // 超过上限后，下一轮必须读库。只淘汰本次刷新所见的旧条目，避免误删并发刷新结果。
+     if (snapshot.documents.length > 50_000) {
+      if (cached?.owner === owner && recentSqliteOwnerSnapshots.get(db) === cached)
+       recentSqliteOwnerSnapshots.delete(db)
+      return
+     }
+     // 前后两次版本读取夹住正文查询，且后台预热不能覆盖其他读取已经发布的快照。
+     if (generation !== await readGeneration(abort, report) || recentSqliteOwnerSnapshots.get(db) !== cached) return
+     const started=performance.now()
+     recentSqliteOwnerSnapshots.set(db, { owner, generation, snapshot: structuredClone(snapshot) })
+     report?.('snapshot_cache_store_copy_ms',performance.now()-started)
+    }
     if (cached?.owner === owner && cached.generation === generation) {
      const started=performance.now()
      const snapshot=structuredClone(cached.snapshot)
@@ -132,13 +145,7 @@ export function createSqlRagPersistentIndexReader(db:Kysely<any>,backend:'postgr
       inflight.add(owner)
       void (async () => {
        try {
-        const before = (await sql<{ generation: string }>`SELECT CAST(generation AS TEXT) AS generation
-          FROM rag_snapshot_generations WHERE owner_user_id=${owner}`.execute(db)).rows[0]?.generation ?? '0'
-        const fresh = await readSnapshot(rawOwner, undefined, scopeFilter)
-        const after = (await sql<{ generation: string }>`SELECT CAST(generation AS TEXT) AS generation
-          FROM rag_snapshot_generations WHERE owner_user_id=${owner}`.execute(db)).rows[0]?.generation ?? '0'
-        if (fresh.documents.length <= 50_000 && before === after)
-         recentSqliteOwnerSnapshots.set(db, { owner, generation: after, snapshot: structuredClone(fresh) })
+        await publish(await readSnapshot(rawOwner, undefined, scopeFilter))
        } catch { /* 后台预热失败不影响当前轮次，下轮自动重试。 */ }
        finally { inflight!.delete(owner) }
       })()
@@ -149,12 +156,7 @@ export function createSqlRagPersistentIndexReader(db:Kysely<any>,backend:'postgr
      return snapshot
     }
     const snapshot = await readSnapshot(rawOwner, signal, scopeFilter, timing)
-    // 两次版本读取夹住正文查询，避免把并发提交后的正文标为旧版本。
-    if (snapshot.documents.length <= 50_000 && generation === await readGeneration()) {
-     const started=performance.now()
-     recentSqliteOwnerSnapshots.set(db, { owner, generation, snapshot: structuredClone(snapshot) })
-     timing?.('snapshot_cache_store_copy_ms',performance.now()-started)
-    }
+    await publish(snapshot, signal, timing)
     return snapshot
    }
    const snapshot=await readSnapshot(rawOwner,signal,scopeFilter,timing)

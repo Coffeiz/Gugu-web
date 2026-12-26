@@ -457,6 +457,13 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/agent/run/shell-steering.test.ts": {
+    "markers": [
+      "process"
+    ],
+    "layer": "L2",
+    "purpose": "contract"
+  },
   "tests/agent/run/engine.test.ts": {
     "markers": [],
     "layer": "L1",
@@ -1328,6 +1335,13 @@
   "tests/agent/rag/memory-loader.test.ts": {
     "markers": [],
     "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/rag/snapshot-capacity.test.ts": {
+    "markers": [
+      "slow"
+    ],
+    "layer": "L2",
     "purpose": "contract"
   },
   "tests/agent/rag/context-builder.test.ts": {
