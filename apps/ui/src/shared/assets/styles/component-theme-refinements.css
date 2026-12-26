@@ -143,16 +143,10 @@ html[data-theme][data-family] .cal-toolbar .period-btn { color: var(--content-pr
 html[data-theme][data-family] .cal-toolbar .nav-btn:hover,
 html[data-theme][data-family] .cal-toolbar .period-btn:hover { background: var(--action-soft); }
 /* today-btn 的外观只在 theme-adoption.css 声明一次，这里不再重复。 */
-html[data-theme][data-family] .cal-sidebar .calendar-entry:hover {
-  color: var(--control-fg-strong);
-  /* 与静止态保持实色，避免暗色过渡中途透出侧栏底色。 */
-  background-color: var(--surface-raised);
-  border-color: var(--input-border-hover);
-}
 html[data-theme='light'][data-family] :is(.cal-sidebar .add-event-btn:not(.add-proj-btn)) {
   border-color: var(--action-secondary-border);
 }
-html[data-theme='light'][data-family] :is(.cal-sidebar .calendar-entry, .cal-sidebar .add-event-btn:not(.add-proj-btn)):hover {
+html[data-theme='light'][data-family] :is(.cal-sidebar .add-event-btn:not(.add-proj-btn)):hover {
   border-color: var(--action-secondary-border-hover);
 }
 

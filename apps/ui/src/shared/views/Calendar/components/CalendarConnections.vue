@@ -1,10 +1,10 @@
 <template>
   <template v-if="access">
-    <button type="button" class="calendar-entry" aria-haspopup="dialog" @click="openManager">
+    <ActionButton variant="secondary" class="calendar-entry" aria-haspopup="dialog" @click="openManager">
       <Icon name="navigation.calendar" :size="18" />
       <span class="calendar-entry-text">{{ t('calendar.manage') }}</span>
       <Icon name="action.next" :size="14" class="calendar-entry-arrow" />
-    </button>
+    </ActionButton>
     <BaseModal :show="show" width="480px" background="var(--surface-card-solid)" teleport-to="body" @close="show = false">
     <section class="external-calendar" aria-label="外部日历">
       <h2>外部日历</h2>
@@ -359,7 +359,7 @@ watch(() => live.rev.calendar, onSyncChanged)
 .calendar-group button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .calendar-hint { margin-block: var(--space-sm); font-size: var(--font-size-xs); color: var(--text-secondary); }
 .calendar-group h3 { margin: 0; font-size: var(--font-size-xs); color: var(--text-secondary); font-weight: 600; overflow-wrap: anywhere; }
-.calendar-group button:not(.app-action-button), .calendar-entry {
+.calendar-group button:not(.app-action-button) {
   padding: var(--space-xs) var(--space-sm);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
@@ -368,29 +368,19 @@ watch(() => live.rev.calendar, onSyncChanged)
   font-size: var(--font-size-sm);
   cursor: pointer;
 }
-.calendar-entry {
+.app-action-button.calendar-entry {
   width: 100%;
-  display: flex;
-  align-items: center;
+  height: auto;
+  flex: none;
   text-align: start;
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md);
   margin-bottom: var(--space-md);
-  background: var(--surface-card-solid);
-  transition:
-    background-color var(--hover-motion-control),
-    border-color var(--hover-motion-control),
-    color var(--hover-motion-control),
-    transform var(--hover-motion-control);
+  white-space: normal;
 }
+.calendar-entry :deep(.app-action-button-content) { width: 100%; }
 .calendar-entry-text { flex: 1; min-width: 0; font-weight: 600; }
 .calendar-entry-arrow { color: var(--text-secondary); }
-.calendar-entry:active { transform: translateY(1px); }
-.calendar-entry:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) {
-  .calendar-entry { transition: none; }
-  .calendar-entry:active { transform: none; }
-}
 .external-calendar button:not(.app-action-button):disabled { opacity: .55; cursor: default; }
 .calendar-group, .calendar-source { display: grid; gap: var(--space-xs); margin-top: var(--space-sm); }
 .calendar-group + .calendar-group { border-block-start: 1px solid var(--content-divider); padding-block-start: var(--space-sm); }
