@@ -149,7 +149,7 @@
           :on-remove-att="onRemoveAtt"
           :on-start-record="onStartRecord" :on-cancel-record="onCancelRecord" :on-stop-record="onStopRecord"
           :on-file-picked="onFilePicked" :on-paste="onPaste"
-          :on-send="onSend" :on-stop-streaming="onStopStreaming" :on-reference-click="onReferenceClick"
+          :messages="messages" :on-send="onSend" :on-stop-streaming="onStopStreaming" :on-reference-click="onReferenceClick"
         />
       </slot>
     </div>
@@ -254,7 +254,7 @@ const props = defineProps<{
   onStopRecord: () => void
   onFilePicked: (e: Event) => void
   onPaste: (e: ClipboardEvent) => void
-  onSend: () => void
+  onSend: (steer?: boolean) => void
   onStopStreaming: () => void
   onCopy: (msg: ChatMessage) => void
   onToggleVoice: (file: ChatFile) => void

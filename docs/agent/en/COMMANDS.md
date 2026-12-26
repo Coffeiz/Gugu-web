@@ -4,6 +4,15 @@
 
 Use `/help` in the current session to see available commands and `/<command> help` for details. Availability varies by host, channel and identity.
 
+## Web and desktop chat shortcuts
+
+- Press ↑ on the first line to recall your previous messages loaded in this conversation. Press ↓ on the last line to move forward and restore your draft after the latest message. Only text is recalled. If you edit a recalled message, the next ↑ saves your edits as the new draft.
+- Text selections, attachments, references, input methods and open command or reference menus take priority over history navigation.
+- **Enter** sends a message or queues it during a run. **Shift + Enter** inserts a line break.
+- **Alt + Enter** (also **⌘ + Enter** on Mac) steers the active run. When idle, it sends normally. If the run does not accept the message, it stays queued for delivery. Once shown in the conversation, it no longer appears in the queue.
+
+Steering interrupts the foreground shell command and lets the run continue with your new instructions. Background tasks and subagents keep running. Completed actions are not rolled back.
+
 ## Checking command availability
 
 ```mermaid

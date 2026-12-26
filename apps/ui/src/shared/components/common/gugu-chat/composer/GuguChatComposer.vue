@@ -188,7 +188,8 @@ import { animateSourceReturn, useRuntimeReferenceResolver } from './chatRuntimeR
  * 编辑器根节点是本组件内部的 DOM——父组件仍通过 expose 调用 focus/测高/重置高度，
  * 不重新拿一份引用，也不让 textarea 与视觉高亮层各自维护一套光标坐标。
  */
-import { CHAT_REF_SURFACE_ID, findClickedChatReference, type ChatFile, type ChatReference } from '../chatTypes'
+import { useChatInputHistory } from './useChatInputHistory'
+import { CHAT_REF_SURFACE_ID, type ChatMessage, findClickedChatReference, type ChatFile, type ChatReference } from '../chatTypes'
 
 const recordWaveBars = computed(() =>
   props.recordLevels?.length ? props.recordLevels : Array(28).fill(0),
@@ -227,7 +228,8 @@ const props = defineProps<{
   onFilePicked: (e: Event) => void
   onPaste: (e: ClipboardEvent) => void
   onReferenceClick: (reference: ChatReference) => void
-  onSend: () => void
+  messages?: ChatMessage[]
+  onSend: (steer?: boolean) => void
   onStopStreaming: () => void
 }>()
 
@@ -404,6 +406,7 @@ function updateCommandMenu(value: string) {
 }
 
 function syncEditorState() {
+  inputHistory.reset()
   const editor = chatEditor.value
   if (!editor) return
   const doc = editor.getJSON() as MindDocNode
@@ -467,8 +470,12 @@ function openModelCommand() {
   modelPopup.value.show()
 }
 
-function sendOrChooseModel() {
+const inputHistory = useChatInputHistory(() => props.sessionId, () => props.messages ?? [])
+
+function sendOrChooseModel(steer = false) {
+  inputHistory.reset()
   if (modelCatalog && /^\/model$/iu.test(props.modelValue.trim())) openModelCommand()
+  else if (steer) props.onSend(true)
   else props.onSend()
 }
 
@@ -560,8 +567,30 @@ const chatEditor = useEditor({
     attributes: { class: 'chat-prosemirror' },
     clipboardTextParser: parseChatClipboardText,
     handleKeyDown: (_view, event) => {
+      if (event.isComposing || event.keyCode === 229 || _view.composing) return false
       onKeydown(event)
       if (event.defaultPrevented) return true
+      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown')
+        && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+        && !referencePicker.value.open && !commandMenuVisible.value && !props.references.length
+        && !props.pendingAtt.length && !props.queueDraftLoading && !props.previewOnly) {
+        const { selection, doc } = _view.state
+        const up = event.key === 'ArrowUp'
+        const { $head } = selection
+        // 编辑器只判断当前段落的视觉行，先排除文档中间的段落。
+        const outer = $head.depth === 1 && (up ? $head.index(0) === 0 : $head.index(0) === doc.childCount - 1)
+        const atEdge = up ? selection.from === 1 : selection.to === doc.content.size - 1
+        if (selection.empty && outer && (atEdge || _view.endOfTextblock(up ? 'up' : 'down'))) {
+          const text = inputHistory.step(up ? -1 : 1, props.modelValue)
+          if (text !== undefined) {
+            event.preventDefault()
+            chatEditor.value?.commands.setContent(chatDoc(text, []), { emitUpdate: false })
+            chatEditor.value?.commands.setTextSelection(_view.state.doc.content.size - 1)
+            emit('update:modelValue', text)
+            return true
+          }
+        }
+      }
       if (event.key === 'Backspace' && !event.isComposing) {
         const { selection, doc, tr } = _view.state
         const { $from } = selection
@@ -575,9 +604,9 @@ const chatEditor = useEditor({
           }
         }
       }
-      if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+      if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey) {
         event.preventDefault()
-        sendOrChooseModel()
+        sendOrChooseModel(event.altKey || event.metaKey)
         return true
       }
       return false

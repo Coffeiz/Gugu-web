@@ -56,6 +56,7 @@ import { useI18n } from 'vue-i18n'
 import ContextMenu from '@/components/common/overlays/ContextMenu.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatFile, ChatMessage } from '../chatTypes'
+import { steeredMessages } from './steeredMessage'
 import type { QueuedMessage } from './useChatQueue'
 import { attachmentName, canPreview } from '../messages/messageDisplay'
 
@@ -95,10 +96,11 @@ const displayQueue = computed(() => {
   rows.splice(queueDropIndex.value, 0, moving!)
   return rows
 })
-// 引导消息进入对话后，它的队列记录可能还在等待确认，但不需要占用界面空间。
-const visibleQueue = computed(() => displayQueue.value.filter(({ item }) =>
-  !item.steeringRunId || !props.messages.some(message => message._syncKey === `client:steer:${item.steeringRunId}:${item.key}`),
-))
+const visibleQueue = computed(() => {
+  if (!displayQueue.value.length) return []
+  const delivered = steeredMessages(props.messages)
+  return displayQueue.value.filter(({ item }) => item.sessionId !== props.sessionId || !delivered.has(item.key))
+})
 const menuFiles = computed(() => {
   const menu = attachmentMenu.value
   if (!menu) return []

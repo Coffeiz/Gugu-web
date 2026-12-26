@@ -858,3 +858,53 @@ it('紧凑模式只显示模型名，悬停与分组保留同名模型来源并�
     host.remove()
   }
 })
+
+it('上下键回看本人消息后恢复草稿，组合键直接引导，输入法确认不发送', async () => {
+  // jsdom 不提供文本行几何，模拟单行编辑区。
+  const createRange = document.createRange.bind(document)
+  const ranges = vi.spyOn(document, 'createRange').mockImplementation(() => Object.assign(createRange(), {
+    getClientRects: () => [new DOMRect(0, 0, 100, 20)],
+  }))
+  const onSend = vi.fn()
+  const props = reactive({
+    modelValue: '草稿', sessionId: 42, streaming: true, onSend,
+    messages: ['第一条', '第二条', '回复', '群友'].map((text, id) => ({
+      text, id, time: '', role: id < 2 ? 'user' : id === 2 ? 'assistant' : 'member',
+    })),
+    'onUpdate:modelValue': (value: string) => { props.modelValue = value },
+  })
+  const { app, host } = mountComposer(createWebChatModelCatalog(() => 42), [], props)
+  try {
+    await vi.waitFor(() => expect(host.querySelector('.chat-prosemirror')).toBeTruthy())
+    const editor = host.querySelector<HTMLElement>('.chat-prosemirror')!
+    const press = async (key: string, modifiers: KeyboardEventInit = {}) => {
+      editor.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }))
+      await nextTick()
+    }
+    await press('ArrowUp')
+    expect(editor.textContent).toBe('第二条')
+    await press('ArrowUp')
+    expect(editor.textContent).toBe('第一条')
+    await press('ArrowDown')
+    expect(editor.textContent).toBe('第二条')
+    await press('ArrowDown')
+    expect(editor.textContent).toBe('草稿')
+    await press('ArrowUp')
+    // 切换后即使草稿恰好相同，也不能上翻到原会话。
+    props.sessionId = 43
+    props.messages = []
+    await nextTick()
+    await press('ArrowUp')
+    expect(editor.textContent).toBe('第二条')
+    await press('Enter', { isComposing: true })
+    expect(onSend).not.toHaveBeenCalled()
+    await press('Enter', { altKey: true })
+    await press('Enter', { metaKey: true })
+    await press('Enter')
+    expect(onSend.mock.calls).toEqual([[true], [true], []])
+  } finally {
+    ranges.mockRestore()
+    app.unmount()
+    host.remove()
+  }
+})

@@ -582,7 +582,6 @@ export function useChatStream(options: {
             if (sid != null && receivedAssistantContent && !sawStreamError && !interactionPaused &&
               !evt.cancelled && !evt.background_wait && !evt.waiting_for_interaction && !evt.command_reply)
               options.playIncomingMessageSfx(sid, String(evt.core_run_id || evt.run_id || currentRunId || ''))
-            finishSteering(sid, String(evt.run_id || currentRunId), live())
             if (evt.command_reply === true) receivedAssistantContent = true
             backgroundWait = evt.background_wait === true
             // 等待确认只结束本次观察；运行内的展示还未写入终态历史。
@@ -591,6 +590,7 @@ export function useChatStream(options: {
               continue
             }
             currentRunId = String(evt.core_run_id || evt.run_id || currentRunId || '')
+            if (!backgroundWait) finishSteering(sid, currentRunId, live())
             receivedTerminal = true
             if (runController) runTerminalControllers.add(runController)
             if (sid != null) options.updateSidebarRun?.(sid, currentRunId, false)
@@ -848,7 +848,7 @@ export function useChatStream(options: {
   let checkingSendCredits = false
 
   async function send(
-    forcedText?: string | { retry: ChatMessage },
+    forcedText?: string | { retry: ChatMessage } | { steer: true },
     forcedAttachments?: ChatFile[],
     forcedReferences?: ChatReference[],
     queuedItemKey?: number,
@@ -862,6 +862,7 @@ export function useChatStream(options: {
     const viewGeneration = queuedViewGeneration ?? options.getViewGeneration()
     const isQueuedDispatch = queuedItemKey !== undefined
     const targetSessionId = isQueuedDispatch ? (queuedSessionId ?? null) : sessionId.value
+    const steerController = typeof forcedText === 'object' && 'steer' in forcedText ? abortCtrl.value : null
     const selection = options.composerRef.value?.pendingModelSelection()
     if (selection) {
       const saved = await selection
@@ -882,8 +883,8 @@ export function useChatStream(options: {
     const mayContinue = () => (isQueuedDispatch || invocationIsCurrent()) && queuedItemIsCurrent()
 
     // 重试创建新消息，但不读取或清空正在编辑的草稿。
-    const retry = typeof forcedText === 'object' ? forcedText.retry : undefined
-    const fromInput = forcedText === undefined || !!retry
+    const retry = typeof forcedText === 'object' && 'retry' in forcedText ? forcedText.retry : undefined
+    const fromInput = typeof forcedText !== 'string'
     let optimisticUserMessage: ChatMessage | null = null
     const text = (typeof forcedText === 'string' ? forcedText : retry?.text ?? options.inputText.value).trim()
     const atts = retry ? (retry.files ?? []) : fromInput ? options.pendingAtt.value.slice() : (forcedAttachments ?? [])
@@ -959,7 +960,8 @@ export function useChatStream(options: {
     }
     if (shouldQueue) {
       if (queuedItemKey !== undefined) return
-      const queued = enqueue(text, atts, refs, modelId, viewGeneration, fromInput, mayContinue)
+      const queued = enqueue(text, atts, refs, modelId, viewGeneration, fromInput, mayContinue,
+        () => !!steerController && steerController === abortCtrl.value && !steerController.signal.aborted && !runTerminalControllers.has(steerController))
       if (streaming.value) {
         const reconciled = await reconcileStaleStreaming(viewGeneration)
         await queued

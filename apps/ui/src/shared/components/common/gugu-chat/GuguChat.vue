@@ -867,14 +867,14 @@ provide(chatRetryKey, {
   },
 })
 
-async function onChatSend() {
+async function onChatSend(steer = false) {
   if (sessionSettling.value || queueDraftLoading.value) return
   const promptId = pendingCustomPromptId.value
   if (!promptId) {
     const generation = getViewGeneration()
     if (await runChatCommand()) return
     if (generation !== getViewGeneration() || queueDraftLoading.value) return
-    await send()
+    await send(steer ? { steer: true } : undefined)
     return
   }
   const message = messages.value.find(item => item.interaction?.promptId === promptId)
