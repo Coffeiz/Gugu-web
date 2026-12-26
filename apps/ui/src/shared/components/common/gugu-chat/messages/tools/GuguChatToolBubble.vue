@@ -32,7 +32,7 @@
           <div v-if="showResult" class="tool-event-section">
             <span class="tool-event-caption">
               {{ t('chatUi.result') }}
-              <span v-if="task && ['timed_out','stalled','interrupted'].includes(task.status)" class="tool-event-limit">{{ t('bg.reason_' + task.status) }}</span>
+              <span v-if="taskReason" class="tool-event-limit">{{ taskReason }}</span>
               <span v-if="!task && resultDisplayTruncated" class="tool-event-limit">{{ t('chatUi.outputDisplayLimited', { count: OUTPUT_DISPLAY_LIMIT.toLocaleString() }) }}</span>
             </span>
             <pre v-if="task && sessionId" class="scroll-surface">{{ finalOutput }}</pre>
@@ -66,6 +66,14 @@ const task = computed(() => {
   const { toolName, toolCallId, runId } = props.msg
   if (toolName !== 'shell' || !toolCallId || !runId) return
   return background?.items.value.find(row => row.tool_call_id === toolCallId && row.run_id === runId)
+})
+const taskReason = computed(() => {
+  switch (task.value?.status) {
+    case 'timed_out': return t('bg.reason_timed_out')
+    case 'stalled': return t('bg.reason_stalled')
+    case 'interrupted': return t('bg.reason_interrupted')
+    default: return ''
+  }
 })
 // 终态日志异步分页。首次展开前先拼好输出，让高度动画一次量到完整内容。
 // 已展开的运行中任务结束时保留输入，避免卸载重建导致滚动跳动。
