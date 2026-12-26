@@ -1,5 +1,5 @@
 import { channel } from 'node:diagnostics_channel'
-import type { ProviderHttpRequest, ProviderConnectionTiming } from '@gugu/core/providers'
+import type { ProviderHttpRequest, ProviderConnectionTiming } from '@gugu/model-gateway/providers'
 
 // 仅向进程内订阅者提供耗时，不采集报文、地址、凭据或用户标识。
 export const gatewayLatency = channel('gugu.gateway.latency')

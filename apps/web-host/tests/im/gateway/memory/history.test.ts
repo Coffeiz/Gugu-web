@@ -52,7 +52,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
   await receipt(1);if(count!==1)await receipt(count)
   return{s,rows,bySeq,payload,receipt,runId:`synthetic-history-${count}`,async count(){return Number((await pool.query('SELECT count(*)::text AS n FROM agent_messages WHERE session_id=$1',[s.id])).rows[0].n)}}
  }
- async function attachment(session:number,message:number,key:string,id:string,extra:Record<string,unknown>={}){
+ async function attachment(message:number,key:string,id:string,extra:Record<string,unknown>={}){
   await mkdir(dirname(join(f.storageRoot,key)),{recursive:true});await writeFile(join(f.storageRoot,key),'synthetic-bytes')
   await f.insert('chat_attachments',{user_id:f.ownerId,attach_id:id,message_id:message,storage_key:key,platform:'telegram',state:'attached',size:15,name:'合成附件',ext:'bin',mime:'application/octet-stream',kind:'file',extra})
  }
@@ -127,7 +127,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
    for(const seq of[1,2]){await pool.query('UPDATE agent_messages SET run_id=$2 WHERE id=$1',[target.bySeq(seq),sourceRun]);await target.receipt(seq,sourceRun)}
    await pool.query('UPDATE gugu_im_inbound_receipts SET run_id=$2 WHERE message_id=ANY($1::integer[])',[[target.bySeq(1),target.bySeq(2)],sourceRun])
    const key=`${f.ownerId}/.chat_attachments/draft-reference.bin`
-   await attachment(target.s.id,target.bySeq(1),key,'synthetic-lock-source',{quoted:false,im_ingress_scope:scope})
+   await attachment(target.bySeq(1),key,'synthetic-lock-source',{quoted:false,im_ingress_scope:scope})
    await pool.query("UPDATE chat_attachments SET kind='voice' WHERE attach_id='synthetic-lock-source'")
    await retention.schedule(f.ownerId,target.s.id)
    const reuse=await pool.connect();let scanning:Promise<unknown>|null=null
@@ -160,8 +160,8 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
    await pool.query('UPDATE agent_messages SET run_id=$2 WHERE id=ANY($1::integer[])',[[target.bySeq(3),target.bySeq(2010)],quoteRun]);await target.receipt(3,quoteRun)
    await pool.query('UPDATE gugu_im_inbound_receipts SET run_id=$2 WHERE message_id=$1',[target.bySeq(2010),quoteRun])
    const key=`${f.ownerId}/.chat_attachments/quoted-source.bin`
-   await attachment(target.s.id,target.bySeq(1),key,'synthetic-source-voice',{im_ingress_scope:scope,quoted:false})
-   await attachment(target.s.id,target.bySeq(2010),key,'synthetic-quoted-voice',{im_ingress_scope:scope,quoted:true})
+   await attachment(target.bySeq(1),key,'synthetic-source-voice',{im_ingress_scope:scope,quoted:false})
+   await attachment(target.bySeq(2010),key,'synthetic-quoted-voice',{im_ingress_scope:scope,quoted:true})
    await pool.query("UPDATE chat_attachments SET kind='voice' WHERE user_id=$1 AND storage_key=$2",[f.ownerId,key])
    await retention.schedule(f.ownerId,target.s.id);const result=await retention.scan();assert.equal(result.messages,8)
    const kept=(await pool.query('SELECT id FROM agent_messages WHERE session_id=$1',[target.s.id])).rows.map(row=>row.id)
@@ -182,8 +182,8 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
   })
   await t.test('删除失败时墓碑/附件/消息同回滚；提交后才实际FS回收，共享引用保留，失败队列可重启重试',async()=>{
    const target=await seed(),keys=['orphan','shared','retry'].map(name=>`${f.ownerId}/.chat_attachments/${name}.bin`)
-   for(const[index,key]of keys.entries())await attachment(target.s.id,target.bySeq(index+1),key,`synthetic-old-${index}`)
-   await attachment(target.s.id,target.bySeq(2005),keys[1]!,'synthetic-shared-survivor')
+   for(const[index,key]of keys.entries())await attachment(target.bySeq(index+1),key,`synthetic-old-${index}`)
+   await attachment(target.bySeq(2005),keys[1]!,'synthetic-shared-survivor')
    failure=true;await retention.schedule(f.ownerId,target.s.id);await assert.rejects(retention.scan(),ImHistoryRetentionError)
    assert.equal(await target.count(),2006);assert.equal(await retired.seen(binding,target.payload(1)),false)
    assert.equal((await pool.query('SELECT count(*)::int AS n FROM gugu_im_history_retention_storage')).rows[0].n,0)

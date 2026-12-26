@@ -40,7 +40,10 @@ export function createWebAgentFilePresentPort(options: {
       }
       const matches = await references(expected.ownerId, query, 11, signal)
       signal.throwIfAborted()
-      const exact = query.startsWith('/') ? matches : matches.filter(file => file.label === query)
+      const relative = !query.startsWith('/') && query.includes('/')
+      const exact = query.startsWith('/') ? matches
+        : relative ? matches.filter(file => file.location.value.endsWith(`/${query}`))
+        : matches.filter(file => file.label === query)
       const candidates = exact.length ? exact : matches
       if (candidates.length !== 1)
         return { error: candidates.length ? '有多个匹配文件，请提供准确路径' : '未找到文件' }

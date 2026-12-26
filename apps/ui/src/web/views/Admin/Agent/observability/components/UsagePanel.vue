@@ -40,7 +40,7 @@
           <button v-if="activeModel" class="filter" @click="toggleModel(activeModel)">{{ t('adminUsageUi.clearFilter') }}</button>
         </header>
         <div class="table-scroll">
-          <table>
+          <table class="cell-table-rows">
             <thead><tr>
               <th v-for="key in ['modelName', 'calls', 'input', 'output', 'cacheRead']" :key="key" scope="col">{{ t('adminUsageUi.' + key) }}</th>
             </tr></thead>
@@ -221,6 +221,5 @@ header { justify-content: space-between; }
 .usage-content :deep(tbody th) { font-weight: 400; color: var(--content-primary); }
 tbody tr, tbody button { cursor: pointer; }
 tbody button { padding: 0; border: 0; background: none; font: inherit; color: inherit; }
-tbody tr:hover, .date-nav button:enabled:hover, .filter:hover { background: var(--surface-glass-hover); }
-tbody tr.selected { background: var(--action-soft-hover); }
+.date-nav button:enabled:hover, .filter:hover { background: var(--surface-glass-hover); }
 </style>

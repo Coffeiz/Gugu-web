@@ -136,18 +136,24 @@ async function reloadPreviewWorkspace() {
 type DesktopAccountState = import('@gugu/auth/contracts').RemoteAccountState
 let cachedAccount: Extract<DesktopAccountState, { state: 'connected' }> | undefined
 let accountRevision = 0
+let statusRevision = 0
 let confirmedSyncStatus: { account: NonNullable<typeof cachedAccount>; at: number } | undefined
 
-async function trackDesktopAccount(operation: () => Promise<DesktopAccountState>, changingAccount = false) {
+async function trackDesktopAccount(operation: () => Promise<DesktopAccountState>, changingAccount = false, isStatusRead = false) {
   if (changingAccount) {
     accountRevision++
+    statusRevision++
     cachedAccount = undefined
     confirmedSyncStatus = undefined
   }
   const revision = accountRevision
+  const currentStatusRevision = statusRevision
   const result = await operation()
-  if (revision === accountRevision) {
-    if (changingAccount) accountRevision++
+  if (revision === accountRevision && (!isStatusRead || currentStatusRevision === statusRevision)) {
+    if (changingAccount) {
+      accountRevision++
+      statusRevision++
+    }
     cachedAccount = result.state === 'connected' && !result.workspaceChanged ? result : undefined
   }
   return result
@@ -183,18 +189,21 @@ export const desktopRemoteAccount = {
       && Date.now() - confirmed.at < 15_000) return confirmed.account
   },
   status: async () => {
-    const result = await withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount())))
+    const result = await withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount()), false, true))
     if (result.state === 'connected' && result.projectSync && result === cachedAccount)
       confirmedSyncStatus = { account: result, at: Date.now() }
     return result
   },
-  profile: (action: import('@gugu/auth/contracts').RemoteAccountAction) => trackDesktopAccount(async () => {
+  profile: async (action: import('@gugu/auth/contracts').RemoteAccountAction) => {
     const result = await call(bridge => bridge.remoteAccount(action))
-    // 资料响应只更新同一服务器、同一账号的用户信息，保留已有同步状态。
-    if (result.state === 'connected' && cachedAccount?.origin === result.origin && cachedAccount.user.id === result.user.id)
-      return { ...cachedAccount, ...result }
-    return result
-  }),
+    // 资料响应只更新同一服务器、同一账号的用户信息，保留已有同步状态；仅推进 statusRevision 避免覆盖并发的 sync 操作。
+    const next = result.state === 'connected' && cachedAccount?.origin === result.origin && cachedAccount.user.id === result.user.id
+      ? { ...cachedAccount, ...result }
+      : result
+    statusRevision++
+    cachedAccount = next.state === 'connected' && !next.workspaceChanged ? next : undefined
+    return next
+  },
   projectSync: (action: import('@gugu/auth/contracts').ProjectSyncAction) => {
     confirmedSyncStatus = undefined
     return withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount(action))))
@@ -204,6 +213,21 @@ export const desktopRemoteAccount = {
     return call(bridge => bridge.remoteAccount(action))
   },
   capabilities: (input: Parameters<DesktopBridge['remoteCapabilities']>[0]) => call(bridge => bridge.remoteCapabilities(input)),
+  checkLocalNetworkPermission: () => call(async bridge => {
+    if (typeof bridge.checkLocalNetworkPermission !== 'function')
+      return { ok: true as const, result: 'unsupported' as const }
+    return bridge.checkLocalNetworkPermission()
+  }),
+  openLocalNetworkSettings: () => call(bridge => {
+    if (typeof bridge.openLocalNetworkSettings !== 'function')
+      throw new DesktopBridgeError('unsupported', '请更新桌面应用后打开系统设置')
+    return bridge.openLocalNetworkSettings()
+  }),
+  startAppBundleDrag: () => call(bridge => {
+    if (typeof bridge.startAppBundleDrag !== 'function')
+      throw new DesktopBridgeError('unsupported', '请更新桌面应用后拖拽应用图标')
+    return bridge.startAppBundleDrag()
+  }),
   sendRegistrationCode: (input: Parameters<DesktopBridge['remoteRegistrationCode']>[0]) => call(bridge => bridge.remoteRegistrationCode(input)),
   rememberedLogin: (server?: string) => call(bridge => bridge.remoteAccount({ action: 'remembered-login', server })),
   login: (input: Parameters<DesktopBridge['remoteLogin']>[0]) =>
@@ -507,7 +531,7 @@ export const desktopData = {
   bringCanvasItemToFront: (canvasId: number, id: number, body: { x: number; y: number }) => call(bridge => bridge.bringCanvasItemToFront(canvasId, id, body)),
   createCanvasRelation: (body: { canvasId: number; srcNodeId: number; dstNodeId: number; allowParallel?: boolean }) => call(bridge => bridge.createCanvasRelation(body)),
   deleteCanvasRelation: (canvasId: number, id: number) => call(bridge => bridge.deleteCanvasRelation(canvasId, id)),
-  createRefNode: (refType: 'project' | 'file' | 'event' | 'client', refId: number) => call(bridge => bridge.createRefNode(refType, refId)),
+  createRefNode: (refType: 'project' | 'file' | 'event' | 'client' | 'note', refId: number) => call(bridge => bridge.createRefNode(refType, refId)),
   canvasNoteLocation: (nodeId: number) => call(bridge => bridge.canvasNoteLocation(nodeId)),
   createCanvasNote: (canvasId: number, body: { title?: string; contentMd?: string; color?: string | null; x?: number; y?: number; w?: number | null; h?: number | null; z?: number }) => call(bridge => bridge.createCanvasNote(canvasId, body)),
   updateCanvasNote: (id: number, fields: { version: number; contentMd?: string; title?: string | null; color?: string | null }) => call(bridge => bridge.updateCanvasNote(id, fields)),

@@ -14,7 +14,7 @@ export function providerToolPayload(message: { tool_call_id?: string; content?: 
     content = content[0].text
   }
   assert.ok(typeof content === 'string')
-  if (!content.startsWith('[工具结果]')) return JSON.parse(content)
+  assert.ok(content.startsWith('[tool_result]'))
   const result = committed.findLast(entry => entry.callId === message.tool_call_id)?.result
   assert.ok(result?.kind === 'completed')
   const envelope = (typeof result.value === 'string' ? JSON.parse(result.value) : result.value) as {
@@ -23,13 +23,25 @@ export function providerToolPayload(message: { tool_call_id?: string; content?: 
   assert.equal(envelope.type, 'harness-tool-result-checkpoint')
   assert.equal(envelope.scope.callId, message.tool_call_id)
   assert.match(content, result.successful
-    ? /(?:\[执行状态\]成功|\[工具结果\].* · 成功)/u
-    : /(?:\[执行状态\]失败|\[工具结果\].* · 失败)/u)
+    ? /^\[tool_result\].* · success/u
+    : /^\[tool_result\].* · (error|unknown|partial|cancelled)/u)
+  if (result.successful && /^(?:canvas-|tasks$)/u.test(message.tool_call_id ?? '')) {
+    const value = result.modelValue === undefined ? envelope.payload : result.modelValue
+    const rows = Array.isArray(value) ? value : [value]
+    const fields = new Set(content.split('\n').map(line => line.trim()))
+    assert.ok(content.includes('\n'))
+    for (const row of rows) {
+      for (const [key, value] of Object.entries(row)) {
+        if (['id', 'workspace_id', 'filesystem_authorized', 'canvas_id', 'deleted_node_id', 'deleted_relation_id', 'can_restore', 'atomic', 'deleted'].includes(key))
+          assert.ok(fields.has(`[${key}]${value}`), `模型回执缺少字段 ${key}`)
+      }
+    }
+  }
   if (verifyLabels && Array.isArray(envelope.payload)) {
     for (const row of envelope.payload) {
       const label = row.name ?? row.title
       if (typeof label === 'string') assert.ok(content.includes(label))
     }
   }
-  return JSON.parse(JSON.stringify(envelope.payload))
+  return JSON.parse(JSON.stringify(result.modelValue === undefined ? envelope.payload : result.modelValue))
 }

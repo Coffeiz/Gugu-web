@@ -2,7 +2,7 @@
 
 咕咕的命令、交互终端和 MCP 本地服务共用这个包。**Linux Web Host 统一使用 Bubblewrap**，macOS 和 Windows 桌面端通过 MXC 使用系统隔离能力。
 
-[安装与升级](../../apps/web-host/deploy/bubblewrap/README.md) · [各入口权限](#各入口权限) · [排查与验证](#排查与验证) · [迁移方案](../../docs/prds/%5B已完成%5DPRD-SANDBOX-2-Linux沙盒运行环境迁移.md)
+[安装与升级](../../apps/web-host/deploy/bubblewrap/README.md) · [各入口权限](#各入口权限) · [排查与验证](#排查与验证) · [迁移方案](../../docs/prds/completed/%5B已完成%5DPRD-SANDBOX-2-Linux沙盒运行环境迁移.md)
 
 ## 架构
 
@@ -89,4 +89,4 @@ node --test scripts/release/web-release.test.ts
 
 沙盒内的程序通过 HTTP 代理环境变量访问私有通道。宿主只允许公网 HTTP 80 和 CONNECT 443。内置代理检查全部解析结果，拒绝内网、回环、宿主接口地址和公私混合结果，按核验后的 IP 建立连接。CONNECT 不检查隧道内容，不能用来限制传输的数据。原生和容器部署都不需要另开监听端口。
 
-可选上游的要求、联网测试和故障定位见[部署说明](../../apps/web-host/deploy/bubblewrap/README.md)。设计与验收标准见[内置受控出站代理 PRD](../../docs/prds/%5B已完成%5DPRD-SANDBOX-1-内置受控出站代理.md)。
+可选上游的要求、联网测试和故障定位见[部署说明](../../apps/web-host/deploy/bubblewrap/README.md)。设计与验收标准见[内置受控出站代理 PRD](../../docs/prds/completed/%5B已完成%5DPRD-SANDBOX-1-内置受控出站代理.md)。

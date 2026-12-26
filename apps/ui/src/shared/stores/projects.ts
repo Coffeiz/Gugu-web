@@ -118,8 +118,10 @@ export const useProjectStore = defineStore('projects', () => {
       }
       projects.value = nextProjects
       projectsLoaded.value = true
+      return true
     } catch (e) {
       if (!silent) error.value = errMsg(e)
+      return false
     } finally {
       if (!silent) loading.value = false
     }

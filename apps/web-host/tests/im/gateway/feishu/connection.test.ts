@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Agent } from 'node:https';
 import { test } from 'node:test';
 import { EventDispatcher, WSClient } from '@larksuiteoapi/node-sdk';
-import type { ProviderHttpRequest, ProviderTransport } from '@gugu/core/providers';
+import type { ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers';
 import { createFeishuConnection } from '@gugu/gateway/feishu';
 import {GatewayConnectionCleanupError} from '@gugu/gateway';
 

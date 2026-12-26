@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Fastify from 'fastify'
-import { desktopByokInferenceRoot, desktopByokModelPath, desktopByokRefHeader } from '@gugu/core/byok/desktop-inference'
-import type { ProviderHttpRequest } from '@gugu/core/providers'
+import { desktopByokInferenceRoot, desktopByokModelPath, desktopByokRefHeader } from '@gugu/model-gateway/desktop-inference'
+import type { ProviderHttpRequest } from '@gugu/model-gateway/providers'
 import { createDesktopByokInference } from '../../src/modules/byok/desktop-inference.js'
 import { registerDesktopByokInference } from '../../src/modules/byok/desktop-inference-routes.js'
 import { createDesktopPlatformModel } from '../../src/modules/byok/desktop-platform-model.js'
@@ -152,11 +152,19 @@ test('独立 PostgreSQL 无需额度字段即可保存平台用量和估算来�
     await pool.query(`CREATE TABLE users (id uuid PRIMARY KEY);
       CREATE TABLE agent_usage (user_id uuid, session_id int, tokens_in int, tokens_out int,
         cache_read int, cache_write int, cache_round_stats jsonb, model text, provider text, is_byok boolean,
-        tools_used jsonb, scenario text, input_source text, created_at timestamptz)`)
+        tools_used jsonb, scenario text, input_source text, created_at timestamptz,
+        relay_call_id uuid, relay_report jsonb);
+      CREATE UNIQUE INDEX gugu_usage_relay_call ON agent_usage(user_id,relay_call_id) WHERE relay_call_id IS NOT NULL`)
     await pool.query('INSERT INTO users VALUES ($1)', [owner])
     const config = { model: '合成平台模型', provider: 'openai' }
     const usage = { input: 4, output: 2, cacheRead: 1, cacheWrite: 0, contextInput: 5 }
-    await recordDesktopPlatformUsage(pool, owner, config, usage)
+    const report = { callId: crypto.randomUUID(), status: 'cancelled', bytes: 12, usage,
+      details: { images: null, audioSeconds: null, videoSeconds: null, reasoningTokens: 0, cacheRead: 1, cacheWrite: null },
+    } as const
+    await Promise.all([1, 2].map(() => recordDesktopPlatformUsage(pool, owner, config, usage, false, report)))
+    const stored = await pool.query('SELECT relay_report FROM agent_usage WHERE relay_call_id=$1', [report.callId])
+    assert.equal(stored.rowCount, 1)
+    assert.deepEqual(stored.rows[0].relay_report, { ...report.details, status: 'cancelled', bytes: 12, input: 4, output: 2 })
     await recordDesktopPlatformUsage(pool, owner, config, usage, true)
     const result = await pool.query('SELECT input_source, tokens_in, tokens_out, is_byok FROM agent_usage WHERE user_id=$1 ORDER BY input_source', [owner])
     assert.deepEqual(result.rows, ['desktop', 'desktop_estimated'].map(input_source => ({

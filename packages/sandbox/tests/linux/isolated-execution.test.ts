@@ -10,7 +10,7 @@ import { runBubblewrapCommand, runContainerSystemCommand } from '../../dist/linu
 import { createBubblewrapPtyBridge } from '../../dist/linux/bubblewrap/pty.js'
 import { isolatedShellReadiness } from '../../dist/linux/bubblewrap/readiness.js'
 import { openBubblewrapStdio } from '../../dist/linux/bubblewrap/stdio.js'
-import { runWhileAuthorized, watchSandboxAuthorization } from '../../dist/linux/bubblewrap/authorization.js'
+import { runWhileAuthorized, watchSandboxAuthorization } from '../../dist/authorization.js'
 
 const rootfs = process.env.GUGU_BUBBLEWRAP_TEST_ROOTFS
 const container = process.env.GUGU_BUBBLEWRAP_SCOPE === 'container'
@@ -443,4 +443,24 @@ test('受控代理在上游前拦截非公网和混合解析，固定数字地�
     upstream.close()
     assert.match(await exchange('CONNECT site.example:443'), /502 Bad Gateway/)
   } finally { proxy.close(); upstream.close() }
+})
+
+test('后台观察器保留截断后的输出和进程活动，前台限额不变', { skip: disabled }, async () => {
+  const { shellActivity, sampleShell } = await import('../../dist/activity.js')
+  await fixture(async ({ mounts }) => {
+    const request = { rootfs, mounts, cwd: '/workspace', command: 'echo first; echo second >&2; sleep 1' }
+    const limits = { timeoutMs: 3600000, outputBytes: 3 }
+    await assert.rejects(runBubblewrapCommand(request, limits))
+    let activity: ReturnType<typeof sampleShell> | undefined
+    const output = { stdout: '', stderr: '' }
+    const result = await shellActivity.run({
+      start(pid) { activity = sampleShell(pid!) },
+      output(stream, bytes) { output[stream] += bytes.toString() },
+    }, () => runBubblewrapCommand(request, limits))
+    assert.equal(result.ok, true)
+    assert.equal(result.truncated, true)
+    assert.equal(output.stdout, 'first\n')
+    assert.equal(output.stderr, 'second\n')
+    assert.ok((await activity)?.size)
+  })
 })

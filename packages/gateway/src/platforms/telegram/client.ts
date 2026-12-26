@@ -1,6 +1,6 @@
 import { gatewayRequest } from '../../runtime/latency.js'
 import { randomBytes } from 'node:crypto';
-import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers';
+import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/model-gateway/providers';
 
 const base = 'https://api.telegram.org';
 export const TELEGRAM_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024;
@@ -43,7 +43,7 @@ export function createTelegramBotApi(options: { transport?: ProviderTransport } 
   async function getTransport(): Promise<ProviderTransport> {
     if (closed) throw new Error();
     if (!transport) {
-      opening ??= import('@gugu/core/providers/node').then(({ NodeProviderTransport }) => new NodeProviderTransport());
+      opening ??= import('@gugu/model-gateway/node').then(({ NodeProviderTransport }) => new NodeProviderTransport());
       transport = await opening;
       if (closed) { await transport.close?.(); throw new Error(); }
     }

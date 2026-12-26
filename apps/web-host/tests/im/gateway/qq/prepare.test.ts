@@ -1,7 +1,7 @@
 import { selectQqFaceAsset } from '@gugu/gateway/qq'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import { formatQqInlineImages, parseQqMessage } from '@gugu/gateway/qq'
 import { createQqMessagePreparer } from '../../../../src/modules/im/gateway/platforms/qq/prepare.js'
 import { qqRedisDouble } from '../helpers/qq-redis-double.js'

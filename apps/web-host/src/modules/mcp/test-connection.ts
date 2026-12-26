@@ -3,7 +3,7 @@ import {filterMcpConnectionTools} from '@gugu/core/mcp/test-connection'
 import {normalizeMcpSlots,validateMcpCredentialValues} from '@gugu/core/mcp/server-config'
 import {createMcpHttpClient} from '@gugu/core/mcp/sdk-client'
 import {createMcpSafeFetch} from '@gugu/core/mcp/safe-fetch'
-import type {ProviderTransport} from '@gugu/core/providers'
+import type {ProviderTransport} from '@gugu/model-gateway/providers'
 
 export interface McpConnectionTestOptions {
  requireUser:preHandlerHookHandler

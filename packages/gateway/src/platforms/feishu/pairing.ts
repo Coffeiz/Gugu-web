@@ -1,5 +1,5 @@
 import {dataContext} from '@gugu/core/contracts'
-import type {ProviderTransport} from '@gugu/core/providers'
+import type {ProviderTransport} from '@gugu/model-gateway/providers'
 import type {GatewayPairingStore} from '../../ports.js'
 
 export class FeishuConnectionError extends Error {

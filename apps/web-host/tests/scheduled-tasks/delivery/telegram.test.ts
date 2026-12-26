@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { ProviderHttpRequest } from '@gugu/core/providers'
+import type { ProviderHttpRequest } from '@gugu/model-gateway/providers'
 import { createTelegramDeliveryApi } from '@gugu/gateway/telegram'
 import { createScheduledTaskTestNotifier } from '@gugu/scheduler/tasks'
 import { createApp } from '../../../src/app.js'

@@ -6,7 +6,7 @@ import { Pool } from 'pg'
 import { createPostgresRuntime } from '@gugu/core/data'
 import { createToolRegistry } from '@gugu/core/tools'
 import { createRedisLeaseCommands, createRedisValueReader } from '../../../src/adapters/cache/redis-events.js'
-import type { ProviderHttpRequest } from '@gugu/core/providers'
+import type { ProviderHttpRequest } from '@gugu/model-gateway/providers'
 import { createWebAgentFeishuReaction, createWebAgentImOwnerSessions } from '../../../src/modules/agent/tools/im.js'
 import { createScheduledImPushHistory } from '../../../src/modules/scheduled-tasks/delivery/history.js'
 
@@ -71,7 +71,9 @@ test('实时 IM Host 绑定端口只写可信私聊的 Bot 键，路由读取复
     const rebound = await bind(4)
     assert.ok(rebound.kind === 'completed' && rebound.successful)
     assert.equal(await host.readWebSession(ownerId, person, signal), 4)
-    const recordPush = createScheduledImPushHistory(core, { get, eval: redis.eval }, async () => false)
+    const recordPush = createScheduledImPushHistory(core, { get, eval: redis.eval }, {
+      async stage() { assert.fail('没有过期附件，不应登记回收任务') }, async sweep() {},
+    })
     await recordPush({ ownerId, channels: ['qq'], title: '合成任务', text: '合成结果' }, 'qq',
       { channel_id: 17, chat_type: 'c2c', puid: 'synthetic-owner' })
     assert.deepEqual((await sql`SELECT session_id,role,content FROM agent_messages`.execute(core.db)).rows,

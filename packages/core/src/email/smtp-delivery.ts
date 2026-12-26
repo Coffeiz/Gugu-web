@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer'
-import { resolvePinnedTarget } from '../agent/providers/transport/network.js'
-import {environmentCa} from '../agent/providers/transport/node.js'
+import { resolvePinnedTarget } from '@gugu/model-gateway/providers/transport/network'
+import {environmentCa} from '@gugu/model-gateway/providers/transport/node'
 import {SmtpDeliveryFailure,type SmtpTestDelivery} from './smtp-test.js'
 /** SSL或强制STARTTLS，认证可为空；每次调用读取CA并关闭独立连接。 */
 export function createSmtpTestDelivery(env:NodeJS.ProcessEnv, publicOnly = false) {

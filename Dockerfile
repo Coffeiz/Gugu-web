@@ -1,8 +1,14 @@
 # syntax=docker/dockerfile:1
 FROM node:26.13.1-bookworm-slim AS node-runtime
 FROM node-runtime AS build
+ARG DEBIAN_MIRROR=http://deb.debian.org
 WORKDIR /workspace
-RUN npm install --global pnpm@10.15.0
+# node-pty 与 better-sqlite3 在 Linux 没有预编译产物，只能用 node-gyp 源码编译，
+# 构建镜像必须带 Python 和 C++ 工具链；运行镜像不保留这些工具。
+RUN sed -i "s|http://deb.debian.org|$DEBIAN_MIRROR|g" /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
+RUN npm install --global pnpm@12.30.1
 # 构建依赖只存在于临时工作区，缓存中只保留生产制品和 pnpm 下载缓存。
 RUN --mount=type=bind,target=/workspace,rw \
     --mount=type=cache,id=gugu-pnpm,target=/pnpm/store \

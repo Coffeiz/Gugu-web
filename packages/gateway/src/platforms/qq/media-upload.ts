@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers';
+import type { ProviderHttpResponse, ProviderTransport } from '@gugu/model-gateway/providers';
 import { asciiDecimalDigits, isDecimalDigits } from '@gugu/core/shared/unicode-decimal';
 import { QqApiError } from './client.js';
 import type { createQqClient } from './client.js';
@@ -64,7 +64,7 @@ export function createQqMediaUploader(options: { client: Pick<ReturnType<typeof 
         parts.push({ index: part.index, url: part.presigned_url, bytes });
       }
       // 不改写预签名query；底层ProviderTransport继续负责公共URL策略与DNS固定。
-      if (!transport) { opening ??= import('@gugu/core/providers/node').then(({ NodeProviderTransport }) => new NodeProviderTransport({ trustEnvironment: false })); transport = await opening; }
+      if (!transport) { opening ??= import('@gugu/model-gateway/node').then(({ NodeProviderTransport }) => new NodeProviderTransport({ trustEnvironment: false })); transport = await opening; }
       const advertised = object(prepare.upload_config) ? prepare.upload_config.concurrency : prepare.concurrency;
       const concurrency = typeof advertised === 'number' && Number.isSafeInteger(advertised) && advertised > 0 ? Math.min(advertised, input.partConcurrencyLimit ?? 10) : 1;
       metrics.parts = parts.length;

@@ -31,6 +31,12 @@ Docker selects Linux amd64 or arm64. Use Linux containers on macOS or Windows. F
 | `AGENT__SHELL_ENABLED` | `true` | Set to `false` to disable Shell. Execution still requires a working sandbox and authorization. |
 | `AGENT__SHELL_SYSTEM_ENABLED` | `false` | Keep system-wide Shell disabled for normal deployments. |
 | `SANDBOX__NETWORK_PROFILE` | `none` | Sandbox networking is off by default. See [host requirements](../../apps/web-host/deploy/bubblewrap/README.md). |
+| `CREDENTIALS_MASTER_KEY` | Empty | Master key material for BYOK. Leading and trailing whitespace is stripped before derivation. |
+| `CREDENTIALS_MASTER_KEY_FILE` | Empty | Path to a master key file. Its contents are derived the same way, after stripping leading and trailing whitespace. |
+
+**Master key material is stripped of leading and trailing whitespace before derivation**, so for ASCII key material, supplying the same passphrase through an environment variable and through a key file derives the same key. If an environment variable already carried surrounding whitespace, upgrading to a version that strips it changes the derived key, and the upgraded service will fail during configuration loading before serving the admin interface. **Before upgrading**, use the old version with a full backup to recover/switch to a value without surrounding whitespace and re-enter affected credentials.
+
+Before rotating a key or upgrading across a change in key derivation, stop new tasks and complete or cancel pending confirmations in the old version. Re-entering model credentials leaves existing sealed confirmations unchanged. If an old confirmation cannot resume, check the execution record before starting and confirming the action again.
 
 **Recreate the container with the same mounts after editing its environment.** Restarting alone does not reread the host file. Keep secrets out of Git. Leave internal listener, storage, log and key paths at their image defaults. Change the host port mapping and keep port `9595` inside the container.
 

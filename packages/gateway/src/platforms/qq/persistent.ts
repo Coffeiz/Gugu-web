@@ -123,10 +123,18 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
   state.inflight={sequence:event.sequence,fingerprint:hash(event)}
   version=await store!.checkpoint(version,snapshot())
   let operation=0
+  let committed=false
+  const commitEvent=(beforeCommit?:()=>void)=>{
+   beforeCommit?.()
+   state.eventSequence=event.sequence
+   state.lastEventHash=hash(event)
+   state.inflight=null
+   committed=true
+  }
   let stream:ReturnType<ReturnType<typeof createQqSender>['privateStream']>|undefined
   const open=()=>stream??=options.sender.privateStream(target,undefined,{automaticFlush:false,partialText:true,authorize:options.authorize,...(state.current===null?{}:{snapshot:state.current}),
    async checkpoint(value){state.current=value;version=await store!.checkpoint(version,snapshot())}})
-  async function send(final:boolean,text?:string){
+  async function send(final:boolean,text?:string,finalize?:()=>void){
    const value=open();let key=`qq:${state.segment}:${event.sequence}:${++operation}:${timed?'timed-frame':final?'done':'frame'}`
    const before=value.snapshot()
    const fingerprint=hash([targetHash,state.segment,event.sequence,final,text??null,before])
@@ -143,15 +151,16 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
     await options.receipts.settle(identity,key,'rejected')
     state.mode='plain';state.plainBuffer=value.snapshot().fullText;state.current=null;stream=undefined;state.segment++
     version=await store!.checkpoint(version,snapshot())
-    if(final)await sendPlain(text??state.plainBuffer)
+    if(final)await sendPlain(text??state.plainBuffer,finalize)
     return
    }
    if(receipt.outcome!=='accepted'||final&&!receipt.closed){await options.receipts.settle(identity,key,receipt.outcome==='rejected'?'rejected':'unknown');throw new Blocked(receipt.outcome==='rejected'?'rejected':'unknown')}
    if(!final&&after.index>before.index)state.lastFlushAt=startedAt
    if(final){const finished=value.snapshot();state.visible.push({round:state.round,text:finished.lastSentContent,source:finished.fullText,boundary:event.type,ids:[...receipt.platformMessageIds]});state.current=null;state.segment++;stream=undefined}
+   finalize?.()
    version=await store!.accepted(key,version,snapshot())
   }
-  async function sendPlain(text:string){
+  async function sendPlain(text:string,finalize?:()=>void){
    if(!text.trim())return
    if(!await options.authorize())throw new Blocked('rejected')
    const key=`qq:${state.segment}:${event.sequence}:${++operation}:plain`,fingerprint=hash([targetHash,text])
@@ -160,9 +169,10 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
    const receipt=await options.sender.text({...target,messageId:undefined},text,undefined,options.authorize)
    if(receipt.outcome!=='accepted'||!receipt.platformMessageIds.length){await options.receipts.settle(identity,key,receipt.outcome==='rejected'?'rejected':'unknown');throw new Blocked(receipt.outcome==='rejected'?'rejected':'unknown')}
    state.visible.push({round:state.round,text:options.sender.prepareText(text),source:text,boundary:event.type,ids:[...receipt.platformMessageIds]});state.plainBuffer='';state.segment++
+   finalize?.()
    version=await store!.accepted(key,version,snapshot())
   }
-  async function close(text?:string){
+  async function close(text?:string,finalize?:()=>void){
    const fullRaw=text!==undefined&&!!state.rawRound&&(text.trimEnd()===state.rawRound.trimEnd()||text.startsWith(state.rawRound))
    if(text!==undefined){
     for(const chart of state.charts.filter(value=>value.round===state.round)){
@@ -181,9 +191,9 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
      if(!text.trim())return
     }
    }
-   if(state.mode==='plain'){await sendPlain(text||state.plainBuffer);return}
+   if(state.mode==='plain'){await sendPlain(text||state.plainBuffer,finalize);return}
    if(state.current===null&&text){open().push(text);state.current=open().snapshot()}
-   await send(true,text)
+   await send(true,text,finalize)
   }
   const append=(text:string)=>{if(text){if(state.mode==='plain')state.plainBuffer+=text;else{open().push(text);state.current=open().snapshot()}}}
   async function chart(png:Uint8Array,source:string){
@@ -234,9 +244,9 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
    if(state.line){const text=state.line;state.line='';await line(text,true)}
    if(state.chartSource){append(state.chartSource);state.chartSource='';resetParser()}
   }
-  async function closeText(text?:string){
+  async function closeText(text?:string,finalize?:()=>void){
    await finishSource()
-   await close(text??state.pendingRoundText??undefined)
+   await close(text??state.pendingRoundText??undefined,finalize)
    // 仅旧检查点可能带有尚未发送的轮次正文。
    state.pendingRoundText=null
   }
@@ -247,20 +257,21 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
   }
   try{
    if(timed){
-    if(pendingFrame())await send(false)
+    if(pendingFrame())await send(false,undefined,()=>commitEvent())
    }else if(event.type==='token'&&typeof event.payload.text==='string'){
     if(state.pendingRoundText!==null){await closeText();state.rawRound='';resetParser()}
     if(state.round!==event.round){await finishSource();await close();state.round=event.round;state.rawRound='';resetParser()}
     await tokens(event.payload.text)
     const frame=pendingFrame()
     // 每段首帧独立发送。空刷和上一段的 DONE 不占用新段的节流窗口。
-    if(frame&&(frame.index===0||now()-state.lastFlushAt>=frame.flushInterval))await send(false)
+    if(frame&&(frame.index===0||now()-state.lastFlushAt>=frame.flushInterval))await send(false,undefined,()=>commitEvent())
    }else if(event.type==='text_end'||event.type==='round_end'){
     if(state.round!==event.round){await finishSource();await close();state.round=event.round;state.rawRound=''}
-    await closeText(typeof event.payload.text==='string'?event.payload.text:undefined)
+    await closeText(typeof event.payload.text==='string'?event.payload.text:undefined,()=>commitEvent(()=>{state.pendingRoundText=null}))
    }
    else if(event.type==='tool_call'||event.type==='tool_done'||(event.type==='compaction'&&event.payload.phase==='started')||event.type==='run_waiting'||event.type==='interaction_required'){
-    await closeText();if(event.type==='interaction_required')state.stage='paused'
+    await closeText(undefined,()=>commitEvent(()=>{state.pendingRoundText=null;if(event.type==='interaction_required')state.stage='paused'}))
+    if(event.type==='interaction_required')state.stage='paused'
    }else if(event.type==='final'){
     if(state.round!==event.round){await finishSource();await close();state.round=event.round;state.rawRound=''}
     if(preparation&&event.payload.status==='completed'&&typeof event.payload.text==='string'){
@@ -268,13 +279,20 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
      else if(event.payload.text.startsWith(state.rawRound))await tokens(event.payload.text.slice(state.rawRound.length))
     }
     await finishSource()
-    if(event.payload.status==='completed')await close(typeof event.payload.text==='string'&&event.payload.text?event.payload.text:state.pendingRoundText??undefined)
-    else {await close();if(event.payload.errorCode!=='insufficient_credits'&&['failed','unknown'].includes(String(event.payload.status))&&typeof event.payload.text==='string'&&event.payload.text.trim())await close(event.payload.text)}
+    const finalizeFinal=()=>commitEvent(()=>{state.pendingRoundText=null;state.stage='finished'})
+    if(event.payload.status==='completed')await close(typeof event.payload.text==='string'&&event.payload.text?event.payload.text:state.pendingRoundText??undefined,finalizeFinal)
+    else{
+     const sendErrorText=event.payload.errorCode!=='insufficient_credits'&&['failed','unknown'].includes(String(event.payload.status))&&typeof event.payload.text==='string'&&event.payload.text.trim()
+     if(sendErrorText){await close();await close(event.payload.text as string,finalizeFinal)}
+     else await close(undefined,finalizeFinal)
+    }
     state.pendingRoundText=null
     state.stage='finished'
    }
-   state.eventSequence=event.sequence;state.lastEventHash=hash(event);state.inflight=null
-   version=await store!.checkpoint(version,snapshot())
+   if(!committed){
+    commitEvent()
+    version=await store!.checkpoint(version,snapshot())
+   }
    const frame=pendingFrame()
    if(!timed&&!stopped&&state.stage==='open'&&frame)scheduleFlush(input,Math.max(0,frame.flushInterval-(now()-state.lastFlushAt)))
    return acknowledged()

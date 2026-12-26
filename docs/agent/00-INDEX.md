@@ -29,7 +29,7 @@
 ## 领域文档
 
 - 画布、文件、Shell 沙盒和定时任务：见 [Core 工具](../../packages/core/src/agent/tools/README.md)、[沙箱](../../packages/sandbox/) 及对应测试。
-- Mermaid 跨端渲染：见[统一 Mermaid 渲染与跨端 PNG 输出](../prds/%5B已完成%5DPRD-MERMAID-1-统一Mermaid渲染与跨端PNG输出.md)。
+- Mermaid 跨端渲染：见[统一 Mermaid 渲染与跨端 PNG 输出](../prds/completed/%5B已完成%5DPRD-MERMAID-1-统一Mermaid渲染与跨端PNG输出.md)。
 
 ## 运维文档
 

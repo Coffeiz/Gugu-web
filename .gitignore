@@ -40,6 +40,9 @@ apps/ui/.vite/
 apps/ui/.env
 apps/ui/.env.local
 apps/ui/.env.*.local
+apps/desktop/.env
+apps/desktop/.env.local
+apps/desktop/.env.*.local
 apps/ui/npm-debug.log*
 apps/ui/yarn-debug.log*
 apps/ui/yarn-error.log*

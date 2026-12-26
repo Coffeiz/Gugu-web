@@ -2,8 +2,8 @@ import { mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it } from 'vitest'
-import type { ProviderTransportFactory, ProviderHttpRequest } from '#core-source/agent/providers/contracts.js'
-import { uploadCloudObject } from '../src/main/agent/cloud/object-media.js'
+import type { ProviderTransportFactory, ProviderHttpRequest } from '@gugu/model-gateway/providers'
+import { uploadCloudObject } from '../src/main/modules/agent/cloud/object-media.js'
 
 it('桌面只向 SaaS 申请授权，媒体使用带长度的独立 PUT 流', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-object-media-'))

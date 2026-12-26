@@ -201,7 +201,7 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(options.messages.value[0]).toMatchObject({ text: '第一段，新文字', streaming: false })
   })
 
-  it.each([false, true])('引导与模型读入回执乱序时只显示一条消息（%s）', async readFirst => {
+  it.each([[false, true], [true, true], [false, false], [true, false]])('引导与模型读入回执乱序时只显示一条消息（先读入 %s，快捷发送 %s）', async (readFirst, shortcut) => {
     const options = createOptions([])
     const body = new TransformStream<Uint8Array>()
     const writer = body.writable.getWriter()
@@ -217,11 +217,13 @@ describe('useChatStream 展示事件与生命周期', () => {
     const running = stream.resumeStream(42, 'run-a')
     try {
       await write({ type: 'round_start', run_id: 'run-a', round_id: 'r1' })
-      stream.restorePendingQueueForSession(42, [{
+      options.inputText.value = '调整方向'
+      if (!shortcut) stream.restorePendingQueueForSession(42, [{
         key: 1, queue_id: 'session-42', session_id: 42, text: '调整方向', attachments: [], references: [],
       }])
-      const steering = stream.steerQueued('session-42', 1)
-      const read = () => write({ type: 'round_start', run_id: 'run-a', round_id: 'r2', steered: [{ key: 1, text: '调整方向' }] })
+      const steering = shortcut ? stream.send({ steer: true }) : stream.steerQueued('session-42', 1)
+      const key = stream.pendingQueue.value[0]!.key
+      const read = () => write({ type: 'round_start', run_id: 'run-a', round_id: 'r2', steered: [{ key, text: '调整方向' }] })
       await vi.waitFor(() => expect(steer).toHaveBeenCalledOnce())
       if (readFirst) {
         await read()
@@ -229,7 +231,7 @@ describe('useChatStream 展示事件与生命周期', () => {
       }
       receipt.resolve({ accepted: true })
       await steering
-      expect(steer).toHaveBeenCalledWith('session-42', 42, 1, 'run-a')
+      expect(steer).toHaveBeenCalledWith('session-42', 42, key, 'run-a')
       expect(options.messages.value).toMatchObject([{ role: 'user', text: '调整方向' }])
       if (!readFirst) await read()
       await vi.waitFor(() => expect(stream.pendingQueue.value).toEqual([]))
@@ -239,6 +241,20 @@ describe('useChatStream 展示事件与生命周期', () => {
       await writer.abort()
       await running
     }
+  })
+
+  it('运行结束后晚到的队列快照不会再次派发历史中已读入的引导', async () => {
+    const options = createOptions([{ id: 1, role: 'user', text: '调整方向', time: '', dbId: 12, clientMessageId: 'steer:run-a:1' }])
+    const claim = vi.fn()
+    options.queueAccess = { claim, release: vi.fn(), patch: vi.fn(), replace: vi.fn() }
+    const stream = useChatStream(options)
+    stream.restorePendingQueueForSession(42, [{
+      key: 1, queue_id: 'session-42', session_id: 42, text: '调整方向', attachments: [], references: [], steering: true,
+    }])
+    expect(stream.pendingQueue.value).toEqual([])
+    await stream.drainPendingQueue()
+    expect(claim).not.toHaveBeenCalled()
+    expect(options.messages.value).toHaveLength(1)
   })
 
   it('桌面待发模型不可用时释放未消费的认领并保留消息', async () => {

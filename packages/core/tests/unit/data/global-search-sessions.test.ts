@@ -829,7 +829,7 @@ it('历史对话来源经过真实工具链搜索 baseline 前消息并隔离群
 
 it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 Worker 实际写入',async()=>{
  const {createSessionRagSource}=await import('../../../src/agent/rag/session-index-source.js')
- const {createSqlRagRebuildWorker}=await import('../../../src/agent/rag/rebuild-worker.js')
+ const {createSqlRagRebuildWorker,enqueueSqliteSessionIndex}=await import('../../../src/agent/rag/rebuild-worker.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-conversation-index-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path);const {runtime,ownerId}=await openSqliteRuntime(path)
@@ -861,6 +861,27 @@ it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 W
    await expect(source(ownerId,'0')).rejects.toThrow('来源标识无效')
    const aborted=new AbortController();aborted.abort();await expect(source(ownerId,null,aborted.signal)).rejects.toThrow()
    expect((await sql<{status:string}>`SELECT status FROM rag_index_jobs WHERE source_type='conversation'`.execute(runtime.db)).rows[0]?.status).toBe('ready')
+   const refresh = createSqlRagRebuildWorker(runtime.db, 'sqlite', { conversation: source })
+   await runtime.db.transaction().execute(async tx => {
+    await sql`UPDATE agent_sessions SET baseline_message_seq=2 WHERE id=31`.execute(tx)
+    await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at)
+      VALUES(305,31,5,'user','新消息',${stamp})`.execute(tx)
+    await enqueueSqliteSessionIndex(tx, ownerId, 31, 1)
+    await enqueueSqliteSessionIndex(tx, ownerId, 31, 2)
+    await sql`UPDATE agent_messages SET content='群内新回答' WHERE id=322`.execute(tx)
+    await enqueueSqliteSessionIndex(tx, ownerId, 32, 0)
+   })
+   expect(await refresh()).toBe('ready')
+   const active = await sql<{source_id:string; metadata_json:string}>`SELECT source_id,metadata_json
+    FROM knowledge_index_entries WHERE deleted_at IS NULL ORDER BY source_id`.execute(runtime.db)
+   expect(active.rows.map(row => row.source_id)).toEqual(['303','305','31:summary','321','322','32:summary'])
+   expect(JSON.parse(active.rows[0]!.metadata_json)).toMatchObject({context_before:'',context_after:'user：新消息'})
+   const groupAnswer = async () => (await sql<{content:string}>`SELECT content FROM knowledge_index_entries
+    WHERE source_id='322' AND scope_type='group' AND scope_id='group-9' AND deleted_at IS NULL`.execute(runtime.db)).rows
+   expect(await groupAnswer()).toEqual([{content:'assistant：群内回答'}])
+   expect(await refresh()).toBe('ready')
+   expect(await groupAnswer()).toEqual([{content:'assistant：群内新回答'}])
+   expect(await refresh()).toBe('idle')
   }finally{await runtime.close()}
  }finally{await rm(dir,{recursive:true,force:true})}
 })

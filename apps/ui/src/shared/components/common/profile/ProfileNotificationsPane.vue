@@ -31,6 +31,7 @@
           <ToggleSwitch :model-value="!!auth.user?.emailSubscribed" :aria-label="translate('subscriptionUi.preferenceLabel')"
             @update:model-value="auth.updateProfilePreference({ emailSubscribed: $event }, 'emailSubscribed')" />
         </div>
+        <slot v-else name="email-subscription" />
       </div>
     </template>
   </div>

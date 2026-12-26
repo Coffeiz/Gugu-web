@@ -3,7 +3,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/agent/attachments/desktop-store.ts；packages/core/src/agent/providers/openai/history.ts",
+    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/agent/attachments/desktop-store.ts；packages/model-gateway/src/providers/openai/history.ts",
     "keyBehavior": "本机附件暂存后随消息原子认领、历史可重读且重复消息不会重复消费；录音转写可单独发送并随附件进入会话历史和模型上下文；仅图片可发送，其他无文字附件被拒绝后仍可继续编辑草稿",
     "ci": "core-node"
   },
@@ -131,7 +131,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/agent/providers/errors.ts；packages/core/src/memory/im-maintenance-preview.ts",
+    "productionEntry": "packages/model-gateway/src/providers/errors.ts；packages/core/src/memory/im-maintenance-preview.ts",
     "keyBehavior": "preview splits only on provider context overflow and keeps all source messages in the revision；preview reports oversized and non-overflow provider failures without an applyable plan；single-message overflow retries once without existing memory and blocks destructive fields",
     "ci": "core-node"
   },
@@ -163,7 +163,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/agent/providers/transport/desktop.ts；packages/core/src/agent/providers/transport/network.ts",
+    "productionEntry": "packages/model-gateway/src/providers/transport/desktop.ts；packages/model-gateway/src/providers/transport/network.ts",
     "keyBehavior": "桌面 DNS；默认 DNS 返回 Fake IP 时，固定连接目标为本地 DNS 返回的真实地址；正常解析保留系统结果，私网地址可交给允许局域网的宿主处理",
     "ci": "core-node"
   },
@@ -197,6 +197,14 @@
     "owner": "packages/core",
     "productionEntry": "packages/core/src/agent/models.ts；packages/core/src/agent/run/event-projection.ts",
     "keyBehavior": "工具解析尚未返回时仍提交并结束这一轮的可见正文；上游停顿时提交短文本，不等下一条 Provider 事件；模型开始思考后立即发布本轮状态，不等待可见正文",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/security/host-file-policy.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/security/host-file-policy.ts；apps/desktop/src/main/modules/agent/tools/file-tools.ts；apps/desktop/src/main/modules/agent/tools/attachment-tools.ts",
+    "keyBehavior": "区分文件库逻辑路径、宿主机绝对路径与非法路径；敏感文件名不额外拦截，越界或含控制字符的路径一律判为非法",
     "ci": "core-node"
   },
   "packages/core/tests/agent/search-client.test.ts": {
@@ -359,12 +367,28 @@
     "keyBehavior": "Core MCP 配置 CRUD 在 SQLite 保留 owner、凭据和快照事务语义",
     "ci": "core-node"
   },
+  "packages/core/tests/mind/placeable-files.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/mind/placeable-files.ts；apps/desktop/src/main/modules/agent/run/runner.ts；apps/web-host/src/modules/mind/file-references.ts",
+    "keyBehavior": "统一构造 global_search 查询并把每类条数钳制在 1..20；传 null 时保留调用方给定的探测上限",
+    "ci": "core-node"
+  },
   "packages/core/tests/mind/rag-freshness.test.ts": {
     "domain": "mind",
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "packages/core/src/agent/rag/index.ts；packages/core/src/mind/rag-index-job.ts；packages/core/src/mind/canvas-read.ts",
     "keyBehavior": "Mind RAG 持久新鲜度；便签更新在同事务入队，Worker 读取已提交主数据并替换持久投影；无变化不入队，事务回滚撤销队列副作用，owner 任务彼此隔离",
+    "ci": "core-node"
+  },
+  "packages/core/tests/runtime/background-shell.test.ts": {
+    "domain": "runtime",
+    "layer": "L1",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/tools/shell/tasks.ts；packages/core/src/agent/tools/shell/watchdog.ts；packages/core/src/agent/subagent/background-wait.ts",
+    "keyBehavior": "验证后台命令限额、活动采样、日志处理、取消和重启对账，确保显式等待仅在原会话唤醒一次",
     "ci": "core-node"
   },
   "packages/core/tests/runtime/compat1713.test.ts": {

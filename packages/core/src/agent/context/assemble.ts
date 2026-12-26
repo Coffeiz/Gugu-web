@@ -6,6 +6,80 @@ import { collapseConsumedImage,createToolResultCheckpoint,hasInitialInlineImage,
 import { appendCanonicalEvents,blocks,canonicalizeMessage,canonicalToolRound,copy,isRunQuestionAnswer,mediaTypes,MessageArea,portableSnapshot,redactToolRequestHeaders,refreshCanonicalToolSchemas } from './history/canonical-history.js'
 import { resolveCallTool } from '../tools/meta/call-adapter.js'
 import { hasOnlyLegacyTimeContext,isInternalUserMessage,protectedMessageIds,restoreHistoryForRequest,userTextFromMessage,validateHistoryRows,wrapMessageTime } from './history/ordering.js'
+import { countImageBlocks,MAX_IMAGES_PER_REQUEST,replayedImageKey,replayHistoricalImages } from './history/image-replay.js'
+
+const replayedImageRefsByArea = new WeakMap<MessageArea, Map<string, string[]>>()
+
+function dehydrateReplayedImages(message: CanonicalMessage, refs: Map<string, string[]>, digest?: (value: unknown) => string): CanonicalMessage {
+  if (message.role !== 'user' || !Array.isArray(message.content)) return message
+  const occurrences = new Map<string, number>()
+  let changed = false
+  const content = message.content.map(block => {
+    if (!block || typeof block !== 'object' || Array.isArray(block) || block.type !== 'image') return block
+    const source = block.source
+    if (!source || typeof source !== 'object' || Array.isArray(source) || source.type !== 'base64'
+      || typeof source.data !== 'string' || typeof source.media_type !== 'string') return block
+    const key = replayedImageKey(message._history_id, source.media_type, source.data, digest)
+    const ids = refs.get(key)
+    if (!ids?.length) return block
+    const index = occurrences.get(key) ?? 0
+    const id = ids[index] ?? ids[ids.length - 1]!
+    occurrences.set(key, index + 1)
+    changed = true
+    return { type: 'attachment_ref', kind: 'image', attach_id: id }
+  })
+  return changed ? { ...message, content } : message
+}
+
+function recordHydratedReplayedImages(
+  before: CanonicalMessage,
+  after: CanonicalMessage,
+  refs: Map<string, string[]>,
+  digest?: (value: unknown) => string,
+): void {
+  if (before.role !== 'user' || after.role !== 'user' || !Array.isArray(before.content) || !Array.isArray(after.content)) return
+  if (before.content.length !== after.content.length) return
+  for (let i = 0; i < before.content.length; i++) {
+    const raw = before.content[i]
+    const hydrated = after.content[i]
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.type !== 'attachment_ref'
+      || raw.kind !== 'image' || typeof raw.attach_id !== 'string' || !raw.attach_id) continue
+    if (!hydrated || typeof hydrated !== 'object' || Array.isArray(hydrated) || hydrated.type !== 'image') continue
+    const source = hydrated.source
+    if (!source || typeof source !== 'object' || Array.isArray(source) || source.type !== 'base64'
+      || typeof source.data !== 'string' || typeof source.media_type !== 'string') continue
+    const k = replayedImageKey(after._history_id ?? before._history_id, source.media_type, source.data, digest)
+    const existing = refs.get(k)
+    if (!existing) refs.set(k, [raw.attach_id])
+    else if (!existing.includes(raw.attach_id)) existing.push(raw.attach_id)
+  }
+}
+
+function wrapReferencesForReplayedImages(
+  base: CanonicalContextPorts['references'],
+  area: MessageArea,
+  digest?: (value: unknown) => string,
+): CanonicalContextPorts['references'] {
+  const refs = replayedImageRefsByArea.get(area)
+  if (!refs?.size) return base
+  return {
+    hydrate: base.hydrate.bind(base),
+    async dehydrate(entry, identity, signal) {
+      // 先按历史消息身份还原旧 attach_id，再交给基础 codec 处理当前轮次图片，避免同图重传被覆盖。
+      const message = dehydrateReplayedImages(entry.message, refs, digest)
+      return base.dehydrate(message === entry.message ? entry : { ...entry, message }, identity, signal)
+    },
+    ...(base.dehydrateBatch ? {
+      async dehydrateBatch(entries, identity, signal, timing) {
+        const mapped = entries.map(entry => {
+          const message = dehydrateReplayedImages(entry.message, refs, digest)
+          return message === entry.message ? entry : { ...entry, message }
+        })
+        return base.dehydrateBatch!(mapped, identity, signal, timing)
+      },
+    } : {}),
+  }
+}
 import type { CanonicalContextPorts,ContextPort,ContextServices,PreparationPorts } from '../ports.js'
 import { enforceProviderOverflow,shouldCompact } from './budget.js'
 import { applyCompaction,compactContext } from './compaction.js'
@@ -137,10 +211,13 @@ type AssemblyTiming = {
   rag_stages_ms?: Record<string, number>
   history_rows: number
   history_time_calls: number
+  historical_images_replayed?: number
+  historical_images_omitted_budget?: number
+  historical_images_unavailable?: number
 }
 
 export async function prepareContext(input: PrepareContextInput, ports: PreparationPorts, signal?: AbortSignal,
-  observeAssembly?: (timing: AssemblyTiming) => void): Promise<PreparedContext> {
+  observeAssembly?: (timing: AssemblyTiming) => void, runId?: string): Promise<PreparedContext> {
   signal?.throwIfAborted()
   const { history } = effectiveRunHistory(input)
   const ragStarted = observeAssembly ? performance.now() : 0
@@ -161,19 +238,14 @@ export async function prepareContext(input: PrepareContextInput, ports: Preparat
   const restored = history.map(row => ({
     row, message: restoreHistoryForRequest(row, {
       groupChat: input.groupChat, userTimezone: input.userTimezone,
-      formatMessageTime: formatHistoryTime, allowHistoricalImages: input.allowHistoricalImages
+      formatMessageTime: formatHistoryTime
     })
   })).filter((entry): entry is {
     row: PersistedHistoryRow
     message: CanonicalMessage
   } => entry.message != null)
   const messageAssemblyStarted = observeAssembly ? performance.now() : 0
-  const area = new MessageArea(ports, restored.map(entry => entry.message))
   const prefix = withToolReminder(buildFixedRequestPrefix(input), input.toolReminder)
-  area.configureRequest(prefix)
-  const protectedIds = protectedMessageIds(history)
-  const start = restored.findIndex(entry => protectedIds.has(entry.row.id))
-  area.protectedHistoryStart = start >= 0 ? prefix.length + start : null
   const previous = persistedStance(input.history, ports) ?? input.previousStanceDigest ?? ''
   const stance = input.stance?.trim() ?? ''
   const stanceDigest = stance ? ports.digest(stance) : ''
@@ -207,6 +279,30 @@ export async function prepareContext(input: PrepareContextInput, ports: Preparat
       entries.push({ message, source, persistencePolicy: input.entryKind === 'scheduled_task' ? 'request_only' : 'already_persisted', persistedMessageId: user.persistedMessageId })
     }
   }
+  let effectiveRestored = restored
+  let replayStats: { replayed: number; omittedBudget: number; unavailable: number } | undefined
+  let replayedIdsByDigest: Map<string, string[]> | undefined
+  if (ports.replayImages) {
+    const currentTurnImages = entries.reduce((sum, entry) => sum + countImageBlocks(entry.message.content), 0)
+    const replayed = await replayHistoricalImages(restored, {
+      ownerId: input.ownerId,
+      sessionId: input.sessionId,
+      ...(runId !== undefined ? { runId } : {}),
+      port: ports.replayImages,
+      digest: ports.digest,
+      maxImages: ports.maxImagesPerRequest ?? MAX_IMAGES_PER_REQUEST,
+      currentTurnImages,
+      signal,
+    })
+    effectiveRestored = replayed.entries
+    replayStats = replayed.stats
+    replayedIdsByDigest = replayed.replayedIdsByDigest
+  }
+  const area = new MessageArea(ports, effectiveRestored.map(entry => entry.message))
+  area.configureRequest(prefix)
+  const protectedIds = protectedMessageIds(history)
+  const start = effectiveRestored.findIndex(entry => protectedIds.has(entry.row.id))
+  area.protectedHistoryStart = start >= 0 ? prefix.length + start : null
   area.appendBatch(entries)
   if (input.latestToolSchemas?.length)
     refreshCanonicalToolSchemas(area, input.latestToolSchemas)
@@ -215,7 +311,10 @@ export async function prepareContext(input: PrepareContextInput, ports: Preparat
   area.setDynamicTail(dynamicTail)
   const result = {
     area, rag: copy(rag), stanceToPersist: stanceDigest !== previous ? input.stance ?? null : null,
-    protectedHistoryStart: area.protectedHistoryStart
+    protectedHistoryStart: area.protectedHistoryStart,
+  }
+  if (replayedIdsByDigest?.size) {
+    replayedImageRefsByArea.set(area, replayedIdsByDigest)
   }
   if (observeAssembly) {
     const ms = (duration: number) => Math.round(duration * 100) / 100
@@ -234,7 +333,12 @@ export async function prepareContext(input: PrepareContextInput, ports: Preparat
       },
       rag_source: input.entryKind === 'scheduled_task' ? 'skipped' : input.preparedRag ? 'prepared' : 'lookup',
       history_rows: history.length,
-      history_time_calls: historyTimeCalls
+      history_time_calls: historyTimeCalls,
+      ...(replayStats ? {
+        historical_images_replayed: replayStats.replayed,
+        historical_images_omitted_budget: replayStats.omittedBudget,
+        historical_images_unavailable: replayStats.unavailable,
+      } : {}),
     })
   }
   return result
@@ -285,14 +389,26 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
     return pending.then(copy)
   }
   async function restore(state: CanonicalRunContext, signal?: AbortSignal): Promise<PreparedContext> {
-    return restorePreparedContext(state.prepared, state.identity, {
+    const refs = new Map<string, string[]>()
+    const trackingReferences: CanonicalContextPorts['references'] = {
+      ...ports.references,
+      async hydrate(entry, identity, currentSignal) {
+        const before = entry.message
+        const after = await ports.references.hydrate(entry, identity, currentSignal)
+        recordHydratedReplayedImages(before, after, refs, ports.digest)
+        return after
+      },
+    }
+    const prepared = await restorePreparedContext(state.prepared, state.identity, {
       digest: ports.digest, nextId: ports.nextId,
       prepareRequest: () => request(state, signal),
-    }, ports.references, signal)
+    }, trackingReferences, signal)
+    if (refs.size) replayedImageRefsByArea.set(prepared.area, refs)
+    return prepared
   }
   async function save(state: CanonicalRunContext, prepared: PreparedContext, signal?: AbortSignal): Promise<CanonicalRunContext> {
     prepared.protectedHistoryStart = prepared.area.protectedHistoryStart
-    const checkpoint = await savePreparedContext(prepared, state.identity, ports.references, signal)
+    const checkpoint = await savePreparedContext(prepared, state.identity, wrapReferencesForReplayedImages(ports.references, prepared.area, ports.digest), signal)
     let pendingRound = state.pendingRound
     if (pendingRound?.resultEntryId) {
       const message = checkpoint.area.entries.find((entry) => entry.entryId === pendingRound!.resultEntryId)?.message
@@ -454,13 +570,13 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
         throw new Error('回复策略来源必须是明确的当前用户正文与语言')
       mark('copy_and_validate')
       const prepared = await prepareContext(loaded.input, { ...ports.preparation, digest: ports.digest, nextId: ports.nextId }, signal,
-        ports.observation ? timing => { assembly = timing } : undefined)
+        ports.observation ? timing => { assembly = timing } : undefined, identity.runId)
       mark('assemble_canonical_context')
       const request = { prefix: prepared.area.requestPrefix, dynamicTail: prepared.area.dynamicTail }
       requests.set(key(identity), Promise.resolve(request))
       ports.rememberPreparedRequest?.(identity, request)
       mark('register_prepared_request')
-      const saved = await savePreparedContext(prepared, identity, ports.references, signal,
+      const saved = await savePreparedContext(prepared, identity, wrapReferencesForReplayedImages(ports.references, prepared.area, ports.digest), signal,
         (stage, ms) => { checkpointStages[stage] = Math.round(ms * 100) / 100 })
       mark('save_prepared_context')
       const context: CanonicalRunContext = {

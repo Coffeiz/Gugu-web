@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createGatewayPowerPolicy } from '../src/main/im/gateway-power.js'
+import { createGatewayPowerPolicy } from '../src/main/modules/im/gateway-power.js'
 
 const power = vi.hoisted(() => ({
   onBattery: vi.fn(() => false),

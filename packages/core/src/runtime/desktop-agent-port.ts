@@ -2,7 +2,7 @@ import type { RagQueryEmbeddingSettings } from '../agent/rag/query-embedding.js'
 import type { DesktopGroupSender } from '../agent/run/sqlite-admission.js'
 import type { AgentObservationPort } from '../agent/observation.js'
 import type { DesktopAgentChatReference } from '../contracts/desktop.js'
-import type { ProviderConfig } from '../agent/providers/contracts.js'
+import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
 import type { SqlDataRuntime } from '../data/runtime.js'
 import type { DesktopMemoryFiles } from '../agent/memory/desktop-files.js'
 import type { CoreError } from '../contracts/error.js'
@@ -14,6 +14,7 @@ export interface DesktopAgentRuntimePort {
   runScheduledInstruction(task: ScheduledTaskExecutionPlan, isTrial: boolean, assertLease: () => Promise<void>):
     Promise<{ text: string; status: 'success' | 'failed' }>
   listBuiltinTools(): Promise<Array<{ name: string; description: string; enabled: boolean }>>
+  backgroundTask?(sessionId: number, query: unknown): Promise<unknown>
   subagentSnapshot(sessionId: number, runId: string, childId: string): Promise<unknown>
   reconcileInterruptedRuns(): Promise<void>
   resumeReflections(): void

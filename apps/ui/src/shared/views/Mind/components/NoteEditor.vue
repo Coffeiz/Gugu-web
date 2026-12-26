@@ -188,7 +188,7 @@ import {
   PhAt, PhCaretLeft, PhCheckSquare, PhCode, PhCodeBlock, PhLink, PhListBullets, PhListNumbers,
   PhMinus, PhPlus, PhQuotes, PhTable, PhTextAa, PhTextB, PhTextItalic, PhTextStrikethrough,
 } from '@phosphor-icons/vue'
-import { docToMarkdown, markdownToDoc, noteEditorOptions, noteSelectionContent } from '@/composables/mind/useMindEditor'
+import { docToMarkdown, markdownToDoc, noteEditorOptions, noteSelectionContent, parseMindObjectLink } from '@/composables/mind/useMindEditor'
 import { useMindObjectPicker } from '@/composables/mind/useMindObjectPicker'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import { isWorkspaceFileReference } from '@/composables/mind/fileReference'
@@ -567,6 +567,42 @@ const editor = useEditor({
       if (node.type.name !== 'mindRef') return false
       openMindRef(node.attrs.refType, node.attrs.refId)
       return true
+    },
+    handleDOMEvents: {
+      mouseover(_view, event) {
+        const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+        if (!anchor) return false
+        const href = anchor.getAttribute('href')
+        if (href && !anchor.hasAttribute('title')) anchor.title = href
+        return false
+      },
+      click(_view, event) {
+        const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+        const href = anchor?.getAttribute('href')?.trim()
+        if (!href) return false
+        if (href === '#') {
+          event.preventDefault()
+          return true
+        }
+        if (/^gugu:\/\//i.test(href)) {
+          const target = parseMindObjectLink(href)
+          event.preventDefault()
+          if (target) {
+            event.stopPropagation()
+            void openMindRef(target.type, target.id, target.revealUnsupportedFile ? { revealUnsupportedFile: true } : undefined).then(opened => {
+              if (!opened && target.type !== 'file') window.dispatchEvent(new CustomEvent('gugu:open-object', { detail: { type: target.type, id: target.id } }))
+            })
+          }
+          return true
+        }
+        if (/^(https?:|mailto:)/i.test(href)) {
+          event.preventDefault()
+          event.stopPropagation()
+          window.open(href, '_blank', 'noopener,noreferrer')
+          return true
+        }
+        return false
+      },
     },
   },
   onTransaction({ editor: ed }) { syncTableAnchor(ed) },

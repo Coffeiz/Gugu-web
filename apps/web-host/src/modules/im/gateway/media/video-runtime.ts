@@ -1,9 +1,9 @@
 import {createCipheriv,createDecipheriv,createHash,createHmac,hkdfSync,randomBytes} from 'node:crypto'
-import {adapterFor,prepareProviderVideo,uploadMiniMaxVideo,VideoMediaError,ProviderError,type ProviderConfig,type ProviderTransport,type VendorMediaSource} from '@gugu/core/providers'
+import {adapterFor,prepareProviderVideo,uploadMiniMaxVideo,VideoMediaError,ProviderError,type ProviderConfig,type ProviderTransport,type VendorMediaSource} from '@gugu/model-gateway/providers'
 import type {Block} from '@gugu/core/agent'
 import type {ImVideoInput} from '../inbound/message.js'
 import type {ImAgentReconstructionResources} from '../agent/reconstruct.js'
-import {createNodeProviderTransportFactory} from '@gugu/core/providers/node'
+import {createNodeProviderTransportFactory} from '@gugu/model-gateway/node'
 import {createImVideoProcessor,ImVideoCleanupError} from './video.js'
 
 export class ImVideoAuthorizationError extends Error{constructor(){super('IM 视频授权或来源已变更');this.name='ImVideoAuthorizationError'}}

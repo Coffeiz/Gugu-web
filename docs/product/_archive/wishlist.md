@@ -59,4 +59,4 @@
 - **日历周视图**（本次核实新增）— 时间轴布局，全天/日期多日框选 + 右键新建项目/活动，活动块可拖拽移动/改时长
 - **新手引导系统**（本次核实新增）— 独立子系统，注册播种教程项目/文件/日历活动 + 欢迎/引导气泡（一账号一次触发）
 - **咕咕相处方式重构**（本次核实新增）— persona 瘦身为纯人格，相处方式改由反思驱动的 stance 行为模块选择（baseline/companion/execution/record/query/reflect 等），告别"总爱往推进项目上带"
-- **思维画布与笔记工作台**（2026-07-13 至 2026-08-29）— `/mind/notes` 与 `/mind/canvases` 已上线；支持便签时间流、项目/文件/活动引用卡、画布拖拽、缩放平移、关联连线、编辑删除，以及对应 API、Agent 工具和实时同步。实现依据：[`OVERVIEW.md`](../overview.md)、[`PRD-AGENT-2-思维画布咕咕工具.md`](../../prds/%5B已完成%5DPRD-AGENT-2-思维画布咕咕工具.md)、[`CHANGELOG.md`](../../../CHANGELOG.md)。
+- **思维画布与笔记工作台**（2026-07-13 至 2026-08-29）— `/mind/notes` 与 `/mind/canvases` 已上线；支持便签时间流、项目/文件/活动引用卡、画布拖拽、缩放平移、关联连线、编辑删除，以及对应 API、Agent 工具和实时同步。实现依据：[`OVERVIEW.md`](../overview.md)、[`PRD-AGENT-2-思维画布咕咕工具.md`](../../prds/completed/%5B已完成%5DPRD-AGENT-2-思维画布咕咕工具.md)、[`CHANGELOG.md`](../../../CHANGELOG.md)。

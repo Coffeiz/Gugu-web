@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import test from 'node:test'
 import type { Pool } from 'pg'
 import { assertDurableCanonical, prepareContext, type ContextReferenceCodec, type Json, type MessageEntry } from '@gugu/core/agent'
-import { transcribeCompatibleAsr } from '@gugu/core/providers'
+import { transcribeCompatibleAsr } from '@gugu/model-gateway/providers'
 import { createImMessageMaterializer, ImMessageMaterializationError, ImVoiceUnavailableError } from '../../../../src/modules/im/gateway/inbound/message.js'
 import { createPostgresImAttachmentIngress, imAttachmentScopeKey, type ImAttachmentScope } from '../../../../src/modules/im/gateway/inbound/attachments.js'
 

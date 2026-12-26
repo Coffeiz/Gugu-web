@@ -644,20 +644,24 @@ async function load(f: PreviewFile, refresh = false) {
         currentCacheKey.value = ''
         return
       }
-      let dlUrl: string
-      if (f.attach_id) {
-        dlUrl = `${BASE_URL}/agent/attachment/${f.attach_id}/download${bust}`
+      let res: Response
+      if (f.readContent) {
+        res = new Response(await f.readContent())
       } else {
-        let stream: { url: string }
-        try {
-          stream = await getStreamUrl()
-        } catch (error) {
-          throw new Error(`获取流地址失败：${error instanceof Error ? error.message : error}`)
+        let dlUrl: string
+        if (f.attach_id) {
+          dlUrl = `${BASE_URL}/agent/attachment/${f.attach_id}/download${bust}`
+        } else {
+          let stream: { url: string }
+          try {
+            stream = await getStreamUrl()
+          } catch (error) {
+            throw new Error(`获取流地址失败：${error instanceof Error ? error.message : error}`)
+          }
+          dlUrl = withCacheBust(stream.url, refresh)
         }
-        dlUrl = withCacheBust(stream.url, refresh)
+        res = await fetch(dlUrl, { headers, credentials: 'include', cache: 'no-cache' })
       }
-      const res = f.readContent ? new Response(await f.readContent())
-        : await fetch(dlUrl, { headers, credentials: 'include', cache: 'no-cache' })
       if (sequence !== loadSequence || accountEpoch !== getAccountBoundaryEpoch()) return
       if (isUnauthorizedResponse(res)) return
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -726,15 +730,19 @@ async function load(f: PreviewFile, refresh = false) {
           }
         }
       }
-      let dlUrl: string
-      if (f.attach_id) {
-        dlUrl = `${BASE_URL}/agent/attachment/${f.attach_id}/download${bust}`
+      let res: Response
+      if (f.readContent) {
+        res = new Response(await f.readContent())
       } else {
-        const stream = await getStreamUrl()
-        dlUrl = withCacheBust(stream.url, refresh)
+        let dlUrl: string
+        if (f.attach_id) {
+          dlUrl = `${BASE_URL}/agent/attachment/${f.attach_id}/download${bust}`
+        } else {
+          const stream = await getStreamUrl()
+          dlUrl = withCacheBust(stream.url, refresh)
+        }
+        res = await fetch(dlUrl, { headers, credentials: 'include', cache: 'no-cache' })
       }
-      const res = f.readContent ? new Response(await f.readContent())
-        : await fetch(dlUrl, { headers, credentials: 'include', cache: 'no-cache' })
       if (sequence !== loadSequence || accountEpoch !== getAccountBoundaryEpoch()) return
       if (isUnauthorizedResponse(res)) return
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -843,7 +851,7 @@ async function handleDownload() {
     const filename = `${file.displayName}.${file.ext?.toLowerCase()}`
     if (file.workspaceFile) {
       await pathFilesApi.download(file.workspaceFile)
-    } else if (file.attach_id || file.contentUrl) {
+    } else if (file.attach_id || file.contentUrl || file.readContent) {
       const res = file.readContent ? new Response(await file.readContent())
         : await fetch(file.contentUrl ?? `${BASE_URL}/agent/attachment/${file.attach_id}/download`, { credentials: 'include' })
       if (isUnauthorizedResponse(res)) return

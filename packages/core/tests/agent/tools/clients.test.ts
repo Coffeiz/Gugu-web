@@ -18,7 +18,7 @@ async function call(name: string, input: unknown, owner = ownerId) {
 }
 function value(result: ToolResult): any {
   if (result.kind !== 'completed') throw new Error('工具未完成')
-  return typeof result.value === 'string' ? JSON.parse(result.value) : result.value
+  return result.value
 }
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'gugu-tools-clients-'))

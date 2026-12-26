@@ -1,10 +1,10 @@
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { expect, it, vi } from 'vitest'
-import { testMcp } from '../src/main/mcp/connection.js'
-import { resourceHandlers } from '../src/main/mcp/ipc.js'
-import type { IpcHost } from '../src/main/ipc/types.js'
+import { testMcp } from '../src/main/modules/mcp/connection.js'
+import { resourceHandlers } from '../src/main/modules/mcp/ipc.js'
+import type { IpcHost } from '../src/main/adapters/ipc/types.js'
 
-vi.mock('../src/main/mcp/connection.js', () => ({ testMcp: vi.fn() }))
+vi.mock('../src/main/modules/mcp/connection.js', () => ({ testMcp: vi.fn() }))
 
 it('刷新列表保留当前配置的测试结果，配置变化后清除旧结果', async () => {
   let digest = 'original'

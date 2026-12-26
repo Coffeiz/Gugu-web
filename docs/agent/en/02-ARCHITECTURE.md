@@ -46,7 +46,7 @@ Keep common invariants, validation and lifecycle rules in Core. Inject storage, 
 
 ## Cross-session transaction boundaries
 
-[Shared tools](../../../packages/core/src/agent/tools/sessions/directory.ts) validate input. The [reader](../../../packages/core/src/agent/sessions/session-tools.ts) scopes access by owner. [Web Host](../../../apps/web-host/src/modules/agent/tools/session-delivery.ts) writes the message, registers and queues the Run, and records the receipt in one transaction before notifying listeners. Desktop [persists delivery](../../../apps/desktop/src/main/agent/runtime/session-delivery.ts) first. Its [scheduler](../../../apps/desktop/src/main/agent/runtime/session-runs.ts) checks that the target is idle before starting a Run. Inspect the receipt and target Run before retrying.
+[Shared tools](../../../packages/core/src/agent/tools/sessions/directory.ts) validate input. The [reader](../../../packages/core/src/agent/sessions/session-tools.ts) scopes access by owner. [Web Host](../../../apps/web-host/src/modules/agent/tools/session-delivery.ts) writes the message, registers and queues the Run, and records the receipt in one transaction before notifying listeners. Desktop [persists delivery](../../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts) first. Its [scheduler](../../../apps/desktop/src/main/modules/agent/run/session-runs.ts) checks that the target is idle before starting a Run. Inspect the receipt and target Run before retrying.
 
 ## Example: a shared project with an inaccessible file
 
@@ -57,3 +57,9 @@ Check project ownership and the current account, then resolve the workspace on e
 Check the chat use case and the ports supplied by the host.
 
 [`chat-service.ts`](../../../packages/core/src/agent/chat-service.ts) → [`runtime.ts`](../../../packages/core/src/agent/runtime.ts) → [`run/tool-ports.ts`](../../../packages/core/src/agent/run/tool-ports.ts)
+
+## Host lifecycle
+
+Both hosts keep run adapters under `modules/agent/run`. Web workers acknowledge a durable lease before requesting maintenance. Desktop uses the active account and waits for in-flight jobs on shutdown. An interaction resumes from its bound receipt. IM, scheduled deliveries and child agents keep their own receipt and recovery paths.
+
+[History maintenance](../../../packages/core/src/agent/sessions/retention.ts) checks the owner, source, pending messages and summary coverage inside the transaction. A failed maintenance pass leaves the committed answer intact. Periodic sweeps apply the same rules. [Shared retrieval sources](../../../packages/core/src/agent/rag/host-sources.ts) cover relational data. Hosts supply storage for memory and knowledge.

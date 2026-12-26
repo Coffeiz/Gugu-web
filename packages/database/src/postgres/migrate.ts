@@ -10,7 +10,10 @@ import { installedContactSyncTriggers, installedPublicSyncTriggers } from './syn
 
 const contactConstraints = ['projects.projects_contact_id_fkey', 'calendar_events.calendar_events_contact_id_fkey']
 const renameStage = { revision: sessionRevision, renamedTables: sessionTables }
+// 0081 删除了基线 workspaces 的第七列 enabled，两份历史指纹都保留其空位。
+const workspaceSlot = { revision: '0081_workspace_lifecycle', table: 'workspaces', position: 7 }
 const baseline = definePostgresMigration({
+  removedColumnSlot: workspaceSlot,
   revision: '0000_baseline',
   sql: postgresBaselineSql,
   tables: postgresBaselineTables,
@@ -20,7 +23,8 @@ const baseline = definePostgresMigration({
   downstreamTriggers: installedPublicSyncTriggers,
   downstreamStages: [
     renameStage,
-    { revision: '0081_workspace_lifecycle', removedFields: ['workspaces.enabled'] },
+    { revision: '0084_relay_usage', addedFields: ['agent_usage.relay_call_id', 'agent_usage.relay_report'] },
+    { revision: workspaceSlot.revision, removedFields: ['workspaces.enabled'] },
     { revision: '0052_contact_address', addedFields: ['clients.address'] },
     { revision: '0054_im_group_disabled_notices', addedFields: ['user_bots.group_disabled_epoch'] },
     { revision: '0057_subagent_wait_deadline', addedFields: ['agent_subagent_waits.deadline_ms'] },
@@ -40,10 +44,15 @@ export function definePostgresLogicalMigrations(items: readonly LogicalMigration
   return compileLogicalMigrations('postgres', items).map(item => definePostgresMigration({
     revision: item.id, sql: item.checksumInput, statements: item.statements,
     tables: item.tables ?? [], createdObjects: item.createdObjects,
+    ...(item.id === workspaceSlot.revision ? { removedColumnSlot: workspaceSlot } : {}),
     ...(item.id === '0076_contact_links' ? { trackedFields: ['projects.contact_id', 'calendar_events.contact_id', ...contactConstraints] } : {}),
     ...(item.id === '0052_contact_address' ? { downstreamTriggers: installedContactSyncTriggers } : {}),
     ...([...item.tables ?? [], ...item.prerequisites ?? []].some(name => Object.hasOwn(sessionTables, name) || name === 'chat_attachments')
       ? { downstreamStages: [renameStage] } : {}),
+    // 0086 为 0085 管理的表增加并发槽位，提交迁移时同步更新已有结构指纹。
+    ...(item.id === '0085_background_shell' ? {
+      downstreamStages: [{ revision: '0086_background_slots', addedFields: ['agent_background_tasks.slot'] }],
+    } : {}),
     ...(item.id === sessionRevision ? { absentTables: Object.keys(sessionTables) } : {}),
     indexes: item.indexes, prerequisites: item.prerequisites,
   }))

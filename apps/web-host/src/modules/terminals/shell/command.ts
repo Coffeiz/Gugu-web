@@ -1,4 +1,4 @@
-import { runWhileAuthorized } from '@gugu/sandbox/linux/authorization'
+import { runWhileAuthorized } from '@gugu/sandbox/authorization'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import { z } from 'zod'
 import { type TerminalCommandInput, createTerminalCommandService, type TerminalCommandPorts } from '@gugu/core/terminals/command'
@@ -13,7 +13,7 @@ import { evaluateSandboxShell, type ShellPolicyFacts } from '@gugu/core/agent'
 
 const body = z.object({
   command: z.string().min(1).max(12000), cwd: z.string().max(1000).default('.'),
-  timeout: z.number().min(0.1).max(300).default(30), maxOutputChars: z.number().int().min(1).max(120000).default(12000),
+  timeout: z.number().min(0.1).max(1800).default(30), maxOutputChars: z.number().int().min(1).max(120000).default(12000),
   network: z.enum(['none', 'egress']).optional(), confirm: z.boolean().default(false), confirmCode: z.string().nullable().optional(),
 })
 

@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { createToolRegistry } from '@gugu/core/tools'
 import { createToolResultCheckpoint, createViewMediaTool as createCoreViewMediaTool, stableJson, type ContextReferenceCodec } from '@gugu/core/agent'
-import { renderOpenaiHistory } from '../../../../../../packages/core/src/agent/providers/openai/history.js'
-import { projectAnthropicHistory } from '../../../../../../packages/core/src/agent/providers/anthropic/history.js'
-import { adapterFor } from '../../../../../../packages/core/src/agent/providers/registry.js'
+import { renderOpenaiHistory } from '@gugu/model-gateway/providers/openai/history'
+import { projectAnthropicHistory } from '@gugu/model-gateway/providers/anthropic/history'
+import { adapterFor } from '@gugu/model-gateway/providers'
 import { createViewMediaTool, withViewMediaReferences } from '../../../../src/modules/agent/tools/files/media.js'
 
 const identity = { ownerId: 'synthetic-owner', sessionId: '1', runId: 'synthetic-run' }

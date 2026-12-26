@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { desktopData } from '@desktop/bridge/bridge'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
+import Icon from '@/components/common/icons/Icon.vue'
 import LogMessage from '@/components/common/logs/LogMessage.vue'
+import { copyTextToClipboard } from '@/components/common/gugu-chat/messages/copyTextToClipboard'
+import { showAppError } from '@/composables/core/useAppToast'
 
 const props = defineProps<{
   kind: 'regular' | 'diagnostic'
@@ -18,6 +21,32 @@ const lines = ref<string[]>([])
 const truncated = ref(false)
 const loading = ref(false)
 const error = ref('')
+const copiedAll = ref(false)
+let copiedAllTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearCopiedAllTimer() {
+  if (copiedAllTimer !== null) {
+    clearTimeout(copiedAllTimer)
+    copiedAllTimer = null
+  }
+}
+
+async function copyAll() {
+  if (!lines.value.length) return
+  const ok = await copyTextToClipboard(lines.value.join('\n'))
+  if (!ok) {
+    showAppError(t('chatUi.copyFailed'))
+    return
+  }
+  copiedAll.value = true
+  clearCopiedAllTimer()
+  copiedAllTimer = setTimeout(() => {
+    copiedAll.value = false
+    copiedAllTimer = null
+  }, 1500)
+}
+
+onBeforeUnmount(clearCopiedAllTimer)
 
 const rows = computed(() => {
   const format = new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
@@ -74,6 +103,10 @@ function toggle() {
     <div class="pm-field-row desktop-log-summary">
       <span>{{ title }}</span>
       <div class="desktop-log-actions">
+        <ActionButton v-if="open && rows.length" fit variant="secondary" @click="copyAll">
+          <Icon :name="copiedAll ? 'status.success' : 'action.copy'" :size="13" />
+          {{ t(copiedAll ? 'chatUi.copied' : 'adminLogs.copyAll') }}
+        </ActionButton>
         <ActionButton v-if="open" fit variant="secondary" :disabled="loading" @click="refresh">{{ t('adminLogs.refresh') }}</ActionButton>
         <ActionButton fit variant="secondary" :aria-expanded="open" :aria-controls="`desktop-logs-${kind}`" @click="toggle">
           {{ t(open ? 'chat.collapse' : 'chat.expand') }}

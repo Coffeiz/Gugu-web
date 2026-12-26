@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { desktopAgentToolPolicy } from '../src/main/agent/tool-policy.js'
+import { desktopAgentToolPolicy } from '../src/main/modules/agent/tools/tool-policy.js'
 
 describe('desktop Agent 工具策略', () => {
   it('将本地文件回收站工具交给桌面 Shell 处理', () => {
     expect(desktopAgentToolPolicy()).toEqual({ disabledTools: [
-      'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete',
+      'list_trash', 'restore_item', 'permanent_delete',
     ] })
   })
 })
 
 describe('桌面文件库自动批准', () => {
   it.each(['file', 'folder'])('仅对已授权且版本一致的 %s 自动移入废纸篓', async kind => {
-    const { createDesktopFileTools } = await import('../src/main/agent/runtime/file-tools.js')
+    const { createDesktopFileTools } = await import('../src/main/modules/agent/tools/file-tools.js')
     const { resolve } = await import('node:path')
     let allowed = true
     let version = 'v1'

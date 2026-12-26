@@ -107,7 +107,7 @@ test('框选日期后可以从侧栏创建带日期范围的项目', async ({ pa
   await expect(page.locator('.drp-input')).toContainText(`${fmt(startIso!)} — ${fmt(endIso!)}`)
 })
 
-test('暗色月视图中框选范围的周末使用选中底色', async ({ page }) => {
+test('暗色月视图中框选覆盖层保留周末底色', async ({ page }) => {
   // 断言静态主题颜色，不应采样到背景色过渡的中间帧。
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/calendar')
@@ -159,10 +159,12 @@ test('暗色月视图中框选范围的周末使用选中底色', async ({ page 
     probe.style.backgroundColor = 'var(--calendar-weekend-bg)'
     const regular = getComputedStyle(probe).backgroundColor
     probe.remove()
-    return { actual: getComputedStyle(cell).backgroundColor, selected, regular }
+    const overlay = getComputedStyle(cell, '::before')
+    return { base: getComputedStyle(cell).backgroundColor, tint: overlay.backgroundColor, opacity: overlay.opacity, selected, regular }
   })
-  expect(weekendPaint.actual).toBe(weekendPaint.selected)
-  expect(weekendPaint.actual).not.toBe(weekendPaint.regular)
+  expect(weekendPaint.base).toBe(weekendPaint.regular)
+  expect(weekendPaint.tint).toBe(weekendPaint.selected)
+  expect(weekendPaint.opacity).toBe('1')
 })
 
 test('周末作为框选头尾时比范围内的周末日期更突出', async ({ page }) => {

@@ -9,15 +9,15 @@ import { createSqlAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import { createCoreAgentSessionSearchPort } from '../../../src/modules/agent/tools/sessions.js'
 import { createWebAgentProductionToolRegistry } from '../../../src/modules/agent/rag/production.js'
-import { createSessionRagSource } from '../../../../../packages/core/src/agent/rag/session-index-source.js'
-import { createSessionSearchTool } from '../../../../../packages/core/src/agent/tools/sessions/index.js'
+import { createSessionRagSource } from '@gugu/core/agent/rag'
+import { createSessionSearchTool } from '@gugu/core/tools'
 import { createCanonicalSourceLoader, stableJson } from '@gugu/core/agent'
 import { createSqlRagRebuildWorker, enqueueAgentRagRebuild } from '@gugu/core/agent/rag'
 import { createAgentRuntime } from '@gugu/core/agent'
 import { agentContextAccessScope } from '../../../src/modules/agent/llm/access.js'
 import { bindProviderSelection } from '../../../src/modules/agent/llm/bind.js'
 import type { AgentRunnerPorts, CanonicalContextPorts, CanonicalRunContext, RunCheckpoint, RunEvent } from '@gugu/core/agent'
-import { ProviderStreamSanitizer, stripThinking } from '@gugu/core/providers'
+import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 type RuntimePorts = Omit<AgentRunnerPorts<CanonicalRunContext>, 'context' | 'execution' | 'reply' | 'provider'>
@@ -310,7 +310,7 @@ test('AgentRuntime 经 Core Runner 将 session_search 结果送入 Provider 续�
       releaseContinuations: async () => {}, diagnoseCompactionFailure: () => {},
     }
     let checkpoint: RunCheckpoint<CanonicalRunContext> | null = null
-    const outbox: RunEvent[] = [], requests: Array<Record<string, unknown>> = [], delivered: unknown[] = []
+    const outbox: RunEvent[] = [], requests: Array<Record<string, unknown>> = [], delivered: string[] = []
     const runPorts: RuntimePorts = {
       clock: { now: () => '2026-01-01T20:00:00Z' },
       store: {
@@ -355,8 +355,7 @@ test('AgentRuntime 经 Core Runner 将 session_search 结果送入 Provider 续�
           let content = toolMessage.content
           if (typeof content !== 'string' && Array.isArray(content)) content = (content[0] as { text?: unknown }).text
           assert.equal(typeof content, 'string')
-          const payload = JSON.parse(content as string) as { note: string; matches: Array<{ session_id: number; title: string; summary: string; source: string; updated_at: string; match: { role: string; snippet: string } }> }
-          delivered.push(payload)
+          delivered.push(content as string)
           return response({ content: '已找到上次部署复盘。' }, 'stop')
         } },
       },
@@ -365,10 +364,11 @@ test('AgentRuntime 经 Core Runner 将 session_search 结果送入 Provider 续�
     for await (const event of instance.harness.start(identity)) events.push(event)
     assert.equal(requests.length, 2)
     assert.equal(events.at(-1)?.payload.status, 'completed')
-    assert.deepEqual(delivered, [{ note: '用 session_read(session_id) 看某条对话的完整内容', matches: [{
-      session_id: 41, title: '合成发布复盘', summary: '周五上线', source: 'web', updated_at: '2026-01-02 03:04',
-      match: { role: '你', snippet: '合成发布复盘\n周五上线\n请查找上次部署复盘。' },
-    }] }])
+    assert.equal(delivered.length, 1)
+    for (const field of ['[tool_result]session_search · success', '[note]用 session_read(session_id) 看某条对话的完整内容',
+      '[session_id]41', '[title]合成发布复盘', '[summary]周五上线', '[source]web', '[updated_at]2026-01-02 03:04',
+      '[role]你', '[snippet]\n```\n合成发布复盘\n周五上线\n请查找上次部署复盘。\n```'])
+      assert.ok(delivered[0]!.includes(field), field)
     assert.ok(outbox.some(event => event.type === 'tool_done' && event.payload.toolCallId === 'history-search'))
   } finally {
     await instance?.close()

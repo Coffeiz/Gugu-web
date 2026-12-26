@@ -14,20 +14,15 @@
       </dl>
     </div>
     <div class="log-actions">
-      <span v-if="copyStatus" role="status">{{ t(copyStatus) }}</span>
-      <button class="log-copy-button" type="button" :title="t('adminLogs.copy')"
-        :aria-label="t('adminLogs.copy')" @click="copyOriginal">
-        <Icon name="action.copy" size="sm" />
-      </button>
+      <CopyButton :text="props.line" :title="t('adminLogs.copy')" :copied-title="t('adminLogs.copied')" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import Icon from '@/components/common/icons/Icon.vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { copyTextToClipboard } from '../gugu-chat/messages/copyTextToClipboard'
+import CopyButton from '@/components/common/controls/CopyButton.vue'
 
 const props = defineProps({
   compact: Boolean,
@@ -35,7 +30,6 @@ const props = defineProps({
   message: { type: String, required: true },
 })
 const { t } = useI18n()
-const copyStatus = ref('')
 
 const structured = computed(() => {
   const raw = props.line.replace(/^\d{2}-\d{2} \d{2}:\d{2}:\d{2}\s*/, '').trim()
@@ -72,9 +66,6 @@ const context = computed(() => {
     .map(([key, value]) => ({ key, value: typeof value === 'string' ? value : JSON.stringify(value) }))
 })
 
-async function copyOriginal() {
-  copyStatus.value = await copyTextToClipboard(props.line) ? 'adminLogs.copied' : 'chatUi.copyFailed'
-}
 </script>
 
 <style scoped>
@@ -89,17 +80,4 @@ async function copyOriginal() {
 .log-field dt { flex-shrink: 0; color: var(--content-tertiary); }
 .log-field dd { min-width: 0; margin: 0; color: var(--content-secondary); overflow-wrap: anywhere; }
 .log-actions { display: flex; align-items: center; gap: 8px; color: var(--content-secondary); }
-.log-copy-button {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--content-secondary);
-  cursor: pointer;
-}
-.log-copy-button:hover { background: var(--action-soft); color: var(--content-primary); }
 </style>

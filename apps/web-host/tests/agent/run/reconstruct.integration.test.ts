@@ -10,7 +10,7 @@ import { Kysely, PostgresDialect } from 'kysely'
 import { Pool } from 'pg'
 import { contextAccessScopeHash, stableJson } from '@gugu/core/agent'
 import { createPostgresRuntime, tablesSql, type Database, type SqlDataRuntime } from '@gugu/core/data'
-import { ProviderStreamSanitizer, stripThinking } from '@gugu/core/providers'
+import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import { createRedisAgentCancellationCommands } from '../../../src/adapters/cache/redis-events.js'
 import { createRedisLiveSubscription } from '../../../src/adapters/cache/redis-live-subscription.js'
 import { withPostgresTransaction } from '../../../src/adapters/database/postgres-transaction.js'
@@ -19,8 +19,8 @@ import { createAgentToolRegistry } from '../../../src/modules/agent/tools/regist
 import { createWebAgentReconstructor, createWebImMemoryLoader, type WebAgentReconstructionResources } from '../../../src/modules/agent/run/reconstruct.js'
 import { createPostgresAgentDispatch, enqueueAgentRunLocked } from '../../../src/modules/agent/run/dispatch.js'
 import { lockAgentRunSession } from '../../../src/modules/agent/run/start.js'
-import { createSessionRagSource } from '../../../../../packages/core/src/agent/rag/session-index-source.js'
-import { createSqlRagRebuildWorker } from '../../../../../packages/core/src/agent/rag/rebuild-worker.js'
+import { createSessionRagSource } from '@gugu/core/agent/rag'
+import { createSqlRagRebuildWorker } from '@gugu/core/agent/rag'
 import { applyRagIndexMigration } from '@gugu/database/postgres/migrations/0011_rag_index'
 import { createLocalAgentRememberPort } from '../../../src/modules/agent/tools/memory/write.js'
 import { createWebAgentConfirmationAuthorization } from '../../../src/modules/agent/tools/confirm.js'
@@ -80,7 +80,8 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     await pool.query("INSERT INTO agent_messages(id,session_id,role,content,message_seq) VALUES (9,1,'user','持久合成问题',1)")
     const identity = { ownerId: owner, sessionId: '1', runId: 'run' }, accessVersion = 'a'.repeat(64)
     await withPostgresTransaction(pool, async client => { assert.equal(await lockAgentRunSession(client, identity), true); await enqueueAgentRunLocked(client, 'synthetic-key', identity, { userMessageId: 9, locale: 'zh-CN', origin: null, accessVersion, v: 2, source: 'web' }, 60) })
-    const dispatch = createPostgresAgentDispatch(pool, 'synthetic-key', 1000)
+    // 重启场景通过 SQL 主动使租约过期，正常执行沿用生产租期，覆盖首次续期间隔。
+    const dispatch = createPostgresAgentDispatch(pool, 'synthetic-key')
     let available = false, wrongModel = false, releases = 0, calls = 0, ragQueries = 0, providerBindings = 0
     let changedPrefix = false
     let providerAssertion: unknown

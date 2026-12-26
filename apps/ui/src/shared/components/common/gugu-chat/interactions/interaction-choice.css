@@ -1,30 +1,71 @@
 .is-choice .interaction-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
 .is-choice .interaction-actions :deep(.interaction-option) {
-  width: 100%; padding: 8px 10px; min-height: 38px;
+  width: 100%; padding: 9px 12px; min-height: 40px;
   justify-content: flex-start; text-align: start; color: var(--content-primary);
   border-color: var(--content-divider); background: var(--surface-soft);
-  transition: background-color var(--motion-hover-control), border-color var(--motion-hover-control), opacity var(--motion-hover-control);
+  box-shadow: none;
+  transition: background-color var(--motion-hover-control) var(--motion-ease-standard),
+    border-color var(--motion-hover-control) var(--motion-ease-standard),
+    color var(--motion-hover-control) var(--motion-ease-standard),
+    opacity var(--motion-hover-control) var(--motion-ease-standard);
 }
-.is-choice .interaction-actions :deep(.interaction-option:hover:not(:disabled)),
+.is-choice .interaction-actions :deep(.interaction-option:hover:not(:disabled)) {
+  background: var(--action-soft);
+  border-color: transparent;
+  box-shadow: none;
+}
 .is-choice .interaction-actions :deep(.interaction-option.is-selected) {
-  background: var(--action-soft); border-color: var(--action-outline); box-shadow: none;
+  opacity: 1;
+  color: var(--content-primary);
+  background: color-mix(in srgb, var(--action-primary) 18%, var(--surface-soft));
+  border-color: transparent;
+  box-shadow: none;
+}
+.is-choice .interaction-actions :deep(.interaction-option.is-selected:hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--action-primary) 24%, var(--surface-soft));
+  border-color: transparent;
 }
 .is-choice .interaction-actions :deep(.interaction-option .app-action-button-content) {
-  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 9px; width: 100%;
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%;
 }
 .interaction-choice-marker {
+  position: relative;
   display: grid; place-items: center; inline-size: 18px; block-size: 18px;
-  box-sizing: border-box; border: 1.5px solid var(--content-secondary); border-radius: 50%;
+  box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, var(--content-secondary) 80%, transparent);
+  border-radius: 50%;
+  background: transparent;
   color: var(--action-primary);
+  transition: background-color var(--motion-hover-control) var(--motion-ease-standard),
+    border-color var(--motion-hover-control) var(--motion-ease-standard),
+    color var(--motion-hover-control) var(--motion-ease-standard);
 }
-.interaction-option:is(:hover, :focus-visible, .is-selected) .interaction-choice-marker {
-  border-color: currentColor;
+.interaction-choice-marker :deep(svg) { display: block; }
+.interaction-option:is(:hover, :focus-visible):not(:disabled):not(.is-selected):not(.is-custom-choice) .interaction-choice-marker {
+  border-color: var(--action-primary);
 }
 .is-selected:not(.is-custom-choice) .interaction-choice-marker {
-  border-width: 2px; background: var(--action-soft);
+  border: 0;
+  background: var(--action-primary-bg);
+  color: var(--action-primary-fg);
+  box-shadow: none;
 }
-.is-custom-choice .interaction-choice-marker { border: 0; background: transparent; }
+.is-selected:not(.is-custom-choice) .interaction-choice-marker :deep(svg) {
+  display: none;
+}
+.is-selected:not(.is-custom-choice) .interaction-choice-marker::after {
+  content: '';
+  box-sizing: border-box;
+  inline-size: 5px;
+  block-size: 9px;
+  border-inline-end: 2.25px solid currentColor;
+  border-block-end: 2.25px solid currentColor;
+  transform: translateY(-1px) rotate(42deg);
+}
+.is-custom-choice .interaction-choice-marker { border: 0; background: transparent; box-shadow: none; }
+.is-custom-choice.is-selected .interaction-choice-marker { color: var(--action-primary); }
 .interaction-choice-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.is-selected .interaction-choice-label { font-weight: var(--font-weight-semibold, 600); }
 .interaction-choice-arrow { color: var(--content-secondary); }
 .is-multiple-choice .interaction-option:not(.is-custom-choice) .interaction-choice-marker {
   border-radius: var(--radius-xs);

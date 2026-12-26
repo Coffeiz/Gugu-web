@@ -7,6 +7,16 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+// 自包含 SEA 制品首次启动要从磁盘装载 250MB 依赖；开启实时防护的机器上冷启动
+// 可能被扫描拖到一分钟以上，超时按机器可调，避免把慢机器误判成制品损坏。
+const stepTimeout = (() => {
+  const raw = process.env.GUGU_SIDECAR_SMOKE_TIMEOUT_MS?.trim()
+  if (!raw) return 180_000
+  const configured = Number(raw)
+  if (!Number.isSafeInteger(configured) || configured <= 0)
+    throw new Error(`GUGU_SIDECAR_SMOKE_TIMEOUT_MS 必须是正整数毫秒值，当前为：${raw}`)
+  return configured
+})()
 const rootIndex = process.argv.indexOf('--root')
 const root =
   rootIndex >= 0
@@ -39,7 +49,7 @@ try {
         cwd: directory,
         input: frames.map((item) => JSON.stringify(item) + '\n').join(''),
         encoding: 'utf8',
-        timeout: 20_000,
+        timeout: stepTimeout,
         env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' },
       },
     )

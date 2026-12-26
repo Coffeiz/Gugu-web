@@ -1,4 +1,5 @@
 import { readCanvasContactRefs } from './canvas-contact-ref.js'
+import { deriveCanvasNoteDisplay } from './ref-node-create-sql.js'
 import { canvasNoteDisplayTitle } from './note-create.js'
 import { recommendedCanvasSides } from './canvas-layout.js'
 import { strip } from '../shared/values.js'
@@ -77,7 +78,17 @@ export function createSqlMindCanvasReader(db: Kysely<Database>, backend: Backend
       const events = new Map(eventRows.map(event => [Number(event.id), { date: String(event.date), time: event.time, endTime: event.end_time, description: event.description }]))
       const contactIds = [...new Set(nodes.filter(node => node.ref_type === 'client' && node.ref_id !== null).map(node => Number(node.ref_id)))]
       const contacts = await readCanvasContactRefs(db, owner, contactIds)
-      return items.flatMap(item => { const node = byNode.get(Number(item.node_id)); if (!node) return []; return [{ id: Number(item.id), canvasId: Number(item.canvas_id), nodeId: Number(item.node_id), x: Number(item.x), y: Number(item.y), w: item.w === null ? null : Number(item.w), h: item.h === null ? null : Number(item.h), z: Number(item.z), collapsed: Boolean(item.collapsed), data: object(item.data_json), refData: node.ref_type === 'event' && node.ref_id !== null ? events.get(Number(node.ref_id)) ?? null : node.ref_type === 'client' && node.ref_id !== null ? contacts.get(Number(node.ref_id)) ?? null : null, node: mindNodeReadResponse(node), createdAt: iso(item.created_at), updatedAt: iso(item.updated_at) }] })
+      const noteIds = [...new Set(nodes.filter(node => node.ref_type === 'note' && node.ref_id !== null).map(node => Number(node.ref_id)))]
+      const noteRows = noteIds.length
+        ? await db.selectFrom('mind_nodes').select(['id', 'title', 'content_md', 'content_plain', 'captured_at'])
+          .where('user_id', '=', owner).where('kind', '=', 'note').where('deleted_at', 'is', null)
+          .where('id', 'in', noteIds).execute()
+        : []
+      const notes = new Map(noteRows.map(note => [Number(note.id), {
+        ...deriveCanvasNoteDisplay(note),
+        capturedAt: iso(note.captured_at),
+      }]))
+      return items.flatMap(item => { const node = byNode.get(Number(item.node_id)); if (!node) return []; return [{ id: Number(item.id), canvasId: Number(item.canvas_id), nodeId: Number(item.node_id), x: Number(item.x), y: Number(item.y), w: item.w === null ? null : Number(item.w), h: item.h === null ? null : Number(item.h), z: Number(item.z), collapsed: Boolean(item.collapsed), data: object(item.data_json), refData: node.ref_type === 'event' && node.ref_id !== null ? events.get(Number(node.ref_id)) ?? null : node.ref_type === 'client' && node.ref_id !== null ? contacts.get(Number(node.ref_id)) ?? null : node.ref_type === 'note' && node.ref_id !== null ? notes.get(Number(node.ref_id)) ?? null : null, node: mindNodeReadResponse(node), createdAt: iso(item.created_at), updatedAt: iso(item.updated_at) }] })
     },
     async listRelations(raw: string, canvasId: number) {
       const owner = ownerId(raw), canvas = await findCanvas(owner, canvasId)
@@ -114,7 +125,7 @@ export function agentCanvasNodeFields(row: CanvasRow) {
   preview:[...strip(String(row.content_plain??''))].slice(0,240).join('')}
 }
 export function agentCanvasNodeSummary(row:CanvasRow,content=false){
- const defaults:Record<string,[number,number]>={canvas_note:[240,140],project:[240,120],file:[156,140],event:[220,96]}
+ const defaults:Record<string,[number,number]>={canvas_note:[240,140],project:[240,120],file:[156,140],event:[220,96],note:[220,96]}
  const [w,h]=defaults[row.kind==='canvas_note'?'canvas_note':String(row.ref_type)]??defaults.event!
  return {...agentCanvasNodeFields(row),item_id:Number(row.item_id),
   position:{x:Number(row.x),y:Number(row.y)},size:{w:row.w,h:row.h},
@@ -232,9 +243,14 @@ export interface AgentPlaceableSearchOptions {
   query?: string; q?: string; queries?: string[]; types?: Array<'project' | 'file' | 'event'>
   canvas_id?: number; mode?: 'OR' | 'AND'; limit?: number; offset?: number
 }
+export type PlaceableFileSearchResult =
+  | readonly { id: string; label: string }[]
+  | { items: readonly { id: string; label: string }[]; truncated?: boolean }
+
 /** 项目和活动从领域表读取，文件列表由宿主从授权文件树读取。 */
 export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backend,
-  searchFiles?: (owner: string, query: string, limit: number, signal: AbortSignal) => Promise<readonly { id: string; label: string }[]>) {
+  searchFiles?: (owner: string, query: string, limit: number, signal: AbortSignal) => Promise<PlaceableFileSearchResult>,
+  maxFilesPerTerm: number | null = null) {
   return async (raw: string, args: AgentPlaceableSearchOptions, signal: AbortSignal) => {
     signal.throwIfAborted()
     const canonical = dataContext(raw).ownerId, owner = backend === 'sqlite' ? canonical.replaceAll('-', '') : canonical
@@ -257,6 +273,7 @@ export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backen
       `${row.ref_type}:${row.ref_type === 'file' ? object(row.ref_snapshot).fileReferenceId : row.ref_id}`
     const byRef = new Map(refs.map(row => [key(row), Number(row.id)])), byItem = new Map(items.map(row => [key(row), Number(row.id)]))
     const matches: Record<string, unknown>[] = []
+    let fileCapped = false
     const sources = [
       { type: 'project', table: 'projects', title: 'name', fields: ['name', 'contact_name'], order: 'updated_at' },
       { type: 'file' },
@@ -267,7 +284,16 @@ export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backen
         if (!selected.includes(source.type) || matches.length >= probe) continue
         if (source.type === 'file') {
           if (!searchFiles) continue
-          const lists = await Promise.all(terms.map(term => searchFiles(canonical, term, probe, signal)))
+          const responses = await Promise.all(terms.map(term => searchFiles(canonical, term, probe, signal)))
+          const lists = responses.map(response => {
+            if (Array.isArray(response)) {
+              if (maxFilesPerTerm !== null && probe > maxFilesPerTerm && response.length > maxFilesPerTerm) fileCapped = true
+              return response
+            }
+            const structured = response as { items: readonly { id: string; label: string }[]; truncated?: boolean }
+            if (structured.truncated) fileCapped = true
+            return structured.items
+          })
           const files = new Map(lists.flat().map(file => [file.id, file]))
           for (const file of files.values()) {
             if (matches.length >= probe) break
@@ -288,7 +314,7 @@ export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backen
           matches.push({ kind: 'ref', ref_type: source.type, ref_id: id, title: row.title, node_id: byRef.get(entryKey) ?? null, already_placed: byItem.has(entryKey), canvas_item_id: byItem.get(entryKey) ?? null })
         }
       }
-      return { queries: terms, count: matches.length, matches: matches.slice(offset, offset + limit), offset, limit, truncated: matches.length > offset + limit }
+      return { queries: terms, count: matches.length, matches: matches.slice(offset, offset + limit), offset, limit, truncated: matches.length > offset + limit || fileCapped }
     } finally { signal.throwIfAborted() }
   }
 }

@@ -435,8 +435,13 @@ export class CoreHost {
       const result = await this.hostRequestHandler({ id, method, params, signal: controller.signal })
       response = { v: 2, event: 'host_response', requestId: id, result }
     } catch (error) {
+      // 列表查询允许透传脱敏后的 upstream 错误；发送侧只有 409/400（确定未投递）才透传，502 保持 unknown 语义。
+      const mailSafe = method === 'agent.email.list'
+        && error instanceof DesktopError && error.code === 'unsupported'
       const code = method === 'agent.schedules.model' && error instanceof DesktopError && error.code === 'model_unavailable'
         ? 'invalid_request'
+        : mailSafe
+        ? 'conflict'
         : error instanceof DesktopError && ['invalid_request', 'not_found', 'conflict', 'storage_error', 'closed', 'cancelled', 'busy'].includes(error.code)
         ? error.code : 'storage_error'
       const message = error instanceof DesktopError && code !== 'storage_error'

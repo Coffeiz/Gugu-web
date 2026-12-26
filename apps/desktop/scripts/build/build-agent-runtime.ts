@@ -13,7 +13,7 @@ export async function buildDesktopAgentRuntime() {
   const desktopRequire = createRequire(resolve(desktop, 'package.json'))
   mkdirSync(dirname(outfile), { recursive: true })
   await build({
-    entryPoints: [resolve(desktop, 'src/main/agent/runtime.ts')],
+    entryPoints: [resolve(desktop, 'src/main/startup/agent.ts')],
     tsconfig: resolve(desktop, 'tsconfig.json'),
     outfile,
     bundle: true,

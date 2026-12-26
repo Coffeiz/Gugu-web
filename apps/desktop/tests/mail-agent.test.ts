@@ -1,23 +1,99 @@
-import { consumeSqliteInteraction } from '../../../packages/core/src/agent/interactions/sqlite-consume.js'
+import { createOrganizeMailTool } from '@gugu/core/host/tools'
+import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
+import { consumeSqliteInteraction } from '@gugu/core/host/sessions'
 import { createHash } from 'node:crypto'
 import { sql } from 'kysely'
-import { initializeSqlite, openSqliteRuntime } from '../../../packages/core/src/data/sqlite.js'
-import { createSqliteInteractionActivator } from '../../../packages/core/src/agent/interactions/sqlite-activate.js'
-import { desktopFileReferenceKey } from '../../../packages/core/src/agent/sessions/desktop-references.js'
-import { createDesktopEmailTool } from '../src/main/agent/runtime/email-tools.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
+import { createSqliteInteractionActivator } from '@gugu/core/host/sessions'
+import { desktopFileReferenceKey } from '@gugu/core/host/sessions'
+import { createDesktopEmailTool } from '../src/main/modules/agent/tools/email-tools.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { renderSmtpDraftMessage } from '@gugu/core/email/smtp-test'
 import { DESKTOP_CHANNELS, MAX_FRAME } from '@gugu/core/desktop'
+import * as gateway from '@gugu/model-gateway/node'
+import * as mailTransport from '@gugu/email/transport'
+import { createLocalDesktopEncryption } from '../src/main/modules/auth/store.js'
 import type { MailTransport } from '@gugu/email/service'
-import { afterEach, describe, expect, it } from 'vitest'
-import { desktopMailAttachmentDigest } from '../src/main/mail/attachments.js'
-import { createDesktopMailService } from '../src/main/mail/index.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { desktopMailAttachmentDigest } from '../src/main/modules/mail/attachments.js'
+import { createDesktopMailService } from '../src/main/modules/mail/index.js'
 
 describe('桌面 Agent 邮件宿主端口', () => {
   const directories: string[] = []
   afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))) })
+
+  it('邮箱连接使用桌面解析结果，并拒绝混入内网地址的解析结果', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-mail-network-'))
+    directories.push(directory)
+    const options = gateway.desktopTransportOptions()
+    const network = vi.spyOn(gateway, 'desktopTransportOptions').mockReturnValue({
+      ...options,
+      resolve: async host => host === 'imap.example.test'
+        ? [{ address: '8.8.8.8', family: 4 }]
+        : [{ address: '8.8.8.8', family: 4 }, { address: '127.0.0.1', family: 4 }],
+    })
+    const transport = vi.spyOn(mailTransport, 'createMailTransport')
+    try {
+      createDesktopMailService(directory, createLocalDesktopEncryption(directory))
+      const policy = transport.mock.calls[0]![0]
+      await expect(policy.resolveAddress('imap.example.test', 993)).resolves.toBe('8.8.8.8')
+      await expect(policy.resolveAddress('smtp.example.test', 465)).rejects.toMatchObject({ code: 'input_rejected' })
+    } finally {
+      transport.mockRestore()
+      network.mockRestore()
+    }
+  })
+
+  it('整理邮件先确认，变更目标或重复消费不能触发第二次移动', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-confirm-'))
+    directories.push(directory)
+    const database = join(directory, 'core.db')
+    await initializeSqlite(database)
+    const { runtime, ownerId } = await openSqliteRuntime(database)
+    const db = runtime.db
+    const owner = ownerId.replaceAll('-', '')
+    const identity = { ownerId, sessionId: '1', runId: 'run-email' }
+    const reference = 'drop-synthetic-ref'
+    const account = '00000000-0000-4000-8000-000000000001'
+    const time = new Date().toISOString()
+    const deliveries: unknown[] = []
+    try {
+      await sql`INSERT INTO agent_sessions (id,user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
+        VALUES (1,${owner},'合成会话',0,'',0,${time},${time})`.execute(db)
+      await sql`INSERT INTO agent_messages (id,session_id,message_seq,role,content,references_json,created_at)
+        VALUES (1,1,1,'user','准备邮件',${JSON.stringify([{ type: 'file', id: reference }])},${time})`.execute(db)
+      await sql`INSERT INTO agent_run_admissions (user_id,session_id,run_id,user_message_id)
+        VALUES (${owner},1,${identity.runId},1)`.execute(db)
+      await sql`INSERT INTO agent_run_checkpoints (user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
+        VALUES (${owner},1,${identity.runId},1,0,'running','tools',X'00',X'00')`.execute(db)
+      const gate = createSqliteToolConfirmation(db, async () => true, 'organize_mail')
+      const tool = createOrganizeMailTool(db, gate, async (_, params) => {
+        if (params.version) deliveries.push(params)
+        return { version: 'a'.repeat(64), subject: '合成邮件' }
+      })
+      const call = { name: 'organize_mail', id: 'mail', input: { account, validity: '7', uid: 8, target: 'trash' } }
+      const signal = AbortSignal.timeout(10000)
+      const scope = { identity, roundId: 'round-email', signal, resolution: null, execute: async () => { throw new Error('不执行 Shell') } }
+      const result = await tool.execute(call.input, scope, call)
+      expect(result.kind).toBe('waiting')
+      if (result.kind !== 'waiting') return
+      await createSqliteInteractionActivator(db, { describe: gate.describe }).activate(identity, result.interaction, signal)
+      const { rows: [form] } = await sql<{ id: number; body: string }>`SELECT id,body FROM interaction_prompts`.execute(db)
+      expect(form?.body).toContain('移入垃圾箱')
+      const token = 'synthetic-mail-option'
+      const hash = createHash('sha256').update(token).digest('hex')
+      await sql`UPDATE interaction_actions SET token_hash=${hash} WHERE prompt_id=${form!.id} AND option_id='confirm'`.execute(db)
+      await sql`UPDATE agent_run_checkpoints SET status='waiting' WHERE run_id=${identity.runId}`.execute(db)
+      const { resolution } = await consumeSqliteInteraction(db, identity, form!.id, { token }, 'synthetic-move')
+      await tool.execute({ ...call.input, uid: 9 }, { ...scope, resolution }, call)
+      expect(deliveries).toHaveLength(0)
+      await tool.execute(call.input, { ...scope, resolution }, call)
+      await tool.execute(call.input, { ...scope, resolution }, call)
+      expect(deliveries).toHaveLength(1)
+    } finally { await runtime.close() }
+  })
 
   it.each(['im', 'send', 'draft', 'html'] as const)('桌面邮件确认与实际回复（%s）', async mode => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-confirm-'))
@@ -185,7 +261,7 @@ describe('桌面 Agent 邮件宿主端口', () => {
     expect(account).toMatchObject({ email: 'sender@example.test', version: expect.stringMatching(/^[a-f0-9]{64}$/u) })
     expect(account).not.toHaveProperty('password')
     await expect(service.listForAgent({ account: 'all', query: '合成', limit: 1 })).resolves.toEqual({
-      items: [{ account: account!.id, subject: '合成邮件', from: 'sender@example.test', from_name: '', date: '2026-01-02T00:00:00Z', seen: true, snippet: '合成正文' }],
+      accounts: [], items: [{ account: account!.id, validity: '1', uid: 1, subject: '合成邮件', from: 'sender@example.test', from_name: '', date: '2026-01-02T00:00:00Z', seen: true, snippet: '合成正文' }],
       unavailable_accounts: [], marked_read: 1, mark_read_failed: 0,
     })
     const read = { action: 'read', accountId: account!.id, mailbox: 'INBOX', validity: '1', uid: 1 }
@@ -301,5 +377,113 @@ describe('桌面 Agent 邮件宿主端口', () => {
       draft: { to: ['recipient@example.test'], subject: '并发修改', text: '正文' },
     })).rejects.toMatchObject({ code: 'conflict' })
     expect(sends).toHaveLength(0)
+  })
+
+  it('list_mail 查询失败时返回可读错误而非 unknown 终止任务', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-list-error-'))
+    directories.push(directory)
+    const database = join(directory, 'core.db')
+    await initializeSqlite(database)
+    const { runtime, ownerId } = await openSqliteRuntime(database)
+    try {
+      // 模拟桌面打包版中宿主 RPC（dist bundle）与 agent-runtime（独立运行模块）的跨 bundle CoreError。
+      const { CoreError } = await import('@gugu/core/contracts')
+      const { listMail } = createDesktopEmailTool({
+        core: runtime, ownerId, enabled: true,
+        authorize: async () => true, authorizeWrite: async () => true,
+        digest: value => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
+        async hostRequest(method) {
+          if (method === 'agent.email.list') throw new CoreError('conflict', '邮箱认证失败，请检查账号或授权码是否正确')
+          return []
+        },
+      })
+      const result = await listMail!.execute(
+        { account: '00000000-0000-4000-8000-000000000001', limit: 5 },
+        { identity: { ownerId, sessionId: '1', runId: 'run-list-error' }, roundId: 'round-1',
+          signal: AbortSignal.timeout(10_000), resolution: null,
+          execute: async () => { throw new Error('不执行 Shell') } },
+        { id: 'call-list', name: 'list_mail', input: {} },
+      )
+      expect(result).toEqual({
+        kind: 'completed', successful: false, mutated: false, executed: true,
+        value: { error: '邮箱认证失败，请检查账号或授权码是否正确' },
+      })
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  it('desktopMail.listForAgent 将 MailError 映射为 DesktopError', async () => {
+    const { MailError } = await import('@gugu/email/service')
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-list-map-'))
+    directories.push(directory)
+    const encryption = {
+      async isAsyncEncryptionAvailable() { return true },
+      async encryptStringAsync(value: string) { return Buffer.from(value) },
+      async decryptStringAsync(value: Buffer) { return { result: value.toString('utf8'), shouldReEncrypt: false } },
+    }
+    const transport: MailTransport = {
+      async verify() {},
+      async execute() { throw new MailError(502, '邮箱连接失败') },
+    }
+    const service = createDesktopMailService(directory, encryption, transport)
+    const connect = service.handlers[DESKTOP_CHANNELS.mail]
+    await connect({ action: 'connect', account: {
+      email: 'reader@example.test', username: 'reader', password: 'synthetic-secret',
+      imapHost: 'imap.example.test', smtpHost: 'smtp.example.test', smtpPort: 465,
+    } })
+    const [account] = await service.listAccounts()
+    await expect(service.listForAgent({ account: account!.id, limit: 5 }))
+      .rejects.toMatchObject({ code: 'unsupported', message: '邮箱连接失败' })
+  })
+
+  it('send_email 保存草稿遇到跨 bundle CoreError 时返回可读失败而非 unknown', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-draft-error-'))
+    directories.push(directory)
+    const database = join(directory, 'core.db')
+    await initializeSqlite(database)
+    const { runtime, ownerId } = await openSqliteRuntime(database)
+    const db = runtime.db
+    const owner = ownerId.replaceAll('-', '')
+    const identity = { ownerId, sessionId: '1', runId: 'run-email-draft-error' }
+    const account = '00000000-0000-4000-8000-000000000001'
+    const time = new Date().toISOString()
+    try {
+      await sql`INSERT INTO agent_sessions (id,user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
+        VALUES (1,${owner},'合成会话',0,'',0,${time},${time})`.execute(db)
+      await sql`INSERT INTO agent_messages (id,session_id,message_seq,role,content,references_json,created_at)
+        VALUES (1,1,1,'user','保存草稿','[]',${time})`.execute(db)
+      await sql`INSERT INTO agent_run_admissions (user_id,session_id,run_id,user_message_id)
+        VALUES (${owner},1,${identity.runId},1)`.execute(db)
+      await sql`INSERT INTO agent_run_checkpoints (user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
+        VALUES (${owner},1,${identity.runId},1,0,'running','tools',X'00',X'00')`.execute(db)
+      const { CoreError } = await import('@gugu/core/contracts')
+      const { sendEmail } = createDesktopEmailTool({
+        core: runtime, ownerId, enabled: true, authorize: async () => true, authorizeWrite: async () => true,
+        digest: value => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
+        async hostRequest(method) {
+          if (method === 'agent.email.accounts')
+            return [{ id: account, email: 'sender@example.test', version: 'a'.repeat(64), receiveOnly: false }]
+          if (method === 'agent.email.attachments')
+            return { digest: 'b'.repeat(64), items: [] }
+          if (method === 'agent.email.send')
+            throw new CoreError('conflict', 'IMAP 操作失败，请检查邮箱连接或稍后重试')
+          return []
+        },
+      })
+      const call = { id: 'call-draft-error', name: 'send_email', input: {
+        account, subject: '测试草稿', body: '正文', draft: true, format: 'plain',
+      } }
+      const result = await sendEmail!.execute(call.input, {
+        identity, roundId: 'round-draft-error', signal: AbortSignal.timeout(10_000), resolution: null,
+        execute: async () => { throw new Error('不执行 Shell') },
+      }, call)
+      expect(result).toEqual({
+        kind: 'completed', successful: false, mutated: false, executed: true,
+        value: { status: 'failed', error: 'IMAP 操作失败，请检查邮箱连接或稍后重试' },
+      })
+    } finally {
+      await runtime.close()
+    }
   })
 })

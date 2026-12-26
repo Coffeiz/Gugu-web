@@ -9,7 +9,7 @@ import { EmailAttachmentError, renderSmtpDraftMessage, emailComposePresentation,
 import { createDurableAgentEmailDelivery, createSendEmailTool, type AgentEmailAutomationClaim, type AgentEmailPort } from '@gugu/core/tools'
 import { createWorkspaceFileReads } from '../../workspaces/files.js'
 import {
-  createPostgresEmailAttachmentResolver, preferences, readEmailProfile, sender, smtpSettings,
+  createHostEmailAttachmentResolver, preferences, readEmailProfile, sender, smtpSettings,
   type SmtpFallback,
 } from '../../scheduled-tasks/delivery/email.js'
 
@@ -42,7 +42,7 @@ export function createWebAgentEmailTool(options: {
 } & ({ confirmation: Confirmation } | { automation: AgentEmailAutomationClaim })) {
   const confirmation = 'confirmation' in options ? options.confirmation : undefined
   const pathFiles = createWorkspaceFileReads(options.pool, options.storageRoot)
-  const attachments = createPostgresEmailAttachmentResolver(options.pool, { storageRoot: options.storageRoot,
+  const attachments = createHostEmailAttachmentResolver({
     async openPath(owner, path, signal) {
       signal.throwIfAborted()
       try {
@@ -112,7 +112,8 @@ export function createWebAgentEmailTool(options: {
         const mailStore = options.mail?.store
         const accounts = (await mailStore?.list(operation.identity.ownerId) ?? []).filter(item => !item.receiveOnly)
         const from = sender(smtp.from, smtp.user)
-        const accountId = draft.account ?? accounts.find(item => item.email === from.fromAddress)?.id ?? (!smtp.host ? accounts[0]?.id : undefined)
+        if (!draft.account && accounts.length > 1) return { error: '请明确选择发件邮箱' }
+        const accountId = draft.account ?? accounts[0]?.id
         const account = accountId ? await mailStore?.get(operation.identity.ownerId, accountId) : null
         if (accountId && (!account || account.receiveOnly)) return { error: '发件邮箱不可用' }
         if (!smtp.host && !account) return { error: '请连接发件邮箱或配置 SMTP' }

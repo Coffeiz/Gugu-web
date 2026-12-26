@@ -2,20 +2,20 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：待实施；已完成代码结构调查，尚未开始页面适配
+> 状态：🟡 已有局部响应式样式。主工作区、管理端和公开页仍待逐路由窄屏验收。
 > 创建：2026-09-27
-> 最近更新：2026-09-28
-> 关联模块：`frontend/src/layouts/`、`frontend/src/views/`、`frontend/src/components/`、`frontend/src/assets/styles/`、`frontend/e2e/`
+> 最近更新：2026-12-26
+> 关联模块：`apps/ui/src/web/router/`、`apps/ui/src/web/layouts/`、`apps/ui/src/shared/views/`、`apps/ui/src/shared/components/`
 > 背景参考：当前 Vue Router 路由、布局与样式实现；`docs/prds/README.md` PRD 规范
 
 ## 0. 实际状态
 
 | 能力/结果 | 状态 | 说明 |
 |---|---|---|
-| 单套 SPA 与 viewport 基础 | ✅ 已完成 | 主应用、Admin、公开页面共用一套前端；`frontend/index.html` 已有标准 viewport meta。 |
+| Web 路由与视口 | ✅ 已完成 | 以 [Web 路由](../../apps/ui/src/web/router/index.ts) 和 Web 入口为准。桌面窗口不计入移动端覆盖。 |
 | 主应用/Admin 桌面布局 | ✅ 已完成 | `DefaultLayout.vue`、`AdminLayout.vue` 提供独立桌面壳；不代表移动导航已完成。 |
-| Mind 笔记三栏桌面正式版 | ✅ 已完成 | `/mind/notes` 已切换为三栏正式界面；原时间轴暂存于 DEV `/dev/notes-timeline`，等待 UI9 窄屏适配时整合。 |
-| 页面局部响应式样式 | 🟡 部分完成 | 约 40 个 view/component 文件含 `max-width` 媒体查询，适配不均衡。 |
+| 笔记与画布 | 🟡 部分完成 | 需在正式路由验收列表、正文与编辑操作，开发预览不计入覆盖。 |
+| 页面局部响应式样式 | 🟡 部分完成 | 局部媒体查询不能证明完整页面可用。 |
 | 断点与全站页面验收 | 🔲 待评估 | 断点分布多个数值，暂无覆盖所有正式路由的移动端验收矩阵。 |
 | 正式页面移动端任务完成 | 🔲 待评估 | 尚未按本 PRD 完成逐路由移动端任务验收。 |
 
@@ -23,14 +23,7 @@
 
 ### 1.1 背景
 
-当前前端是 Vue 3 单应用，Vue Router 按路由加载公开页面、主应用和 Admin。代码调查确认：
-
-- `frontend/src/layouts/DefaultLayout.vue` 使用全视口固定高度和横向 flex，挂载 `AppSidebar`；普通页面内容区固定预留顶部栏空间。该布局还统一挂载 Chat、通知、上传、个人资料、预览等全局交互。
-- `frontend/src/layouts/AdminLayout.vue` 使用全视口布局，左侧后台导航固定宽度 220px，`.admin-main` 是后台页面的主滚动容器。
-- 主应用包含项目、日历、文件、MCP、技能、终端、Mind 笔记/画布、定时任务等路由；公开页面包含登录、注册、密码找回/重置、邮箱验证、隐私和 404；开发环境还会注册开发工具页。
-- Admin 路由覆盖配置、Agent、数据统计、用户与配额、沙盒、反馈、审计、日志、服务、更新、存储、通知和邮件等页面。
-- `frontend/src/views` 与 `frontend/src/components` 下约 40 个文件已有 `max-width` 媒体查询，断点包括约 460、560、600、620、640、680、700、720、760、900、960、1100px 等值。局部规则不等于整页移动端任务已可完成。
-- 现有断点扫描只用于定位规则，不代表这些页面已通过手机验收；需要逐路由检查滚动、遮挡、交互和长文案。
+Web 主应用与管理端分别使用 [DefaultLayout](../../apps/ui/src/web/layouts/DefaultLayout.vue) 和 [AdminLayout](../../apps/ui/src/web/layouts/AdminLayout.vue)。以正式路由和共享组件重新建立视口基线，旧路径、历史断点统计和开发预览仅作参考。优先验证导航、弹窗、输入法和滚动区域，再逐页核对任务闭环。
 
 ### 1.2 目标
 
@@ -100,19 +93,19 @@
 ### 3.1 文件与责任边界
 
 ```text
-frontend/src/
-├── layouts/
+apps/ui/src/
+├── web/layouts/
 │   ├── DefaultLayout.vue              【修改】主应用壳层、顶栏与全局挂载组件编排
 │   └── AdminLayout.vue                【修改】Admin 壳层和后台导航布局
-├── components/common/layout/
+├── shared/components/common/layout/
 │   ├── AppSidebar.vue                 【修改】主导航保持单一数据/权限来源并适配窄屏
 │   └── <移动导航容器>.vue              【条件】现有导航组件无法承担抽屉容器时新增，不预先建立
-├── assets/styles/
+├── shared/assets/styles/
 │   ├── responsive/                    【条件】仅当存在跨页面共享规则时新增
 │   │   ├── index.css                  【条件】响应式基础规则唯一入口
 │   │   └── shell.css                  【条件】主应用/Admin 壳层共用规则
 │   └── STYLE-OWNERS.md                【修改】新增全局规则 owner 时同步维护
-├── views/<Feature>/
+├── shared/views/<Feature>/ 或 web/views/Admin/<Feature>/
 │   ├── index.vue                      【修改】页面布局组合及流程调度
 │   ├── components/                    【修改】页面特有 UI；显著不同的移动呈现只在此处分离
 │   └── composables/                   【条件】仅在抽取/复用状态或异步流程时修改

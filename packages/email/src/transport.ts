@@ -87,6 +87,19 @@ export function createMailTransport(policy: MailTransportPolicy): MailTransport 
     return client
   }
 
+  function mapTransportError(error: unknown, fallback: string, allowTimeout = false): MailError {
+    if (error instanceof MailError) return error
+    const detail = error as { authenticationFailed?: unknown; code?: unknown } | null
+    const code = typeof detail?.code === 'string' ? detail.code : ''
+    if (detail?.authenticationFailed === true || code === 'EAUTH')
+      return new MailError(409, '邮箱认证失败，请检查账号或授权码是否正确')
+    if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'EHOSTUNREACH' || code === 'ENETUNREACH')
+      return new MailError(409, '无法连接到邮箱服务器，请检查网络或服务器地址')
+    if (allowTimeout && (code === 'ETIMEDOUT' || code === 'ESOCKETTIMEDOUT' || code === 'TIMEOUT'))
+      return new MailError(502, '连接邮箱服务器超时，请检查网络或稍后重试')
+    return new MailError(502, fallback)
+  }
+
   async function imap<T>(account: MailAccount, work: (client: ImapFlow) => Promise<T>, reuse = false): Promise<T> {
     const key = reuse ? createHash('sha256').update(JSON.stringify(account)).digest('hex') : ''
     const idle = reuse ? idleConnections.get(account.id) : undefined
@@ -115,8 +128,7 @@ export function createMailTransport(policy: MailTransportPolicy): MailTransport 
       healthy = true
       return result
     } catch (error) {
-      if (error instanceof MailError) throw error
-      throw new MailError(502, 'IMAP 操作失败，请检查邮箱连接或稍后重试')
+      throw mapTransportError(error, 'IMAP 操作失败，请检查邮箱连接或稍后重试', true)
     } finally {
       clearTimeout(deadline)
       if (reuse && healthy && client?.usable && !idleConnections.has(account.id) && idleConnections.size < 12) {
@@ -234,9 +246,28 @@ export function createMailTransport(policy: MailTransportPolicy): MailTransport 
         }) : undefined
         const sender = await smtp(account)
         try {
-          const receipt = await sender.sendMail({ ...mailOptions(account, command.draft, policy.sanitizeHtml), inReplyTo })
-          return { messageId: receipt.messageId, partial: receipt.rejected.length > 0 }
-        } catch { throw new MailError(502, '发送结果未确认，请核对已发送邮件后再决定是否重试') }
+          const options = { ...mailOptions(account, command.draft, policy.sanitizeHtml), inReplyTo, date: new Date() }
+          const receipt = await sender.sendMail(options)
+          // SMTP 已接受，副本故障不能改变投递结果或触发重发。已知自动归档的服务商无需追加。
+          const managed = /^(?:imap\.gmail\.com|outlook\.office365\.com)$/i.test(account.imapHost)
+          const sentCopy = managed ? 'provider' : await imap(account, async client => {
+            const folder = (await folders(client)).find(row => row.specialUse === '\\Sent')
+            if (!folder || !/^<[^<>\s]{1,998}>$/.test(receipt.messageId)) return 'unknown'
+            const lock = await client.getMailboxLock(folder.path)
+            try {
+              const found = await client.search({ header: { 'message-id': receipt.messageId } }, { uid: true })
+              if (!Array.isArray(found)) return 'unknown'
+              if (found.length) return 'provider'
+              const builder = nodemailer.createTransport({ streamTransport: true, buffer: true })
+              const copy = await builder.sendMail({ ...options, messageId: receipt.messageId })
+              return Buffer.isBuffer(copy.message) && await client.append(folder.path, copy.message, ['\\Seen'])
+                ? 'saved' : 'unknown'
+            } finally { lock.release() }
+          }).catch(() => 'unknown')
+          return { messageId: receipt.messageId, partial: receipt.rejected.length > 0, sentCopy }
+        } catch (error) {
+          throw mapTransportError(error, '发送结果未确认，请核对已发送邮件后再决定是否重试')
+        }
         finally { sender.close() }
       }
       return imap(account, async client => {
@@ -287,8 +318,36 @@ export function createMailTransport(policy: MailTransportPolicy): MailTransport 
               return { validity, items, next: rows.length > limit ? items.at(-1)!.uid : null } satisfies MailPage
             }
             const range = command.before ? `1:${command.before - 1}` : '1:*'
-            const found = await client.search({ uid: range, ...(command.unreadOnly ? { seen: false } : {}), ...(command.query ? command.subjectOnly ? { subject: command.query } : { text: command.query } : {}) }, { uid: true })
+            const localSubjectFilter = Boolean(command.query && command.subjectOnly)
+            // 部分 IMAP 服务端（如 QQ 邮箱）对非 ASCII 的 SUBJECT SEARCH 会返回无关邮件或直接返回空数组，
+            // 非 ASCII 关键词改为只按 uid/unreadOnly 拉候选并在本地精确匹配标题。
+            const serverQuery = command.query && (!localSubjectFilter || !/[^\x00-\x7f]/u.test(command.query))
+              ? (command.subjectOnly ? { subject: command.query } : { text: command.query })
+              : {}
+            const found = await client.search({ uid: range, ...(command.unreadOnly ? { seen: false } : {}), ...serverQuery }, { uid: true })
             const ids = (found || []).filter(uid => !command.before || uid < command.before).sort((a, b) => b - a)
+            if (localSubjectFilter) {
+              const keyword = command.query!.trim().toLowerCase()
+              const scanLimit = Math.min(ids.length, 200)
+              const matched: MailMessage[] = []
+              let scanned = 0
+              while (scanned < scanLimit && matched.length < limit) {
+                const batch = ids.slice(scanned, Math.min(scanned + 50, scanLimit))
+                scanned += batch.length
+                const rows = (await client.fetchAll(batch, messageFields, { uid: true })).map(summary).sort((a, b) => b.uid - a.uid)
+                for (const row of rows) {
+                  if (row.subject.toLowerCase().includes(keyword)) {
+                    matched.push(row)
+                    if (matched.length === limit) break
+                  }
+                }
+              }
+              const hasMore = (matched.length === limit && (scanned < ids.length || matched.at(-1)!.uid > ids.at(-1)!))
+                || (matched.length < limit && scanned < ids.length)
+              const nextUid = !hasMore ? null
+                : matched.length === limit ? matched.at(-1)!.uid : ids[scanned - 1]!
+              return { validity, items: matched, next: nextUid } satisfies MailPage
+            }
             const selected = ids.slice(0, limit)
             const items = selected.length ? (await client.fetchAll(selected, messageFields, { uid: true })).map(summary).sort((a, b) => b.uid - a.uid) : []
             return { validity, items, next: ids.length > limit ? selected.at(-1)! : null } satisfies MailPage

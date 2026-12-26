@@ -1,4 +1,4 @@
-import { DEEPSEEK_ASR_MODEL } from '../providers/deepseek/asr.js'
+import { DEEPSEEK_ASR_MODEL } from '@gugu/model-gateway/providers/deepseek/asr'
 
 export interface VoiceAvailabilitySettings {
   readonly model?: unknown

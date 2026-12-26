@@ -1,5 +1,5 @@
-import { capabilitySnapshot, providerDiagnosticRequest } from '../providers/index.js'
-import type { ProviderConfig, ProviderTransport } from '../providers/contracts.js'
+import { capabilitySnapshot, providerDiagnosticRequest } from '@gugu/model-gateway/providers'
+import type { ProviderConfig, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 
 export class LlmPresetTestError extends Error {
   override name = 'LlmPresetTestError'

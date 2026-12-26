@@ -1,5 +1,5 @@
 import { useFileDropHover } from '@/composables/files/useFileDropHover'
-import { ref } from 'vue'
+import { onUnmounted, ref } from 'vue'
 import { agentApi } from '@/services/api'
 import type { ChatFile } from '../chatTypes'
 import { IMG_EXTS } from '../messages/messageDisplay'
@@ -97,14 +97,87 @@ export function useChatAttachments(options: {
 
   // ── 语音输入：录音 → 上传成附件 → 录完即发（咕咕用 mimo 听懂内容）──
   // 浏览器多录成 webm/opus（mimo 不收）→ 后端 /agent/upload 转 mp3；Safari m4a/Firefox ogg 原生免转。
-  const recording  = ref(false)
-  const recordSecs = ref(0)
+  const RECORD_WAVE_BARS = 28
+  const RECORD_HALF_BARS = RECORD_WAVE_BARS / 2
+  const recording    = ref(false)
+  const recordSecs   = ref(0)
+  const recordLevels = ref<number[]>(Array(RECORD_WAVE_BARS).fill(0))
   let _recorder: MediaRecorder | null = null
   let _recChunks: Blob[] = []
   let _recStream: MediaStream | null = null
   let _recTimer: ReturnType<typeof setInterval> | null = null
+  let _recAudioCtx: AudioContext | null = null
+  let _recAnalyser: AnalyserNode | null = null
+  let _recSource: MediaStreamAudioSourceNode | null = null
+  let _recWaveRaf = 0
+  let _recLastSampleAt = 0
   let _recMime = ''
   let _recCancelled = false
+
+  function _stopAnalyser() {
+    if (_recWaveRaf) { cancelAnimationFrame(_recWaveRaf); _recWaveRaf = 0 }
+    try { _recSource?.disconnect() } catch {}
+    try { _recAnalyser?.disconnect() } catch {}
+    _recSource = null
+    _recAnalyser = null
+    if (_recAudioCtx) {
+      void _recAudioCtx.close().catch(() => {})
+      _recAudioCtx = null
+    }
+    recordLevels.value = Array(RECORD_WAVE_BARS).fill(0)
+  }
+
+  function _startAnalyser(stream: MediaStream) {
+    _stopAnalyser()
+    if (typeof window === 'undefined' || !window.AudioContext) return
+    try {
+      const ctx = new window.AudioContext()
+      const source = ctx.createMediaStreamSource(stream)
+      const analyser = ctx.createAnalyser()
+      analyser.fftSize = 512
+      analyser.smoothingTimeConstant = 0.72
+      // 仅接入 analyser 采集实时音量，不连接到 destination 以免产生回声啸叫。
+      source.connect(analyser)
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+      _recAudioCtx = ctx
+      _recSource = source
+      _recAnalyser = analyser
+      const spectrum = new Uint8Array(analyser.frequencyBinCount)
+      const smoothed = new Array<number>(RECORD_HALF_BARS).fill(0)
+      const lowHz = 90
+      const highHz = Math.min(4800, ctx.sampleRate / 2)
+      const binHz = ctx.sampleRate / analyser.fftSize
+      const bandEdge = (index: number) => lowHz * (highHz / lowHz) ** (index / RECORD_HALF_BARS)
+      _recLastSampleAt = 0
+      const tick = (now: number) => {
+        if (!recording.value || !_recAnalyser) return
+        if (now - _recLastSampleAt >= 48) {
+          _recLastSampleAt = now
+          _recAnalyser.getByteFrequencyData(spectrum)
+          // 由中心向两侧镜像展开固定频段，让说话时整条波形原地对称起伏。
+          const mirrored = new Array<number>(RECORD_WAVE_BARS).fill(0)
+          for (let i = 0; i < RECORD_HALF_BARS; i++) {
+            const start = Math.max(1, Math.ceil(bandEdge(i) / binHz))
+            const end = Math.min(spectrum.length, Math.max(start + 1, Math.ceil(bandEdge(i + 1) / binHz)))
+            let peak = 0
+            for (let bin = start; bin < end; bin++) peak = Math.max(peak, spectrum[bin]!)
+            const raw = peak < 18 ? 0 : Math.min(1, Math.pow(peak / 225, 0.85))
+            const prev = smoothed[i]!
+            // 上升快、回落缓，听感更自然。
+            const next = raw >= prev ? prev + (raw - prev) * 0.65 : prev * 0.72
+            smoothed[i] = next < 0.02 ? 0 : next
+            mirrored[RECORD_HALF_BARS - 1 - i] = smoothed[i]!
+            mirrored[RECORD_HALF_BARS + i] = smoothed[i]!
+          }
+          recordLevels.value = mirrored
+        }
+        _recWaveRaf = requestAnimationFrame(tick)
+      }
+      _recWaveRaf = requestAnimationFrame(tick)
+    } catch {
+      _stopAnalyser()
+    }
+  }
   function _pickRecMime() {
     const cands = ['audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg', 'audio/webm']  // 优先 mimo 原生(m4a/ogg)
     if (window.MediaRecorder)
@@ -135,8 +208,10 @@ export function useChatAttachments(options: {
       _recorder.onstop = () => _onRecStop(target)
       _recorder.start()
       recording.value = true; recordSecs.value = 0
+      _startAnalyser(_recStream)
       _recTimer = setInterval(() => { recordSecs.value++; if (recordSecs.value >= 60) stopRecord() }, 1000)
     } catch (e: any) {
+      _stopAnalyser()
       _recStream?.getTracks().forEach(t => t.stop()); _recStream = null
       if (e?.name === 'NotAllowedError') {
         options.onError(i18n.global.t('guguDesktop' in window ? 'chatUi.desktopMicrophoneDenied' : 'chatUi.microphoneDenied'))
@@ -149,6 +224,7 @@ export function useChatAttachments(options: {
   function cancelRecord() { if (recording.value && _recorder) { _recCancelled = true;  _recorder.stop() } }   // 丢弃
   async function _onRecStop(target: DraftAttachmentTarget | undefined) {
     recording.value = false
+    _stopAnalyser()
     if (_recTimer) { clearInterval(_recTimer); _recTimer = null }
     _recStream?.getTracks().forEach(t => t.stop()); _recStream = null
     const chunks = _recChunks, mime = _recMime, cancelled = _recCancelled
@@ -161,10 +237,16 @@ export function useChatAttachments(options: {
     if (uploaded > 0 && (!target || target.isCurrent())) options.onVoiceSent()   // 录完即发（含可能已输入的文字）
   }
 
+  onUnmounted(() => {
+    _stopAnalyser()
+    if (_recTimer) { clearInterval(_recTimer); _recTimer = null }
+    _recStream?.getTracks().forEach(t => t.stop()); _recStream = null
+  })
+
   return {
     pendingAtt, attUploading, uploadAttachFiles, onFilePicked,
     chatDrag, isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave, onChatDrop, onPaste,
     removeAtt,
-    recording, recordSecs, startRecord, stopRecord, cancelRecord,
+    recording, recordSecs, recordLevels, startRecord, stopRecord, cancelRecord,
   }
 }

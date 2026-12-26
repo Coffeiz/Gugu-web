@@ -29,7 +29,7 @@ export function createNoteReadTools(reader:ReturnType<typeof createAgentMindRead
   }
   return (Object.keys(schemas) as (keyof typeof schemas)[]).map(name=>({
     definition:{name,schema:{type:'function',function:{name,
-      description:name==='note_search'?'按关键词搜索普通时间流笔记或画布便签。用户只说「笔记」时传 kind=note；限定某张画布时用 canvas_search。返回标题、摘要和 node_id；include_content 可返回完整正文。':'按 node_id 读取普通笔记或画布便签的正文、原始物理行号、一跳关系和正文引用。',
+      description:name==='note_search'?'按关键词搜索普通时间流笔记或画布便签。用户只说「笔记」时传 kind=note；限定某张画布时用 canvas_search。返回标题、摘要和 node_id；include_content 可返回完整正文。':'按 node_id 读取普通笔记或画布便签的正文、一跳关系和正文引用。node.content 按 L1:原文 标注物理行，标题和空行均计数。',
       parameters:(()=>{const value=z.toJSONSchema(schemas[name]) as Record<string,Json>;delete value.additionalProperties;return value})()}}},
     effect:'read',validate:input=>schemas[name].safeParse(input),
     async execute(input,scope){
@@ -110,11 +110,11 @@ const noteWriteSchemas = {
     append_markdown: z.string().optional(),
     expected_version: z.number().int().nonnegative().optional().describe('当前保存版本，从 note_get 获取；版本不一致时拒绝写入'),
     find_replace: z.object({
-      find: z.string().min(1).describe('从 note_get.content_md 逐字复制的非空原文，必须唯一匹配'),
+      find: z.string().min(1).describe('从 note_get 的 node.content 逐行去掉首个 L数字: 前缀，保留缩进和换行，原文必须唯一匹配'),
       replace: z.string().describe('替换文字，空字符串删除该处原文'),
     }).strict().optional(),
     line_edits: z.array(z.object({ target_lines: z.string().regex(/^(all|[0-9]+([-,][0-9]+)?)$/u), content: z.string(), expected: z.string().optional() }).strict()).min(1).optional()
-      .describe('非空数组，例如 [{"target_lines":"2","expected":"原文","content":"新文"}]。数字行必须提供 expected。'),
+      .describe('非空数组，例如 [{"target_lines":"2","expected":"原文","content":"新文"}]。L2:原文 对应 target_lines="2"。expected 必须逐字匹配原文，保留缩进，去掉行号前缀。'),
   }).strict(),
 }
 type NoteWriteName = keyof typeof noteWriteSchemas
@@ -255,7 +255,7 @@ export function createNoteWritePort(core: SqlDataRuntime, options: {
               patch.contentMd = await convertMarkdown(applyMindLineEdits(before.content_md, line_edits), before.content_md)
             }
             if (find_replace !== undefined)
-              patch.contentMd = await convertMarkdown(replaceUniqueMindText(before.content_md, find_replace.find, find_replace.replace), before.content_md)
+              patch.contentMd = await convertMarkdown(replaceUniqueMindText(before.content_md, find_replace.find, find_replace.replace, true), before.content_md)
             signal.throwIfAborted()
             const prepared = prepareMindNoteUpdate(patch, now)
             if (when && /\.\d{6}/u.test(when)) prepared.preciseCapturedAt = when
@@ -289,7 +289,7 @@ export function createNoteWritePort(core: SqlDataRuntime, options: {
 export function createNoteWriteTools(port: NoteWritePort): ToolDefinition[] {
   const descriptions = {
     note_create: '创建普通时间流笔记。使用 Markdown 字符串。文件引用使用文件工具返回的 gugu://open-object/file/ 路径链接，标题用于索引。captured_at 可指定归属日期。',
-    note_update: '更新普通笔记。先用 note_get 读取并传 expected_version。正文四选一：全文替换直接传 markdown（含首行标题），追加传 append_markdown，局部替换用 find_replace（find 须唯一匹配原文），多处修改用 line_edits 数组。数字行按 numbered_content 的物理行号定位，含标题与空行，必须提供不带行号的 expected 原文。',
+    note_update: '更新普通笔记。先用 note_get 读取并传 expected_version。正文四选一：全文替换直接传 markdown（含首行标题），追加传 append_markdown，局部替换用 find_replace（find 须唯一匹配原文），多处修改用 line_edits 数组。按 node.content 定位，target_lines 传数字或范围（如 "3-5"），find 和 expected 均去掉每行首个 L数字: 前缀，保留原文空格和换行。',
   }
   const names = ['note_create', 'note_update'] as const
   return names.map(name => {

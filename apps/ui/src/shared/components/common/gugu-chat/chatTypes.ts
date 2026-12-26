@@ -189,7 +189,7 @@ export const CHAT_REF_ACCEPTS = [
 
 /** 用户在聊天输入中选中的业务对象引用。 */
 export interface ChatReference {
-  type: 'project' | 'client' | 'file' | 'folder' | 'event' | 'canvas_note' | 'conversation' | 'skill' | 'mcp' | 'scheduled_task'
+  type: 'project' | 'client' | 'file' | 'folder' | 'event' | 'note' | 'canvas_note' | 'conversation' | 'skill' | 'mcp' | 'scheduled_task'
   // mcp 引用的 id 是 UUID 字符串，其余是 int 自增
   id: number | string
   label: string

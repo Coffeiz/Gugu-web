@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { ProviderHttpRequest, ProviderTransport } from '@gugu/core/providers'
+import type { ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers'
 import { createTelegramBotApi } from '@gugu/gateway/telegram'
 import { TELEGRAM_INGRESS_MAX_BYTES, TelegramMediaIngressError } from '@gugu/gateway/telegram'
 import { createTelegramMediaIngress } from '../../../../src/modules/im/gateway/platforms/telegram/media.js'

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { Block,CanonicalMessage,HistoryReaderPort,PersistedHistoryRow,PreparationPorts,PrepareContextInput } from "../../../src/agent/index.js"
-import { buildRunRagContext,canonicalToolRound,compactContext,formatAttachmentReferences,formatGroupMessage,formatHistoricalText,inlineMessageTime,limitImageBlocks,loadSessionHistory,normalizeHistoryMessage,prepareContext,protectedMessageIds,renderCanonicalEvents,restoreHistoryMessage,selectImageSnapshots,selectSessionHistory,stableJson } from "../../../src/agent/index.js"
+import type { Block,CanonicalMessage,PersistedHistoryRow,PreparationPorts,PrepareContextInput } from "../../../src/agent/index.js"
+import { buildRunRagContext,canonicalToolRound,compactContext,formatAttachmentReferences,formatGroupMessage,formatHistoricalText,inlineMessageTime,loadSessionHistory,normalizeHistoryMessage,prepareContext,protectedMessageIds,renderCanonicalEvents,restoreHistoryMessage,selectSessionHistory,stableJson } from "../../../src/agent/index.js"
 const identity = { ownerId: 'owner', sessionId: 'session' }
 const user = (content: string): CanonicalMessage => ({ role: 'user', content })
 function row(id: number, extra: Partial<PersistedHistoryRow> = {}): PersistedHistoryRow {
@@ -223,20 +223,12 @@ describe('历史加载的水位、所有权与顺序', () => {
     const cancel = new AbortController()
     await expect(loadSessionHistory(identity, { read: async () => { cancel.abort(); return { baselineSeq: 0, rows: [row(1)] } } }, cancel.signal)).rejects.toThrow()
   })
-  it('引用hydrate中取消即使返回合法行也不能成功返回；图片sizes取消后不再读取payload', async () => {
+  it('引用hydrate中取消即使返回合法行也不能成功返回', async () => {
     const referenceCancel = new AbortController()
     await expect(loadSessionHistory(identity, {
       read: async () => ({ baselineSeq: 0, rows: [row(1)] }),
       hydrateReferences: async (_, rows) => { referenceCancel.abort(new Error('合成引用取消')); return [...rows] }
     }, referenceCancel.signal)).rejects.toThrow('合成引用取消')
-    const imageCancel = new AbortController(); let payloadReads = 0
-    await expect(loadSessionHistory(identity, {
-      read: async () => ({ baselineSeq: 0, rows: [row(1)] }), images: {
-        readSizes: async () => { imageCancel.abort(new Error('合成图片取消')); return new Map([['1', 10]]) },
-        readPayloads: async () => { payloadReads++; return new Map() },
-      }
-    }, imageCancel.signal, { loadImages: true })).rejects.toThrow('合成图片取消')
-    expect(payloadReads).toBe(0)
   })
   it('最新run只保护最后十完整round，尾部无run身份时不钉住旧run', () => {
     const rows = Array.from({ length: 15 }, (_, index) => row(index + 1, { runId: 'run-a', roundId: `round-${index + 1}` }))
@@ -248,61 +240,6 @@ describe('历史加载的水位、所有权与顺序', () => {
     const rows = [row(1, { canonicalBatchId: 'pair' }), row(2, { canonicalBatchId: 'pair' }),
     ...Array.from({ length: 9 }, (_, index) => row(index + 3))]
     expect(protectedMessageIds(rows).size).toBe(11)
-  })
-  it('图片最近48用户消息、8MiB字节及12块预算分别约束', () => {
-    const rows = Array.from({ length: 60 }, (_, index) => row(index + 1))
-    const sizes = new Map(rows.map(item => [item.id, 1024]))
-    sizes.set('60', 9 * 1024 * 1024)
-    const selected = selectImageSnapshots(rows, sizes)
-    expect(selected.ids).toHaveLength(12); expect(selected.ids[0]).toBe('59')
-    const images = Array.from({ length: 15 }, () => ({ type: 'image', source: 'synthetic' }))
-    const limited = limitImageBlocks(new Map([['59', images], ['58', images]]), selected.ids)
-    expect(limited.get('59')).toHaveLength(12); expect(limited.has('58')).toBe(false)
-    expect(selectImageSnapshots(rows, new Map([['1', 1]])).ids).toEqual([])
-  })
-  it('多图按最新消息优先共享块数和总字节预算，正文不受影响', () => {
-    const rows = [row(1), row(2), row(3)]
-    const size = 3 * 1024 * 1024
-    const selected = selectImageSnapshots(rows, new Map([['1', size], ['2', size], ['3', size]]))
-    expect(selected.ids).toEqual(['3', '2']); expect(selected.bytes).toBe(2 * size)
-    const five = Array.from({ length: 5 }, (_, index) => ({ type: 'image', source: String(index) }))
-    const limited = limitImageBlocks(new Map([['1', five], ['2', five], ['3', five]]), ['3', '2', '1'])
-    expect([limited.get('1')!.length, limited.get('2')!.length, limited.get('3')!.length]).toEqual([2, 5, 5])
-    expect(rows.map(item => item.content)).toEqual(['消息1', '消息2', '消息3'])
-  })
-  it('历史快照中的非对象项按行为保留，仍限制图片数量', () => {
-    const payload = [null, '旧内容', { type: 'image', source: 'synthetic' }] as unknown as Block[]
-    const limited = limitImageBlocks(new Map([['1', payload]]), ['1'])
-    expect(limited.get('1')).toEqual(payload)
-  })
-  it('主历史读取二阶段只查48候选及12消息，主prepare保留首发完整媒体封套不重复时间/引用', async () => {
-    const rows = Array.from({ length: 60 }, (_, index) => row(index + 1)), calls: string[][] = []
-    const payload: Block[] = [{ type: 'text', text: '【消息时间】首发时间\n【消息正文】\n首发引用和正文' }, ...Array.from({ length: 15 }, () => ({ type: 'image', source: { type: 'base64', data: 'synthetic-image' } }))]
-    const reader: HistoryReaderPort = {
-      read: async () => ({ baselineSeq: 0, rows }), images: {
-        readSizes: async (owner, ids) => { expect(owner).toEqual(identity); calls.push([...ids]); return new Map(ids.map(id => [id, id === '60' ? 9 * 1024 * 1024 : 1024])) },
-        readPayloads: async (owner, ids) => { expect(owner).toEqual(identity); calls.push([...ids]); return new Map(ids.map(id => [id, id === '59' ? payload : []])) },
-      }
-    }
-    const loaded = await loadSessionHistory(identity, reader, undefined, { loadImages: true })
-    expect(calls[0]).toHaveLength(48); expect(calls[0]![0]).toBe('60'); expect(calls[0]!.at(-1)).toBe('13')
-    expect(calls[1]).toHaveLength(12); expect(calls[1]![0]).toBe('59')
-    expect(loaded.rows.filter(value => value.providerImageContent)).toHaveLength(1)
-    const prepared = await prepareContext({ ...identity, history: loaded.rows, fixedPrefix: [], allowHistoricalImages: true }, ports())
-    expect(prepared.area.messages.find(message => message._history_id === '59')!.content).toEqual(payload.slice(0, 13))
-    expect(rows[58]!.providerImageContent).toBeUndefined()
-  })
-  it('图片能力关闭不读BLOB；开启却未注入端口、返回范围外payload必须明确拒绝', async () => {
-    let imageReads = 0
-    const reader: HistoryReaderPort = {
-      read: async () => ({ baselineSeq: 0, rows: [row(1)] }), images: {
-        readSizes: async () => { imageReads++; return new Map([['1', 10]]) },
-        readPayloads: async () => new Map([['foreign', [{ type: 'image', source: 'forbidden' }]]]),
-      }
-    }
-    await loadSessionHistory(identity, reader); expect(imageReads).toBe(0)
-    await expect(loadSessionHistory(identity, { read: reader.read }, undefined, { loadImages: true })).rejects.toThrow('端口')
-    await expect(loadSessionHistory(identity, reader, undefined, { loadImages: true })).rejects.toThrow('未授权')
   })
 })
 describe('统一当前轮组装', () => {

@@ -1,5 +1,5 @@
 import { CoreError } from '../../../contracts/index.js'
-import type { ProviderHttpResponse } from '../../../agent/providers/contracts.js'
+import type { ProviderHttpResponse } from '@gugu/model-gateway/providers/contracts'
 import type { CalendarSyncStore, CalendarSyncTarget } from '../contracts.js'
 import { pullCalendarSnapshot } from '../snapshot.js'
 import { parseCalendarFeed } from './ics-parser.js'

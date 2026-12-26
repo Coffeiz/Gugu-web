@@ -34,7 +34,7 @@ import { createSessionRagSource } from '../../../src/agent/rag/session-index-sou
 import { createSqlRagRebuildWorker } from '../../../src/agent/rag/rebuild-worker.js'
 import { writeSqliteAgentHistory } from '../../../src/agent/run/sqlite-history.js'
 import { contextAccessScopeHash, createCanonicalSourceLoader } from '../../../src/agent/context/prepare.js'
-import { ProviderStreamSanitizer, stripThinking } from '../../../src/agent/providers/index.js'
+import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import type { CanonicalRunContext, CurrentUser, RunCheckpoint, RunEvent } from '../../../src/agent/models.js'
 
 it('桌面快照重启后可恢复，未变上下文复用密文且提交失败不会推进版本', async () => {

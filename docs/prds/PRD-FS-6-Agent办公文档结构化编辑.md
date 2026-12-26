@@ -4,15 +4,15 @@
 
 > 状态：Office 文档文本提取已支持；结构化检查、编辑和创建待实施
 > 创建：2026-10-03
-> 最近更新：2026-10-04
-> 关联模块：`backend/agent/tools/files/`、`backend/app/core/doctext.py`、`backend/app/services/storage/file_service/`、`backend/app/services/files/`
-> 背景参考：`docs/prds/[已完成]PRD-FS-3-文件事实源与双向同步.md`、`docs/prds/[已完成]PRD-FS-4-顶层Workspace文件库空间.md`、`docs/prds/PRD-LLM-16-工具Schema语义显式化与注入优化.md`
+> 最近更新：2026-12-26
+> 关联模块：`packages/core/src/files/office-text.ts`、`packages/core/src/agent/tools/files/`、`apps/ui/src/shared/components/common/viewers/office/`
+> 背景参考：`docs/prds/completed/[已完成]PRD-FS-3-文件事实源与双向同步.md`、`docs/prds/completed/[已完成]PRD-FS-4-顶层Workspace文件库空间.md`、`docs/prds/completed/[已完成]PRD-LLM-16-工具Schema语义显式化与注入优化.md`
 
 ## 0. 实际状态
 
 | 能力 | 结果 | 状态 | 说明 |
 |---|---|---|---|
-| Office 文本读取 | PDF、DOCX、XLSX、PPTX、ODT、ODS、RTF、XLS、ODP 可提取文本 | ✅ 已完成 | 通过 `read_file` 调用 `doctext`；旧式 `.doc`、`.ppt` 当前明确不支持提取。 |
+| Office 文本读取 | PDF、DOCX、XLSX、PPTX、ODT、ODS、RTF、XLS、ODP 可提取文本 | ✅ 已完成 | [文本提取](../../packages/core/src/files/office-text.ts) 与[格式测试](../../packages/core/tests/files/office-text.test.ts)覆盖读取路径。结构化写入需要独立的部件定位和保真验证。 |
 | Office 结构化读取 | 返回可用于定点修改的段落、表格单元格、工作表、幻灯片及稳定定位信息 | 🔲 待实施 | 现有读取结果以提取文本为主，缺少通用结构定位契约。 |
 | Office 内容编辑 | Agent 通过结构化操作增改删 DOCX/XLSX/PPTX 内容并保存 | 🔲 待实施 | `edit_file` 仅支持 UTF-8 文本；Office 二进制文件不会由它直接修改。 |
 | Office 文档创建 | Agent 根据结构化内容创建真实 DOCX/XLSX/PPTX 文件 | 🔲 待实施 | `create_file` 只写 UTF-8 文本，并拒绝直接生成这些二进制格式。 |
@@ -24,7 +24,7 @@
 
 咕咕当前已经能提取常见 Office 文档文本，但 Agent 的 `create_file` / `edit_file` 都是 UTF-8 文本工具，无法把读取到的内容安全地改回 DOCX、XLSX 或 PPTX。文件级重命名、移动和删除也只改变文件记录，不会编辑 Office 文档内部内容。
 
-仓库已安装 `python-docx`、`openpyxl`、`python-pptx`，并有文件归属、空间解析、存储和文件版本基础能力。应在现有文件库权限与存储链路上增加 Office 结构化读取、定点编辑及创建能力，不另建一套文件系统。Office 库并不完整实现所有 Office 特性；保存前的重新解析只能验证文件结构可读，不能证明所有未支持的图表、宏、嵌入对象或排版都无损。
+共享层已有 Office 文本提取和文件访问能力。结构化编辑需在 Node 环境评估格式库和部件保真，沿用宿主的授权、版本检查及文件提交路径。
 
 ### 1.2 目标
 
@@ -98,7 +98,7 @@ Office 编辑必须先读取并检查目标文件当前版本；若 `expected_ve
 ### FR-FS6-06：限制格式风险并明确回执
 
 - 首期拒绝 `.xlsm`、密码保护文件、损坏包、超大文件和库不支持的操作；不得为了“尽量保存”而移除未知内容后继续成功回执。
-- `openpyxl` 不计算公式。写入公式/单元格后回执说明公式值需由 Excel/兼容引擎重算；不把旧缓存值当成新计算结果。
+- 不得假定写入库会计算公式。写入公式/单元格后回执说明公式值需由 Excel/兼容引擎重算；不把旧缓存值当成新计算结果。
 - 任何库明确无法保证保存的特性，应在写入前阻止该类文档或在能力检查中说明风险；不能依靠泛化免责声明替代实际风险识别。
 - 成功结果指出实际修改的文件及结构目标，不回显敏感正文；失败结果区分格式不支持、定位歧义、版本冲突、容量限制、解析失败和存储失败。
 
@@ -120,9 +120,9 @@ Agent
   ├─ office_edit：单文件、单操作、显式目标、expected_version
   └─ create_office_file：结构化创建新 Office 文件
           ↓
-agent/tools/files/office.py：Schema、权限上下文、确认与回执
+packages/core/src/agent/tools/files/office.ts：Schema、权限上下文、确认与回执
           ↓
-app/services/files/office/：按格式解析、定位、应用操作、验证候选字节
+packages/core/src/files/office/：按格式解析、定位、应用操作、验证候选字节
           ↓
 FileService 内容更新入口：归属、配额、版本并发、存储提交、canonical 变更
 ```
@@ -130,9 +130,9 @@ FileService 内容更新入口：归属、配额、版本并发、存储提交�
 ### 3.2 格式编辑器
 
 - 创建与编辑分开选型：创建新文件优先使用已有成熟格式库；编辑已有文件优先评估目标 OOXML 部件的局部修改，不把所有格式都固定为整包打开后重新保存。Phase 0 按格式与 action 确定唯一执行路径和拒绝条件，不在执行失败后自动切换另一套编辑器掩盖错误。
-- DOCX 使用 `python-docx` 进行结构读取和基础创建，段落、表格编辑对比库保存与局部 OOXML 修改的保留效果；只暴露明确支持的操作，不支持的文档部件必须保留并经 fixture 测试验证，否则对应输入应拒绝修改。
-- XLSX 使用 `openpyxl` 进行结构读取和基础创建；编辑重点评估局部 worksheet、sharedStrings、styles 等必要部件的修改，避免默认全量 round-trip。行删除/追加涉及公式、命名范围、表格、图表或跨表引用时，必须正确更新受影响引用或在写入前拒绝，不能仅改行号。不执行公式计算，首期仍拒绝宏工作簿。
-- PPTX 使用 `python-pptx` 进行结构读取和基础创建；文本和表格更新优先评估局部 slide XML 修改。复制幻灯片必须处理关联的 relationships、部件身份和 Content Types，不能只复制 slide XML。对不支持的图表、媒体、动画和形状结构采取保留验证或拒绝修改。
+- DOCX 先验证结构读取和基础创建，段落、表格编辑对比库保存与局部 OOXML 修改的保留效果；只暴露明确支持的操作，不支持的文档部件必须保留并经 fixture 测试验证，否则对应输入应拒绝修改。
+- XLSX 先验证结构读取和基础创建；编辑重点评估局部 worksheet、sharedStrings、styles 等必要部件的修改，避免默认全量 round-trip。行删除/追加涉及公式、命名范围、表格、图表或跨表引用时，必须正确更新受影响引用或在写入前拒绝，不能仅改行号。不执行公式计算，首期仍拒绝宏工作簿。
+- PPTX 先验证结构读取和基础创建；文本和表格更新优先评估局部 slide XML 修改。复制幻灯片必须处理关联的 relationships、部件身份和 Content Types，不能只复制 slide XML。对不支持的图表、媒体、动画和形状结构采取保留验证或拒绝修改。
 - 局部修改先确定允许变化的部件集合；未变化的 ZIP 成员保留原始解压字节，不批量美化或重写全部 XML。目标部件内还需验证非目标内容、命名空间和关系引用；ZIP 压缩结果不必逐字节相同，部件保留也不等于完整 Office 兼容。
 - 采用轻量内部结果契约表达 `changed`、`locator`、`warnings` 和 `candidate_bytes`；格式库不能直接访问数据库、Storage 或用户权限。
 - 首期不增加 LibreOffice/UNO；若后续确需高保真转换或复杂格式支持，另行评估独立执行服务和资源边界。
@@ -148,19 +148,12 @@ FileService 内容更新入口：归属、配额、版本并发、存储提交�
 ### 3.4 文件范围
 
 ```text
-backend/agent/tools/files/office.py                      【新增】Office 工具参数、确认、文件上下文与回执
-backend/agent/tools/files/file_tools.py                  【修改】注册 Office 工具
-backend/app/services/files/office/__init__.py            【新增】Office 编辑器公共入口与类型路由
-backend/app/services/files/office/docx.py                【新增】DOCX 结构检查、编辑、创建
-backend/app/services/files/office/xlsx.py                【新增】XLSX 结构检查、编辑、创建
-backend/app/services/files/office/pptx.py                【新增】PPTX 结构检查、编辑、创建
-backend/app/services/storage/file_service/files.py       【修改】受版本约束的二进制内容更新
-backend/app/services/storage/file_service/__init__.py    【修改】暴露统一内容更新入口
-backend/agent/skills/file-ops.md                         【修改】说明 Office 检查、编辑和格式限制
-backend/agent/tools/README.md                            【修改】记录工具边界与 Schema 契约
-backend/tests/agent/tools/files/test_office_tools.py     【新增】工具参数、归属、确认与回执行为
-backend/tests/services/files/office/                     【新增】格式编辑器结构操作、拒绝条件和 round-trip 测试
-backend/tests/services/storage/test_file_content_update.py 【新增】版本冲突、配额、原子提交及文件变更事件
+packages/core/src/agent/tools/files/   【修改】注册工具，校验操作、权限、确认和回执
+packages/core/src/files/office/        【新增】按 DOCX、XLSX、PPTX 分离结构定位、编辑、创建及候选校验
+apps/web-host/、apps/desktop/           【修改】宿主落实版本约束、存储提交和变更通知
+packages/core/tests/files/             【新增】格式保真、拒绝条件和重读验证
+packages/core/tests/agent/tools/       【新增】参数、归属、确认与结果
+apps/web-host/tests/、apps/desktop/tests/ 【新增】版本冲突、配额、原子提交及文件变更事件
 ```
 
 格式编辑器只负责文档字节和结构操作；Agent 工具负责对话工具契约；FileService 是文件写入、权限、版本和同步的唯一业务入口。不得修改 `create_file` / `edit_file` 的文本语义，不新增数据库迁移，不把 LibreOffice 安装进 Web 镜像，不在工具 handler 复制 FileService 的归属/配额/同步逻辑。若现有 FileService 无法原子更新文件内容，应先在其职责内建立受测入口，不从 Office 编辑器绕开。

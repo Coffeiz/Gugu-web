@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import { desktopBootPaintedChannel, desktopBootShownChannel } from '@gugu/desktop-contracts'
-import { presentDesktopSecondaryWindow } from '../src/main/windows.js'
+import { presentDesktopSecondaryWindow } from '../src/main/platform/windows.js'
 
 vi.mock('../src/main/platform/index.js', () => ({ desktopPlatform: vi.fn() }))
 

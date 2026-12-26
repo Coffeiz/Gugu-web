@@ -1,8 +1,9 @@
 import { isMiniMaxAnthropicEndpointMigration } from './contracts.js'
-import {deepseekAsrEndpoint} from '../agent/providers/deepseek/asr.js'
-import {arkImageOrigin} from '../agent/providers/volcengine/models.js'
-import {imageGenerationDestination} from '../agent/providers/media/image-destination.js'
-import {adapterFor} from '../agent/providers/registry.js'
+import {deepseekAsrEndpoint} from '@gugu/model-gateway/providers/deepseek/asr'
+import {arkImageOrigin} from '@gugu/model-gateway/providers/volcengine/models'
+import {imageGenerationDestination} from '@gugu/model-gateway/providers/media/image-destination'
+import {adapterFor} from '@gugu/model-gateway/providers/registry'
+import {officialSearchHost} from '@gugu/model-gateway/providers/search'
 
 export interface CredentialDestination {
  provider:string;api_format:string;base_url:string;model:string;capability:string
@@ -61,9 +62,10 @@ export function allowsEmptyByokKey(capability: string, provider: string, url: st
   return capability === 'embedding' && (provider === 'local' || (provider === 'ollama' && !url.includes('ollama.com')))
 }
 
-export function supportsByokWebSearch(provider: string, format: string): boolean {
+export function supportsByokWebSearch(provider: string, format: string, baseUrl?: string): boolean {
   const name = provider.trim().toLowerCase()
   const protocol = (format || 'openai').trim().toLowerCase()
+  if (name === 'opencode') return officialSearchHost(baseUrl, 'https://opencode.ai/inference/openai/v1', ['opencode.ai']) !== null
   return ['minimax', 'glm', 'deepseek', 'mimo', 'ollama'].includes(name)
     || (name === 'qwen' && ['openai', 'responses'].includes(protocol))
 }

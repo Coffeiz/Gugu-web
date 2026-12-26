@@ -2,11 +2,23 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：提案
+> 状态：🟡 ClawHub 搜索、预览、安装和文件回滚已有回归覆盖。通用 Git 导入、受审命令执行与依赖隔离仍待评估。
 > 创建：2026-09-16
+> 最近更新：2026-12-26
 > 所属层：Agent / Skill Registry / Sandbox Runtime
 > 关联文档：`PRD-LLM-9-工具与Skill注册制及按需注入.md`、`PRD-LLM-13-用户Skill注册与咕咕创建.md`
-> 关联模块：`backend/agent/skills/`、`backend/agent/capabilities/`、用户沙盒、Tool Registry、权限确认门
+> 关联模块：`packages/core/src/agent/skills/`、`packages/core/src/agent/tools/skill-management/`、`packages/sandbox/`
+
+## 0. 当前交付范围
+
+| 项目 | 状态 | 验收依据或剩余工作 |
+| --- | --- | --- |
+| ClawHub 搜索与预览 | 已交付 | [界面测试](../../apps/ui/tests/skills/ClawHubSearch.test.ts) |
+| 下载、校验、安装与回滚 | 已交付 | [下载校验](../../packages/core/src/agent/skills/clawhub-download.ts)和[安装回归](../../apps/web-host/tests/skills/clawhub-install.test.ts)覆盖目录冲突和登记失败清理 |
+| 通用 Git 导入 | 待评估 | 定义来源、锁定修订和审核流程 |
+| 外部命令与依赖 | 待评估 | 独立验证命令授权、用户沙盒、依赖隔离和 FlyAI 样例 |
+
+下文保留完整方案。安装 ClawHub 技能不会向第三方授予运行任意命令的权限。
 
 ## 1. 摘要
 
@@ -42,10 +54,10 @@ Skill 元数据审核与注册
 - 通过 `use_skill` 注入正文；
 - 由 Tool Registry、ownership 和确认门决定实际权限。
 
-当前明确不支持：
+[技能包规范](../../packages/core/src/agent/skills/README.md) 已定义下载校验和安装事务。[Web 安装测试](../../apps/web-host/tests/skills/clawhub-install.test.ts)覆盖撤销、重名保护及登记失败回滚。安装包中的脚本不会在下载时执行。本文仍待验证的专用运行能力包括：
 
-- 从远程仓库导入 Skill；
-- 安装 Node/Python/其他运行时依赖；
+- 直接从受支持的 Git 仓库审核和导入 Skill；
+- 按审核清单自动安装隔离的运行时依赖；
 - 注册外部可执行命令；
 - 将第三方 Skill 的 CLI 输出接入 Agent Loop。
 
@@ -211,7 +223,7 @@ filesystem_policy: sandbox-only
 - 仓库中的一个或多个标准 `SKILL.md`；
 - 可选的受控 runtime manifest。
 
-后续可增加 ClawHub、其他 Skill Registry 和本地压缩包，但必须复用同一个导入服务，不能各自直接写 Skill 表。
+[ClawHub 下载](../../packages/core/src/agent/skills/clawhub-download.ts)已接入双端暂存与发布。压缩包会检查路径越界、符号链接、大小、跨平台保留文件名和规范化后重名。导入不授予执行命令的权限。后续导入源必须复用同一个导入服务。
 
 ### 7.2 Manifest
 
@@ -362,24 +374,16 @@ FlyAI 的 API Key 通过用户私有配置管理；命令结果按 JSON 解析�
 
 ## 11. 模块划分
 
+实施时复用现有技能包注册、校验与撤销流程。外部命令仍须经过权限确认和沙盒。[ARCH-8](PRD-ARCH-8-功能模块化与页面扩展架构.md) 的页面扩展不提供脚本执行授权。
+
 建议新增或扩展：
 
 ```text
-backend/agent/capabilities/
-├── external_skill_registry.py      # 外部 Skill 元数据与 ownership
-├── external_skill_importer.py      # 仓库/包解析、digest、manifest 校验
-└── external_skill_validator.py     # 来源、字段、命令和权限验证
-
-backend/agent/tools/
-└── external_skill.py               # 安装、测试、运行和管理 Tool
-
-backend/app/services/
-└── external_skill_runtime.py       # 沙盒安装、进程执行、资源限制
-
-backend/tests/
-├── test_external_skill_import.py
-├── test_external_skill_permissions.py
-└── test_external_skill_runtime.py
+packages/core/src/agent/skills/                  【修改】来源、摘要、清单和权限校验
+packages/core/src/agent/tools/skill-management/  【修改】安装、测试、管理与执行工具
+packages/sandbox/                               【条件】受限进程与资源边界
+apps/web-host/、apps/desktop/                    【修改】注入账户目录和受控执行端口
+packages/core/tests/、宿主测试                    【新增】导入、授权、执行和撤销回归
 ```
 
 核心 Agent Loop 只负责调用统一 Tool，不负责解析第三方仓库、拼接 shell 命令或判断外部 Skill 权限。
@@ -412,7 +416,7 @@ backend/tests/
 
 - 版本更新和回滚；
 - 依赖变更重新确认；
-- ClawHub/压缩包等导入源；
+- 其他注册表和本地压缩包导入源；
 - 管理页面展示依赖、风险和运行状态；
 - 运行时审计和诊断报表。
 

@@ -1,8 +1,8 @@
 <template>
   <div class="tool-detail-row">
     <div class="tool-heading">
-    <GuguChatToolRow :tool="msg" :expanded="expanded" :subagent-names="subagentNames"
-      :status-text="statusOverride" :status-error="detailsError" :busy="detailsLoading && expandRequested"
+    <GuguChatToolRow :tool="displayTool" :expanded="expanded" :subagent-names="subagentNames"
+      :status-text="statusOverride" :status-error="detailsError" :busy="waitingForOutput || (detailsLoading && expandRequested)"
       :elapsed-ms="elapsedMs" @toggle="toggleExpanded" />
     <button v-if="sendReceipt" type="button" class="session-send-receipt"
       @click.stop="openSendReceipt">
@@ -20,7 +20,7 @@
       @after-leave="cleanupDetailTransition"
       @leave-cancelled="cancelDetailTransition"
     >
-      <div v-if="expanded && (!detailsLoading || showDetailsLoading)" class="tool-detail-shell">
+      <div v-if="expanded && !waitingForOutput && (!detailsLoading || showDetailsLoading)" class="tool-detail-shell">
         <div class="tool-event-detail">
           <div v-if="showDetailsLoading && msg.toolInput === undefined && msg.toolResult === undefined" class="tool-event-section tool-details-loading" role="status">
             {{ t('chatUi.loadingToolDetails') }}
@@ -29,12 +29,14 @@
             <span class="tool-event-caption">{{ t('chatUi.input') }}</span>
             <pre>{{ formatValue(msg.toolInput) }}</pre>
           </div>
-          <div v-if="msg.toolResult !== undefined" class="tool-event-section">
+          <div v-if="showResult" class="tool-event-section">
             <span class="tool-event-caption">
               {{ t('chatUi.result') }}
-              <span v-if="resultDisplayTruncated" class="tool-event-limit">{{ t('chatUi.outputDisplayLimited', { count: OUTPUT_DISPLAY_LIMIT.toLocaleString() }) }}</span>
+              <span v-if="taskReason" class="tool-event-limit">{{ taskReason }}</span>
+              <span v-if="!task && resultDisplayTruncated" class="tool-event-limit">{{ t('chatUi.outputDisplayLimited', { count: OUTPUT_DISPLAY_LIMIT.toLocaleString() }) }}</span>
             </span>
-            <pre>{{ displayResult }}</pre>
+            <pre v-if="task && sessionId" class="scroll-surface">{{ finalOutput }}</pre>
+            <pre v-else>{{ displayResult }}</pre>
           </div>
         </div>
       </div>
@@ -48,6 +50,7 @@ import { useUiStore } from '@/stores/ui'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatToolResult } from '@gugu/core/agent/tool-result-format'
+import { shellTasks, active, readShellOutput } from './background'
 import GuguChatToolRow from './GuguChatToolRow.vue'
 import { useDelayedSkeleton } from '@/composables/core/useDelayedSkeleton'
 import type { ChatMessage } from '../../chatTypes'
@@ -58,6 +61,56 @@ const { t } = useI18n()
 const readToolDetails = inject(chatToolDetailsKey, agentApi.getToolEventDetails)
 
 const props = defineProps<{ msg: ChatMessage; sessionId: number | null; expanded: boolean; subagentNames?: ReadonlyMap<string, string> }>()
+const background = inject(shellTasks, null)
+const task = computed(() => {
+  const { toolName, toolCallId, runId } = props.msg
+  if (toolName !== 'shell' || !toolCallId || !runId) return
+  return background?.items.value.find(row => row.tool_call_id === toolCallId && row.run_id === runId)
+})
+const taskReason = computed(() => {
+  switch (task.value?.status) {
+    case 'timed_out': return t('bg.reason_timed_out')
+    case 'stalled': return t('bg.reason_stalled')
+    case 'interrupted': return t('bg.reason_interrupted')
+    default: return ''
+  }
+})
+// 终态日志异步分页。首次展开前先拼好输出，让高度动画一次量到完整内容。
+// 已展开的运行中任务结束时保留输入，避免卸载重建导致滚动跳动。
+const finalOutput = ref('')
+const waitingForOutput = ref(false)
+watch([() => props.expanded, () => props.sessionId, () => task.value?.task_id, () => task.value?.status],
+  async ([expanded, sessionId, id], previous, cleanup) => {
+    finalOutput.value = ''
+    waitingForOutput.value = false
+    const row = task.value
+    if (!expanded || !sessionId || !row || active(row) || !background) return
+    waitingForOutput.value = !previous[0] || previous[1] !== sessionId || previous[2] !== id
+    let disposed = false
+    cleanup(() => { disposed = true })
+    try {
+      const result = await readShellOutput(background.request, sessionId, row, () => disposed)
+      if (!disposed && result) finalOutput.value = (result.truncated ? t('bg.truncated') + '\n' : '') + result.content
+    } catch {
+      if (!disposed) finalOutput.value = t('bg.error')
+    } finally {
+      if (!disposed) waitingForOutput.value = false
+    }
+  }, { immediate: true })
+// 启动回执可能先于任务列表到达，不能把它当作最终输出。
+const showResult = computed(() => {
+  if (task.value) return !active(task.value)
+  const { toolName, toolResult } = props.msg
+  if (toolName === 'shell' && toolResult && typeof toolResult === 'object' && 'task_id' in toolResult
+    && 'status' in toolResult && (toolResult.status === 'queued' || toolResult.status === 'running')) return false
+  return toolResult !== undefined
+})
+const displayTool = computed<ChatMessage>(() => {
+  const row = task.value
+  if (!row || !background) return props.msg
+  return { ...props.msg, toolDurationMs: background.elapsed(row),
+    toolStatus: active(row) ? 'running' : row.status === 'succeeded' ? 'success' : row.status === 'cancelled' ? 'cancelled' : 'error' }
+})
 function openSendReceipt() {
   const receipt = sendReceipt.value
   if (receipt) useUiStore().requestChatNavigation(receipt.session, receipt.message)
@@ -93,6 +146,7 @@ const OUTPUT_DISPLAY_LIMIT = 32_000
 const statusOverride = computed(() => {
   if (detailsError.value) return `${t('chatUi.loadToolDetailsFailed')} · ${t('chatUi.retryToolDetails')}`
   if (showDetailsLoading.value && expandRequested.value) return t('chatUi.loadingToolDetails')
+  if (task.value) return t('bg.' + task.value.status)
 })
 const runningSince = computed(() => props.msg.toolStatus === 'running'
   ? Date.parse(props.msg.toolStartedAt ?? '')
@@ -104,7 +158,7 @@ watch(runningSince, (since, _previous, onCleanup) => {
   const timer = window.setInterval(() => { durationNow.value = Date.now() }, 250)
   onCleanup(() => window.clearInterval(timer))
 }, { immediate: true })
-const elapsedMs = computed(() =>
+const elapsedMs = computed(() => task.value ? displayTool.value.toolDurationMs :
   Number.isFinite(runningSince.value)
     ? (props.msg.toolDurationMs ?? 0) + Math.max(0, durationNow.value - runningSince.value)
     : props.msg.toolDurationMs
@@ -209,7 +263,7 @@ function animateDetail(element: Element, targetHeight: string, done: () => void)
     done()
   }
   const onEnd = (event: TransitionEvent) => {
-    if (event.propertyName === 'height') finish()
+    if (event.target === node && event.propertyName === 'height') finish()
   }
   node.addEventListener('transitionend', onEnd)
   node.style.transition = detailTransition

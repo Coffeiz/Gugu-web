@@ -101,7 +101,7 @@ import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PhCheck, PhPencilSimple, PhTrash } from '@phosphor-icons/vue'
-import { readMindPreviewCaret, combineTitleBody, mdToPreviewHtml, splitMindTitleBody } from '@/composables/mind/useMindEditor'
+import { readMindPreviewCaret, combineTitleBody, mdToPreviewHtml, parseMindObjectLink, splitMindTitleBody } from '@/composables/mind/useMindEditor'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import type { MindNote } from '@/services/api'
 import CardAffordances from '@/components/common/mind/CardAffordances.vue'
@@ -499,7 +499,20 @@ function onBodyClick(e: MouseEvent) {
     if (refType && refId) openMindRef(refType, refId)
     return
   }
-  if (t.closest('a')) return
+  const anchor = t.closest<HTMLAnchorElement>('a[href]')
+  if (anchor) {
+    const href = (anchor.getAttribute('href') ?? '').trim()
+    if (/^gugu:/i.test(href)) {
+      e.preventDefault()
+      const target = parseMindObjectLink(href)
+      if (target) {
+        void openMindRef(target.type, target.id, target.revealUnsupportedFile ? { revealUnsupportedFile: true } : undefined).then(opened => {
+          if (!opened && target.type !== 'file') window.dispatchEvent(new CustomEvent('gugu:open-object', { detail: { type: target.type, id: target.id } }))
+        })
+      }
+    }
+    return
+  }
   // 刚才是拖选文字（松手时还留着一段非空选区），不是想点进编辑——click 在鼠标抬起时
   // 还是会照常触发，不额外拦住的话选完文字会立刻被拽进编辑态，选区也跟着没了。
   const sel = window.getSelection()

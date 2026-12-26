@@ -2,6 +2,7 @@ import { parseDesktopTrashCommand } from '../../runtime/desktop-shell-trash.js'
 import { shellOperationDescription } from '../shell-activity.js'
 import { toolNames } from '../sessions/tool-labels.js'
 import { canonicalAgentToolName } from '../tools/configuration.js'
+import { dedupeDeleteItemTargets, deleteItemInputSchema, describeDeleteItemTargets, normalizeDeleteItemTargets } from '../tools/files/delete-item.js'
 import { randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import { sql, type Kysely, type Transaction } from 'kysely'
@@ -15,12 +16,13 @@ import { createConfirmationGate, type ConfirmationBinding, type ConfirmationClai
 import { canvasConfirmationLabels } from '../tools/canvas/index.js'
 import { describeCalendarDeleteTargets } from '../tools/calendar/index.js'
 import { describeScheduledTaskDeleteTargets } from '../tools/scheduled-tasks/index.js'
+import { describeProjectDeleteTargets } from '../tools/projects/delete-project.js'
 import type { AgentPromptSpec } from './prompt-description.js'
 
 export function createSqliteToolConfirmation(
   db: Kysely<Database>,
   authorize: (db: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) => Promise<boolean>,
-  action: 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'open_item' | 'send_item' | 'delete_item' | 'view_media' | 'send_email' | keyof typeof canvasConfirmationLabels,
+  action: 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'background_task' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | keyof typeof canvasConfirmationLabels,
   describeTarget?: (tx: Transaction<Database>, identity: RunIdentity, input: unknown,
     snapshot: { targetsDigest: string; versionsDigest: string }) => Promise<string | Pick<AgentPromptSpec, 'body' | 'context'>>,
 ) {
@@ -115,7 +117,11 @@ export function createSqliteToolConfirmation(
       const input = request.toolCall.input
       let summary: string
       let context: AgentPromptSpec['context'] = {}
-      if (action === 'shell') {
+      if (action === 'background_task') {
+        if (!input || typeof input !== 'object' || !('task_id' in input) || typeof input.task_id !== 'string')
+          throw new CoreError('invalid_request', '后台任务无效')
+        summary = '停止后台任务及其所有子进程：' + input.task_id
+      } else if (action === 'shell') {
         if (!input || typeof input !== 'object' || !('command' in input) || typeof input.command !== 'string')
           throw new CoreError('invalid_request', 'Shell 命令无效')
         const command = input.command.trim()
@@ -148,14 +154,40 @@ export function createSqliteToolConfirmation(
           && 'reference_only' in input && input.reference_only === true ? '引用' : '打开'
         summary = `${actionLabel}本机文件：${target}\n允许此会话在未来 30 分钟打开本机文件。`
       } else if (action === 'delete_item') {
-        if (!input || typeof input !== 'object' || !('path' in input) || typeof input.path !== 'string')
-          throw new CoreError('invalid_request', '废纸篓路径无效')
-        const target = 'kind' in input && input.kind === 'folder' ? '文件夹及其所有子项' : '文件'
-        summary = `将${target}移入系统废纸篓：${input.path}`
+        if (!input || typeof input !== 'object')
+          throw new CoreError('invalid_request', '废纸篓目标无效')
+        const parsed = deleteItemInputSchema.safeParse(input)
+        if (!parsed.success) throw new CoreError('invalid_request', '废纸篓目标无效')
+        summary = `将以下目标移入系统废纸篓：\n${describeDeleteItemTargets(dedupeDeleteItemTargets(normalizeDeleteItemTargets(parsed.data)), '系统废纸篓')}`
+      } else if (action === 'delete_project') {
+        const input = request.toolCall.input
+        const projects = services(tx, owner(identity), 'sqlite', nowUtc).projects
+        const ids: number[] = []
+        if (input && typeof input === 'object' && Array.isArray((input as { project_ids?: unknown }).project_ids)) {
+          for (const id of (input as { project_ids: unknown[] }).project_ids)
+            if (typeof id === 'number' && Number.isSafeInteger(id)) ids.push(id)
+        } else if (input && typeof input === 'object' && typeof (input as { project_id?: unknown }).project_id === 'number')
+          ids.push((input as { project_id: number }).project_id)
+        const rows = []
+        for (const id of ids) {
+          const project = await projects.get(id)
+          if (project) rows.push(project)
+        }
+        if (!rows.length && input && typeof input === 'object' && typeof (input as { project?: unknown }).project === 'string') {
+          const found = await projects.findByName((input as { project: string }).project)
+          // 与 resolveProject 选择顺序保持一致：优先未归档项目，避免描述与实际执行目标不一致。
+          const active = found.filter(project => !project.archived)
+          rows.push(...(active.length ? active : found).slice(0, 1))
+        }
+        summary = rows.length ? describeProjectDeleteTargets(rows) : '删除项目（目标未能解析，请重新指定）'
       } else if (action === 'delete_event') {
         summary = await describeCalendarDeleteTargets({ db: tx, backend: 'sqlite' }, identity.ownerId, input, snapshot)
       } else if (action === 'delete_client') {
         summary = await describeClientDeleteTargets(services(tx, owner(identity), 'sqlite', nowUtc), input, snapshot)
+      } else if (action === 'organize_mail') {
+        const item = input as { target: 'trash' | 'archive' | 'read' | 'unread'; uid: number; account: string }
+        const label = { trash: '移入垃圾箱', archive: '归档', read: '标为已读', unread: '标为未读' }[item.target]
+        summary = `${label} · 邮箱 ${item.account} · 邮件 UID ${item.uid}`
       } else if (action === 'unpin_message') {
         if (!describeTarget) throw new CoreError('conflict', '置顶确认不可用')
         const description = await describeTarget(tx, identity, input, snapshot)

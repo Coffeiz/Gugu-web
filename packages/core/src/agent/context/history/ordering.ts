@@ -72,9 +72,7 @@ export function selectSessionHistory(identity: HistoryIdentity, rows: readonly P
   return { rows: copy(summary ? [summary, ...history] : history), effectiveBaselineSeq }
 }
 
-export async function loadSessionHistory(identity: HistoryIdentity, port: HistoryReaderPort, signal?: AbortSignal, options: {
-  loadImages?: boolean
-} = {}): Promise<{
+export async function loadSessionHistory(identity: HistoryIdentity, port: HistoryReaderPort, signal?: AbortSignal): Promise<{
   rows: PersistedHistoryRow[]
   effectiveBaselineSeq: number
   baselineIdentity?: import('../../models.js').HistoryBaselineIdentity
@@ -88,55 +86,12 @@ export async function loadSessionHistory(identity: HistoryIdentity, port: Histor
     throw new Error('历史基线身份无效')
   const selected = selectSessionHistory(identity, read.rows, read.baselineSeq)
   signal?.throwIfAborted()
-  // read本身不得eager-load无限图片；只有受控二阶段sizes/payload端口可以提供历史快照。
-  for (const row of selected.rows) {
-    if (row.providerImageContent != null)
-      throw new Error('历史图片必须通过受控二阶段端口读取，不能随正文eager-load')
-    delete row.providerImageContent
-  }
-  if (options.loadImages) {
-    if (!port.images)
-      throw new Error('历史图片回放已开启但缺少授权读取端口')
-    const candidates = [...selected.rows].reverse().filter(row => row.role === 'user').slice(0, 48).map(row => row.id)
-    if (candidates.length) {
-      const sizes = await port.images.readSizes(identity, candidates, signal)
-      signal?.throwIfAborted()
-      const candidateSet = new Set(candidates)
-      if ([...sizes.keys()].some(id => !candidateSet.has(id)))
-        throw new Error('历史图片大小查询返回了范围外消息')
-      const chosen = selectImageSnapshots(selected.rows, sizes)
-      if (chosen.ids.length) {
-        const payloads = await port.images.readPayloads(identity, chosen.ids, signal)
-        signal?.throwIfAborted()
-        const allowed = new Set(chosen.ids)
-        if ([...payloads.keys()].some(id => !allowed.has(id)))
-          throw new Error('历史图片返回了未授权的消息快照')
-        let actualBytes = 0
-        for (const payload of payloads.values())
-          actualBytes += new TextEncoder().encode(JSON.stringify(payload)).byteLength
-        if (actualBytes > 8 * 1024 * 1024)
-          throw new Error('历史图片读取量超过8MiB上限')
-        const limited = limitImageBlocks(payloads, chosen.ids)
-        for (const row of selected.rows)
-          if (limited.has(row.id))
-            row.providerImageContent = copy(limited.get(row.id)!)
-      }
-    }
-    signal?.throwIfAborted()
-  }
   if (port.hydrateReferences) {
-    const authorizedImages = new Map(selected.rows.flatMap(row => row.providerImageContent ? [[row.id, copy(row.providerImageContent)] as const] : []))
     const hydrated = await port.hydrateReferences(identity, copy(selected.rows), signal)
     signal?.throwIfAborted()
     validateHistoryRows(identity, hydrated)
     if (hydrated.length !== selected.rows.length || hydrated.some((row, index) => row.id !== selected.rows[index]!.id || row.messageSeq !== selected.rows[index]!.messageSeq))
       throw new Error('引用恢复改变了历史边界')
-    for (const row of hydrated) {
-      delete row.providerImageContent
-      const images = authorizedImages.get(row.id)
-      if (images)
-        row.providerImageContent = copy(images)
-    }
     selected.rows = hydrated
   }
   return { ...selected, ...(read.baselineIdentity ? { baselineIdentity: copy(read.baselineIdentity) } : {}) }
@@ -170,8 +125,6 @@ export function restoreHistoryForRequest(row: PersistedHistoryRow, options: Hist
   const message = restoreHistoryMessage(row)
   if (row.role === 'summary')
     return { ...message, role: 'user', content: formatCompactedSummary(contentText(message.content)) }
-  if (row.role === 'user' && options.allowHistoricalImages && row.providerImageContent?.some(block => ['image', 'image_url'].includes(block.type)))
-    return { ...message, content: copy(row.providerImageContent) }
   const values = blocks(message.content)
   const agentBlock = row.role === 'user' ? values.find(block => block.type === 'agent-message') : undefined
   if (agentBlock) {
@@ -214,50 +167,6 @@ export function restoreHistoryForRequest(row: PersistedHistoryRow, options: Hist
 }
 
 export { protectedMessageIds } from './retention.js'
-
-/** 历史媒体载荷有独立预算；正文始终完整加载，不按字符或条数截断。 */
-export function selectImageSnapshots(rows: readonly PersistedHistoryRow[], sizes: ReadonlyMap<string, number>): {
-  ids: string[]
-  bytes: number
-} {
-  const candidates = [...rows].reverse().filter(row => row.role === 'user').slice(0, 48)
-  const ids: string[] = []
-  let bytes = 0
-  for (const row of candidates) {
-    const size = sizes.get(row.id)
-    if (size == null || !Number.isSafeInteger(size) || size < 0 || size > 8 * 1024 * 1024 - bytes)
-      continue
-    ids.push(row.id)
-    bytes += size
-    if (ids.length >= 12)
-      break
-  }
-  return { ids, bytes }
-}
-
-export function limitImageBlocks(payloads: ReadonlyMap<string, readonly Block[]>, selectedIds: readonly string[]): Map<string, Block[]> {
-  const result = new Map<string, Block[]>()
-  let remaining = 12
-  for (const id of selectedIds) {
-    const payload = payloads.get(id)
-    if (!payload || remaining <= 0)
-      continue
-    let count = 0
-    const kept = payload.filter(block => {
-      if (!block || typeof block !== 'object' || !['image', 'image_url'].includes(block.type))
-        return true
-      if (count >= remaining)
-        return false
-      count++
-      return true
-    })
-    if (count) {
-      result.set(id, copy(kept))
-      remaining -= count
-    }
-  }
-  return result
-}
 
 export function hasOnlyLegacyTimeContext(row: PersistedHistoryRow): boolean {
   const values = blocks(row.contentJson)

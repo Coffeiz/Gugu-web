@@ -8,6 +8,8 @@ vi.mock('@desktop/bridge/bridge', () => ({
   desktopRemoteAccount: remote, hasRemoteAccountBridge: () => true, hasRemoteRegistrationBridge: () => false,
   desktopLoginAccountKey: () => null, callDesktopBridge: vi.fn(),
 }))
+// 面板会导入共享 Toast（内部读取 i18n 实例），这里只替换文案读取，不加载真实语言包。
+vi.mock('@/i18n', () => ({ i18n: { global: { t: (key: string) => key } } }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/components/common/profile/ProfileMembershipCredits.vue', () => ({ default: { template: '<div>会员积分</div>' } }))
 

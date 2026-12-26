@@ -1,3 +1,7 @@
+import { BackgroundShell, manageBackground } from '@gugu/core/agent'
+import { createWebReflection } from './reflection.js'
+import { filterConfiguredAgentTools } from '@gugu/core/agent'
+import { createWebOwnerTools } from './owner-tools.js'
 import { modelNetwork } from '@gugu/model-gateway'
 import { sessionModelChoice } from '../modules/byok/model-catalog.js'
 import { createPostgresSessionDelivery } from '../modules/agent/tools/session-delivery.js'
@@ -6,12 +10,12 @@ import { createMcpConfirmationPolicy } from '../modules/agent/tools/mcp/ports.js
 import { createImAudioProcessor, videoProcessorPorts, type ImVoiceInput } from '@gugu/gateway/media'
 import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
 import { createImVoiceSelection } from '../modules/im/gateway/media/config.js'
-import { createUnpinMessageTool } from '@gugu/core/tools'
+import { createOrganizeMailTool, createUnpinMessageTool } from '@gugu/core/tools'
 import { createSessionPins, createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
 import { createWebScheduledShellBinding } from '../modules/scheduled-tasks/run/shell.js'
 import { createWebMailRuntime } from '../modules/mail/runtime.js'
 import { sceneAllowsPrompt } from '@gugu/core/agent'
-import { createWebProjectWorkspaceBinding, webWorkspaceLocation } from '../modules/workspaces/project-links.js'
+import { createWebProjectWorkspaceBinding } from '../modules/workspaces/project-links.js'
 import { registerWebSubagentStartup } from '../modules/agent/run/start.js'
 import { createWebAgentShell } from '../modules/agent/tools/shell/sandbox.js'
 import { createWebSearcherFileAccess } from '../modules/agent/tools/files/searcher.js'
@@ -28,17 +32,16 @@ import { canvasConfirmationLabels, createPresentFileTool, createSaveAttachmentTo
 import { type SerialWorker } from '../workers/admission.js'
 import { createOwnerFileTools } from '../modules/agent/tools/owner.js'
 import { createAgentToolBrief } from '@gugu/core/agent/tool-brief'
-import type { SharedOwnerToolOptions, ImOwnerToolFactory } from '../modules/agent/tools/registry.js'
+import type { ImOwnerToolFactory } from '../modules/agent/tools/registry.js'
 import { createWebRuntimeLog } from '../shared/log-files.js'
 import { createHash, randomUUID } from 'node:crypto'
-import { createNodeProviderTransport, createNodeProviderTransportFactory, isPublicAddress } from '@gugu/core/providers/node'
+import { createNodeProviderTransport, createNodeProviderTransportFactory, isPublicAddress } from '@gugu/model-gateway/node'
 import { validateMcpEndpoint } from '@gugu/core/mcp/server-config'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'
 import { resolveFileDirectoryRoot } from '../modules/workspaces/files.js'
 import { createTerminalWorkspaceMounts, sandboxTarget } from '../modules/terminals/sandbox/mounts.js'
 import { AgentRunError, agentPromptPreferenceFields, createFirstTurnTitleWriter, stableJson } from '@gugu/core/agent'
-import { ProviderError, ProviderStreamSanitizer, providerErrorMessage, stripThinking } from '@gugu/core/providers'
-import { createPostgresTaskExternal } from '../modules/scheduled-tasks/store.js'
+import { ProviderError, ProviderStreamSanitizer, providerErrorMessage, stripThinking } from '@gugu/model-gateway/providers'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createMcpSkillToolDirectory } from '../modules/mcp/skill-tool-directory.js'
 import { createMcpRuntime } from '../modules/mcp/runtime.js'
@@ -48,51 +51,39 @@ import { createImPlatformSettingsReader } from '../modules/im/settings.js'
 import { createConfiguredByokEnvelope, readConfiguredByokMasterKeys } from '../modules/byok/crypto.js'
 import { createPostgresAgentEmbeddingSettingsResolver } from '../modules/byok/store.js'
 import { createAgentRagEmbeddingTransportFactory } from '../modules/agent/rag/transport.js'
-import { createWebAgentSkillDeleteStorage, createWebAgentSkillMutationAdapter } from '../modules/skills/agent-storage.js'
-import { createDurableFileSkillDeletePort, createFileSkillDeleteTool, describeFileSkillDeleteTarget, createDurableFileSkillManagementPort, createFileSkillManagementWriteTools } from '@gugu/core/tools'
+import { createWebAgentSkillDeleteStorage } from '../modules/skills/agent-storage.js'
+import { createDurableFileSkillDeletePort, createFileSkillDeleteTool, describeFileSkillDeleteTarget } from '@gugu/core/tools'
 import { createLocalAgentRememberPort } from '../modules/agent/tools/memory/write.js'
-import { filterConfiguredWebAgentTools } from '../modules/agent/tools/registry.js'
-import { createAgentSkillRuntimePorts, createBuiltinSkillDefinitions, createFileSkillDefinitions, formatBuiltinSkillIndex, isUserSkillBundleEnabled, withFileSkillMetadata } from '@gugu/core/skills'
-import { createBuiltinSkillMetadataReader } from '@gugu/core/skills'
+import { createAgentSkillRuntimePorts, createBuiltinSkillDefinitions, createFileSkillDefinitions, formatBuiltinSkillIndex, isUserSkillBundleEnabled } from '@gugu/core/skills'
 import { createSafeEgressSettingsReader } from '../modules/admin/network.js'
 import { Pool, type PoolClient } from 'pg'
 import { type SqlDataRuntime } from '@gugu/core/data'
-import { createAgentWorkspaceQueries, createKyselyAgentWorkspaceReader } from '@gugu/core/workspaces'
 import { createGlobalSearchOperations } from '@gugu/search'
 import { type WebUiConfig } from '../config.js'
 import { readConfigOverride, resolveConfigOverridePath } from '../adapters/config/config-override-file.js'
 import { createRedisLiveSubscription } from '../adapters/cache/redis-live-subscription.js'
-import { createAgentMindReader, createAgentPlaceableSearch, createSqlMindCanvasReader } from '@gugu/core/mind'
-import { createKnowledgeDeleteTool, createProjectDeleteTool, createCanvasCreationPort, createClientDeletePort, createNoteWritePort, createMcpManagementTool, createMcpManagementCreateOperations, createMcpManagementRemoveOperations, createMcpManagementEditOperations, createScheduledTaskDeleteTool, formatScheduledTaskDeleteSummary, createDurableProjectMutationPort, createWebLinkButtonDeliveryPort, createWorkspaceMutationPort, createUndoLastActionTool } from '@gugu/core/tools'
+import { createKnowledgeDeleteTool, createProjectDeleteTool, createClientDeletePort, createMcpManagementTool, createMcpManagementCreateOperations, createMcpManagementRemoveOperations, createMcpManagementEditOperations, createScheduledTaskDeleteTool, formatScheduledTaskDeleteSummary, createWebLinkButtonDeliveryPort, createUndoLastActionTool } from '@gugu/core/tools'
 import { createHostCoreUndoOperations } from '../modules/undo/service.js'
 import { createLocalSkillUndoStorage } from '../modules/skills/undo-storage.js'
 import { createLocalFileUndoStorage } from '../modules/files/storage/undo.js'
 import { createRuntimeUndoTransactionPort } from '@gugu/core/undo'
-import { createKyselyScheduledTaskReader, createScheduledTaskQueries } from '@gugu/core/tasks/list'
 import { createAgentMemoryVectorSearchFactory } from '../modules/agent/memory/vectors.js'
 import { createScheduledTaskContextLoader, scheduledTaskSupportsFileDelivery } from '@gugu/core/agent/scenes/task'
 import { createWebScheduledTaskAgentAttempt } from '../modules/scheduled-tasks/run/attempt.js'
 import { createWebScheduledTaskContextSources } from '../modules/scheduled-tasks/run/context.js'
 import { createWebScheduledTaskToolResources } from '../modules/scheduled-tasks/run/tools.js'
-import { readEmailProfile, smtpSettings } from '../modules/scheduled-tasks/delivery/email.js'
 import { sanitizeEmailHtml } from '@gugu/core/email/smtp-test'
 import { createSmtpTestDelivery } from '../adapters/email/smtp-test-delivery.js'
 import { createWebAgentEmailTool } from '../modules/agent/tools/email.js'
 import { createPostgresProjectDeleteJournal } from '../modules/undo/journal.js'
-import { createOwnerReflectionExtractor } from '../modules/agent/memory/reflection/model.js'
-import { createReflectionModelScope } from '../modules/agent/llm/recovery.js'
-import { authorizeOwnerReflectionWrite, createPostgresOwnerReflectionSource } from '../modules/agent/memory/reflection/source.js'
 import { createOwnerReflectionWork } from '../modules/agent/memory/reflection/work.js'
-import { createLocalOwnerReflectionWriter } from '../modules/agent/memory/reflection/write.js'
-import { createPostgresWebReflectionIntervals } from '../modules/agent/memory/reflection/intervals.js'
-import { createRedisAgentReflectionInbox, createRedisAgentReflectionQueue } from '../modules/agent/memory/reflection/queue.js'
-import { createLocalAgentKnowledgeReadStore } from '../modules/agent/rag/knowledge.js'
-import { createWebOwnerAgentKnowledgeReadPort } from '../modules/agent/tools/knowledge/list.js'
 import { createAgentKnowledgeOverviewLoader } from '../modules/agent/tools/knowledge/list.js'
-import { createLocalAgentKnowledgeDeletePort, createLocalAgentKnowledgeWritePort } from '../modules/agent/tools/knowledge/write.js'
+import { createLocalAgentKnowledgeDeletePort } from '../modules/agent/tools/knowledge/write.js'
 import { createAgentImChannelLoader } from '../modules/agent/context/channels.js'
 import { createLocalPreferenceTextFiles } from '../modules/preferences/persistence/personality-files.js'
 import { createWebCurrentMessageMaterializer, createWebSteeredAttachmentResolver } from '../modules/agent/context/message.js'
+import { createWebHistoryImageReplayPort } from '../modules/agent/context/history-images.js'
+import { withHistoryImageReferences } from '@gugu/core/agent'
 import { formatAgentHistoryMessageTime } from '../modules/agent/context/time.js'
 import { createWebAgentReconstructor, createWebAgentRagResources } from '../modules/agent/run/reconstruct.js'
 import { createWebLoopScopeTrace } from '../modules/loopscope/trace.js'
@@ -102,12 +93,10 @@ import { createWebAgentMcpProductionPorts } from '../modules/agent/tools/mcp/pro
 import { createWebAgentRunLifecycle } from '../modules/agent/run/lifecycle.js'
 import { createConfiguredWebAgentProviderBinding } from '../modules/agent/llm/configured.js'
 import { createWebAgentSearchPorts } from '../modules/agent/tools/search.js'
-import { createWebAgentCalendarWritePorts } from '../modules/agent/tools/calendar.js'
-import { createWebAgentCanvasMutationPorts, createWebAgentCanvasWritePorts } from '../modules/agent/tools/canvas.js'
+import { createWebAgentCanvasWritePorts } from '../modules/agent/tools/canvas.js'
 import { createWebAgentConfirmationAuthorization, createWebAgentToolConfirmation, createWebDelegatedConfirmationAuthorization } from '../modules/agent/tools/confirm.js'
 import type { AgentRunBinding } from '@gugu/core/agent'
 import { createAgentShellSnapshotReader } from '../modules/agent/sandbox/snapshot.js'
-import { createWebAgentScheduledTaskWrites } from '../modules/agent/tools/schedule.js'
 import { createPostgresTrustedIntentStore } from '../modules/agent/interactions/intents.js'
 import { createTrustedPromptDescriptions } from '../modules/agent/interactions/prompts.js'
 import { createAgentInteractionDescription } from '@gugu/core/agent'
@@ -122,18 +111,17 @@ import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
 import { createPostgresAgentExecutionPhaseReader, createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
 import { bindWebImageGeneration } from '../modules/agent/tools/image-generation.js'
 import { createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
-import { adapterFor, type ProviderRuntimeOptions } from '@gugu/core/providers'
-import { createMindFileReferenceResolver, createMindFileReferences } from '../modules/mind/file-references.js'
+import { type ProviderRuntimeOptions } from '@gugu/core/providers'
+import { adapterFor } from '@gugu/model-gateway/providers'
 import { createWebAgentFilePresentPort } from '../modules/agent/tools/files/present.js'
 import { createWebAgentSaveAttachmentPort } from '../modules/agent/tools/files/save.js'
 import { createWebAgentRecentAttachmentsPort } from '../modules/agent/tools/files/recent.js'
-import { createProjectFileOverviewPort } from '../modules/agent/tools/overview.js'
 import { projectAgentRunEvent } from '../modules/agent/run/events.js'
 import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
 import {
-  createPostgresProjectUpdateRuntime,
-  createLocalProjectDirectoryRenamer,
-  createProjectPostCommitPublisher,
+createPostgresProjectUpdateRuntime,
+createLocalProjectDirectoryRenamer,
+createProjectPostCommitPublisher,
 } from '../modules/projects/update.js'
 import { createBorrowedPostgresProjectTrashTransaction } from '../modules/projects/lifecycle/store.js'
 import { createLocalProjectTrashStorage } from '../modules/projects/lifecycle/storage.js'
@@ -148,7 +136,7 @@ import { createAgentStateLabelOverrides } from '../modules/agent/sessions/labels
 import { extractOfficeText } from '@gugu/core/files/office-text'
 import { createWebAgentDiskDownloadTool } from '../modules/agent/tools/files/download.js'
 import { createPublicAgentEgress } from '../adapters/network/safe-egress-proxy.js'
-import { createRedisAgentCancellationCommands, createRedisLeaseCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
+import { createRedisAgentCancellationCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
 import { createWebAgentLog, writeTimestampedAgentDiagnostic } from '../modules/agent/run/diagnostics.js'
 import { createSecurityEventFingerprint } from '../modules/admin/audit.js'
 import type { createMindServices } from './mind.js'
@@ -157,7 +145,7 @@ import type { FilesystemAuthorizationConfirmationPort } from '../modules/agent/s
 import type { TaskWriteOptions } from '../modules/scheduled-tasks/store.js'
 import type { createWebScheduledAttachmentResources } from '../modules/scheduled-tasks/delivery/files.js'
 
-interface AgentDependencies {
+export interface AgentDependencies {
   config: WebUiConfig
   pool: Pool
   core: SqlDataRuntime
@@ -204,16 +192,11 @@ interface AgentDependencies {
 
 export async function createAgentServices(options: AgentDependencies) {
   const {
-    config, pool, core, env,
-    publisher, capabilitySkills, filesystemAuthorizationConfirmations, readMcpSettings,
-    mcpSkillTools, mcpRuntime, projectTrashStorage, projectDirectoryRenamer,
-    canRebuildAgentMemoryIndex, bubblewrapRootfs, shellMounts, readAgentShellSnapshot,
-    projectDeleteJournal, searchUsageSchemaApplied,
-    projectCreateRuntime,
-    publishProjectMutation, projectUpdateRuntime, publishCanvasChanged, scheduledNotifyImPlatforms,
-    workspaceCreate, workspaceDirectories,
-    userSkillKnownTools, globalSearch, resolveEmbeddingSettings, createEmbeddingTransport,
-    publishCalendarCreate, publishCalendarMutation, loopScopeTrace, readStateLabelOverrides,
+    config, pool, core, env, publisher,
+    capabilitySkills, filesystemAuthorizationConfirmations, readMcpSettings, mcpSkillTools, mcpRuntime,
+    projectTrashStorage, projectDirectoryRenamer, canRebuildAgentMemoryIndex, bubblewrapRootfs, shellMounts,
+    readAgentShellSnapshot, projectDeleteJournal, searchUsageSchemaApplied, publishProjectMutation, workspaceCreate,
+    workspaceDirectories, resolveEmbeddingSettings, createEmbeddingTransport, loopScopeTrace, readStateLabelOverrides,
   } = options
   let bindImSubagentParent: import('../modules/im/gateway/bootstrap.js').ImSubagentParentBinder | undefined
   let wakeImSubagentParent: (() => void) | undefined
@@ -224,172 +207,14 @@ export async function createAgentServices(options: AgentDependencies) {
   let imOwnerTools: ImOwnerToolFactory | undefined
   let scheduledAttempt: ReturnType<typeof createWebScheduledTaskAgentAttempt> | null = null
   let agentRunLifecycle: ReturnType<typeof createWebAgentRunLifecycle> | null = null
+  let background: BackgroundShell | undefined
   let readSubagentSnapshot: import('../modules/agent/chat/routes.js').AgentChatService['readSubagentSnapshot']
   let ownerReflectionWork: ReturnType<typeof createOwnerReflectionWork> | undefined
   let agentInteractionRespond: ReturnType<typeof createAgentInteractionRespondService> | null = null
   let agentSecretInteraction: ReturnType<typeof createAgentSecretInteractionService> | null = null
   const runtimeLog = createWebRuntimeLog(config.logFile)
   const agentLog = createWebAgentLog(config.logFile, createSecurityEventFingerprint(config.secretKey))
-  const delivery = createPostgresTaskExternal({
-    secretKey: config.secretKey,
-    async readWechatPrivate(owner) {
-      if (!config.redisUrl) return null
-      const raw = await createRedisValueReader(config.redisUrl)(`imreach-private:${owner}:wechat`)
-      if (!raw) return null
-      try {
-        const value: unknown = JSON.parse(raw)
-        return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
-      } catch { return null }
-    },
-    async revokeConfirmation(owner, summary, identity) {
-      await filesystemAuthorizationConfirmations.revoke(owner, summary, identity)
-    },
-  })
-  const agentWorkspaces = createAgentWorkspaceQueries(createKyselyAgentWorkspaceReader(core.db, 'postgres', webWorkspaceLocation))
-  const searchMindFiles = createMindFileReferences(pool, config.storageLocalPath)
-  const resolveMindFile = createMindFileReferenceResolver(pool, config.storageLocalPath)
-  const knowledgeStore = createLocalAgentKnowledgeReadStore(config.storageLocalPath)
-  const skillMetadataReady = config.redisUrl ? capabilitySkills.then(definitions => createBuiltinSkillMetadataReader(definitions)) : null
-  const ownerResources = {
-    projects: projectCreateRuntime,
-    search: globalSearch,
-    workspaces: agentWorkspaces,
-    workspaceMutations: createWorkspaceMutationPort(core),
-    fileOverview: createProjectFileOverviewPort(pool, config.storageLocalPath),
-    canvases: createSqlMindCanvasReader(core.db, 'postgres'),
-    canvasPlaceableSearch: createAgentPlaceableSearch(core.db, 'postgres', searchMindFiles),
-    canvasCreation: createCanvasCreationPort(core, publishCanvasChanged),
-    notes: createAgentMindReader(core.db, 'postgres', resolveMindFile),
-    projectMutations: createDurableProjectMutationPort({
-      core,
-      runtime: {
-        renameProjectDirectory: projectUpdateRuntime.renameProjectDirectory,
-        getFileCount: projectUpdateRuntime.getFileCount,
-        publishProjectUpdated: projectUpdateRuntime.publishProjectUpdated,
-      },
-      metadata: identity => ({ undoContextId: `agent:${identity.sessionId}:${identity.runId}`.slice(0, 128) }),
-    }),
-  } satisfies SharedOwnerToolOptions
-  async function commonTools(lease: AgentDispatchLease, timezone: string,
-    deleteConfirmation?: Parameters<typeof createWebAgentCalendarWritePorts>[0]['deleteConfirmation'],
-    authorize?: () => Promise<boolean>,
-    emailAuthorization?: Parameters<typeof createWebAgentScheduledTaskWrites>[1]['emailAuthorization'],
-    accessVersion = async () => await authorize?.() ? lease.input.accessVersion : ''): Promise<SharedOwnerToolOptions> {
-    const mind = createWebAgentCanvasMutationPorts({
-    core,
-    resolveFileReference: resolveMindFile,
-    publish: async event => {
-      if ('entityKind' in event) {
-        await publisher.publishResourceChanged({
-          ownerId: event.ownerId, resource: 'mind', operation: event.operation,
-          entityId: event.entityId, origin: event.origin, mutationId: event.mutationId,
-          payload: { kind: event.entityKind, entity: event.entity },
-        })
-        return
-      }
-      if (!('operation' in event)) {
-        await publisher.publishResourceChanged({
-          ownerId: event.ownerId, resource: 'mind', operation: 'create',
-          entityId: event.entityId, origin: event.origin, mutationId: event.mutationId,
-          payload: { kind: 'note', entity: event.entity },
-        })
-        return
-      }
-      const entity = event.entity as Record<string, unknown>
-      const kind = 'srcNodeId' in entity || 'src_node_id' in entity ? 'relation'
-        : 'canvas_id' in entity ? 'canvas_item' : 'canvas'
-      await publisher.publishResourceChanged({
-        ownerId: event.ownerId, resource: 'mind', operation: event.operation,
-        entityId: event.entityId, origin: event.origin,
-        ...('mutationId' in event && event.mutationId ? { mutationId: event.mutationId } : {}),
-        payload: { kind, entity },
-      })
-    },
-    publishNote: async event => {
-      const nodeId = event.operation === 'delete' ? event.nodeId : event.note.id
-      await publisher.publishResourceChanged({
-        ownerId: event.ownerId,
-        resource: 'mind',
-        operation: event.operation,
-        entityId: nodeId,
-        origin: null,
-        payload: { kind: 'note', entity: event.operation === 'delete' ? { id: nodeId } : event.note },
-      })
-    },
-    })
-    const authorization = createWebAgentConfirmationAuthorization({ pool, lease, accessVersion })
-    const authorizeRunWrite: Parameters<typeof createMcpManagementEditOperations>[1]['authorize'] = async (tx, identity, signal) =>
-      (await authorization.authorizeInTransaction(tx, identity, signal))?.endsWith(`:${lease.input.accessVersion}`) === true
-    return {
-      ...ownerResources,
-      publishClientsChanged: ownerId => publisher.publishResourceChanged({ ownerId, resource: 'clients', operation: 'refresh' }),
-      skillMetadata: lease.input.source === 'web' && skillMetadataReady ? withFileSkillMetadata({
-        dataRoot: config.storageLocalPath, list: await skillMetadataReady,
-        mapPath: (_path, slug, source = 'user') => `/skills/${source}/${slug}`,
-      }) : await skillMetadataReady ?? undefined,
-      ...(core.receipts ? { skillManagement: createFileSkillManagementWriteTools(createDurableFileSkillManagementPort({ core, authorize: authorizeRunWrite,
-          adapter: createWebAgentSkillMutationAdapter({ dataRoot: config.storageLocalPath, knownTools: userSkillKnownTools,
-            async publish(ownerId) { await publisher.publishResourceChanged({ ownerId, resource: 'skills', operation: 'refresh' }) },
-          }),
-        })) } : {}),
-      knowledge: createWebOwnerAgentKnowledgeReadPort(core, knowledgeStore, { timezone: async () => timezone }),
-      ...(process.platform === 'linux' ? {
-        knowledgeWrites: createLocalAgentKnowledgeWritePort(core, config.storageLocalPath, knowledgeStore),
-      } : {}),
-      ...mind,
-      ...(lease.input.source === 'im' ? { noteLifecycle: undefined } : {}),
-      noteWrites: createNoteWritePort(core, {
-        timezone,
-        async validateFileReference(owner, id) { return Boolean(await resolveMindFile(owner, id)) },
-        async publish(event) {
-          await publisher.publishResourceChanged({
-            ownerId: event.ownerId, resource: 'mind', operation: event.operation,
-            entityId: event.note.id, origin: null, mutationId: event.mutationId,
-            payload: { kind: 'note', entity: event.note },
-          })
-        },
-      }),
-      scheduledTaskWrites: createWebAgentScheduledTaskWrites(core, {
-        writes: options.scheduledTaskWriteOptions,
-        emailAuthorization,
-        filesystemRevocation: {
-          revokeConfirmation: (owner, summary, identity) => filesystemAuthorizationConfirmations.revoke(owner, summary, identity),
-          fingerprint: createSecurityEventFingerprint(config.secretKey),
-        },
-        authorize: authorization.authorizeInTransaction,
-        accessVersion: lease.input.accessVersion,
-        workers: options.scheduledWorkers(),
-        async emailAvailable(ownerId, client) {
-          const profile = await readEmailProfile(client ?? pool, ownerId)
-          if (!profile?.ownerEmail) return false
-          return Boolean(smtpSettings(profile, config.smtp, config.secretKey).host)
-        },
-        imEnabled: platform => scheduledNotifyImPlatforms().includes(platform),
-        async publish(ownerId, operation, entityId) {
-          await Promise.all([
-            options.refreshScheduledWorkers(),
-            publisher.publishResourceChanged({ ownerId, resource: 'scheduled_tasks', operation, entityId, origin: null }),
-          ])
-        },
-      }),
-      scheduledTasks: {
-        list(identity: import('@gugu/core/agent').RunIdentity, signal: AbortSignal) {
-          const queries = createScheduledTaskQueries(createKyselyScheduledTaskReader(core.db, 'postgres'), () => ({
-            workspaceSupported: true,
-            filesystemAuthorizationEnabled: config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
-          }))
-          return queries.agent(identity.ownerId, signal)
-        },
-      },
-      ...createWebAgentCalendarWritePorts({
-        core, pool, lease, delivery, authorize,
-        publishCreate: publishCalendarCreate,
-        publishUpdate: publishCalendarMutation,
-        publishDelete: publishCalendarMutation,
-        ...(deleteConfirmation ? { deleteConfirmation } : {}),
-      }),
-    }
-  }
+  const { commonTools, ownerResources, agentWorkspaces, knowledgeStore, resolveMindFile, skillMetadataReady } = createWebOwnerTools(options)
   if (config.redisUrl) {
     const agentRedisUrl = config.redisUrl
     const providerContinuationStore = createRedisProviderContinuationStore(createRedisExpiringValueStore(agentRedisUrl), config.secretKey)
@@ -480,10 +305,10 @@ export async function createAgentServices(options: AgentDependencies) {
         authorize: authorization.authorize,
         authorizeInTransaction: authorization.authorizeInTransaction,
         async describe(_binding, snapshot) {
-          if (action === 'generate_image' || action === 'call_mcp_tool' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
+          if (action === 'generate_image' || action === 'call_mcp_tool' || action === 'organize_mail' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
             || action === 'session_send' || action === 'permanent_delete'
-            || action === 'delete_item' || action === 'restore_file' || action === 'restore_folder'
-            || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell') {
+            || action === 'delete_item' || action === 'restore_item'
+            || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell' || action === 'background_task') {
             if (!snapshot.displaySummary) throw new Error('操作确认摘要不可用')
             return { summary: snapshot.displaySummary, ...(action === 'send_email' && lease.input.source === 'web' && snapshot.emailCompose
               ? { emailCompose: snapshot.emailCompose } : {}) }
@@ -754,17 +579,20 @@ export async function createAgentServices(options: AgentDependencies) {
       if (!imAuthorized) diagnose('im_unauthorized')
       // 装配先于 Run 激活。执行仍须校验已激活的会话与当前 fencing lease。
       const shell = confirmation && bubblewrapRootfs && imAuthorized && await readShell(lease.identity, diagnose)
-        ? { rootfs: bubblewrapRootfs, confirmation, log: runtimeLog,
+        ? { rootfs: bubblewrapRootfs, confirmation, log: runtimeLog, background,
+          recheck: async (identity: RunIdentity) => !authorize || await authorize() ? readShell(identity) : null,
           claim: (reference: Parameters<typeof confirmation.claim>[1], signal: AbortSignal) =>
             core.db.transaction().execute(tx => confirmation.claim(tx, reference, signal)) }
         : undefined
-      const deleteFile = allowsConfirmation && makeConfirmation(lease, 'delete_item', authorize)
-      const restoreFile = allowsConfirmation && makeConfirmation(lease, 'restore_file', authorize)
-      const restoreFolder = allowsConfirmation && makeConfirmation(lease, 'restore_folder', authorize)
+      const deleteItem = allowsConfirmation && makeConfirmation(lease, 'delete_item', authorize)
+      const restoreItem = allowsConfirmation && makeConfirmation(lease, 'restore_item', authorize)
       const purgeFile = allowsConfirmation && makeConfirmation(lease, 'permanent_delete', authorize)
-      return createOwnerFileTools({
+      const stop = shell ? makeConfirmation(lease,'background_task',authorize) : undefined
+      const backgroundTask = stop && background ? manageBackground(background,stop.gate,
+        (ref,signal) => core.db.transaction().execute(tx => stop.claim(tx,ref,signal))) : undefined
+      return { backgroundTask, ...createOwnerFileTools({
         shell, read, mounts: shellMounts, viewMedia: mediaTool(lease, binding.resolve, binding.selection.modelIdentity, authorize),
-        ...(process.platform === 'linux' && deleteFile && restoreFile && restoreFolder && purgeFile ? { trash: {
+        ...(process.platform === 'linux' && deleteItem && restoreItem && purgeFile ? { trash: {
           pool, storageRoot: config.storageLocalPath,
           automatic: () => sessionAutomaticMode(lease.identity),
           async authorize(identity, signal) {
@@ -784,10 +612,10 @@ export async function createAgentServices(options: AgentDependencies) {
             const directory = target.kind === 'directory' ? target.directoryId : { projectId: target.projectId }
             return sandboxTarget(await resolveFileDirectoryRoot(pool, ownerId, directory))
           },
-          confirmations: { delete_item: deleteFile, restore_file: restoreFile, restore_folder: restoreFolder, permanent_delete: purgeFile },
+          confirmations: { delete_item: deleteItem, restore_item: restoreItem, permanent_delete: purgeFile },
           claim: (gate, reference, signal) => core.db.transaction().execute(tx => gate.claim(tx, reference, signal)),
         } } : {}),
-      })
+      }) }
     }
     /** Web 与 IM 主人共用业务工具装配，只有宿主身份、交互和投递端口随会话变化。 */
     async function ownerRunTools(lease: AgentDispatchLease, timezone: string, binding: Pick<AgentRunBinding, 'resolve' | 'selection'>,
@@ -800,6 +628,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const confirmation = (action: string) => canConfirm ? makeConfirmation(lease, action, imAuthorize) : undefined
       const { accessVersion, authorizeRunWrite } = ownerAuthorization(lease, imAuthorize)
       const calendarConfirmation = confirmation('delete_event')
+      const mailConfirmation = confirmation('organize_mail')
       const unpinConfirmation = confirmation('unpin_message')
       const delivery = createPostgresSessionDelivery({
         pool, db: core.db, dispatchSecret: config.secretKey, dispatchTtlSeconds: 604800,
@@ -844,6 +673,11 @@ export async function createAgentServices(options: AgentDependencies) {
         ...((web || privateIm) ? {
           sessionPins: createSessionPins(core.db, 'postgres'),
           ...(unpinConfirmation ? { unpinMessage: createUnpinMessageTool(core.db, 'postgres', unpinConfirmation) } : {}),
+          ...(mailConfirmation ? { organizeMail: createOrganizeMailTool(core.db, mailConfirmation, async (identity, params, signal) => {
+            if (identity.ownerId !== lease.identity.ownerId || !await core.db.transaction().execute(tx => authorizeRunWrite(tx, identity, signal)))
+              throw new Error('当前会话无权整理邮箱')
+            return createWebMailRuntime(env).organizeForAgent(lease.identity.ownerId, params, signal)
+          }) } : {}),
           listMail: createListMailTool(async (query, identity, signal) => {
             if (!await core.db.transaction().execute(tx => authorizeRunWrite(tx, identity, signal)))
               throw new Error('当前会话无权读取邮箱')
@@ -903,17 +737,19 @@ export async function createAgentServices(options: AgentDependencies) {
       async authorize() { throw Object.assign(new Error('Web Agent 执行能力未启用'), { code: 'denied' }) },
       executor: { async execute() { throw new Error('Web Agent 执行能力未启用') } },
     }
+    const replayImages = createWebHistoryImageReplayPort(pool, config.storageLocalPath)
     const baseContext = {
       digest,
       nextId: randomUUID,
       finalization: { async complete(input: { identity: RunIdentity }) { options.publishPersonalHistoryChanged?.(input.identity.ownerId) } },
-      references: withViewMediaReferences({
+      references: withHistoryImageReferences(withViewMediaReferences({
         async dehydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
         async hydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
-      }),
+      }), replayImages),
       preparation: {
         async buildRag() { return { tail: [] } },
         formatMessageTime: formatAgentHistoryMessageTime,
+        replayImages,
       },
       compaction: { async summarize() { throw new Error('Web Agent 压缩服务未绑定') } },
       async prepareRequest() { throw new Error('Web Agent Provider 请求服务未绑定') },
@@ -925,36 +761,8 @@ export async function createAgentServices(options: AgentDependencies) {
           attributes: { reason: 'summary_failed', revision: input.revision, contextInput: input.contextInput } })
       },
     }
-    const reflectionCommands = createRedisLeaseCommands(agentRedisUrl)
-    const reflectionModelScope = createReflectionModelScope(config.secretKey)
-    const legacyReflectionClaim = createRedisAgentReflectionInbox({ commands: reflectionCommands })
-    const legacyReflectionEnqueue = createRedisAgentReflectionQueue({ commands: reflectionCommands, modelScope: reflectionModelScope })
-    let reflectionIntervals: ReturnType<typeof createPostgresWebReflectionIntervals> | undefined
-    if (memoryEnabled && process.platform === 'linux' && core.receipts) {
-      const { rows: [schema] } = await pool.query<{ available: boolean; compaction: boolean }>(`
-        SELECT to_regclass('web_reflection_intervals') IS NOT NULL AS available,
-          EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('web_reflection_intervals')
-            AND attname='compaction_through' AND NOT attisdropped) AS compaction`)
-      if (schema?.available) reflectionIntervals = createPostgresWebReflectionIntervals({ pool, modelScope: reflectionModelScope, compactionEnabled: schema.compaction, secretKey: config.secretKey })
-      const source = createPostgresOwnerReflectionSource(pool)
-      ownerReflectionWork = createOwnerReflectionWork({
-        async claim() { return await legacyReflectionClaim() ?? await reflectionIntervals?.claim() ?? null },
-        writer: createLocalOwnerReflectionWriter({
-          core, storageRoot: config.storageLocalPath, authorize: authorizeOwnerReflectionWrite,
-          onMemoryChanged: options.publishPersonalMemoryChanged,
-        }),
-        checkSource: source,
-        extract: createOwnerReflectionExtractor({
-          pool, source, bind: providerBinding.bind, modelScope: reflectionModelScope,
-          context: { ...baseContext, observation: loopScopeTrace?.forSource('reflection') },
-          transport: model => createNodeProviderTransportFactory({ ...modelNetwork(env), allowLocal: !model.isByok }),
-          readPrompt: async () => readAgentPrompt('reflection.md', promptRoot),
-          timezone: serverTimezone,
-          diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 反思分支失败'),
-        }),
-        diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 反思批次未完成'),
-      })
-    }
+    const reflection = await createWebReflection(options, agentRedisUrl, memoryEnabled, providerBinding, baseContext, serverTimezone)
+    ownerReflectionWork = reflection.work
     const runtime = {
       clock: { now: () => new Date().toISOString() },
       interactions: { async activate() { throw new Error('Web Agent 交互能力未启用') } },
@@ -1018,7 +826,7 @@ export async function createAgentServices(options: AgentDependencies) {
     })
     const scheduledTools = createWebScheduledTaskToolResources({
       core, now: () => new Date(), timezone: identity => scheduledContext.data.loadTimezone(identity),
-      filterConfigured: filterConfiguredWebAgentTools, ownerResources,
+      filterConfigured: filterConfiguredAgentTools, ownerResources,
       email: core.receipts ? (automation, assertLease) => createWebAgentEmailTool({
         core, pool, automation, secretKey: config.secretKey, globalSmtp: config.smtp,
         storageRoot: config.storageLocalPath, sanitizeHtml: sanitizeEmailHtml,
@@ -1174,8 +982,8 @@ export async function createAgentServices(options: AgentDependencies) {
         },
       },
       reflection: {
-        enqueue: reflectionIntervals?.enqueue ?? legacyReflectionEnqueue,
-        stageCompaction: reflectionIntervals?.stageCompaction,
+        enqueue: reflection.enqueue,
+        stageCompaction: reflection.stageCompaction,
         enabled: () => !!ownerReflectionWork && canRebuildAgentMemoryIndex(),
         diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 反思队列不可用'),
       },
@@ -1231,6 +1039,7 @@ export async function createAgentServices(options: AgentDependencies) {
       wakeImSubagentParent?.()
       await subagentNotifications.publish(agentDispatchReadyChannel, '1')
     }
+    background = new BackgroundShell(core.db, config.secretKey, notifySubagent, 'postgres')
     const childStore = createPostgresAgentRunStore<CanonicalRunContext>(pool, config.secretKey, {
       async writeHistory() { throw new Error('子运行用量需在当前绑定的事务中写入') },
     })
@@ -1336,7 +1145,7 @@ export async function createAgentServices(options: AgentDependencies) {
           tools: [...createSubagentServiceTools(subagents, 'child'), ...(referenceSearch ? [referenceSearch] : []), ...(search.httpGet ? [createHttpGetTool(search.httpGet)] : []),
             ...(search.webSearch ? [search.webSearch] : [])],
           confirmationGatedDestructiveTools: [referenceShell ?? shell],
-          authorize: async (candidate, name) => matches(candidate) && filterConfiguredWebAgentTools([name]).length === 1
+          authorize: async (candidate, name) => matches(candidate) && filterConfiguredAgentTools([name]).length === 1
             && Boolean(await readSubagentParent(parent)) && (!imBinding || await imBinding.authorize()) && await workspaceCurrent(),
         })
         const store = createPostgresAgentRunStore<CanonicalRunContext>(pool, config.secretKey, {
@@ -1435,6 +1244,7 @@ export async function createAgentServices(options: AgentDependencies) {
     })
     const interactionProjection = createPostgresInteractionProjection(pool, config.secretKey)
     agentRunLifecycle = createWebAgentRunLifecycle({
+      background,
       pool, db: core.db, subagents, secretKey: config.secretKey, storageRoot: config.storageLocalPath, redisUrl: agentRedisUrl, dispatchTtlSeconds: 7 * 24 * 60 * 60,
       observation: loopScopeTrace?.observation, runAgent: options.runAgent,
       accessVersion: providerBinding.accessVersion,
@@ -1486,6 +1296,6 @@ export async function createAgentServices(options: AgentDependencies) {
       diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 凭据交互恢复唤醒失败'),
     })
   }
-  return { scheduledAttempt, agentRunLifecycle, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
+  return { scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
     agentRunLog: agentLog.log, imOwnerTools, registerImSubagentParentBinder }
 }

@@ -19,6 +19,7 @@ interface SqliteAgentPersistenceOptions<C> {
   history: Parameters<typeof createSqliteAgentRunStore<C>>[2]
   projection: AgentRunEventProjection
   settleStoppedRun?: (identity: RunIdentity) => Promise<void>
+  diagnose?: (code: 'finalization_hook_failed', failure: { identity: RunIdentity; phase: 'idle'; error: unknown }) => void
 }
 
 /** 所有本机运行端口借用同一个 SQLite 连接，只在事务提交后唤醒订阅。 */
@@ -37,9 +38,14 @@ export function createSqliteAgentPersistence<C>(options: SqliteAgentPersistenceO
         ...admission,
         ...coordination,
         async failStart(identity) {
-          await coordination.failStart(identity)
+          try { await coordination.failStart(identity) }
+          catch (error) {
+            try { options.diagnose?.('finalization_hook_failed', { identity, phase: 'idle', error }) }
+            catch { /* 诊断失败不得阻止后续结算。 */ }
+          }
           await options.settleStoppedRun?.(identity)
         },
+        diagnose: options.diagnose,
         harness,
         project: event => projectAgentRunEvent(event, options.projection),
       })
@@ -61,7 +67,9 @@ export interface SqliteAgentRuntimeOptions extends Omit<SqliteAgentPersistenceOp
 export function createSqliteAgentRuntime(options: SqliteAgentRuntimeOptions) {
   const delegated = new WeakSet<CanonicalRunContext>()
   const persistence = createSqliteAgentPersistence<CanonicalRunContext>({
-    ...options, history: { ...options.history, applyPreparedContext: applySqliteAgentSnapshot,
+    ...options,
+    diagnose: options.diagnose ?? options.runtime.diagnose,
+    history: { ...options.history, applyPreparedContext: applySqliteAgentSnapshot,
       writeHistory: (tx, identity, history, checkpoint) =>
         writeSqliteAgentHistory(tx, identity, history, checkpoint,
           delegated.has(history.context) ? options.sharedHistoryCompaction?.stage : undefined),

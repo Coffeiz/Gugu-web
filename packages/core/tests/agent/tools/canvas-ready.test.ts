@@ -6,13 +6,17 @@ import { sql } from 'kysely'
 import { beforeEach, afterEach, it, expect, vi, type Mock } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
-import { createCanvasCreationPort, createCanvasCreateTool, createCanvasPlaceableSearchTool } from '../../../src/agent/tools/canvas/index.js'
+import { createCanvasCreationPort, createCanvasCreateTool, createCanvasEditPort, createCanvasPlacementTools, createCanvasPlaceableSearchTool } from '../../../src/agent/tools/canvas/index.js'
 import { createAgentPlaceableSearch } from '../../../src/mind/canvas-read.js'
+import type { CanvasEditPublication } from '../../../src/mind/canvas-edits.js'
+import type { MindCanvasCreateRuntime } from '../../../src/mind/canvas-create.js'
 import { createToolRegistry } from '../../../src/agent/tools/registry.js'
 import { collect, fixture } from '../run/fixtures.js'
 
+// 创建与编辑共用同一个发布回调，两类事件的参数类型不同，Mock 必须同时接受。
+type CanvasPublishEvent = Parameters<MindCanvasCreateRuntime['publishChanged']>[0] | CanvasEditPublication
 let core: SqlDataRuntime, folder: string, owner: string, other: string, allowed: boolean
-let registry: ReturnType<typeof createToolRegistry>, publish: Mock<Parameters<typeof createCanvasCreationPort>[1]>
+let registry: ReturnType<typeof createToolRegistry>, publish: Mock<(event: CanvasPublishEvent) => Promise<void>>
 const identity=()=>({ownerId:owner,sessionId:'1',runId:'canvas-ready'})
 const scope=()=>({identity:identity(),roundId:'round',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不执行进程')}})
 const call=(name:string,input:unknown,id=name)=>({id,name,input})
@@ -83,4 +87,49 @@ it('同调用并发只创建一次，Undo失败回滚画布和收据',async()=>{
   expect(await send('canvas_create',{title:'必须回滚'},'rollback')).toEqual({kind:'unknown'})
   expect((await sql`SELECT title FROM mind_maps`.execute(core.db)).rows).toEqual([{title:'并发'}])
   expect((await sql`SELECT count(*) n FROM core_operation_receipts`.execute(core.db)).rows[0]).toMatchObject({n:1})
+})
+
+it('canvas_add_node 在事务开启前预解析并去重文件引用，避免事务内回调宿主死锁',async()=>{
+  await send('canvas_create',{title:'放置画布'})
+  const order:string[]=[]
+  const resolveFileReference=vi.fn(async(_owner:string,id:string)=>{
+    order.push(`resolve:${id}`)
+    return {label:'测试.md'}
+  })
+  const origTx=core.operationWithTransaction.bind(core)
+  vi.spyOn(core,'operationWithTransaction').mockImplementationOnce(async(...args)=>{
+    order.push('tx:begin')
+    return origTx(...args)
+  })
+  const editPort=createCanvasEditPort(core,publish,resolveFileReference)
+  const localRegistry=createToolRegistry({groups:[{id:'canvas',name:'画布',tools:createCanvasPlacementTools(editPort)}],authorize:async()=>true})
+  const placed=await localRegistry.tools.dispatch(call('canvas_add_node',{
+    canvas_id:1,
+    nodes:[
+      {ref_type:'file',ref_id:'personal/a.md',position:{x:0,y:0}},
+      {ref_type:'file',ref_id:'personal/a.md',position:{x:100,y:0}},
+    ],
+  }),scope())
+  expect(placed).toMatchObject({kind:'completed',successful:true})
+  expect(resolveFileReference).toHaveBeenCalledTimes(1)
+  expect(order).toEqual(['resolve:personal/a.md','tx:begin'])
+
+  const failingPort=createCanvasEditPort(core,publish,async()=>{throw new Error('宿主文件解析超时')})
+  const failingRegistry=createToolRegistry({groups:[{id:'canvas',name:'画布',tools:createCanvasPlacementTools(failingPort)}],authorize:async()=>true})
+  const failed=await failingRegistry.tools.dispatch(call('canvas_add_node',{
+    canvas_id:1,
+    ref_type:'file',
+    ref_id:'personal/timeout.md',
+  },'fail-preload'),scope())
+  expect(failed).toMatchObject({kind:'completed',successful:false,mutated:false,value:{error:'宿主文件解析超时'}})
+
+  const replayRegistry=createToolRegistry({groups:[{id:'canvas',name:'画布',tools:createCanvasPlacementTools(failingPort)}],authorize:async()=>true})
+  const replay=await replayRegistry.tools.dispatch(call('canvas_add_node',{
+    canvas_id:1,
+    nodes:[
+      {ref_type:'file',ref_id:'personal/a.md',position:{x:0,y:0}},
+      {ref_type:'file',ref_id:'personal/a.md',position:{x:100,y:0}},
+    ],
+  }),scope())
+  expect(replay).toMatchObject({kind:'completed',successful:true,mutated:false})
 })

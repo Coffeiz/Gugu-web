@@ -259,15 +259,7 @@
   vertical-align: top;
 }
 :is(.md-preview, .ne-body .ProseMirror) th {
-  background: var(--surface-soft);
-  font-weight: 600;
   text-align: start;
 }
 .md-preview th[align='center'] { text-align: center; }
 .md-preview th[align='right'] { text-align: right; }
-:is(.md-preview, .ne-body .ProseMirror) tr:nth-child(even) td {
-  background: var(--surface-soft-hover);
-}
-.ne-body .ProseMirror .selectedCell {
-  background: var(--selection-bg);
-}

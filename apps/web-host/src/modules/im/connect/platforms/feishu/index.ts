@@ -1,6 +1,6 @@
 import {randomBytes} from 'node:crypto'
 import type {FastifyInstance,FastifyRequest,preHandlerHookHandler,FastifyReply} from 'fastify'
-import {NodeProviderTransport} from '@gugu/core/providers/node'
+import {NodeProviderTransport} from '@gugu/model-gateway/node'
 import {sql,type Kysely} from 'kysely'
 import {createFeishuPairing,type FeishuPairingProtocolOptions} from '@gugu/gateway/feishu'
 import {insertUserBot,invalidateOwnerImSnapshots} from '@gugu/core/im/user-bot-create'

@@ -2,7 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { mailCommand, type MailAccountSummary, type MailAttachment, type MailCommand, type MailDraft, type MailFolder, type MailInbox, type MailLocatedMessage, type MailMessage, type MailPage, type MailRead } from '@gugu/email/contracts'
-import { PhArrowClockwise, PhCaretLeft, PhPlus, PhPencilSimpleLine, PhArchive, PhTrash, PhFolder, PhImage, PhPaperPlaneTilt, PhFloppyDisk, PhX, PhLinkBreak, PhDownloadSimple, PhCaretDown, PhCheck, PhPaperclip } from '@phosphor-icons/vue'
+import { PhArrowClockwise, PhCaretLeft, PhPlus, PhPencilSimpleLine, PhArchive, PhTrash, PhFolder, PhImage, PhPaperPlaneTilt, PhFloppyDisk, PhX, PhLinkBreak, PhDownloadSimple, PhCaretDown, PhCheck, PhPaperclip, PhWarningCircle } from '@phosphor-icons/vue'
 import { RiInboxLine, RiMailOpenLine, RiMailUnreadLine, RiReplyLine, RiShareForwardFill } from '@remixicon/vue'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import RefreshButton from '@/components/common/controls/RefreshButton.vue'
@@ -92,6 +92,7 @@ const loading = ref(true)
 const loadingMore = ref(false)
 const paginationError = ref('')
 const refreshError = ref('')
+const failedRetry = ref<'accounts' | 'folders' | 'messages' | null>(null)
 const nextPage = computed(() => {
   if (!isAggregate.value) return messages.value?.next ?? null
   const cursors = aggregate.value?.next
@@ -136,7 +137,10 @@ async function loadAccounts(preferred = accountId.value, restoreInbox = false) {
       await chooseAccount(refreshed.find(item => item.id === preferred)?.id ?? '')
     }
   } catch (cause) {
-    if (version === requestVersion) (hasList.value ? refreshError : error).value = errorMessage(cause)
+    if (version === requestVersion) {
+      failedRetry.value = 'accounts'
+      ;(hasList.value ? refreshError : error).value = errorMessage(cause)
+    }
   } finally {
     if (version === requestVersion) loading.value = false
   }
@@ -175,10 +179,25 @@ async function chooseAccount(id: string, unread = false) {
     const next = inboxOf(result)
     if (next) await chooseFolder(next.path)
   } catch (cause) {
-    if (version === requestVersion) error.value = errorMessage(cause)
+    if (version === requestVersion) {
+      failedRetry.value = 'folders'
+      error.value = errorMessage(cause)
+    }
   } finally {
     if (version === requestVersion) loading.value = false
   }
+}
+
+function retryMailbox() {
+  const retry = failedRetry.value
+  const preserveList = Boolean(visibleMessages.value?.length)
+  error.value = ''
+  refreshError.value = ''
+  failedRetry.value = null
+  if (retry === 'accounts' || !accounts.value.length) return loadAccounts(accountId.value, hasList.value)
+  if (retry === 'folders' || (accountId.value && !folder.value))
+    return (hasList.value || folder.value) ? refreshMailbox() : chooseAccount(accountId.value)
+  return preserveList ? refreshMailbox() : loadMessages()
 }
 
 async function refreshMailbox() {
@@ -187,6 +206,7 @@ async function refreshMailbox() {
   const version = ++requestVersion
   loading.value = true
   refreshError.value = ''
+  failedRetry.value = null
   try {
     const result = await requestMail<MailFolder[]>({ action: 'folders', accountId: id })
     if (version !== requestVersion) return
@@ -195,7 +215,12 @@ async function refreshMailbox() {
     if (result.some(item => item.path === folder.value)) await loadMessages(undefined, false, true)
     else await chooseAccount(id)
   } catch (cause) {
-    if (version === requestVersion) refreshError.value = errorMessage(cause)
+    if (version === requestVersion) {
+      failedRetry.value = 'folders'
+      const message = errorMessage(cause)
+      if (hasList.value) refreshError.value = message
+      else error.value = message
+    }
   } finally {
     if (version === requestVersion) loading.value = false
   }
@@ -267,7 +292,10 @@ async function loadMessages(before?: number, moreInbox = false, background = fal
         }
         if (background && unreadOnly.value) lastRequestedCursor = undefined
         aggregate.value = result
-        if (!moreInbox) rememberMailList(listKey, result)
+        if (!moreInbox) {
+          if (!background || !(activeMessage.value && !selected.value)) error.value = ''
+          rememberMailList(listKey, result)
+        }
       }
       return
     }
@@ -284,9 +312,15 @@ async function loadMessages(before?: number, moreInbox = false, background = fal
       const older = previous.items.filter(item => item.uid < cursor)
       messages.value = older.length ? { ...next, items: [...next.items, ...older], next: previous.next } : next
     } else messages.value = next
-    if (!append) rememberMailList(listKey, next)
+    if (!append) {
+      if (!background || !(activeMessage.value && !selected.value)) error.value = ''
+      rememberMailList(listKey, next)
+    }
   } catch (cause) {
-    if (version === requestVersion) (append ? paginationError : hasList.value ? refreshError : error).value = errorMessage(cause)
+    if (version === requestVersion) {
+      if (!append) failedRetry.value = 'messages'
+      ;(append ? paginationError : hasList.value ? refreshError : error).value = errorMessage(cause)
+    }
   } finally {
     if (version === requestVersion) {
       loading.value = false
@@ -409,12 +443,15 @@ async function updateMessage(action: 'seen' | 'archive' | 'trash' | 'inbox') {
   })
 }
 
-async function perform(action: () => Promise<void>) {
+async function perform(action: () => Promise<void>, onError?: (cause: unknown) => void) {
   if (busy.value) return
   busy.value = true
-  error.value = ''
+  if (!onError) error.value = ''
   try { await action() }
-  catch (cause) { error.value = errorMessage(cause) }
+  catch (cause) {
+    if (onError) onError(cause)
+    else error.value = errorMessage(cause)
+  }
   finally { busy.value = false }
 }
 
@@ -437,7 +474,7 @@ async function disconnect(current: MailAccountSummary) {
     await requestMail({ action: 'disconnect', accountId: current.id })
     clearMailViewCache()
     await loadAccounts()
-  })
+  }, cause => showAppError(errorMessage(cause)))
 }
 
 function newAttemptId() {
@@ -597,7 +634,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
         <header class="mail-pane-toolbar">
           <h2>{{ $t('pageUi.mail') }}</h2>
           <RefreshButton v-if="accounts.length" :title="$t('pageUi.refreshMail')" :loading="loading" :disabled="busy" @click="refreshMailbox" />
-          <ActionButton v-if="senders.length" fit type="button" :aria-label="$t('pageUi.compose')" :title="$t('pageUi.compose')"
+          <ActionButton v-if="senders.length" fit class="toolbar-icon-action" type="button" :aria-label="$t('pageUi.compose')" :title="$t('pageUi.compose')"
             :disabled="busy" @click="startCompose()"><PhPencilSimpleLine :size="16" /></ActionButton>
         </header>
         <div class="mail-pane-scroll scroll-surface">
@@ -644,11 +681,25 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
         </header>
         <div class="mail-pane-scroll scroll-surface" :class="{ 'empty-state-viewport': !visibleMessages?.length }"
           @scroll.passive="onListScroll">
-        <h3 class="mail-list-title">{{ unreadOnly ? $t('pageUi.unreadMail') : isAggregate ? $t('pageUi.allInbox') : currentFolder && folderLabel(currentFolder) }}</h3>
-        <p v-if="updatingList" class="mail-update-status" role="status">{{ $t('pageUi.updatingMail') }}</p>
-        <p v-if="refreshError" class="mail-update-status mail-error" role="status">{{ $t('pageUi.mailUpdateFailed') }}{{ refreshError }}</p>
-        <p v-if="error && compactPane === 'list'" role="alert" class="mail-error">{{ error }}</p>
-        <p v-if="unavailableAccounts.length" role="status" class="mail-error">{{ $t('pageUi.unavailable') }} {{ unavailableAccounts.join('、') }}</p>
+        <div class="mail-list-heading">
+          <h3 class="mail-list-title">{{ unreadOnly ? $t('pageUi.unreadMail') : isAggregate ? $t('pageUi.allInbox') : currentFolder && folderLabel(currentFolder) }}</h3>
+          <span v-if="updatingList" class="mail-update-status" role="status">{{ $t('pageUi.updatingMail') }}</span>
+        </div>
+        <div v-if="refreshError && (!error || visibleMessages?.length)" class="mail-error-banner" role="status">
+          <PhWarningCircle :size="16" class="mail-error-icon" aria-hidden="true" />
+          <span class="mail-error-text">{{ $t('pageUi.mailUpdateFailed') }}{{ refreshError }}</span>
+          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="retryMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
+        </div>
+        <div v-if="error && compactPane === 'list' && visibleMessages?.length" role="alert" class="mail-error-banner">
+          <PhWarningCircle :size="16" class="mail-error-icon" aria-hidden="true" />
+          <span class="mail-error-text">{{ error }}</span>
+          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="retryMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
+        </div>
+        <div v-if="unavailableAccounts.length && visibleMessages?.length" role="status" class="mail-error-banner">
+          <PhWarningCircle :size="16" class="mail-error-icon" aria-hidden="true" />
+          <span class="mail-error-text">{{ $t('pageUi.unavailable') }} {{ unavailableAccounts.join('、') }}</span>
+          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="retryMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
+        </div>
         <button v-for="item in visibleMessages" :key="rowKey(item)" type="button" class="mail-row selectable-list-card" :class="{ unread: !item.seen }"
           :aria-pressed="!!activeMessage && rowKey(activeMessage) === rowKey(item)" :disabled="busy" @click="read(item)">
           <span class="mail-row-meta"><span :title="item.from">{{ item.fromName || item.from }}</span><time v-if="item.date">{{ new Date(item.date).toLocaleString(locale) }}</time></span>
@@ -664,12 +715,29 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
           </span>
         </button>
         <PageLoadingState v-if="loading && !hasList" class="mail-loading-state" :label="$t('pageUi.loadingMail')" />
+        <FirstUseEmptyState v-else-if="error && compactPane === 'list' && !visibleMessages?.length"
+          role="alert"
+          class="mail-error-empty"
+          :title="error">
+          <template #icon><PhWarningCircle :size="22" class="mail-error-icon" aria-hidden="true" /></template>
+          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="retryMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
+        </FirstUseEmptyState>
+        <FirstUseEmptyState v-else-if="unavailableAccounts.length && !visibleMessages?.length"
+          role="status"
+          class="mail-error-empty"
+          :title="`${$t('pageUi.unavailable')} ${unavailableAccounts.join('、')}`">
+          <template #icon><PhWarningCircle :size="22" class="mail-error-icon" aria-hidden="true" /></template>
+          <ActionButton fit variant="secondary" :disabled="loading || busy" @click="retryMailbox">{{ $t('pageUi.retryLoading') }}</ActionButton>
+        </FirstUseEmptyState>
         <FirstUseEmptyState v-else-if="!error && !visibleMessages?.length"
           :title="!accounts.length ? $t('pageUi.noAccounts') : appliedQuery ? $t('pageUi.noMailMatch') : unreadOnly ? $t('pageUi.noUnread') : $t('pageUi.noMail')"
           :description="!accounts.length ? $t('pageUi.addMailHint') : appliedQuery ? $t('pageUi.tryAnother') : ''">
           <template #icon><RiInboxLine size="22px" /></template>
         </FirstUseEmptyState>
-        <p v-if="paginationError" role="alert" class="mail-error">{{ paginationError }}</p>
+        <div v-if="paginationError" role="alert" class="mail-error-banner">
+          <PhWarningCircle :size="16" class="mail-error-icon" aria-hidden="true" />
+          <span class="mail-error-text">{{ paginationError }}</span>
+        </div>
         <div v-if="loadingMore" class="mail-pagination-status" role="status">{{ $t('pageUi.loadingMoreMail') }}</div>
         <ActionButton v-else-if="nextPage !== null" class="mail-load-more" fit variant="secondary"
           :disabled="loading || busy" @click="loadMore()"><PhCaretDown :size="14" aria-hidden="true" />{{ paginationError ? $t('pageUi.retryLoading') : $t('pageUi.loadMore') }}</ActionButton>
@@ -839,7 +907,8 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-compose-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; gap: var(--space-sm); }
 .mail-row .mail-snippet { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mail-pane-scroll .mail-loading-state { flex: 1 1 auto; min-height: 0; height: auto; }
-.mail-update-status { margin: 0; padding: 0 var(--space-sm) var(--space-sm); color: var(--content-secondary); font-size: var(--font-size-sm); }
+.mail-list-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); padding-inline-end: var(--space-sm); }
+.mail-update-status { margin: 0; flex-shrink: 0; white-space: nowrap; color: var(--content-tertiary); font-size: var(--font-size-xs); font-weight: 400; }
 .mail-load-more.app-action-button, .mail-pagination-status { width: 100%; }
 .mail-pagination-status {
   display: grid; place-items: center; min-height: 34px;
@@ -848,6 +917,21 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 }
 .mail-loading { display: flex; flex-direction: column; min-height: 100%; }
 .mail-error { color: var(--status-danger); }
+.mail-error-banner {
+  display: flex; align-items: flex-start; gap: var(--space-sm);
+  margin: 0 0 var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--status-danger) 24%, transparent);
+  background: color-mix(in srgb, var(--status-danger) 8%, var(--surface-panel));
+  color: var(--content-primary);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+.mail-error-icon { flex: none; color: var(--status-danger); margin-top: 2px; }
+.mail-error-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mail-error-empty :deep(.first-use-empty-icon) { color: var(--status-danger); background: color-mix(in srgb, var(--status-danger) 10%, var(--surface-panel)); }
+.mail-error-empty .mail-error-icon { margin-top: 0; }
 h2, h3 { margin: 0; }
 .mail-pane-toolbar h2, .mail-reading-scroll h2 { font-size: var(--font-size-title); overflow-wrap: anywhere; }
 .mail-back { display: none; }

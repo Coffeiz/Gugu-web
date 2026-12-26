@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { formatOwnerReflectionEvidence, runPrivateReflection, type AgentObservation, type AgentObservationPort, type BranchResult, type RunIdentity, type Usage } from '@gugu/core/agent'
-import { ProviderRuntime, outputBudget as providerOutputBudget, providerSelection, type ProviderRuntimeOptions } from '@gugu/core/providers'
+import { ProviderRuntime, type ProviderRuntimeOptions } from '@gugu/core/providers'
+import { outputBudget as providerOutputBudget, providerSelection } from '@gugu/model-gateway/providers'
 import type { Pool } from 'pg'
 import { RecoverableProviderVersionError, type createReflectionModelScope } from '../../llm/recovery.js'
 import type { createConfiguredWebAgentProviderBinding } from '../../llm/configured.js'

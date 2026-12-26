@@ -112,21 +112,37 @@ export function renderSmartLayout(layout: unknown, t: Translate, initialState?: 
     // 模型有时会直接输出单个子组件，统一按单元素列表校验和渲染。
     const items = Array.isArray(children) ? children : [fields(children)]
     if (!items.length || items.length > 24) throw new Error()
-    const html = items.map(child => {
-      if (!isolateChildren) return render(child, depth + 1)
+    const parts: string[] = []
+    let previousFailed = false
+    for (const child of items) {
+      if (!isolateChildren) {
+        parts.push(render(child, depth + 1))
+        continue
+      }
       const tracked = [controlIds, sliders, filters, numericInputs, chartFilters, rankingWeights]
       const previous = tracked.map(set => new Set(set))
       const previousDependencies = dependentBlocks.length
+      let rendered = false
       try {
         const component = render(child, depth + 1)
-        if (component) return component
+        if (component) {
+          parts.push(component)
+          previousFailed = false
+          rendered = true
+        }
       } catch { /* 保留同组其他组件。 */ }
+      if (rendered) continue
       tracked.forEach((set, index) => {
         for (const key of set) if (!previous[index]!.has(key)) set.delete(key)
       })
       dependentBlocks.length = previousDependencies
-      return failure()
-    }).join('')
+      // 相邻多个子组件同时校验失败时合并为一条提示，避免界面重复堆叠相同报错。
+      if (!previousFailed) {
+        parts.push(failure())
+        previousFailed = true
+      }
+    }
+    const html = parts.join('')
     return html ? `<div class="chat-smart-layout" data-columns="${columns}">${html}</div>` : ''
   }
 
@@ -269,7 +285,8 @@ export function renderSmartLayout(layout: unknown, t: Translate, initialState?: 
         const group = renderGroup(component.children, columns, depth)
         if (!group) return ''
         return component.type === 'section'
-          ? `<section class="chat-smart-section"><h4>${iconSlot(component.icon)}${text(component.title)}</h4>${group}</section>`
+          // 兼容模型沿用其他组件的 label 字段作为分组标题。
+          ? `<section class="chat-smart-section"><h4>${iconSlot(component.icon)}${text(component.title ?? component.label)}</h4>${group}</section>`
           : group
       }
       case 'text': {

@@ -55,16 +55,17 @@
 
 无输入字段。
 
-### `delete_file`
+### `delete_item`
 
-将指定文件或文件库逻辑路径批量移入回收站（30 天内可恢复）。批量删除会整体校验，缺失文件时不会删除其他项；此操作不会永久删除。路径只接受 /personal、/project、/workspace 文件库路径，不接受宿主机路径。
+把文件或文件夹移入宿主的回收站或系统废纸篓。单个目标用 `path` 与 `kind`，批量目标用 `items` 数组，两者互斥；`kind` 必填且不推断，避免把目录当文件处理。批量删除整体预校验，任一目标缺失则一项不删；部分失败如实报告。
 
-实现与返回契约见 [createDeleteFileTool](./tools.ts#L433)。执行类型为 `write`。
+共享契约见 [delete-item.ts](./delete-item.ts)，Web Host 与桌面端共用同一份参数模型。执行类型由宿主决定，Web 为 `write`，桌面为 `write` + 危险确认。
 
 | 参数 | 必填 | 类型与约束 |
 | --- | --- | --- |
-| `file` | 否 | `type='string'`，`minLength=1`，`maxLength=2048`，`description='/personal、/project 或 /workspace 文件库逻辑路径'` |
-| `files` | 否 | `type='array'`，`minItems=1`，`maxItems=50`，`items={ type: 'string', minLength: 1, maxLength: 2048 }` |
+| `kind` | 与 `path` 同现 | `type='string'`，`enum=['file','folder']` |
+| `path` | 与 `kind` 同现 | `type='string'`，`minLength=1`，`maxLength=4096` |
+| `items` | 否 | `type='array'`，`minItems=1`，`maxItems=50`，每项含 `kind` 与 `path` |
 
 ### `view_media`
 

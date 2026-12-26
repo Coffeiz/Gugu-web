@@ -9,7 +9,8 @@
 - 任何进入 main 的代码必须走 dev → main 的 PR，禁止直接 push main。
 - PR 标题与描述按 §1.1 编写；仓库的 `.github/PULL_REQUEST_TEMPLATE.md` 是创建 PR 时的填写模板。
 - **GitHub CI 不随 PR 自动运行**。经用户授权，在 PR 分支运行 `gh workflow run runtime-integration.yml --ref <PR分支> -f mode=full -f base=origin/<目标分支>`，遵循 local skill 的代理配置。
-  核对 PR 最新提交的 Gugu CI 完整验收成功，包含 Docker 构建、启动和 Trivy 扫描。package 包含全部检查，quick 仅用于开发反馈。见[运行与性能说明](ci.md)。
+  日常分支默认 `quick`，合并前显式选择 `full`。main 自动执行 `full`。这两种模式均不制作安装包，只有 `full` 运行独立的桌面目录制品冒烟。版本标签显式调用 `package`。涉及更新器、安装脚本或原生依赖时可提前手动验证 `package`，无需再跑同一提交的 `full`。
+- 核对 PR 最新提交的 Gugu CI 完整验收成功，包含 Docker 构建、启动和 Trivy 扫描。package 包含全部检查，quick 仅用于开发反馈。见[运行与性能说明](ci.md)。
 - PR 合并前的手动 CI 与 main 合并后的自动 CI 是两个不同门禁：前者决定是否合并，后者是发版前置条件（见 §2）。
 
 ### 1.1 PR 标题与描述
@@ -112,7 +113,7 @@ pnpm --silent release:notes
 
 ## 4. 打 tag 与发布
 
-- **前置条件**：版本 PR 已合并进 main；合并前要求的手动 PR CI 全绿；并且 §2 所述两个 main 自动 workflow 针对**同一个待打 tag 的 main 合并 SHA**均已完成且成功。不得仅凭本地测试、其他环境的测试或旧 run 打 tag。
+- **前置条件**：版本 PR 已合并进 main；合并前要求的手动 PR CI 全绿；并且 **同一个待打 tag 的 main 合并 SHA** 已通过 §2 的 Gugu CI 完整验收及其调用的 Docker 双架构构建、冒烟和扫描。不得仅凭本地测试、其他环境的测试或旧 run 打 tag。
 - 附注标签必须是根包版本加小写 `v`，例如 `v2.0.0-beta.1`、`v2.0.0-rc.1` 或 `v2.0.0`。beta、rc 序号由 Changesets 生成，新周期可从 0 开始。Docker 工作流校验标签与根版本一致，预发布不更新 latest。
   备份/基线等非版本用途的 tag 用 `backup/…`、`baseline-…` 命名，不会触发发布流水线。
 - tag 打在 **main 的合并提交**上，附注 tag。**发布命名口径**：

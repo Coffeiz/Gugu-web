@@ -43,12 +43,18 @@ export function buildDesktopIcons({ platform = process.platform } = {}) {
     for (const item of representations)
       execFileSync('sips', ['-z', String(item.size), String(item.size), png, '--out', join(iconset, item.file)], { stdio: 'ignore' })
     execFileSync('iconutil', ['-c', 'icns', iconset, '-o', target], { stdio: 'ignore' })
-    // Dock 预览和 Finder 挂载卷直接显示图稿，使用带透明留白的圆角底板。
+    // Dock 预览和 Finder 挂载卷直接显示图稿，使用符合 Apple 网格规范（824/1024）的带留白圆角底板。
     const dockSvg = join(staging, 'dock.svg')
-    const artwork = readFileSync(master, 'utf8').replace(
-      '<path fill="#ffffff" d="M0 0H168V168H0Z"/>',
-      '<rect x="11" y="11" width="146" height="146" rx="36" fill="#ffffff"/>',
-    )
+    const artwork = readFileSync(master, 'utf8')
+      .replace(
+        '<path fill="#ffffff" d="M0 0H168V168H0Z"/>',
+        '<rect x="16.4" y="16.4" width="135.2" height="135.2" rx="30.4" fill="#ffffff"/>',
+      )
+      .replace(
+        '<g transform="translate(20 25) scale(.61)">',
+        '<g transform="translate(84 84) scale(0.926) translate(-84 -84)"><g transform="translate(20 25) scale(.61)">',
+      )
+      .replace('</svg>', '</g></svg>')
     writeFileSync(dockSvg, artwork)
     execFileSync('sips', ['-s', 'format', 'png', '-z', '1024', '1024', dockSvg, '--out', preview], { stdio: 'ignore' })
     for (const item of representations)

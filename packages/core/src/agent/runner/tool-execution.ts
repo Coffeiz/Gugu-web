@@ -2,7 +2,7 @@ import type { ExecutionResult } from '@gugu/sandbox/contracts'
 import { AgentRunError, type InteractionResolution, type RunCheckpoint, type RunIdentity, type ToolCall, type ToolResult } from '../models.js'
 import type { AgentRunnerPorts } from '../ports.js'
 import { recordAgentObservation } from '../observation.js'
-import { cancellable } from '../run/cancellation.js'
+import { cancellable, isShellSteeringInterrupt, ShellSteeringInterrupt } from '../run/cancellation.js'
 import type { createRunnerObservation } from './observation.js'
 
 export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunIdentity, runSignal: AbortSignal, options: {
@@ -11,6 +11,7 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
   dispatchedCalls: Set<string>
   uncertainExecutions: Set<string>
   assertCurrentRun: () => Promise<void>
+  steerPending: () => Promise<boolean>
   skipBeforeDispatch?: (call: ToolCall) => Promise<ToolResult | null>
   observation: ReturnType<typeof createRunnerObservation<C>>
 }) {
@@ -54,23 +55,39 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
     let uncertain = false
     let observed: { readonly result: ToolResult } | { readonly error: unknown } | null = null
     const executions = new Set<Promise<ExecutionResult>>()
+    // 只取消本次前台命令。保持 Run 和同批其他工具的生命周期，等宿主收尾后再读入引导。
+    const foreground = call.name === 'shell' && !(call.input && typeof call.input === 'object'
+      && 'background' in call.input && call.input.background === true)
+    const interrupt = foreground && ports.store.readSteeredInput && ports.context.appendSteeredInput
+      ? new AbortController() : undefined
+    const toolSignal = interrupt ? AbortSignal.any([signal, interrupt.signal]) : signal
+    let poll: ReturnType<typeof setTimeout> | undefined
+    async function checkSteering() {
+      if (closed || toolSignal.aborted || observed) return
+      // 读取失败不代表用户已请求中断，仍由下一次持久化检查判定。
+      const pending = await options.steerPending().catch(() => false)
+      if (closed || toolSignal.aborted || observed) return
+      if (pending) interrupt?.abort(new ShellSteeringInterrupt())
+      else poll = setTimeout(checkSteering, 500)
+    }
+    if (interrupt) poll = setTimeout(checkSteering, 500)
     let dispatched
     try {
       dispatched = ports.tools.dispatch(call, {
         identity,
         loadedSkills,
         roundId: `${identity.runId}:${round}`,
-        signal,
+        signal: toolSignal,
         resolution: resolving,
         assertCurrentRun: async () => {
-          signal.throwIfAborted()
+          toolSignal.throwIfAborted()
           await options.assertCurrentRun()
-          signal.throwIfAborted()
+          toolSignal.throwIfAborted()
         },
         execute: (request) => {
           if (closed)
             return Promise.reject(new AgentRunError('invalid_state', '工具派发生命周期已结束'))
-          const executing = Promise.resolve().then(() => ports.execution.execute({ ...identity, roundId: `${identity.runId}:${round}`, toolCallId: call.id }, request, signal)).catch((error) => {
+          const executing = Promise.resolve().then(() => ports.execution.execute({ ...identity, roundId: `${identity.runId}:${round}`, toolCallId: call.id }, request, toolSignal)).catch((error) => {
             if (error && typeof error === 'object' && 'code' in error && error.code === 'native_failure') {
               uncertain = true
               uncertainExecutions.add(`${round}:${call.id}`)
@@ -99,8 +116,13 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
       await Promise.allSettled([...executions])
       if (uncertain)
         return { kind: 'unknown' as const }
+      if (!signal.aborted && isShellSteeringInterrupt(toolSignal, error))
+        return { kind: 'completed' as const, value: { status: 'cancelled' }, successful: false, executed: true, mutated: false }
       throw error
-    }).finally(() => { closed = true })
+    }).finally(() => {
+      closed = true
+      if (poll) clearTimeout(poll)
+    })
     try {
       let result = waitForCleanup ? await operation : await cancellable(operation, signal).catch(async (error) => {
         if (error instanceof AgentRunError && error.code === 'cancelled') {

@@ -7,7 +7,7 @@ import { createConnection } from 'node:net'
 const host = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const root = resolve(host, '../..')
 const tsc = resolve(host, 'node_modules/typescript/bin/tsc')
-const packages = ['updater', 'log', 'loopscope', 'charts', 'scheduler', 'sandbox', 'database', 'email', 'auth', 'users', 'fs', 'search', 'core', 'model-gateway', 'gateway']
+const packages = ['updater', 'log', 'loopscope', 'charts', 'scheduler', 'sandbox', 'database', 'email', 'auth', 'users', 'fs', 'search', 'model-gateway', 'core', 'gateway']
 const manifests = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc']
 const hostArgs = ['--import', 'tsx', 'src/main.ts']
 const uiDir = resolve(root, 'apps/ui')

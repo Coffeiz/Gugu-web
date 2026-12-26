@@ -1,6 +1,6 @@
 import type { SqlDataRuntime } from '@gugu/core/data'
 import type { AgentObservationPort, CanonicalRunPreparationPorts, ContextSourceSelection, RunIdentity } from '@gugu/core/agent'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import type { Pool } from 'pg'
 import type { AgentDispatchLease } from '../run/dispatch.js'
@@ -150,7 +150,6 @@ export function createAuthorizedWebAgentProductionRagRunPorts(options: Omit<Para
   enabledFilePresent?: boolean
 
 
-  enabledFileDelete?: boolean
 
   enabledSaveAttachment?: boolean
   enabledRecentAttachments?: boolean
@@ -179,7 +178,7 @@ export function createAuthorizedWebAgentProductionRagRunPorts(options: Omit<Para
   enabledProjectOverview?: boolean
   enabledScheduledTasks?: boolean
 }) {
-  const { enabledAskUser = false, enabledWorkspaceCreation = false, enabledFileDelete = false,
+  const { enabledAskUser = false, enabledWorkspaceCreation = false,
     enabledLinkButtons = false, enabledFilePresent = false, enabledSaveAttachment = false,
     enabledRecentAttachments = false, ...runOptions } = options
   // 注册器构造完成后才查询其目录，避免为主会话重复登记工具名。
@@ -196,7 +195,6 @@ export function createAuthorizedWebAgentProductionRagRunPorts(options: Omit<Para
     sessionSend: options.enabledSessionSend ? runOptions.sessionSend : undefined,
     askUser: enabledAskUser ? runOptions.askUser : undefined,
     workspaceCreation: enabledWorkspaceCreation ? runOptions.workspaceCreation : undefined,
-    fileDelete: enabledFileDelete ? runOptions.fileDelete : undefined,
     linkButtons: enabledLinkButtons ? runOptions.linkButtons : undefined,
     presentFile: enabledFilePresent ? runOptions.presentFile : undefined,
 

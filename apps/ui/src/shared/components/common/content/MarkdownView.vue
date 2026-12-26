@@ -189,8 +189,6 @@ onBeforeUnmount(() => {
 
 .md-view :deep(table) { border-collapse: collapse; margin: 7px 0; width: 100%; font-size: 0.9em; }
 .md-view :deep(th), .md-view :deep(td) { border: 1px solid var(--border-document-table); padding: 4px 7px; text-align: left; }
-.md-view :deep(th) { background: var(--surface-soft); font-weight: 600; }
-.md-view :deep(tr:nth-child(even) td) { background: var(--surface-soft-hover); }
 
 .md-view :deep(img) { max-width: 100%; max-height: 240px; border-radius: 8px; object-fit: contain; display: block; margin: 4px 0; }
 

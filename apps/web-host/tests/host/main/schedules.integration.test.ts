@@ -16,6 +16,7 @@ import { createServer as createTlsServer, getCACertificates, setDefaultCACertifi
 import type { LightMyRequestResponse } from 'fastify'
 import { Pool } from 'pg'
 import { tablesSql } from '@gugu/core/data'
+import { imGatewaySql } from '@gugu/database/postgres/migrations/0013_im_gateway'
 import { encryptEncryptedString } from '../../../src/adapters/security/encrypted-string.js'
 import { createRedisExpiringValueStore } from '../../../src/adapters/cache/redis-events.js'
 import { startServer } from '../../../src/main.js'
@@ -477,6 +478,8 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       ALTER TABLE user_bots ADD COLUMN group_memory_enabled boolean DEFAULT true;
       ALTER TABLE user_bots ADD COLUMN feishu_group_chat_enabled boolean DEFAULT true;
       ALTER TABLE user_bots ADD COLUMN group_chat_enabled boolean DEFAULT true;
+      CREATE TABLE agent_session_pins(session_id int,message_id int);
+      CREATE TABLE knowledge_index_entries(owner_user_id uuid,source_type text,source_id text);
       CREATE TABLE agent_sessions(id serial PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text,
         title text,title_locked boolean,summary text,platform_user_id text,context_epoch int,baseline_message_seq int,
         last_message_seq int DEFAULT 0,execution_state text DEFAULT 'idle',active_run_id text,
@@ -490,6 +493,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
         platform_message_id text,attachment_index int,kind text,duration float,img_width int,img_height int,created_at timestamptz,attached_at timestamptz);
       CREATE TABLE interaction_prompts(id int PRIMARY KEY,user_id uuid,session_id int,status text,created_at timestamptz);
       CREATE TABLE memory_scope_tombstones(owner_user_id uuid,platform text,bot_id text,scope_type text,scope_id text)`)
+    await pool.query(imGatewaySql.historyRetention)
     await pool.query("INSERT INTO user_bots(user_id,platform,enabled,id) VALUES($1,'qq',true,5)", [owner])
     await pool.query(`INSERT INTO agent_sessions VALUES
       (31,$1,'qq','5','group','synthetic-group'),(32,$1,'qq','6','group','synthetic-group'),
@@ -636,6 +640,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     assert.deepEqual((await pool.query('SELECT message_id FROM chat_attachments ORDER BY message_id')).rows, [{ message_id: 7001 }])
     await assert.rejects(readFile(join(root, 'storage', orphan)), { code: 'ENOENT' })
     assert.equal(await readFile(join(root, 'storage', shared), 'utf8'), '合成附件')
+    assert.equal((await pool.query('SELECT 1 FROM gugu_im_history_retention_storage WHERE user_id=$1', [owner])).rowCount, 0)
     assert.deepEqual((await pool.query('SELECT id FROM interaction_prompts ORDER BY id')).rows, [{ id: 2 }, { id: 3 }, { id: 4 }])
     await redis.delete(reach)
     assert.equal(await redis.saveIfAbsent(reach, JSON.stringify({

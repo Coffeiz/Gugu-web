@@ -2,7 +2,7 @@ import { agentOwnerSessionKey, createSqlAgentOwnerSessionBindings } from '@gugu/
 import type { RunIdentity } from '@gugu/core/agent'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { createFeishuBotApi, isFeishuMessageId } from '@gugu/core/im/feishu-bot-api'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import type { Pool } from 'pg'
 import { createAgentImTools, type AgentImToolPorts } from '@gugu/core/tools'
 import { createRedisImOwnerSessionBindings } from '../../../adapters/cache/redis-events.js'

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createRemoteAuthClient } from '@gugu/auth/client'
 import { expect, it } from 'vitest'
-import { createDesktopProjectSync } from '../src/main/auth/project-sync.js'
+import { createDesktopProjectSync } from '../src/main/modules/auth/project-sync.js'
 import { CoreHost } from '../src/main/core-host.js'
 
 const origin = process.env.GUGU_PROJECT_SYNC_TEST_ORIGIN
@@ -17,7 +17,7 @@ type Entry = { id: number; title: string; version: number; contentMd?: string; d
 
 it.skipIf(!origin)('日历、笔记和画布共用同步游标、离线队列与并发规则', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-workspace-sync-'))
-  const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
   const open = () => CoreHost.launch(process.execPath, entry, join(root, 'desktop.db'))
   let desktop = await open()
   try {

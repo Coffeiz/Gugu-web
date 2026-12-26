@@ -1,7 +1,7 @@
 import { gatewayRequest } from '../../runtime/latency.js'
 import { randomInt, randomUUID } from 'node:crypto'
-import { ProviderError } from '@gugu/core/providers'
-import type { ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers'
+import { ProviderError } from '@gugu/model-gateway/providers'
+import type { ProviderHttpResponse, ProviderTransport } from '@gugu/model-gateway/providers'
 
 export const ILINK_DEFAULT_BASE_URL = 'https://ilinkai.weixin.qq.com'
 export const ILINK_CHANNEL_VERSION = '2.0.1'
@@ -48,7 +48,7 @@ export function createILinkClient(options: ILinkClientOptions) {
   async function network(): Promise<ProviderTransport> {
     if (closed) throw new ILinkApiError('closed', 'rejected')
     if (!transport) {
-      opening ??= import('@gugu/core/providers/node').then(({ NodeProviderTransport }) => new NodeProviderTransport())
+      opening ??= import('@gugu/model-gateway/node').then(({ NodeProviderTransport }) => new NodeProviderTransport())
       transport = await opening
       if (closed) throw new ILinkApiError('closed', 'rejected')
     }

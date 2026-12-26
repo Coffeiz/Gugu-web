@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { CoreError } from './error.js'
 export { agentChatClientMessageIdSchema, agentChatLocaleSchema, agentChatRunIdSchema, agentChatSessionReceiptSchema, type AgentChatSessionReceipt } from './agent-chat.js'
-export { CoreError, type ErrorCode } from './error.js'
+export { CoreError, isCoreError, type ErrorCode } from './error.js'
 
 export const DEFAULT_LLM_CONTEXT_TOKENS = 256_000
 export const DEFAULT_LLM_OUTPUT_TOKENS = 51_200

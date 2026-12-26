@@ -1,6 +1,6 @@
 import {randomBytes} from 'node:crypto'
 import type {FastifyInstance,FastifyRequest,preHandlerHookHandler} from 'fastify'
-import {NodeProviderTransport} from '@gugu/core/providers/node'
+import {NodeProviderTransport} from '@gugu/model-gateway/node'
 import {sql,type Kysely} from 'kysely'
 import {createQqPairing,type QqPairingProtocolOptions} from '@gugu/gateway/qq'
 import {insertQqBot,invalidateOwnerImSnapshots} from '@gugu/core/im/user-bot-create'

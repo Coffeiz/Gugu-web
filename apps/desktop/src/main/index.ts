@@ -1,68 +1,69 @@
-import { startProviderList } from '@gugu/core/providers/providerlist'
+import { startProviderList } from '@gugu/model-gateway/providerlist'
 import { createDesktopHostRpcDispatcher, type DesktopHostRpcHandlers } from '@gugu/core/desktop/host-rpc'
-import { desktopMediaTools, desktopMediaToolsDirectory } from './agent/media-tools.js'
-import { transcribeDesktopToolAudio } from './agent/media-transcription.js'
+import { desktopMediaTools, desktopMediaToolsDirectory } from './modules/agent/media-tools.js'
+import { transcribeDesktopToolAudio } from './modules/agent/media-transcription.js'
 import { nativeTheme } from 'electron'
 import { desktopPlatform } from './platform/index.js'
+import { checkMacLocalNetworkPermission, openMacPrivacyPane, startMacAppBundleDrag } from './platform/macos/privacy-permissions.js'
 import { publishCliConnection, publishCliLanguage, registerMacCli } from './cli-install.js'
 import { desktopCliSettings, startDesktopCli, type DesktopCliCommand } from './desktop-cli.js'
-import { desktopTrashTarget } from '../../../../packages/core/src/runtime/desktop-shell-trash.js'
+import { desktopTrashTarget } from '@gugu/core/host/storage'
 import { applicationMenuChannels, desktopMenuLocale, type ApplicationMenuCommand } from '@gugu/desktop-contracts'
-import { buildApplicationMenu, buildStatusMenu } from './application-menu.js'
-import { createNativeFileDialogs } from './native-file-dialogs.js'
+import { buildApplicationMenu, buildStatusMenu } from './platform/application-menu.js'
+import { createNativeFileDialogs } from './platform/native-file-dialogs.js'
 import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
-import { createGatewayPowerPolicy } from './im/gateway-power.js'
-import { createDesktopGroupDisabledNotice } from './im/gateway/group-disabled-notice.js'
-import { createDesktopImAttachmentSender } from './im/gateway/delivery/attachments.js'
-import { createDesktopImCallback } from './im/gateway/interactions/callback.js'
-import { consumeDesktopImText } from './im/gateway/interactions/text.js'
-import { createDesktopQqReferences } from './im/gateway/platforms/qq/references.js'
-import { createDesktopQqGateway } from './im/gateway/platforms/qq/index.js'
-import { createDesktopFeishuGateway } from './im/gateway/platforms/feishu/index.js'
-import { createDesktopCloudImage } from './agent/cloud/image.js'
-import { createDesktopCloudVoice } from './agent/cloud/voice.js'
-import { createDesktopRecordingTranscriber } from './agent/voice-recording.js'
-import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWechatReach } from './im/gateway/platforms/wechat/index.js'
+import { createGatewayPowerPolicy } from './modules/im/gateway-power.js'
+import { createDesktopGroupDisabledNotice } from './modules/im/gateway/group-disabled-notice.js'
+import { createDesktopImAttachmentSender } from './modules/im/gateway/delivery/attachments.js'
+import { createDesktopImCallback } from './modules/im/gateway/interactions/callback.js'
+import { consumeDesktopImText } from './modules/im/gateway/interactions/text.js'
+import { createDesktopQqReferences } from './modules/im/gateway/platforms/qq/references.js'
+import { createDesktopQqGateway } from './modules/im/gateway/platforms/qq/index.js'
+import { createDesktopFeishuGateway } from './modules/im/gateway/platforms/feishu/index.js'
+import { createDesktopCloudImage } from './modules/agent/cloud/image.js'
+import { createDesktopCloudVoice } from './modules/agent/cloud/voice.js'
+import { createDesktopRecordingTranscriber } from './modules/agent/voice-recording.js'
+import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWechatReach } from './modules/im/gateway/platforms/wechat/index.js'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
-import { createDesktopQqPairing } from './im/connect/platforms/qq/index.js'
-import { createDesktopFeishuPairing } from './im/connect/platforms/feishu/index.js'
-import { createDesktopWechatPairing } from './im/connect/platforms/wechat/index.js'
+import { createDesktopQqPairing } from './modules/im/connect/platforms/qq/index.js'
+import { createDesktopFeishuPairing } from './modules/im/connect/platforms/feishu/index.js'
+import { createDesktopWechatPairing } from './modules/im/connect/platforms/wechat/index.js'
 import { openStreamedAgentGet } from '@gugu/core/tools'
-import { createDesktopImDispatch } from './im/gateway/delivery/dispatch.js'
-import { createPreviewWorkspaceChanges } from './agent/preview-workspace-changes.js'
+import { createDesktopImDispatch } from './modules/im/gateway/delivery/dispatch.js'
+import { createPreviewWorkspaceChanges } from './modules/agent/preview-workspace-changes.js'
 import { startDesktopPreviewAgent } from './preview-agent.js'
 import { bindRemoteSession, createRemoteAuthClient } from '@gugu/auth/client'
 import { createRemoteByokClient } from '@gugu/core/byok/client'
-import { createDesktopEgress } from './network/egress.js'
-import { createDesktopImInbox } from './im/gateway/inbound/inbox.js'
-import { createDesktopImPendingAskStore } from './im/gateway/inbound/pending-asks.js'
-import { createDesktopTelegramGateway } from './im/gateway/platforms/telegram/index.js'
-import { telegramHandlers, pairingHandlers } from './im/ipc.js'
-import { desktopTerminalHandlers } from './terminal/ipc.js'
-import { encodeWorkspaceFileReferenceId } from './files/service.js'
-import { desktopFiles } from './files/ipc.js'
-import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImageGenerationResolver, createDesktopImVoiceTranscriber } from './agent/auxiliary-model.js'
-import { createDesktopWebByokModels } from './agent/web-byok-models.js'
+import { createDesktopEgress } from './adapters/network/egress.js'
+import { createDesktopImInbox } from './modules/im/gateway/inbound/inbox.js'
+import { createDesktopImPendingAskStore } from './modules/im/gateway/inbound/pending-asks.js'
+import { createDesktopTelegramGateway } from './modules/im/gateway/platforms/telegram/index.js'
+import { telegramHandlers, pairingHandlers } from './modules/im/ipc.js'
+import { desktopTerminalHandlers } from './modules/terminals/ipc.js'
+import { encodeWorkspaceFileReferenceId } from './modules/files/service.js'
+import { desktopFiles } from './modules/files/ipc.js'
+import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImageGenerationResolver, createDesktopImVoiceTranscriber } from './modules/agent/auxiliary-model.js'
+import { createDesktopWebByokModels } from './modules/agent/web-byok-models.js'
 import { isDesktopByokModelId } from '@gugu/core/desktop/model-transport'
-import { createDesktopCloudModels } from './agent/cloud/models.js'
-import { agentModelHandlers, agentSessionHandlers } from './agent/ipc.js'
-import { desktopAgentAttachmentHandlers, readDesktopAgentAttachment, removeDesktopAgentAttachmentFiles } from './agent/attachments.js'
-import { createDesktopAgentModelService, createDesktopAgentModelStore } from './agent/model.js'
-import { desktopAgentToolPolicy } from './agent/tool-policy.js'
-import { resourceHandlers } from './mcp/ipc.js'
-import { createDesktopClawHubInstaller, createDesktopFileSkillCreator } from './mcp/clawhub-install.js'
+import { createDesktopCloudModels } from './modules/agent/cloud/models.js'
+import { agentModelHandlers, agentSessionHandlers } from './modules/agent/ipc.js'
+import { desktopAgentAttachmentHandlers, readDesktopAgentAttachment, removeDesktopAgentAttachmentFiles } from './modules/agent/attachments.js'
+import { createDesktopAgentModelService, createDesktopAgentModelStore } from './modules/agent/model.js'
+import { desktopAgentToolPolicy } from './modules/agent/tools/tool-policy.js'
+import { resourceHandlers } from './modules/mcp/ipc.js'
+import { createDesktopClawHubInstaller, createDesktopFileSkillCreator } from './modules/mcp/clawhub-install.js'
 import { listUserSkillBundles } from '@gugu/core/skills'
-import { bindDesktopScheduledIm } from './scheduled-tasks/im.js'
-import { scheduleHandlers } from './scheduled-tasks/ipc.js'
-import { deliverLocalReminder, startLocalReminders } from './scheduled-tasks/reminders.js'
-import { DESKTOP_CHANNELS, type DesktopAppearancePreferences, type DesktopProjectDetails } from '@gugu/core/desktop'
+import { bindDesktopScheduledIm } from './modules/scheduled-tasks/im.js'
+import { scheduleHandlers } from './modules/scheduled-tasks/ipc.js'
+import { deliverLocalReminder, startLocalReminders } from './modules/scheduled-tasks/reminders.js'
+import { DESKTOP_CHANNELS, DESKTOP_PROJECTS_UNDO_CONTEXT, type DesktopAppearancePreferences, type DesktopProjectDetails } from '@gugu/core/desktop'
 import { allowsDesktopRequest, type ChatEvent } from './chat-runtime.js'
-import { registerChatFabWindow } from './chat-fab-window.js'
-import { registerPreviewWindows } from './preview-windows.js'
-import { registerProjectWindows } from './project-windows.js'
-import { createWorkspaceWindowOrder } from './workspace-window-order.js'
-import { createDroppedFileReferences } from './files/dropped-references.js'
+import { registerChatFabWindow } from './platform/chat-fab-window.js'
+import { registerPreviewWindows } from './platform/preview-windows.js'
+import { registerProjectWindows } from './platform/project-windows.js'
+import { createWorkspaceWindowOrder } from './platform/workspace-window-order.js'
+import { createDroppedFileReferences } from './modules/files/dropped-references.js'
 import { desktopLogHandlers } from './log/read.js'
 import { createDesktopRuntimeLog, desktopLogSinks } from './log/index.js'
 import {
@@ -75,7 +76,6 @@ import {
   dialog,
   protocol,
   net,
-  safeStorage,
   screen,
   session,
   shell,
@@ -91,32 +91,32 @@ import {
   desktopReply,
   DesktopError,
 } from './core-host.js'
-import { createWorkspaceScope } from './workspace/scope.js'
-import { createLocalWorkspaceSync } from './auth/local-seed.js'
-import { workspaceHandlers } from './workspace/ipc.js'
-import { createDesktopCalendarSync } from './calendar-sync/google-oauth.js'
+import { createWorkspaceScope } from './modules/workspaces/scope.js'
+import { createLocalWorkspaceSync } from './modules/auth/local-seed.js'
+import { workspaceHandlers } from './modules/workspaces/ipc.js'
+import { createDesktopCalendarSync } from './modules/calendar/sync/google-oauth.js'
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
-import { createDesktopPaidSearchHost } from './agent/paid-search-host.js'
-import { createDesktopMailService } from './mail/index.js'
-import { createDesktopMailAttachmentResolver } from './mail/attachments.js'
-import { registerDesktopIpc } from './ipc/register.js'
-import { createRemoteFeedbackHandlers } from './auth/feedback.js'
-import { createRemoteNotificationCache, createRemoteNotificationHandlers } from './auth/notifications.js'
-import { createDesktopPreferenceSync } from './auth/preference-sync.js'
-import { createDesktopSyncEvents } from './auth/sync-events.js'
-import { createDesktopTrack } from './auth/track.js'
-import { createDesktopMemorySync, createDesktopMemorySyncStore } from './auth/memory-sync.js'
-import { createRemoteSessionStore } from './auth/store.js'
-import { createDesktopWorkspaces, sameDesktopWorkspaceAccount } from './auth/workspaces.js'
+import { createDesktopPaidSearchHost } from './modules/agent/paid-search-host.js'
+import { createDesktopMailService } from './modules/mail/index.js'
+import { createDesktopMailAttachmentResolver } from './modules/mail/attachments.js'
+import { registerDesktopIpc } from './adapters/ipc/register.js'
+import { createRemoteFeedbackHandlers } from './modules/auth/feedback.js'
+import { createRemoteNotificationCache, createRemoteNotificationHandlers } from './modules/auth/notifications.js'
+import { createDesktopPreferenceSync } from './modules/auth/preference-sync.js'
+import { createDesktopSyncEvents } from './modules/auth/sync-events.js'
+import { createDesktopTrack } from './modules/auth/track.js'
+import { createDesktopMemorySync, createDesktopMemorySyncStore } from './modules/auth/memory-sync.js'
+import { createLocalDesktopEncryption, createRemoteSessionStore, isDesktopCredentialDecryptError } from './modules/auth/store.js'
+import { createDesktopWorkspaces, sameDesktopWorkspaceAccount } from './modules/auth/workspaces.js'
 import type { RemoteSession } from '@gugu/auth/contracts'
 
 
-import { createDesktopProjectSync, createProjectSyncSchedule } from './auth/project-sync.js'
-import { createTaskNoticeSync } from './auth/task-notice-sync.js'
-import { startDesktopPresence } from './auth/presence.js'
-import { createRemoteAccountHandlers } from './auth/session.js'
-import { getDesktopDeviceId } from './auth/device-id.js'
-import { DesktopLifecycle } from './lifecycle.js'
+import { createDesktopProjectSync, createProjectSyncSchedule } from './modules/auth/project-sync.js'
+import { createTaskNoticeSync } from './modules/auth/task-notice-sync.js'
+import { startDesktopPresence } from './modules/auth/presence.js'
+import { createRemoteAccountHandlers } from './modules/auth/session.js'
+import { getDesktopDeviceId } from './modules/auth/device-id.js'
+import { DesktopLifecycle } from './startup/lifecycle.js'
 import {
   createMainWindowSizeStore,
   secureWindow,
@@ -125,16 +125,16 @@ import {
   windowOptions,
   uiResourcePath,
   DESKTOP_UI_URL,
-} from './windows.js'
+} from './platform/windows.js'
 import { desktopUpdateChannels, type DesktopUpdateStatus } from '@gugu/desktop-contracts'
 import { scheduleChecks } from '@gugu/updater'
-import { desktopReleases } from './updater/releases.js'
-import { createDesktopUpdater } from './updater/index.js'
-import { developmentUpdate } from './updater/development.js'
-import { createElectronUpdateBackend } from './updater/electron.js'
+import { desktopReleases } from './platform/updater/releases.js'
+import { createDesktopUpdater } from './platform/updater/index.js'
+import { developmentUpdate } from './platform/updater/development.js'
+import { createElectronUpdateBackend } from './platform/updater/electron.js'
 import { sandboxDiagnostics } from '../sandbox/diagnostics.js'
 
-app.setName('咕咕桌面验证')
+app.setName('咕咕')
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'gugu-desktop',
@@ -190,7 +190,7 @@ else {
   let disposeWorkspace: (keep?: BrowserWindow) => Promise<void> = async () => {}
   const installationDirectory = app.getPath('userData')
   const filesRoot = join(smoke ? installationDirectory : app.getPath('documents'), 'Gugu-data')
-  const installationSessions = createRemoteSessionStore(installationDirectory, safeStorage)
+  const installationSessions = createRemoteSessionStore(installationDirectory, createLocalDesktopEncryption(installationDirectory))
   const reportStopError = (error: unknown) => report('host.stop_failed', { error })
   function closeApplication() {
     if (applicationClosing || transitioning) return
@@ -274,8 +274,8 @@ else {
       const runtime = devNode
         ? {
           node: devNode,
-          entry: resolve(app.getAppPath(), '../../packages/core/dist/runtime/transport/stdio.js'),
-          workerEntry: resolve(app.getAppPath(), '../../packages/core/dist/runtime/worker.js'),
+          entry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/core/desktop/stdio'),
+          workerEntry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/core/desktop/worker'),
           agentRuntimeModule: resolve(app.getAppPath(), '.tools/agent/runtime.mjs'),
           manifest: undefined,
         }
@@ -406,7 +406,8 @@ else {
       const projectSyncSchedule = createProjectSyncSchedule(() => !suspended && !closing)
       wakeProjectSync = projectSyncSchedule.wake
       scope.add(projectSyncSchedule.stop)
-      const memorySync = createDesktopMemorySync(host, remoteFetch, createDesktopMemorySyncStore(dataDirectory, safeStorage), {
+      const localEncryption = createLocalDesktopEncryption(dataDirectory)
+      const memorySync = createDesktopMemorySync(host, remoteFetch, createDesktopMemorySyncStore(dataDirectory, localEncryption), {
         deviceId: getDeviceId, compact: (payload, signal) => agentModel.compactMemory(payload, signal),
       })
       const stopMemoryChanges = host.onAgentMemoryChanged(() => memorySync.wake())
@@ -455,7 +456,7 @@ else {
         syncEvents.start(session)
       }).catch(() => {})
       scope.add(() => { stopSyncSession(); stopMemoryChanges() })
-      desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, workspaces.usageStatisticsEnabled(networkPreferences.shareUsageStatistics))
+      desktopTrack = createDesktopTrack(dataDirectory, localEncryption, remoteSessionStore, remoteFetch, workspaces.usageStatisticsEnabled(networkPreferences.shareUsageStatistics))
       scope.add(desktopTrack.stop)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
         readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
@@ -463,15 +464,15 @@ else {
       const cloudVoice = createDesktopCloudVoice(remoteSessionStore, remoteFetch)
       const cloudModels = createDesktopCloudModels(remoteSessionStore, remoteFetch)
       const webByokModels = createDesktopWebByokModels(remoteSessionStore, remoteFetch)
-      const agentModel = createDesktopAgentModelService(createDesktopAgentModelStore(dataDirectory, safeStorage), resolveModelProxy, cloudModels, webByokModels)
+      const agentModel = createDesktopAgentModelService(createDesktopAgentModelStore(dataDirectory, localEncryption), resolveModelProxy, cloudModels, webByokModels)
       const resolveRunModel = (params: Record<string, unknown>) => {
         if (Object.keys(params).length !== 0 && (Object.keys(params).length !== 1 || typeof params.modelId !== 'string'))
           return invalidHostRequest()
         return agentModel.resolveRunModelSelection(typeof params.modelId === 'string' ? params.modelId : undefined)
       }
-      const admitIm = createDesktopImInbox(host, safeStorage, dataDirectory, agentModel)
-      const pendingImAsks = createDesktopImPendingAskStore(dataDirectory, safeStorage)
-      const imAttachments = createDesktopImAttachmentSender(dataDirectory, safeStorage, error =>
+      const admitIm = createDesktopImInbox(host, localEncryption, dataDirectory, agentModel)
+      const pendingImAsks = createDesktopImPendingAskStore(dataDirectory, localEncryption)
+      const imAttachments = createDesktopImAttachmentSender(dataDirectory, localEncryption, error =>
         report('gateway.qq_upload_failed', { uploadStage: error.stage, httpStatus: error.statusCode, upstreamCode: error.errorCode }),
         (httpStatus, upstreamCode) => report('gateway.qq_file_message_failed', { httpStatus, upstreamCode }))
       const workspaceCommands = {
@@ -481,7 +482,7 @@ else {
           await host.request('agent.sessions.clearWorkspaceBindings', { directoryId })
         },
       }
-      const dispatchIm = createDesktopImDispatch(host, safeStorage, agentModel, () => host.request<DesktopAppearancePreferences>('preferences.desktop.get'), (code, error, rpcMethod) => report('gateway.degraded', { code, error, rpcMethod }), imAttachments.register, workspaceCommands)
+      const dispatchIm = createDesktopImDispatch(host, localEncryption, agentModel, () => host.request<DesktopAppearancePreferences>('preferences.desktop.get'), (code, error, rpcMethod) => report('gateway.degraded', { code, error, rpcMethod }), imAttachments.register, workspaceCommands)
       const callbackIm = createDesktopImCallback(host, agentModel)
       let imTranscriber: Promise<ReturnType<typeof createDesktopImVoiceTranscriber>> | undefined
       const transcribeImVoice = async (input: { bytes: Uint8Array; mime: string; ext: string }, signal: AbortSignal,
@@ -490,34 +491,34 @@ else {
           const resolveMedia = createRequire(devNode ? join(app.getAppPath(), 'package.json') : resolve(runtime.entry, '../../../../package.json'))
           const url = pathToFileURL(resolveMedia.resolve('@gugu/gateway/media/audio')).href
           const { createImAudioProcessor } = await import(url) as typeof import('@gugu/gateway/media/audio')
-          return createDesktopImVoiceTranscriber(dataDirectory, safeStorage, createImAudioProcessor({ ...desktopMediaTools(mediaToolsDirectory), nodePath: runtime.node }),
+          return createDesktopImVoiceTranscriber(dataDirectory, localEncryption, createImAudioProcessor({ ...desktopMediaTools(mediaToolsDirectory), nodePath: runtime.node }),
             resolveModelProxy, code => report('gateway.degraded', { code }), cloudVoice)
         })().catch(error => { imTranscriber = undefined; throw error })
         return (await imTranscriber).transcribe(input, signal, authorize)
       }
       const imVoice = { transcribe: transcribeImVoice, report: (error: unknown) => report('gateway.degraded', { code: 'im_voice_failed', error }) }
       const groupDisabledNotice = createDesktopGroupDisabledNotice(dataDirectory)
-      const consumeGroupText: import('./im/gateway/interactions/text.js').DesktopImTextConsumer =
+      const consumeGroupText: import('./modules/im/gateway/interactions/text.js').DesktopImTextConsumer =
         (...args) => consumeDesktopImText(host, agentModel, ...args)
-      const gateway = telegram = createDesktopTelegramGateway(dataDirectory, safeStorage,
+      const gateway = telegram = createDesktopTelegramGateway(dataDirectory, localEncryption,
         undefined, resolveModelProxy, admitIm, dispatchIm, callbackIm, imVoice, host, pendingImAsks, groupDisabledNotice, consumeGroupText)
       const newImTransport = () => egress.createTransport()
       // 扫码任务只在本进程有效，使用本次启动的本地身份隔离。
-      const wechatPairing = createDesktopWechatPairing(dataDirectory, safeStorage, randomUUID(), newImTransport(), async () => { wechat?.refresh(); await wechat?.settled() })
-      const wechatReach = createDesktopWechatReach(dataDirectory, safeStorage)
+      const wechatPairing = createDesktopWechatPairing(dataDirectory, localEncryption, randomUUID(), newImTransport(), async () => { wechat?.refresh(); await wechat?.settled() })
+      const wechatReach = createDesktopWechatReach(dataDirectory, localEncryption)
       const wechatGateway = wechat = createDesktopWechatGateway(wechatPairing, admitIm, dispatchIm,
-        newImTransport, createDesktopWechatCursor(dataDirectory, safeStorage), (code, error) => report('gateway.degraded', { code, error }), wechatReach, host)
-      const feishuPairing = createDesktopFeishuPairing(dataDirectory, safeStorage, randomUUID(), newImTransport(), async () => {
+        newImTransport, createDesktopWechatCursor(dataDirectory, localEncryption), (code, error) => report('gateway.degraded', { code, error }), wechatReach, host)
+      const feishuPairing = createDesktopFeishuPairing(dataDirectory, localEncryption, randomUUID(), newImTransport(), async () => {
         feishu?.refresh()
         await feishu?.settled()
       })
       const feishuGateway = feishu = createDesktopFeishuGateway(feishuPairing, admitIm, dispatchIm, newImTransport,
-        undefined, callbackIm, imVoice, { host, encryption: safeStorage }, pendingImAsks,
+        undefined, callbackIm, imVoice, { host, encryption: localEncryption }, pendingImAsks,
         code => report('gateway.degraded', { code }), groupDisabledNotice, consumeGroupText, resolveModelProxy)
-      const qqPairing = createDesktopQqPairing(dataDirectory, safeStorage, randomUUID(), newImTransport(), () => qq?.refresh())
+      const qqPairing = createDesktopQqPairing(dataDirectory, localEncryption, randomUUID(), newImTransport(), () => qq?.refresh())
       const qqGateway = qq = createDesktopQqGateway(qqPairing, admitIm, dispatchIm, newImTransport,
         undefined, callbackIm,
-        (code, error) => report('gateway.degraded', { code, error }), { host, encryption: safeStorage, dataDirectory, voice: imVoice, observeUpload: uploadMetrics => report('gateway.qq_upload_timing', { uploadMetrics }), references: createDesktopQqReferences(dataDirectory, safeStorage) }, groupDisabledNotice,
+        (code, error) => report('gateway.degraded', { code, error }), { host, encryption: localEncryption, dataDirectory, voice: imVoice, observeUpload: uploadMetrics => report('gateway.qq_upload_timing', { uploadMetrics }), references: createDesktopQqReferences(dataDirectory, localEncryption) }, groupDisabledNotice,
         consumeGroupText, resolveModelProxy)
       const scheduledIm = bindDesktopScheduledIm({ feishuPairing, qqPairing, wechatPairing, wechatReach, telegram: gateway, transport: newImTransport,
         async readScheduledGroup(params, signal) {
@@ -577,7 +578,7 @@ else {
         },
       }, join(dataDirectory, 'file-workspaces.json'), [dataDirectory, installationDirectory, filesRoot], readProject, workspace.uid)
       releaseSkillLocks = files.releaseAllAgentSkillLocks
-      const desktopMail = createDesktopMailService(dataDirectory, safeStorage, undefined,
+      const desktopMail = createDesktopMailService(dataDirectory, localEncryption, undefined,
         createDesktopMailAttachmentResolver(async id => {
           const file = id.startsWith('drop-') ? await droppedReferences.resolve(id) : await files.resolveWorkspaceReference(id)
           return file && file.type !== 'folder' ? file : null
@@ -592,9 +593,9 @@ else {
         })
       let previewWindows: ReturnType<typeof registerPreviewWindows> | undefined
       const agentAttachments = desktopAgentAttachmentHandlers(host, dataDirectory,
-        createDesktopRecordingTranscriber(dataDirectory, safeStorage, resolveModelProxy, cloudVoice))
-      const resolveEmbedding = createDesktopEmbeddingResolver(dataDirectory, safeStorage)
-      const resolveImageGeneration = createDesktopImageGenerationResolver(dataDirectory, safeStorage)
+        createDesktopRecordingTranscriber(dataDirectory, localEncryption, resolveModelProxy, cloudVoice))
+      const resolveEmbedding = createDesktopEmbeddingResolver(dataDirectory, localEncryption)
+      const resolveImageGeneration = createDesktopImageGenerationResolver(dataDirectory, localEncryption)
       const agentLogSinks = desktopLogSinks(dataDirectory)
       const invalidHostRequest = () => { throw new DesktopError('invalid_request', 'Agent 宿主能力无效') }
       const scheduledImRpc: DesktopHostRpcHandlers['agent.schedules.im.privateTarget'] =
@@ -612,6 +613,7 @@ else {
           return desktopMail.listAccounts()
         },
         'agent.email.list': (params, signal) => desktopMail.listForAgent(params, signal),
+        'agent.email.organize': (params, signal) => desktopMail.organizeForAgent(params, signal),
         'agent.email.attachments': (params, signal) => desktopMail.inspectAgentAttachments(params, signal),
         'agent.email.send': (params, signal) => {
           signal.throwIfAborted()
@@ -704,7 +706,7 @@ else {
           const { queries, mode, perType } = params
           if (!Array.isArray(queries) || queries.length > 8
             || queries.some(term => typeof term !== 'string' || !term.trim() || [...term].length > 64)
-            || (mode !== 'OR' && mode !== 'AND') || typeof perType !== 'number' || !Number.isInteger(perType) || perType < 1 || perType > 20)
+            || (mode !== 'OR' && mode !== 'AND') || typeof perType !== 'number' || !Number.isInteger(perType) || perType < 1 || perType > 200)
             throw new DesktopError('invalid_request', '文件搜索参数无效')
           return files.globalFileSearch(queries, mode, perType, signal)
         },
@@ -746,11 +748,6 @@ else {
             && typeof params.projectId === 'number' && Number.isSafeInteger(params.projectId) && params.projectId > 0)) return invalidHostRequest()
           return files.agentProjectFilePath(params.projectId)
         },
-        'agent.files.searchReferences': params => {
-          if (!(Object.keys(params).length === 1
-            && typeof params.query === 'string' && params.query.length <= 4096)) return invalidHostRequest()
-          return files.handlers[DESKTOP_CHANNELS.files]!({ action: 'search', query: params.query })
-        },
         'agent.files.workspaceRoot': params => {
           if (!(Object.keys(params).length === 1 && typeof params.directoryId === 'string')) return invalidHostRequest()
           return files.agentWorkspaceRoot(params.directoryId)
@@ -772,10 +769,12 @@ else {
           if (params.referenceOnly === true && params.hostIdentity === undefined) {
             return files.agentPresentFileReference(params, signal)
           }
+          const hasWorkspaceDirectoryId = typeof params.workspaceDirectoryId === 'string' && params.workspaceDirectoryId.length > 0
           if (typeof params.path === 'string'
             && (params.referenceOnly === undefined || params.referenceOnly === true)
+            && (params.workspaceDirectoryId === undefined || hasWorkspaceDirectoryId)
             && Object.keys(params).length === (typeof params.referenceId === 'string' || typeof params.hostIdentity === 'string' ? 2 : 1)
-              + Number(params.referenceOnly === true)) {
+              + Number(params.referenceOnly === true) + Number(hasWorkspaceDirectoryId)) {
             try {
               let file
               if (typeof params.hostIdentity === 'string') {
@@ -803,7 +802,11 @@ else {
                   return { opened: true, name, ext, path, system, referenceId: reference.id }
                 }
               } else {
-                const result = await files.resolvePresentation(params.path, typeof params.referenceId === 'string' ? params.referenceId : undefined)
+                const result = await files.resolvePresentation(
+                  params.path,
+                  typeof params.referenceId === 'string' ? params.referenceId : undefined,
+                  hasWorkspaceDirectoryId ? params.workspaceDirectoryId as string : undefined,
+                )
                 if (!result.preview) return { error: result.error }
                 file = result.preview
               }
@@ -835,6 +838,37 @@ else {
           return invalidHostRequest()
         },
         'agent.files.deleteItem': (params, signal) => files.agentTrashLibraryItem(params, signal),
+        'agent.projects.delete': (params, signal) => {
+          const id = params.id
+          if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return invalidHostRequest()
+          const expectedVersion = params.expected_version
+          if (expectedVersion !== undefined && (typeof expectedVersion !== 'number' || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1))
+            return invalidHostRequest()
+          const contextId = typeof params.context_id === 'string' && params.context_id.trim()
+            ? params.context_id.trim().slice(0, 128) : undefined
+          signal.throwIfAborted()
+          const payload = {
+            id,
+            ...(contextId ? { context_id: contextId } : {}),
+            ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}),
+          }
+          return files.changeProjectDirectory(id, 'delete',
+            () => host.request('projects.board.delete', payload), readLifecycleProject)
+        },
+        'agent.projects.restoreDirectory': (params, signal) => {
+          const id = params.id
+          const direction = params.direction
+          const name = params.name
+          const startDate = params.start_date
+          const createdAt = params.created_at
+          if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return invalidHostRequest()
+          if (direction !== 'restore' && direction !== 'park') return invalidHostRequest()
+          if (typeof name !== 'string' || !name.trim() || Array.from(name).length > 200) return invalidHostRequest()
+          if (startDate !== null && (typeof startDate !== 'string' || startDate.length > 32)) return invalidHostRequest()
+          if (typeof createdAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(createdAt)) return invalidHostRequest()
+          signal.throwIfAborted()
+          return files.moveProjectDirectory(id, direction, { name, startDate, createdAt }, signal)
+        },
         'agent.files.openFolder': (params, signal) => {
           if (!(Object.keys(params).length === 2
             && typeof params.path === 'string' && params.path.length <= 4096 && typeof params.referenceOnly === 'boolean')) return invalidHostRequest()
@@ -864,14 +898,15 @@ else {
         },
         'agent.im.snapshot': async params => {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
-          const [telegram, wechat, feishu, qq] = await Promise.all([
+          // 单个 IM 通道凭据损坏或为旧格式时仅将该通道视为未连接，避免阻塞对话 prepare 阶段。
+          const [telegram, wechat, feishu, qq] = await Promise.allSettled([
             gateway.snapshot(), wechatPairing.status(), feishuPairing.status(), qqPairing.status(),
           ])
           return {
-            telegram: telegram.bound && telegram.status === 'connected',
-            wechat: wechat.enabled && wechatGateway.health().running > 0,
-            feishu: feishu.enabled && feishuGateway.health().running > 0,
-            qq: qq.enabled && qq.bound && qqGateway.health().running > 0,
+            telegram: telegram.status === 'fulfilled' && telegram.value.bound && telegram.value.status === 'connected',
+            wechat: wechat.status === 'fulfilled' && wechat.value.enabled && wechatGateway.health().running > 0,
+            feishu: feishu.status === 'fulfilled' && feishu.value.enabled && feishuGateway.health().running > 0,
+            qq: qq.status === 'fulfilled' && qq.value.enabled && qq.value.bound && qqGateway.health().running > 0,
           }
         },
       } satisfies DesktopHostRpcHandlers, invalidHostRequest))
@@ -1071,7 +1106,7 @@ else {
           installDialogOpen = false
         }
       }
-      const handlers: import('./ipc/types.js').IpcHandlers = {
+      const handlers: import('./adapters/ipc/types.js').IpcHandlers = {
         [desktopUpdateChannels.command]: async command => {
           if (command === 'check') await (updateSchedule?.run() ?? updater.check())
           else if (command === 'download') await updater.download()
@@ -1084,13 +1119,37 @@ else {
           if (typeof path !== 'string') throw new DesktopError('invalid_request', '文件路径无效')
           return droppedReferences.create(path, undefined, allowFolder === true)
         },
-        [DESKTOP_CHANNELS.openDroppedFileReference]: droppedReferences.open,
+        [DESKTOP_CHANNELS.checkLocalNetworkPermission]: () => checkMacLocalNetworkPermission(),
+        [DESKTOP_CHANNELS.openLocalNetworkSettings]: async () => {
+          await openMacPrivacyPane('localNetwork', app)
+          return null
+        },
+        [DESKTOP_CHANNELS.openDroppedFileReference]: async (id: unknown) => {
+          const file = await droppedReferences.resolve(id, true)
+          if (!file) throw new DesktopError('not_found', '文件已移动或无法访问')
+          const extension = extname(file.path)
+          const ext = extension.slice(1)
+          const name = basename(file.path, extension)
+          // 与 Agent 本机文件展示保持一致：非文件夹且用户偏好为预览时，走桌面独立文件预览窗口。
+          if (file.type !== 'folder' && previewWindows && !shouldOpenFileInSystem(fileOpenPreference, ext)) {
+            await previewWindows.openExternal({ displayName: name, ext },
+              range => files.hostPresentationContent(file.path, file.fileIdentity, range),
+              async () => {
+                await files.resolveHostPresentation(file.path, file.fileIdentity)
+                shell.showItemInFolder(file.path)
+              })
+            return null
+          }
+          if (await shell.openPath(file.path)) throw new DesktopError('unsupported', '系统无法打开此文件')
+          return null
+        },
         ...workspaceHandlers(host, () => sandboxDiagnostics(host, report), files.globalFileSearch, async id => {
           const file = id.startsWith('drop-') ? await droppedReferences.resolve(id) : await files.resolveWorkspaceReference(id)
           return file && file.type !== 'folder' ? Array.from(basename(file.path)).slice(0, 255).join('') : null
         }),
         [DESKTOP_CHANNELS.deleteBoardProject]: (id: unknown) =>
-          files.changeProjectDirectory(id, 'delete', () => host.request('projects.board.delete', { id }), readLifecycleProject),
+          files.changeProjectDirectory(id, 'delete',
+            () => host.request('projects.board.delete', { id, context_id: DESKTOP_PROJECTS_UNDO_CONTEXT }), readLifecycleProject),
         [DESKTOP_CHANNELS.restoreBoardProject]: (id: unknown) =>
           files.changeProjectDirectory(id, 'restore', () => host.request('projects.board.restore', { id }), readLifecycleProject),
         [DESKTOP_CHANNELS.purgeBoardProject]: (id: unknown) =>
@@ -1143,7 +1202,7 @@ else {
           },
         }), createDesktopCalendarSync(host, process.env, () => {
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.calendarSyncChanged)
-        })),
+        }, localEncryption)),
         ...agentSessionHandlers(host, agentModel, undefined, resolveEmbedding,
           attachIds => removeDesktopAgentAttachmentFiles(dataDirectory, attachIds), workspaceCommands),
         ...agentAttachments,
@@ -1152,7 +1211,7 @@ else {
         ...pairingHandlers('feishu', feishuPairing, feishuGateway.health),
         ...pairingHandlers('qq', qqPairing, qqGateway.health),
         ...agentModelHandlers(agentModel),
-        ...auxiliaryModelHandlers(dataDirectory, safeStorage, resolveModelProxy,
+        ...auxiliaryModelHandlers(dataDirectory, localEncryption, resolveModelProxy,
           () => host.request('agent.memory.invalidateEmbedding'), cloudVoice, cloudImage, webByokModels),
         ...files.handlers,
         ...desktopMail.handlers,
@@ -1232,7 +1291,7 @@ else {
         ...scheduleHandlers(host, deliverLocalReminder, true, () => projectSyncSchedule.wake('notices')),
         [DESKTOP_CHANNELS.projectSyncRevision]: async () => projectSyncEpoch + ':' + projectSyncRevision,
         ...createRemoteFeedbackHandlers(remoteSessionStore, remoteFetch),
-        ...createRemoteNotificationHandlers(remoteSessionStore, remoteFetch, createRemoteNotificationCache(dataDirectory, safeStorage)),
+        ...createRemoteNotificationHandlers(remoteSessionStore, remoteFetch, createRemoteNotificationCache(dataDirectory, localEncryption)),
         ...createRemoteAccountHandlers(remoteSessionStore, createRemoteAuthClient(remoteFetch), createRemoteByokClient(bindRemoteSession(remoteFetch)), getDeviceId, projectSync, projectSyncSchedule.register,
           createTaskNoticeSync(host, remoteFetch, () => projectSyncSchedule.wake('notices'), localNotificationsChanged), memorySync, switchWorkspace, () => {
             if (switching || closing || transitioning || applicationClosing || localSeed.isBusy() || handlingArchive)
@@ -1298,6 +1357,13 @@ else {
           files.handlers[DESKTOP_CHANNELS.files]!({ action: 'reveal', directoryId, path, identity }),
       })
       previewWindows = previewWindowManager
+      scope.ipc.handle(DESKTOP_CHANNELS.startAppBundleDrag, event => {
+        const isTrusted = !!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl)
+        return desktopReply(isTrusted, async () => {
+          await startMacAppBundleDrag(event.sender, app)
+          return null
+        })
+      })
       scope.ipc.handle(DESKTOP_CHANNELS.startFileDrag, (event, directoryId: unknown, path: unknown, preview: unknown) => {
         const isTrusted = async () => (!!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl))
           || projectWindows.trusts(event, DESKTOP_CHANNELS.startFileDrag, directoryId)
@@ -1554,7 +1620,18 @@ else {
   }
 
   void app.whenReady().then(async () => {
-      let account = await installationSessions.read()
+      let account: Awaited<ReturnType<typeof installationSessions.read>> = null
+      try {
+        account = await installationSessions.read()
+      } catch (error) {
+        if (!isDesktopCredentialDecryptError(error)) throw error
+        await installationSessions.backupAndReset()
+        if (!smoke && !devUiUrl)
+          await dialog.showMessageBox({
+            type: 'warning',
+            message: '旧版登录状态无法读取，已自动备份并重置，请在打开后重新登录（本地工作区数据不受影响）。',
+          })
+      }
       if (!smoke) startProviderList(installationDirectory)
       const workspaces = await createDesktopWorkspaces(installationDirectory, filesRoot, account !== null)
       if (workspaces.migrated && account) {

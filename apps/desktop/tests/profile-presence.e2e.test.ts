@@ -22,7 +22,7 @@ it.skipIf(!origin)('桌面与网页通过 HTTP 共用资料，在线设备限当
   const cookie = web.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
   const csrf = /(?:^|; )gugu_saas_csrf=([^;]+)/.exec(cookie)?.[1]
   expect(csrf).toBeTruthy()
-  expect((await client.updateProfile(session, '桌面合成名称')).displayName).toBe('桌面合成名称')
+  expect((await client.updateProfile(session, { displayName: '桌面合成名称' })).displayName).toBe('桌面合成名称')
   expect((await (await send('auth/me', { headers: { Cookie: cookie } })).json()).displayName).toBe('桌面合成名称')
   const patch = await send('auth/me', {
     method: 'PATCH', headers: { Cookie: cookie, 'X-CSRF-Token': csrf!, 'Content-Type': 'application/json' },

@@ -1,3 +1,4 @@
+import { numberedContent, physicalLines } from '../../../shared/physical-lines.js'
 import type { ResolvedObjectPath } from '../../sessions/reference-context.js'
 import { fileReferenceIdPattern } from '../../../contracts/file-reference.js'
 import { z } from 'zod'
@@ -56,16 +57,6 @@ export interface OwnedTextAttachment {
   readonly size_bytes: number
   readonly root: string
   readonly relativePath: string
-}
-
-export interface FileDeletePort {
-  /** 只解析当前 owner 已登记的文件库逻辑路径；不得把路径交给宿主文件系统。 */
-  resolveFilePath?(identity: RunIdentity, path: string, signal: AbortSignal): Promise<string | null>
-  /** 将当前 owner 文件软删除到回收站；Host 在同一事务写入 Agent 收据和 Undo。 */
-  remove(identity: RunIdentity, path: string, roundId: string, call: ToolCall, signal: AbortSignal): Promise<ToolResult>
-  /** 按路径原子批量软删除；不得逐项降级。 */
-  removeMany?(identity: RunIdentity, paths: readonly string[], roundId: string, call: ToolCall, signal: AbortSignal): Promise<ToolResult>
-  reconcile?(identity: RunIdentity & { roundId: string }, call: ToolCall): Promise<ToolResult>
 }
 
 export interface FilePathCandidate {
@@ -306,7 +297,7 @@ function failure(error: string): ToolResult {
 
 /** 分行时保留原始物理换行和绝对行号。 */
 function selectLines(text: string, target: string) {
-  const lines = text.match(/[^\n\r\v\f\x1c-\x1e\x85\u2028\u2029]*(?:\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]|$)/gu)?.filter(line => line !== '') ?? []
+  const lines = physicalLines(text)
   const all = strip(target).toLowerCase() === 'all'
   if (!lines.length && all) return { content: text, numbered_content: '', line_range: { start: 0, end: 0 } }
   const parts = target.split(/[-,]/u).map(strip)
@@ -316,7 +307,7 @@ function selectLines(text: string, target: string) {
   const end = all ? lines.length : Number(asciiDecimalDigits(parts[1] ?? parts[0]!))
   if (start < 1 || end < start || end > lines.length) return { error: `target_lines 超出范围，当前正文共有 ${lines.length} 行` }
   const selected = lines.slice(start - 1, end)
-  return { content: all ? text : selected.join(''), numbered_content: selected.map((line, index) => `${start + index}: ${line.replace(/[\r\n]+$/u, '')}`).join('\n'), line_range: { start, end } }
+  return { content: all ? text : selected.join(''), numbered_content: numberedContent(selected, start), line_range: { start, end } }
 }
 
 /** 只开放 owner 解析后的文件库与聊天附件文本，以及受限 PDF/Office 提取；不接收任意宿主路径、媒体或 URL。 */
@@ -422,49 +413,5 @@ export function createOwnedTextReader(ports: ReadFilePorts) {
     }
     return { kind: 'completed', successful: successfulCount > 0, mutated: false,
       value: { results, successful_count: successfulCount, failed_count: results.length - successfulCount, total_source_size_bytes: totalBytes } }
-  }
-}
-
-export function createDeleteFileTool(port: FileDeletePort): ToolDefinition {
-  const schema = z.object({
-    file: z.string().trim().min(1).max(2048).optional(),
-    files: z.array(z.string().trim().min(1).max(2048)).min(1).max(50).optional(),
-  }).strict().refine(value => Number(value.file !== undefined) + Number(value.files !== undefined) === 1
-    && (value.files === undefined || new Set(value.files).size === value.files.length))
-  return {
-    definition: { name: 'delete_file', schema: { type: 'function', function: {
-      name: 'delete_file', description: '将指定文件或文件库逻辑路径批量移入回收站（30 天内可恢复）。批量删除会整体校验，缺失文件时不会删除其他项；此操作不会永久删除。路径只接受 /personal、/project、/workspace 文件库路径，不接受宿主机路径。',
-      parameters: { type: 'object', properties: {
-        file: { type: 'string', minLength: 1, maxLength: 2048, description: '/personal、/project 或 /workspace 文件库逻辑路径' },
-        files: { type: 'array', minItems: 1, maxItems: 50, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 2048 } },
-      }, oneOf: [{ required: ['file'] }, { required: ['files'] }], additionalProperties: false },
-    } } },
-    effect: 'write', validate(input) { return schema.safeParse(input) },
-    async execute(input, scope, call) {
-      const args = schema.parse(input)
-      scope.signal.throwIfAborted()
-      try {
-        if (args.files && !port.removeMany) return failure('文件批量删除能力不可用')
-        if (args.file !== undefined) {
-          const path = args.file
-          const parts = path.startsWith('/') && !path.includes('\\') && !path.includes('\0') ? path.slice(1).split('/') : []
-          if (parts.length < 2 || !['personal', 'project', 'workspace'].includes(parts[0] ?? '')
-            || parts.some(part => !part || part === '.' || part === '..')) return failure('文件路径必须是登记的文件库逻辑路径')
-          if (!port.resolveFilePath) return failure('文件库路径解析能力不可用')
-          const resolvedPath = await port.resolveFilePath(scope.identity, path, scope.signal)
-          scope.signal.throwIfAborted()
-          if (resolvedPath === null) return failure('文件路径不存在或不唯一')
-          return await port.remove(scope.identity, resolvedPath, scope.roundId, call, scope.signal)
-        }
-        const resolved = await Promise.all(args.files!.map(path => port.resolveFilePath?.(scope.identity, path, scope.signal) ?? null))
-        scope.signal.throwIfAborted()
-        if (resolved.some(path => path === null)) return failure('文件路径不存在或不唯一')
-        return await port.removeMany!(scope.identity, resolved as string[], scope.roundId, call, scope.signal)
-      } catch (error) {
-        scope.signal.throwIfAborted()
-        return failure(error instanceof Error && error.message === '文件不存在' ? error.message : '文件删除失败')
-      }
-    },
-    ...(port.reconcile ? { async reconcile(_input, identity, call) { return port.reconcile!({ ...identity }, call) } } : {}),
   }
 }

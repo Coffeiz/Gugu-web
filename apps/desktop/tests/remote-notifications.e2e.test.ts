@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { createRemoteAuthClient } from '@gugu/auth/client'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { expect, it, vi } from 'vitest'
-import { createRemoteNotificationHandlers } from '../src/main/auth/notifications.js'
-import { createDesktopSyncEvents } from '../src/main/auth/sync-events.js'
+import { createRemoteNotificationHandlers } from '../src/main/modules/auth/notifications.js'
+import { createDesktopSyncEvents } from '../src/main/modules/auth/sync-events.js'
 
 const origin = process.env.GUGU_NOTIFICATIONS_TEST_ORIGIN
 const isolated = origin && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) &&

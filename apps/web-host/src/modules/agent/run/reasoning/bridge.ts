@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg'
 import type { CanonicalRunContext, RunIdentity } from '@gugu/core/agent'
-import { crossRunProviderReasoning, type ProviderRuntime } from '@gugu/core/providers'
+import { type ProviderRuntime } from '@gugu/core/providers'
+import { crossRunProviderReasoning } from '@gugu/model-gateway/providers'
 import { commitReasoningState, loadReasoningState, type ReasoningIdentity } from './state.js'
 
 /** Host 必须在首次授权选模与读取版本时固定此公开元数据，随 run 持久化；不可从请求正文取得。 */

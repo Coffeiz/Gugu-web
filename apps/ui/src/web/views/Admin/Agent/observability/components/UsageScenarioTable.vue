@@ -6,7 +6,7 @@
       <p>{{ t('adminUsageUi.cacheStatsHint') }}</p>
     </header>
     <div class="table-scroll">
-      <table>
+      <table class="cell-table-rows">
         <thead><tr>
           <th scope="col">{{ t('adminUsageUi.scenario') }}</th>
           <th scope="col">{{ t('adminUsageUi.calls') }}</th>

@@ -1,3 +1,4 @@
+export { createHostRagSources } from './host-sources.js'
 export { getAgentRagJieba } from './node-jieba.js'
 export { createSqlRagSessionSearch, createSqlRagSessionSource } from './session-source.js'
 export { createSessionRagSource } from './session-index-source.js'

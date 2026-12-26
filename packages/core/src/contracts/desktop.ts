@@ -1,6 +1,7 @@
 import type { PendingQueueChange } from '../agent/sessions/pending-queue.js'
 import type { AgentChatEvent, AgentChatSessionReceipt } from './agent-chat.js'
 export const DESKTOP_CALENDAR_UNDO_CONTEXT = 'desktop-calendar'
+export const DESKTOP_PROJECTS_UNDO_CONTEXT = 'desktop-projects'
 import type { ClientFields, ClientSummary } from './index.js'
 import type { DisplayItem } from '../agent/models.js'
 import type { ByokCommand, ByokResult, ByokTarget, DesktopAuxiliaryModelCommand, DesktopAuxiliaryModelResult } from '../byok/contracts.js'
@@ -52,6 +53,7 @@ export const DESKTOP_METHODS = [
   'agent.sessions.pins',
   'agent.sessions.messageLocation',
   'agent.sessions.toolDetails',
+  'agent.sessions.backgroundTask',
   'agent.sessions.subagentSnapshot',
   'agent.sessions.events',
   'agent.sessions.cancelRun',
@@ -213,6 +215,9 @@ export const DESKTOP_CHANNELS = {
   remoteCreditBalances: 'gugu:billing:credit-balances',
   remoteAccount: 'gugu:remote-account:status',
   remoteCapabilities: 'gugu:remote-account:capabilities',
+  checkLocalNetworkPermission: 'gugu:system:check-local-network-permission',
+  openLocalNetworkSettings: 'gugu:system:open-local-network-settings',
+  startAppBundleDrag: 'gugu:system:start-app-bundle-drag',
   remoteRegistrationCode: 'gugu:remote-account:registration-code',
   remoteLogin: 'gugu:remote-account:login',
   remoteRegister: 'gugu:remote-account:register',
@@ -363,7 +368,8 @@ export interface DesktopCanvasItemNode extends DesktopNote {
   kind: string
 }
 export type CanvasContactRef = Pick<ClientSummary, 'name' | 'email' | 'phone' | 'address' | 'notes'>
-export type CanvasReferenceData = { date?: string; time?: string | null; endTime?: string | null; description?: string | null } | CanvasContactRef
+export type CanvasNoteRef = { title: string; excerpt: string; capturedAt: string }
+export type CanvasReferenceData = { date?: string; time?: string | null; endTime?: string | null; description?: string | null } | CanvasContactRef | CanvasNoteRef
 
 export interface DesktopCanvasItem {
   id: number
@@ -483,6 +489,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'messageLocation'; messageId: number }
   | { action: 'history'; id: number; before?: number }
   | { action: 'toolDetails'; id: number; messageId: number; index: number }
+  | { action: 'backgroundTask'; id: number; query: Record<string, unknown> }
   | { action: 'subagentSnapshot'; id: number; runId: string; childId: string }
   | { action: 'resume'; id: number; runId: string; operationId: string }
   | { action: 'disconnect'; operationId: string }
@@ -691,7 +698,7 @@ export interface DesktopBridge {
   bringCanvasItemToFront(canvasId: number, id: number, body: { x: number; y: number }): Promise<DesktopReply<DesktopCanvasItem>>
   createCanvasRelation(body: { canvasId: number; srcNodeId: number; dstNodeId: number; allowParallel?: boolean }): Promise<DesktopReply<unknown>>
   deleteCanvasRelation(canvasId: number, id: number): Promise<DesktopReply<null>>
-  createRefNode(refType: 'project' | 'file' | 'event' | 'client', refId: number): Promise<DesktopReply<DesktopNote>>
+  createRefNode(refType: 'project' | 'file' | 'event' | 'client' | 'note', refId: number): Promise<DesktopReply<DesktopNote>>
   canvasNoteLocation(nodeId: number): Promise<DesktopReply<{ canvasId: number } | null>>
   createCanvasNote(canvasId: number, body: { title?: string; contentMd?: string; color?: string | null; x?: number; y?: number; w?: number | null; h?: number | null; z?: number }): Promise<DesktopReply<DesktopCanvasItem>>
   updateCanvasNote(id: number, fields: { version: number; contentMd?: string; title?: string | null; color?: string | null }): Promise<DesktopReply<DesktopNote>>

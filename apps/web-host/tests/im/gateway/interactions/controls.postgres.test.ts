@@ -16,7 +16,7 @@ import { createQqReplySequences } from '../../../../src/modules/im/gateway/platf
 import { createQqMediaUploader } from '@gugu/gateway/qq'
 import { createFeishuClient } from '@gugu/gateway/feishu'
 import { createFeishuSender } from '@gugu/gateway/feishu'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import type { GatewayPlatformSender } from '../../../../src/modules/im/gateway/connections.js'
 import { createPostgresImAccess } from '../../../../src/modules/im/gateway/inbound/access.js'
 import { createPostgresImConversationStore } from '../../../../src/modules/im/gateway/agent/conversations.js'

@@ -4,7 +4,7 @@ import { isRunQuestionAnswer } from '../agent/context/history/canonical-history.
 import { terminalRunStates } from '../agent/run/lifecycle.js'
 import { sqliteAgentRunScope, type PreviousSqliteCheckpoint } from '../agent/run/sqlite-store.js'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '../agent/models.js'
-import { crossRunProviderReasoning } from '../agent/providers/cross-run-reasoning.js'
+import { crossRunProviderReasoning } from '@gugu/model-gateway/providers/cross-run-reasoning'
 import type { ProviderContinuationStore } from '../agent/providers/runtime.js'
 import type { Database } from '../data/schema.js'
 

@@ -10,10 +10,6 @@ const secret = 'synthetic-trash-vite-secret'
 
 test('Vite→Node Host 磁盘回收站要求认证并使用可信 owner', async () => {
   const calls: Array<{ operation: string; ownerId: string; args: unknown[] }> = []
-  const record = (operation: string) => async (owner: string, ...args: unknown[]) => {
-    calls.push({ operation, ownerId: owner, args })
-    return undefined
-  }
   const files = {
     async listDiskTrash(owner: string) { calls.push({ operation: 'list', ownerId: owner, args: [] }); return [{ id: 'entry', name: '示例文件' }] },
     async restoreDiskTrash(owner: string, id: string) { calls.push({ operation: 'restore', ownerId: owner, args: [id] }); return { ok: true } },

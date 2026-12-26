@@ -6,6 +6,7 @@ import TelegramTokenDialog from '@/components/common/gugu-chat/im/TelegramTokenD
 import type { TelegramBindingStep } from '@/components/common/gugu-chat/im/useChatImConnect'
 import ProfileModal from '@/components/common/profile/ProfileModal.vue'
 import ProfileDevicePane from '@/components/common/profile/ProfileDevicePane.vue'
+import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import { showAppError } from '@/composables/core/useAppToast'
 import type { RemoteAccountState } from '@gugu/auth/contracts'
 import { hasDesktopAgentModelBridge, hasDesktopAuxiliaryModelBridge, requestDesktopAgentModel } from './agent-model-transport'
@@ -26,6 +27,13 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const accountAvailable = hasRemoteAccountBridge()
 const accountState = ref<RemoteAccountState>()
+let accountVersion = 0
+let refreshSeq = 0
+function setAccountState(state: RemoteAccountState | undefined) {
+  accountVersion += 1
+  refreshSeq += 1
+  accountState.value = state
+}
 const canLogout = computed(() => accountAvailable && accountState.value?.state !== 'signed-out' && accountState.value?.state !== 'expired')
 const remoteDisplayName = computed(() => {
   const state = accountState.value
@@ -33,14 +41,30 @@ const remoteDisplayName = computed(() => {
 })
 const remoteOrigin = computed(() => accountState.value?.state === 'connected' ? accountState.value.origin : undefined)
 const remoteId = computed(() => accountState.value?.state === 'connected' ? accountState.value.user.id : undefined)
+const emailSubBusy = ref(false)
+async function saveEmailSubscription(emailSubscribed: boolean) {
+  const current = accountState.value
+  if (current?.state !== 'connected' || emailSubBusy.value) return
+  emailSubBusy.value = true
+  try {
+    const result = await desktopRemoteAccount.profile({
+      action: 'save-profile', origin: current.origin, accountId: current.user.id, emailSubscribed,
+    })
+    setAccountState(result)
+  } catch (reason) {
+    showAppError(reason instanceof Error ? reason.message : t('subscriptionUi.preferenceLabel'))
+  } finally {
+    emailSubBusy.value = false
+  }
+}
 const deleteRemoteAccount = computed(() => {
   const origin = remoteOrigin.value
   const accountId = remoteId.value
   if (!origin || !accountId) return undefined
   return async (password: string) => {
-    accountState.value = await desktopRemoteAccount.deleteAccount({
+    setAccountState(await desktopRemoteAccount.deleteAccount({
       action: 'delete-account', origin, accountId, password,
-    })
+    }))
     window.dispatchEvent(new Event('gugu-chat-models-changed'))
     emit('close')
   }
@@ -50,31 +74,33 @@ const changeRemotePassword = computed(() => {
   const accountId = remoteId.value
   if (!origin || !accountId) return undefined
   return async (currentPassword: string, newPassword: string) => {
-    accountState.value = await desktopRemoteAccount.changePassword({
+    setAccountState(await desktopRemoteAccount.changePassword({
       action: 'change-password', origin, accountId, currentPassword, newPassword,
-    })
+    }))
     window.dispatchEvent(new Event('gugu-chat-models-changed'))
     emit('close')
   }
 })
 const signingOut = ref(false)
 async function refreshSecurityAccount() {
-  const previous = accountState.value
-  if (!accountAvailable || previous?.state === 'connected') return
+  if (!accountAvailable || accountState.value?.state === 'connected') return
+  const requestVersion = accountVersion
+  const seq = ++refreshSeq
   try {
     const result = await desktopRemoteAccount.status()
-    if (props.show && !signingOut.value && accountState.value === previous) accountState.value = result
+    if (props.show && !signingOut.value && accountVersion === requestVersion && seq === refreshSeq) accountState.value = result
   } catch { /* 无法确认账号时仍可退出。 */ }
 }
 watch(() => props.show, (show, _previous, onCleanup) => {
   if (!show) return
-  accountState.value = accountAvailable ? desktopRemoteAccount.cachedStatus() : undefined
-  if (!accountAvailable || props.initialNav === 'info') return
-  const previous = accountState.value
+  setAccountState(accountAvailable ? desktopRemoteAccount.cachedStatus() : undefined)
+  if (!accountAvailable) return
+  const requestVersion = accountVersion
+  const seq = ++refreshSeq
   let current = true
   onCleanup(() => { current = false })
   void desktopRemoteAccount.status().then(state => {
-    if (current && accountState.value === previous && !signingOut.value) accountState.value = state
+    if (current && !signingOut.value && accountVersion === requestVersion && seq === refreshSeq) accountState.value = state
   }).catch(() => { /* 无法确认账号时仍可退出。 */ })
 }, { immediate: true })
 
@@ -83,7 +109,7 @@ async function signOut() {
   signingOut.value = true
   try {
     const result = await desktopRemoteAccount.logout()
-    accountState.value = result
+    setAccountState(result)
     window.dispatchEvent(new Event('gugu-chat-models-changed'))
     emit('close')
   } catch (error) {
@@ -143,13 +169,24 @@ onMounted(async () => {
       <div v-if="hasDesktopAgentModelBridge() && hasDesktopAuxiliaryModelBridge()" class="pm-sep" aria-hidden="true"></div>
       <DesktopAuxiliaryModels />
     </template>
+    <template #email-subscription>
+      <div v-if="accountState?.state === 'connected'" class="pm-field-row">
+        <div class="pm-field-desc">
+          <span class="pm-field-name">{{ t('subscriptionUi.preferenceLabel') }}</span>
+          <span class="pm-field-hint">{{ t('subscriptionUi.hint') }}</span>
+        </div>
+        <ToggleSwitch :model-value="!!accountState.user.emailSubscribed" :disabled="emailSubBusy"
+          :aria-label="t('subscriptionUi.preferenceLabel')"
+          @update:model-value="saveEmailSubscription" />
+      </div>
+    </template>
     <template #desktop-privacy>
       <DesktopSyncSettings />
     </template>
     <template #desktop-file-settings><DesktopFileOpenSettings /></template>
     <template #desktop-workspaces><DesktopWorkspaceSettings /></template>
     <template #desktop-logs><DesktopLogs /></template>
-    <template #remote><RemoteAccountPane @account-state="accountState = $event" /></template>
+    <template #remote><RemoteAccountPane @account-state="setAccountState($event)" /></template>
   </ProfileModal>
   <TelegramTokenDialog :show="show && !!telegramBindingStep" :busy="bindingBusy" :error="bindingError"
     :binding-step="telegramBindingStep" @close="!bindingBusy && (telegramBindingStep = undefined)" @generate="generateTelegramBinding" />

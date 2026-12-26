@@ -1,3 +1,6 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import { expect, it } from 'vitest'
 import { tmpdir } from 'node:os'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -45,3 +48,31 @@ it.skipIf(process.platform !== 'win32')('Windows 本机 PowerShell 从指定目�
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('后台命令在宿主异常退出后回收在运行的进程', async () => {
+  const entry = new URL('../../src/runtime/desktop-host-shell.ts', import.meta.url)
+  const command = process.platform === 'win32' ? '$PID; Start-Sleep -Seconds 20' : 'echo $$; exec sleep 20'
+  const host = spawn(process.execPath, ['--input-type=module', '-e', `
+    import { shellActivity } from '@gugu/sandbox/activity'
+    import { executeDesktopHostShell } from ${JSON.stringify(entry.href)}
+    await shellActivity.run({
+      start() {},
+      output(stream, data) { if (stream === 'stdout') process.stdout.write(data) },
+    }, () => executeDesktopHostShell(${JSON.stringify(command)}, process.cwd(), 25, 500, new AbortController().signal))
+  `], { stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    const [data] = await once(host.stdout, 'data', { signal: AbortSignal.timeout(12000) })
+    const pid = Number(data.toString().trim())
+    expect(pid).toBeGreaterThan(1)
+    process.kill(pid, 0)
+    const exited = once(host, 'exit')
+    host.kill('SIGKILL')
+    await exited
+    await expect.poll(async () => {
+      await delay(50)
+      try { process.kill(pid, 0); return false } catch (error) { return (error as NodeJS.ErrnoException).code === 'ESRCH' }
+    }, { timeout: 5000 }).toBe(true)
+  } finally {
+    if (!host.killed) host.kill()
+  }
+}, 20000)

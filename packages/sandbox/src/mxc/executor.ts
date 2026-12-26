@@ -1,9 +1,11 @@
+import { currentShellObserver } from '../activity.js'
 import { decodeWindowsOutput } from '../windows/output.js'
 import { ExecutionError } from '../contracts.js'
 import type { ExecutionBackend, ExecutionPolicy, ExecutionResult } from '../contracts.js'
 import type { Readable } from 'node:stream'
 
 export interface NativeProcess {
+  readonly id?: number
   standardOutput: Readable | null
   standardError: Readable | null
   kill(): void
@@ -37,6 +39,7 @@ export class MxcExecutor implements ExecutionBackend {
   constructor(private spawn: NativeSpawn, private containment: 'process' | 'seatbelt' = 'process') {}
   async execute(policy: ExecutionPolicy, signal?: AbortSignal, onOutput?: (stream: 'stdout' | 'stderr', chunk: Uint8Array) => void): Promise<ExecutionResult> {
     if (signal?.aborted) throw new ExecutionError('cancelled', '执行已取消')
+    const observer = policy.backgroundShell === true ? currentShellObserver() : undefined
     let child: NativeProcess | undefined
     const output: Buffer[] = [],
       errors: Buffer[] = []
@@ -52,13 +55,16 @@ export class MxcExecutor implements ExecutionBackend {
     }
     const collect = (target: Buffer[], stream: 'stdout' | 'stderr') => (value: Buffer | string) => {
       const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value)
-      size += chunk.length
-      if (size > policy.maxOutputBytes) {
+      observer?.output(stream, chunk)
+      const kept = chunk.subarray(0, policy.maxOutputBytes - size)
+      size += kept.length
+      if (kept.length < chunk.length && !exceeded) {
         exceeded = true
-        cancel()
-      } else {
-        target.push(chunk)
-        try { onOutput?.(stream, chunk) } catch { /* 通知失败不能中断命令执行。 */ }
+        if (!observer) cancel()
+      }
+      if (kept.length) {
+        target.push(kept)
+        try { onOutput?.(stream, kept) } catch { /* 通知失败不能中断命令执行。 */ }
       }
     }
     const stdout = collect(output, 'stdout'),
@@ -95,6 +101,7 @@ export class MxcExecutor implements ExecutionBackend {
         },
         inheritDefaultEnvironment: false,
       })
+      observer?.start(child.id)
       child.standardOutput?.on('data', stdout)
       child.standardError?.on('data', stderr)
       child.standardOutput?.on('error', streamError)
@@ -104,12 +111,13 @@ export class MxcExecutor implements ExecutionBackend {
       const result = await child.wait()
       if (signal?.aborted) throw new ExecutionError('cancelled', '执行已取消')
       if (streamFailed) throw new ExecutionError('native_failure', '原生执行输出通道失败')
-      if (exceeded) throw new ExecutionError('output_limit', '执行输出超出授权限制')
+      if (exceeded && !observer) throw new ExecutionError('output_limit', '执行输出超出授权限制')
       return {
         stdout: process.platform === 'win32' ? decodeWindowsOutput(Buffer.concat(output)) : Buffer.concat(output).toString('utf8'),
         stderr: process.platform === 'win32' ? decodeWindowsOutput(Buffer.concat(errors)) : Buffer.concat(errors).toString('utf8'),
         exitCode: result.exitCode,
         timedOut: result.timedOut,
+        ...(exceeded ? { truncated: true } : {}),
       }
     } catch (error) {
       cancel()

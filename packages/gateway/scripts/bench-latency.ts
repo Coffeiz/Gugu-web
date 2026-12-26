@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { AddressInfo } from 'node:net'
 import { createQqConnection } from '../dist/platforms/qq/connection.js'
 import type { QqConnectionPorts, QqMessageEvent } from '../dist/platforms/qq/connection.js'
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 
 async function inbound() {
   const done = Promise.withResolvers<void>()

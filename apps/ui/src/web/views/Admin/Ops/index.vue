@@ -62,7 +62,7 @@
     <div class="ops-section">
       <div class="sec-title">{{ t('adminOps.details') }}<span class="sl-hint">（{{ t('adminOps.detailsHint') }}）</span></div>
       <div v-if="!summary.tools?.length" class="admin-state admin-state--compact">{{ t('adminOps.noCalls') }}</div>
-      <table v-else class="ops-table">
+      <table v-else class="ops-table cell-table-rows">
         <thead>
           <tr><th>{{ t('adminOps.tool') }}</th><th class="num">{{ t('adminOps.calls') }}</th><th class="num">{{ t('adminOps.failed') }}</th><th class="num">{{ t('adminOps.failureRate') }}</th><th class="num">{{ t('adminOps.avgDuration') }}</th></tr>
         </thead>

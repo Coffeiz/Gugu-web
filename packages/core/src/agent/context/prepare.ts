@@ -236,8 +236,7 @@ export async function prepareRunContextSources(identity: RunIdentity, ports: Con
         return { ...read, baselineSeq: Math.max(read.baselineSeq, baseline) }
       },
       ...(ports.historyReader.hydrateReferences ? { hydrateReferences: (_, rows, requestSignal) => ports.historyReader.hydrateReferences!(copy(scope), rows, requestSignal) } : {}),
-      ...(ports.historyReader.images ? { images: ports.historyReader.images } : {}),
-    }, signal, { loadImages: selection.allowHistoricalImages })
+    }, signal)
   }
   catch (error) {
     const historyEndedAt = ports.now()
@@ -245,7 +244,7 @@ export async function prepareRunContextSources(identity: RunIdentity, ports: Con
       identity: scope, kind: 'history', name: 'Initial conversation history', spanId: `${scope.runId}:initial-history`,
       at: historyEndedAt, startedAt: historyStartedAt, endedAt: historyEndedAt,
       durationMs: Math.max(0, historyEndedAt - historyStartedAt), status: signal?.aborted ? 'cancelled' : 'error',
-      input: { baseline_message_seq: baseline, allow_historical_images: selection.allowHistoricalImages }, output: {},
+      input: { baseline_message_seq: baseline }, output: {},
       attributes: { context_source: 'initial_history', failure_reason: signal?.aborted ? 'aborted' : 'history_load_failed' },
     })
     throw error
@@ -255,7 +254,7 @@ export async function prepareRunContextSources(identity: RunIdentity, ports: Con
     identity: scope, kind: 'history', name: 'Initial conversation history', spanId: `${scope.runId}:initial-history`,
     at: historyEndedAt, startedAt: historyStartedAt, endedAt: historyEndedAt,
     durationMs: Math.max(0, historyEndedAt - historyStartedAt), status: 'success',
-    input: { baseline_message_seq: baseline, allow_historical_images: selection.allowHistoricalImages },
+    input: { baseline_message_seq: baseline },
     output: history.rows,
     attributes: { context_source: 'initial_history', row_count: history.rows.length, baseline_message_seq: baseline },
   })
@@ -278,8 +277,7 @@ export async function prepareRunContextSources(identity: RunIdentity, ports: Con
       ...(history.baselineIdentity ? { historyBaseline: copy(history.baselineIdentity) } : {}),
       fixedPrefix: copy(request.fixedPrefix), systemPrompt: request.systemPrompt, systemInMessages: request.systemInMessages,
       latestToolSchemas: copy(request.latestToolSchemas),
-      groupChat: selection.groupChat, userTimezone: snapshot.payload.userTimezone, snapshotText: snapshot.payload.snapshotContext,
-      allowHistoricalImages: selection.allowHistoricalImages
+      groupChat: selection.groupChat, userTimezone: snapshot.payload.userTimezone, snapshotText: snapshot.payload.snapshotContext
     },
     sourceEffects: { sessionSnapshot: { expectedEpoch: snapshot.expectedEpoch, expectedSnapshotHash: original.snapshotHash, state: snapshot.state, phase: snapshot.phase } }
   }

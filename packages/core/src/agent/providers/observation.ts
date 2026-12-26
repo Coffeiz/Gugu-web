@@ -1,9 +1,9 @@
 import type { CanonicalRunContext, Json, RunIdentity } from '../models.js'
 import type { AgentObservationPort } from '../observation.js'
 import { recordAgentObservation } from '../observation.js'
-import type { ProviderCacheDiagnostics } from './cache-probe.js'
-import type { HistorySanitization, JsonObject } from './contracts.js'
-import { record } from './values.js'
+import type { ProviderCacheDiagnostics } from '@gugu/model-gateway/providers/cache-probe'
+import type { HistorySanitization, JsonObject } from '@gugu/model-gateway/providers/contracts'
+import { record } from '@gugu/model-gateway/providers/values'
 import { stableJson } from '../context/history/canonical-history.js'
 
 const anthropicBlockTypes = new Set(['text', 'image', 'document', 'tool_use', 'tool_result', 'thinking', 'redacted_thinking'])

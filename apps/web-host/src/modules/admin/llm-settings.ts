@@ -6,9 +6,9 @@ import { createHash } from 'node:crypto'
 
 import { basename,dirname,join } from 'node:path'
 
-import { listProviderModels,type ProviderTransport } from '@gugu/core/providers'
+import { listProviderModels,type ProviderTransport } from '@gugu/model-gateway/providers'
 
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 
 import { stableJson } from '@gugu/core/agent'
 

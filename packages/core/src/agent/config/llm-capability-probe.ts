@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { capabilitySnapshot, providerSelection, type ProviderConfig, type ProviderHttpRequest, type ProviderTransport } from '../providers/index.js'
+import { capabilitySnapshot, providerSelection, type ProviderConfig, type ProviderHttpRequest, type ProviderTransport } from '@gugu/model-gateway/providers'
 import { ensureLlmPresets, LlmStrategyConfigurationError, type LlmStrategyMutator } from './llm-strategy.js'
 
 type Document = Record<string, unknown>

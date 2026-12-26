@@ -138,7 +138,7 @@
   "packages/core/tests/agent/providers/video.test.ts": {
     "domain": "provider-video",
     "layer": "L1",
-    "owner": "packages/core/src/agent/providers/video.ts",
+    "owner": "packages/model-gateway/src/providers/video.ts",
     "productionEntry": "共享Core Provider视频输入规则",
     "keyBehavior": "真实协议能力开关、可信探测时长、普通与M3门限、转码/上传失败明确拒绝；媒体探测与传输端口为替身",
     "ci": "core-node"

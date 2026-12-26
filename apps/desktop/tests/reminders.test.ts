@@ -1,4 +1,4 @@
-import { desktopScheduleImConnection } from '../../../packages/core/src/tasks/desktop-im.js'
+import { desktopScheduleImConnection } from '@gugu/core/host/tasks'
 import { EventEmitter } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,11 +6,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
-import type { IpcHost } from '../src/main/ipc/types.js'
-import { createDesktopScheduledIm } from '../src/main/scheduled-tasks/im.js'
-import { runScheduledInstruction, scheduleHandlers } from '../src/main/scheduled-tasks/ipc.js'
+import type { IpcHost } from '../src/main/adapters/ipc/types.js'
+import { createDesktopScheduledIm } from '../src/main/modules/scheduled-tasks/im.js'
+import { runScheduledInstruction, scheduleHandlers } from '../src/main/modules/scheduled-tasks/ipc.js'
 import { CoreHost, DesktopError } from '../src/main/core-host.js'
-import { deliverLocalReminder } from '../src/main/scheduled-tasks/reminders.js'
+import { deliverLocalReminder } from '../src/main/modules/scheduled-tasks/reminders.js'
 
 const notification = vi.hoisted(() => ({ show: vi.fn() }))
 vi.mock('electron', async () => {
@@ -141,7 +141,7 @@ it('定时任务表单请求桌面渠道，并把所选微信和 QQ 交给任务
 
 it('桌面任务通过宿主模型目录验证并保存所选模型', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-schedule-model-'))
-  const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
   let host: CoreHost | undefined
   try {
     host = await CoreHost.launch(process.execPath, entry, join(directory, 'core.db'))

@@ -1,6 +1,6 @@
 import { gatewayRequest } from '../../runtime/latency.js'
 import { randomBytes } from 'node:crypto';
-import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers';
+import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/model-gateway/providers';
 
 type Method = ProviderHttpRequest['method'];
 type Operation = 'auth' | 'message' | 'reaction' | 'media' | 'card' | 'identity' | 'close';
@@ -40,7 +40,7 @@ export function createFeishuClient(options: { appId: string; appSecret: string; 
   async function network() {
     lifetime.signal.throwIfAborted();
     if (!transport) {
-      opening ??= import('@gugu/core/providers/node').then(({ NodeProviderTransport }) => new NodeProviderTransport());
+      opening ??= import('@gugu/model-gateway/node').then(({ NodeProviderTransport }) => new NodeProviderTransport());
       transport = await opening;
     }
     return transport;

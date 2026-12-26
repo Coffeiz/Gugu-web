@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { DESKTOP_CHANNELS, type DesktopAgentAttachment } from '@gugu/core/desktop'
-import { desktopAgentAttachmentHandlers } from '../src/main/agent/attachments.js'
+import { desktopAgentAttachmentHandlers } from '../src/main/modules/agent/attachments.js'
 
 it('Desktop 附件桥安全暂存字节，并且仅删除仍处于草稿态的物理文件', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-upload-'))

@@ -59,7 +59,7 @@
     "domain": "core-desktop",
     "layer": "L1",
     "owner": "gugu-desktop",
-    "productionEntry": "apps/desktop/src/main/lifecycle.ts",
+    "productionEntry": "apps/desktop/src/main/startup/lifecycle.ts",
     "keyBehavior": "并发启动/休眠退出回收、窗口来源/权限边界、更新取消与先停写后安装",
     "ci": "desktop-node"
   },
@@ -122,16 +122,16 @@
   "apps/desktop/tests/named-workspaces.test.ts": {
     "domain": "files",
     "layer": "L1",
-    "owner": "apps/desktop/src/main/files/workspaces.ts",
+    "owner": "apps/desktop/src/main/modules/files/workspaces.ts",
     "productionEntry": "桌面文件工作区登记 → fileWorkspaces 按名称创建与列出",
     "keyBehavior": "按名称创建独立工作区目录，拒绝路径逃逸与重名覆盖",
     "ci": "desktop-node"
   },
-  "packages/acp/tests/protocol.test.ts": {
+  "packages/agent-adapter/tests/acp/protocol.test.ts": {
     "domain": "acp-protocol",
     "layer": "L1",
-    "owner": "packages/acp/src",
-    "productionEntry": "packages/acp/src/protocol.ts",
+    "owner": "packages/agent-adapter/src",
+    "productionEntry": "packages/agent-adapter/src/drivers/acp/protocol.ts",
     "keyBehavior": "按 JSON-RPC 请求响应与通知形状分类，拒绝不合法消息",
     "ci": "manual"
   }

@@ -1,27 +1,28 @@
 import { formatToolResults } from './tool-result-format.js'
 import { placeToolReminder } from '../context/assemble.js'
 import { canonicalEventStats, isRunQuestionAnswer, stableJson } from '../context/history/canonical-history.js'
-import { throwIfCancelled } from './errors.js'
+import { throwIfCancelled } from '@gugu/model-gateway/providers/errors'
 import type { BranchProviderPort, CanonicalContextPorts, ContextReferenceCodec, ContextServices, ProviderPort, SummaryGenerationPorts } from '../ports.js'
 import type { BranchInput, BranchName, CanonicalRunContext, FrozenProviderRequest, Json, ProviderEvent, ProviderRequest, RunIdentity } from '../models.js'
 import { hasInitialInlineImage,restorePreparedContext } from '../context/history/attachment-refs.js'
-import type { HistorySanitization, JsonObject, ProviderCompletion, ProviderConfig, ProviderConnectionTiming, ProviderDriverDependencies, ProviderInvocation, ProviderProjection, ProviderTransport, ProviderTransportFactory, ProviderWire } from './contracts.js'
-import { providerSelection } from './registry.js'
-import { ProviderError, classifyProviderError, providerFailureFields } from './errors.js'
-import { clone, observe, record } from './values.js'
-import { prepareAnthropicCache, InProcessPrefixCoordinator, stableRequestFingerprint, providerCacheSupported } from './cache.js'
-import type { PrefixCoordinator } from './cache.js'
-import { streamWithRetry } from './retry.js'
-import type { RetryClock } from './retry.js'
-import { ProviderClientPool, providerConfigKey } from './client-pool.js'
-import { stripThinking, ProviderStreamSanitizer, sanitizeProviderText } from './sanitize.js'
-import { normalizedApiKey } from './diagnostics.js'
-import { RequestProbe, credentialFree, providerCacheDiagnostics } from './cache-probe.js'
-import type { ProviderProbeSink } from './cache-probe.js'
+import { countImageBlocks,limitRequestImages,resolveMaxImagesPerRequest } from '../context/history/image-replay.js'
+import type { HistorySanitization, JsonObject, ProviderCompletion, ProviderConfig, ProviderConnectionTiming, ProviderDriverDependencies, ProviderInvocation, ProviderProjection, ProviderTransport, ProviderTransportFactory, ProviderWire } from '@gugu/model-gateway/providers/contracts'
+import { providerSelection } from '@gugu/model-gateway/providers/registry'
+import { ProviderError, classifyProviderError, providerFailureFields } from '@gugu/model-gateway/providers/errors'
+import { clone, observe, record } from '@gugu/model-gateway/providers/values'
+import { prepareAnthropicCache, InProcessPrefixCoordinator, stableRequestFingerprint, providerCacheSupported } from '@gugu/model-gateway/providers/cache'
+import type { PrefixCoordinator } from '@gugu/model-gateway/providers/cache'
+import { streamWithRetry } from '@gugu/model-gateway/providers/retry'
+import type { RetryClock } from '@gugu/model-gateway/providers/retry'
+import { ProviderClientPool, providerConfigKey } from '@gugu/model-gateway/providers/client-pool'
+import { stripThinking, ProviderStreamSanitizer, sanitizeProviderText } from '@gugu/model-gateway/providers/sanitize'
+import { normalizedApiKey } from '@gugu/model-gateway/providers/diagnostics'
+import { RequestProbe, credentialFree, providerCacheDiagnostics } from '@gugu/model-gateway/providers/cache-probe'
+import type { ProviderProbeSink } from '@gugu/model-gateway/providers/cache-probe'
 import { anthropicRequestStructure, recordProviderBoundaryObservations } from './observation.js'
-import { outputBudget, parseStructuredJson } from './standalone.js'
-import { filterReasoningConfig } from './base.js'
-import { stripCacheControl } from './openai/history.js'
+import { outputBudget, parseStructuredJson } from '@gugu/model-gateway/providers/standalone'
+import { filterReasoningConfig } from '@gugu/model-gateway/providers/base'
+import { stripCacheControl } from '@gugu/model-gateway/providers/openai/history'
 import { recordAgentObservation } from '../observation.js'
 import type { AgentObservationPort } from '../observation.js'
 
@@ -143,7 +144,8 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     try { selected = await this.options.resolve(identity, modelIdentity, signal, purpose) }
     catch (error) { this.#diagnose('provider_selection', error); throwIfCancelled(signal); throw classifyProviderError(error) }
     throwIfCancelled(signal)
-    if (!selected.modelIdentity || selected.modelIdentity !== modelIdentity || !selected.accessScopeHash || typeof selected.systemPrompt !== 'string') throw new ProviderError('input_rejected')
+    if (!selected.modelIdentity || selected.modelIdentity !== modelIdentity || !selected.accessScopeHash || typeof selected.systemPrompt !== 'string')
+      throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'selection_invalid' })
     return { ...providerSelection({ ...selected.config, api_key: normalizedApiKey(selected.config.api_key) }), systemPrompt: selected.systemPrompt, accessScopeHash: selected.accessScopeHash }
   }
   #transport(identity: RunIdentity, config: ProviderConfig, policy: ProviderInvocation['policy'], scope = this.#key(identity)): ProviderTransport {
@@ -186,11 +188,11 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     try {
       if (local && (this.#key(local.identity) !== this.#key(context.identity)
         || local.modelIdentity !== context.modelIdentity || local.accessScopeHash !== context.accessScopeHash))
-        throw new ProviderError('input_rejected')
+        throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'continuation_scope_mismatch' })
       const stored = local ?? await this.options.continuationStore?.read(context, reference)
       if (!stored) {
         this.#diagnose('provider_continuation_unavailable', { modelIdentity: context.modelIdentity })
-        throw new ProviderError('input_rejected')
+        throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'continuation_unavailable' })
       }
       this.#observeContinuation(context.identity, 'restore', stored.round, startedAt, 'success', {
         source: local ? 'memory' : 'store', state_digest: stored.areaDigest,
@@ -282,22 +284,33 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     let preparationObserved = false
     let responseStatus: number | undefined
     let retryAttempt = 0
-    if (this.#key(context.identity) !== this.#key(identity)) throw new ProviderError('input_rejected')
+    if (this.#key(context.identity) !== this.#key(identity))
+      throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'identity_mismatch' })
     const { config, policy, driver, systemPrompt: boundSystem, accessScopeHash } = await this.#selection(identity, context.modelIdentity, signal)
-    if (accessScopeHash !== context.accessScopeHash) throw new ProviderError('input_rejected')
+    if (accessScopeHash !== context.accessScopeHash)
+      throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'access_scope_changed' })
     const systemPrompt = context.providerSystemPrompt ?? boundSystem
     if (context.continuationRef) await this.options.ensureContinuation?.(context, signal)
     throwIfCancelled(signal)
     const prepared = await restorePreparedContext(context.prepared, identity, { digest: this.options.digest, nextId: this.options.nextId, prepareRequest: (target, currentSignal) => this.prepareRequest({ ...identity, ...target }, currentSignal, context) }, this.options.references, signal)
     const area = prepared.area, continuation = clone((await this.#readContinuation(context))?.value)
-    const initialImages = request.round === 1 ? area.entries.filter(entry => Array.isArray(entry.message.content) && hasInitialInlineImage(entry.message.content)).map(entry => entry.entryId) : []
     const privateRun = context.prepared.area.entries.some(isRunQuestionAnswer)
     if (privateRun) this.#requests.delete(this.#key(identity))
     const stableMessages = [...area.requestPrefix, ...area.messages]
+    const allMessages = [...stableMessages, ...area.dynamicTail]
+    const { messages: boundedMessages } = limitRequestImages(allMessages, resolveMaxImagesPerRequest(config))
+    const boundedStable = boundedMessages.slice(0, stableMessages.length)
+    const initialImages = request.round === 1 ? area.entries.flatMap((entry, index) => {
+      if (!Array.isArray(entry.message.content) || !hasInitialInlineImage(entry.message.content)) return []
+      const sent = boundedMessages[area.requestPrefix.length + index]
+      // 仅当该条消息的图片全部进入裁剪后的请求时才标记消费，避免未发送的图片被折叠成已查看。
+      return sent && Array.isArray(sent.content) && countImageBlocks(sent.content) === countImageBlocks(entry.message.content)
+        ? [entry.entryId] : []
+    }) : []
     const projectionOptions = { continuation, digest: this.options.digest, preserveNativeThinking: true, dynamicTailSize: area.dynamicTail.length }
-    const stableHistory = driver.project(formatToolResults(stableMessages), config, policy, { ...projectionOptions, dynamicTailSize: 0 })
+    const stableHistory = driver.project(formatToolResults(boundedStable), config, policy, { ...projectionOptions, dynamicTailSize: 0 })
     let historySanitization: HistorySanitization | undefined
-    const history = driver.project(formatToolResults([...stableMessages, ...area.dynamicTail]), config, policy, { ...projectionOptions, onSanitization: value => { historySanitization = value } })
+    const history = driver.project(formatToolResults(boundedMessages), config, policy, { ...projectionOptions, onSanitization: value => { historySanitization = value } })
     const storedAnchor = record(context.sourceEffects?.sessionSnapshot.state.context?.provider_cache_anchor)
     const tools = providerToolSchemas(context.capabilities)
     const cacheScope = driver.protocol === 'anthropic' ? this.options.digest({ accessScopeHash, config, systemPrompt, tools }) : undefined

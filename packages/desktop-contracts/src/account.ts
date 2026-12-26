@@ -14,6 +14,9 @@ export interface DesktopAccountBridge {
   remoteAccount(action?: RemoteAccountAction): Promise<DesktopReply<RemoteAccountState>>
   remoteFeedback(input: { origin: string; accountId: string; category: string; content: string }): Promise<DesktopReply<null>>
   remoteCapabilities(input: { server?: string }): Promise<DesktopReply<RemoteCapabilities>>
+  checkLocalNetworkPermission?(): Promise<DesktopReply<'granted' | 'denied' | 'unsupported'>>
+  openLocalNetworkSettings?(): Promise<DesktopReply<null>>
+  startAppBundleDrag?(): Promise<DesktopReply<null>>
   remoteRegistrationCode(input: { server?: string; email: string }): Promise<DesktopReply<null>>
   remoteLogin(input: RemoteLoginInput): Promise<DesktopReply<RemoteAccountState>>
   remoteRegister(input: RemoteRegistrationInput): Promise<DesktopReply<null>>

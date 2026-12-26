@@ -14,14 +14,33 @@ it('终端工具接受可选的单行说明，历史调用仍可验证', () => {
   }
 })
 
-it('Web 和桌面 Shell 默认等待 180 秒，并接受不超过 300 秒的显式时限', () => {
+it('Web 和桌面 Shell 的同步时限默认 180 秒，并接受不超过 1800 秒的显式时限', () => {
   const web = createAgentShellTool(async () => ({ kind: 'unknown' }))
   const desktop = createDesktopAgentShellTool(async () => ({ kind: 'unknown' }), '桌面 Shell')
   for (const tool of [web, desktop]) {
     expect(tool.validate({ command: 'pwd' })).toMatchObject({ success: true, data: { timeout: 180 } })
-    expect(tool.validate({ command: 'pwd', timeout: 300 })).toMatchObject({ success: true, data: { timeout: 300 } })
-    expect(tool.validate({ command: 'pwd', timeout: 301 })).toMatchObject({ success: false })
-    expect(tool.definition.schema).toMatchObject({ function: { parameters: { properties: { timeout: { default: 180, maximum: 300 } } } } })
+    expect(tool.validate({ command: 'pwd', timeout: 1800 })).toMatchObject({ success: true, data: { timeout: 1800 } })
+    expect(tool.validate({ command: 'pwd', timeout: 1801 })).toMatchObject({ success: false })
+    expect(tool.definition.schema).toMatchObject({ function: { parameters: { properties: { timeout: { maximum: 1800 } } } } })
+  }
+})
+
+it('Web 和桌面前台支持小数秒，后台任务只接受可写入双库的整秒时限', () => {
+  const web = createAgentShellTool(async () => ({ kind: 'unknown' }), undefined, true, false, true)
+  const desktop = createDesktopAgentShellTool(async () => ({ kind: 'unknown' }), '桌面 Shell', true)
+  for (const tool of [web, desktop]) {
+    expect(tool.validate({ command: 'pwd', timeout: 0.1 })).toMatchObject({ success: true, data: { timeout: 0.1 } })
+    const background = { command: 'pwd', background: true }
+    for (const timeout of [0.1, 1.5, 7201]) {
+      expect(tool.validate({ ...background, timeout })).toMatchObject({ success: false })
+    }
+    expect(tool.validate({ ...background, timeout: 1 })).toMatchObject({ success: true, data: { timeout: 1 } })
+    expect(tool.validate({ ...background, timeout: 7200 })).toMatchObject({ success: true, data: { timeout: 7200 } })
+    expect(tool.validate(background)).toMatchObject({ success: true, data: { timeout: 3600 } })
+    expect(tool.validate({ ...background, max_runtime_seconds: 3600 })).toMatchObject({ success: false })
+    expect(tool.validate({ command: 'pwd', timeout: 1801 })).toMatchObject({ success: false })
+    expect(tool.definition.schema).toMatchObject({ function: { parameters: { properties: { timeout: { maximum: 7200 } } } } })
+    expect(tool.definition.schema).not.toMatchObject({ function: { parameters: { properties: { max_runtime_seconds: expect.anything() } } } })
   }
 })
 

@@ -3,7 +3,7 @@ import {pinyin} from 'pinyin-pro'
 import type {McpStoredServer} from '@gugu/core/mcp/server-list'
 import {descriptionForProvider,descriptionShortOf,prefixedToolName,sanitizeInputSchema,validateInputArguments,validateInputSchema} from '@gugu/core/mcp/schema-adapter'
 import {normalizeMcpSlots,validateMcpCredentialValues} from '@gugu/core/mcp/server-config'
-import type {ProviderTransport} from '@gugu/core/providers'
+import type {ProviderTransport} from '@gugu/model-gateway/providers'
 import {createMcpHttpClient} from '@gugu/core/mcp/sdk-client'
 import {createMcpSafeFetch} from '@gugu/core/mcp/safe-fetch'
 

@@ -1,5 +1,5 @@
 import { createConfiguredByokEnvelope } from '../../src/modules/byok/crypto.js'
-import { desktopByokModelPath } from '@gugu/core/byok/desktop-inference'
+import { desktopByokModelPath } from '@gugu/model-gateway/desktop-inference'
 import { bindRemoteSession } from '@gugu/auth/client'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'

@@ -1,6 +1,6 @@
 {
   "name": "@gugu/desktop",
-  "version": "2.0.0-beta.2",
+  "version": "2.0.0-beta.3",
   "private": true,
   "description": "咕咕本地桌面工作台",
   "license": "Apache-2.0",
@@ -39,6 +39,7 @@
     "README.md"
   ],
   "dependencies": {
+    "@gugu/model-gateway": "workspace:*",
     "@gugu/updater": "workspace:*",
     "@gugu/email": "workspace:*",
     "@node-rs/jieba": "2.0.1",

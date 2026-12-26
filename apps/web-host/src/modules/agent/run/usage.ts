@@ -1,3 +1,4 @@
+import type { RelayReport } from '@gugu/model-gateway'
 import type { PoolClient } from 'pg'
 import type { RunIdentity, Usage } from '@gugu/core/agent'
 
@@ -38,6 +39,7 @@ export async function recordAgentUsage(
   client: PoolClient, identity: RunIdentity, usage: Usage, config: AgentUsageConfig,
   rounds: readonly Readonly<Record<string, string | number | null>>[], toolsUsed: readonly string[],
   labels: 'chat' | 'scheduled' | 'reflection' | 'desktop' | 'desktop_estimated' | AgentUsageLabels = 'chat',
+  report?: RelayReport,
 ): Promise<{ input: number; output: number }> {
   const desktop = labels === 'desktop' || labels === 'desktop_estimated'
   const scenario = typeof labels === 'string' ? desktop ? 'chat' : labels : labels.scenario
@@ -54,13 +56,17 @@ export async function recordAgentUsage(
     sessionless ? [identity.ownerId] : [identity.ownerId, identity.sessionId],
   )
   if (!owner.rows[0]) throw new Error(sessionless ? '账号不存在' : 'Agent 会话不存在')
-  if (!(input || output || read || write)) return { input, output }
+  if (!report && !(input || output || read || write)) return { input, output }
   const stats = roundStats(rounds, input, read, write)
   await client.query(`INSERT INTO agent_usage (user_id, session_id, tokens_in, tokens_out, cache_read, cache_write,
-    cache_round_stats, model, provider, is_byok, tools_used, scenario, input_source, created_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11::jsonb,$12,$13,clock_timestamp())`,
+    cache_round_stats, model, provider, is_byok, tools_used, scenario, input_source, created_at${report ? ', relay_call_id, relay_report' : ''})
+    VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11::jsonb,$12,$13,clock_timestamp()${report ? ', $14, $15::jsonb' : ''})
+    ${report ? 'ON CONFLICT (user_id, relay_call_id) WHERE relay_call_id IS NOT NULL DO NOTHING' : ''}`,
   [identity.ownerId, sessionless ? null : identity.sessionId, input, output, read, write, stats ? JSON.stringify(stats) : null,
     config.model, config.provider, config.isByok, toolsUsed.length ? JSON.stringify(toolsUsed) : null,
-    scenario, source])
+    scenario, source, ...(report ? [report.callId, JSON.stringify({
+      status: report.status, bytes: report.bytes, input: report.usage.input, output: report.usage.output,
+      ...report.details,
+    })] : [])])
   return { input, output }
 }

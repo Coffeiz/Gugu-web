@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { JsonObject, ProviderTransport } from '../agent/providers/contracts.js'
+import type { JsonObject, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 
 const api = 'https://api.bot.qq.com'
 const sandbox = 'https://sandbox.api.sgroup.qq.com'

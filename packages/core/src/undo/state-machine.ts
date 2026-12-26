@@ -28,7 +28,7 @@ export interface UndoAdapterContext {
   mode: UndoMode
 }
 export interface UndoResourceAdapter {
-  apply(context: UndoAdapterContext): Promise<{ versions: Record<string, unknown>; events: UndoEvent[] }>
+  apply(context: UndoAdapterContext): Promise<{ versions: Record<string, unknown>; events: UndoEvent[]; afterState?: Record<string, unknown> }>
 }
 /** 回调只在同一认领事务中调用；外层负责项目锁、journal 和未知提交恢复。 */
 export interface UndoApplyHooks {
@@ -109,8 +109,11 @@ export async function applyUndoInTransaction(
     return { error: { code: error.code, message: error.message, statusCode: 409 } }
   }
   const state = json(row.after_state)
+  const nextAfterState = mode === 'undo'
+    ? { ...state, undo_versions: applied.versions }
+    : ('afterState' in applied && applied.afterState ? applied.afterState : state)
   const changed = await tx.updateTable('undo_operations').set({ status: mode === 'undo' ? 'undone' : 'active', undone_at: mode === 'undo' ? (backend === 'postgres' ? sql<string>`CURRENT_TIMESTAMP` : databaseTime(clock(), backend)) : null, failure_code: null,
-    after_state: JSON.stringify(mode === 'undo' ? { ...state, undo_versions: applied.versions } : state) }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+    after_state: JSON.stringify(nextAfterState) }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
   hooks.beforeCommit?.(adapterContext)
   return { result: { operation: shape(changed), idempotent: false, events: applied.events } }
 }

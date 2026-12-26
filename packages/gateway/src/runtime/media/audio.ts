@@ -2,7 +2,7 @@ import {mkdtemp,writeFile,rm,chmod} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {basename,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import type {AsrDependencies} from '@gugu/core/providers'
+import type {AsrDependencies} from '@gugu/model-gateway/providers'
 import {prepareSilk} from './silk.js'
 import {runImMediaProcess} from './process.js'
 

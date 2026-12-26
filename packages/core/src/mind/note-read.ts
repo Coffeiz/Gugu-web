@@ -1,3 +1,4 @@
+import { lineText, physicalLines } from '../shared/physical-lines.js'
 import { sql, type Kysely, type Transaction, type Selectable } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { isFileReferenceId } from '../contracts/file-reference.js'
@@ -42,11 +43,7 @@ type NodeRow = Selectable<MindNodeTable>
 type RelationRow = Selectable<MindRelationTable>
 type Reference = {ref_type:string;ref_id:number|string;label:string|null;path?:string}
 
-/** 物理行规则（含CRLF和Unicode分隔符），供引用解析与原始行号共用。 */
-export function physicalLines(text:string):string[]{
-  return text.match(/[^\n\r\v\f\x1c-\x1e\x85\u2028\u2029]*(?:\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]|$)/gu)?.filter(Boolean)??[]
-}
-function lineText(line:string){return line.replace(/(?:\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029])$/u,'')}
+export { physicalLines } from '../shared/physical-lines.js'
 /** 忽略围栏、任意长度行内代码、奇数反斜线转义；顺序去重。 */
 export function extractMindReferences(markdown:string):Array<{type:string;id:number|string}>{
   const lines:string[]=[];let fence:string|undefined
@@ -162,7 +159,7 @@ export function createAgentMindReader(db:Kysely<Database>,backend:Backend,
         const node=await nodes(tx).where('user_id','=',owner).where('id','=',id).where('deleted_at','is',null).executeTakeFirst()
         if(!node)return {error:'找不到这条思维节点'}
         const {related,references}=await aggregate(tx,owner,raw,[node],signal)
-        return {node:{...agentMindNodeDetail(node),numbered_content:physicalLines(node.content_md).map((line,index)=>`${index+1}: ${lineText(line)}`).join('\n')},
+        return {node:agentMindNodeDetail(node),
           related:related.map(({from_node_id:_from,...relation})=>relation),references:references.get(Number(node.id))??[]}
       })
     },

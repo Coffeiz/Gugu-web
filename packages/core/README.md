@@ -4,6 +4,12 @@
 
 认证和用户资料能力已拆到独立包：`@gugu/auth` 提供认证业务、远程认证客户端及契约，`@gugu/users` 提供用户资料、头像等共享能力。Web Host 与 Desktop Host 按需装配这些包；Core 继续接收可信身份，处理各业务自身的归属和授权规则。
 
+## 宿主接入
+
+优先使用 [package.json](package.json) 已声明的领域入口。宿主专用组合接口由 [src/host](src/host/) 集中导出，通过 `@gugu/core/host/<领域>` 引用。新增入口时同时验证构建产物、类型声明和两端消费者，运行 `corepack pnpm check:shared-ts` 检查依赖边界。
+
+[运行调度](src/agent/run/dispatch-worker.ts) 只在结算成功后通知维护。两端使用[会话历史维护](src/agent/sessions/retention.ts) 在事务内复核归属、执行身份和待处理消息。定期补扫使用同一资格判定，维护失败不重放模型或工具。
+
 ## Core 与各端 Host 的职责边界
 
 Core 按业务域承载可跨端复用的领域规则、数据契约和完整业务用例；Web、桌面等 Host 建立可信身份，装配存储与平台能力，并将各自协议转换为 Core 调用。共享用例应覆盖事务、归属、并发、Undo 和提交后事件等属于该业务的完整行为，不能只共享模型或校验函数，再由各端分别实现规则。
@@ -33,10 +39,10 @@ Agent 业务工具注册通过 `@gugu/core/tools/owner` 共用。宿主传入可
 
 ## 开发与验证
 
-使用 Node 26.13+ 的 26 LTS 和 pnpm 10.15.0。从仓库根执行：
+使用 Node 26.13+ 的 26 LTS 和 pnpm 12.30.1。从仓库根执行：
 
 ```bash
-npm install --global pnpm@10.15.0
+npm install --global pnpm@12.30.1
 corepack pnpm --filter @gugu/core... install --frozen-lockfile
 pnpm --filter @gugu/core test
 ```
@@ -111,9 +117,9 @@ v2 ready 声明 `undo_mind_v1` 后，本地 Worker 可在同一事务中提交 M
 
 ## Provider 协议与 Harness 接线
 
-`@gugu/core/providers` 提供实际的 Chat Completions、Responses、Anthropic 和 Ollama 原生请求、历史投影、流解析及非聊天分支。`connectProviderHarness` 将这些实现接入现有 Canonical Harness；Provider 不拥有 Run 状态、工具授权或执行器。可信 Host 必须提供选模/凭据解析、稳定模型和访问范围身份，以及已有上下文的引用 codec、请求准备和持久化端口。解析后的配置不从 Core 自动读取用户运行文件。
+`@gugu/model-gateway/providers` 提供 Chat Completions、Responses、Anthropic 和 Ollama 原生请求、历史投影、流解析及非聊天分支。`@gugu/core/providers` 的 `connectProviderHarness` 将这些实现接入现有 Canonical Harness；Provider 不拥有 Run 状态、工具授权或执行器。可信 Host 必须提供选模/凭据解析、稳定模型和访问范围身份，以及已有上下文的引用 codec、请求准备和持久化端口。解析后的配置不从 Core 自动读取用户运行文件。
 
-Node HTTP/DNS/TLS/代理实现单独从 `@gugu/core/providers/node` 导入。可移植入口不会隐式装载 Node、数据库或平台 SDK。传输固定已校验的 DNS 地址、拒绝自动重定向，连接/写/读空闲/池等待分别有预算；本地网络同时需要 Host 和显式 local/ollama 配置授权。Host 显式提供代理、CA 及 `networkIdentity`，网络配置改变后须使客户端池键失效；自定义 CA 不自动读取 `SSL_CERT_FILE`/`SSL_CERT_DIR`，SOCKS 代理明确不支持。
+Node HTTP/DNS/TLS/代理实现单独从 `@gugu/model-gateway/node` 导入。可移植入口不会隐式装载 Node、数据库或平台 SDK。传输固定已校验的 DNS 地址、拒绝自动重定向，连接/写/读空闲/池等待分别有预算；本地网络同时需要 Host 和显式 local/ollama 配置授权。Host 显式提供代理、CA 及 `networkIdentity`，网络配置改变后须使客户端池键失效；自定义 CA 不自动读取 `SSL_CERT_FILE`/`SSL_CERT_DIR`，SOCKS 代理明确不支持。
 
 原生 thinking/signature 和实际请求 wire 仅存在有界进程内状态中，绑定 owner/session/run/model/访问范围；引用过期、进程重启或成功收尾后明确拒绝续接。该实现不是加密的跨进程 ReasoningStore。缓存前缀协调默认只在进程内排序，不共享模型答案；Redis 租约和续租仍需共享 runtime/Host adapter。完整请求探针只交给显式受控 sink，不能直接用于公开日志或用户事件。
 

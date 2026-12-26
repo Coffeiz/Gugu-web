@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
 import {registerUserBotCreateRoute} from '../../../src/modules/im/routes.js'
-import {QqBotCreationError} from '../../../../../packages/core/src/im/user-bot-create.js'
+import {QqBotCreationError} from '@gugu/core/im/user-bot-create'
 
 test('创建仅取认证owner，校验请求并补全默认值，业务错误完整映射',async()=>{
 

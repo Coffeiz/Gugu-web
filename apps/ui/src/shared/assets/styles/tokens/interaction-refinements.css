@@ -43,11 +43,6 @@ html[data-theme='dark'][data-family] .cal-toolbar .period-btn:hover {
 }
 /* 暗色 today-btn 不再单独覆盖：通用规则用的 --surface-page / --action-secondary-* / --highlight-soft
    都随主题取值，暗色不需要第二套。 */
-html[data-theme='dark'][data-family] .cal-sidebar .calendar-entry:hover {
-  background: var(--surface-soft-hover);
-  border-color: var(--input-border-hover);
-  color: var(--content-primary);
-}
 
 /* Every SegmentedControl gets the same selected-state contrast. Caller --pill-bg still wins. */
 html[data-theme][data-family] .seg-control .seg-pill {
@@ -63,13 +58,6 @@ html[data-theme][data-family] .seg-control .seg-pill.ready {
 }
 
 /* ── Calendar cells / capsules ── */
-html[data-theme][data-family] .month-cell {
-  transition: background-color var(--hover-motion-micro);
-}
-/* Dim contents, not the cell itself, so outside-month hover is as strong as current-month hover. */
-html[data-theme][data-family] .month-cell.other-month {
-  opacity: 1;
-}
 html[data-theme][data-family] .month-cell.other-month > * {
   opacity: .30;
   transition: opacity var(--hover-motion-control);
@@ -92,8 +80,6 @@ html[data-theme][data-family] .cap-capsule:hover {
   box-shadow: inset 0 0 0 999px var(--calendar-capsule-hover-overlay);
 }
 
-/* Sidebar event/project rows: ordinary and completed items share the same highlight contract. */
-html[data-theme][data-family] .cal-sidebar .sidebar-ev,
 html[data-theme][data-family] .cal-sidebar .cap-capsule {
   transition:
     background-color var(--hover-motion-control),
@@ -101,13 +87,6 @@ html[data-theme][data-family] .cal-sidebar .cap-capsule {
     box-shadow var(--hover-motion-control),
     opacity var(--hover-motion-control),
     transform var(--hover-motion-control);
-}
-html[data-theme][data-family] .cal-sidebar .sidebar-ev:hover {
-  box-shadow: inset 0 0 0 999px var(--calendar-capsule-hover-overlay), var(--elevation-card-hover);
-}
-html[data-theme='dark'][data-family] .cal-sidebar .sidebar-ev {
-  background: color-mix(in srgb,var(--surface-raised) 72%,transparent);
-  border-color: var(--border-default);
 }
 html[data-theme][data-family] .cal-sidebar .cal-done {
   transition: opacity var(--hover-motion-control), box-shadow var(--hover-motion-control);

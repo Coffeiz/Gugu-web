@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '../../../src/agent/providers/contracts.js'
+import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 import { embedRagQuery, type RagQueryEmbeddingSettings } from '../../../src/agent/rag/query-embedding.js'
 
 const settings = (overrides: Partial<RagQueryEmbeddingSettings> = {}): RagQueryEmbeddingSettings => ({

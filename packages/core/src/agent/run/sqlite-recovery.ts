@@ -67,6 +67,7 @@ export async function settleClosedSqliteInteraction(db: Kysely<Database>, path: 
       payload: { status, errorCode, text: errorCode ? '这次交互已过期，请重新告诉我你的选择。' : text, sealedTools } }
     await store.commit({
       identity, lease, expectedVersion: previous.version, events: [event], interactionReceipt: null,
+      reuseCheckpointContext: true,
       checkpoint: { ...previous, version: previous.version + 1, sequence, status, phase: 'idle', errorCode,
         displayTimeline: previous.displayTimeline.map(item => sealedTools.find(tool => tool.eventId === item.eventId) ?? item),
         text, pending: null, queuedInteractions: [], resolution: null, resolutionClosure: null },
@@ -97,6 +98,7 @@ export async function settleCancelledSqliteSubagentWait(db: Kysely<Database>, pa
       payload: { status: 'cancelled', errorCode: null, text: '' } }
     await store.commit({
       identity, lease, expectedVersion: previous.version, events: [event], interactionReceipt: null,
+      reuseCheckpointContext: true,
       subagentWaitChildId: null, agentInboxWaiting: false,
       checkpoint: { ...previous, version: previous.version + 1, sequence, status: 'cancelled', phase: 'idle',
         subagentWaitChildId: null, agentInboxWaiting: false, errorCode: null },
@@ -269,6 +271,7 @@ export async function settleExclusiveSqliteAgentRuns(db: Kysely<Database>, path:
         payload: { status, errorCode, text: message, remoteStatusUnknown, sealedTools } }
       await store.commit({
         identity, lease, expectedVersion: previous.version, events: [event], interactionReceipt: null,
+        reuseCheckpointContext: true,
         checkpoint: { ...previous, version: previous.version + 1, sequence, status, phase: 'idle', errorCode,
           displayTimeline,
           text, remoteStatusUnknown, pending: null, queuedInteractions: [], resolution: null, resolutionClosure: null },

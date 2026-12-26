@@ -36,6 +36,8 @@ export interface AgentChatServicePorts<C, I> {
   }
   /** 仅在 checkpoint 不存在时原子记录启动失败；不得覆盖已有运行。 */
   failStart(identity: RunIdentity): Promise<void>
+  /** 可选诊断出口；收尾失败不得被静默吞掉。 */
+  diagnose?(code: 'finalization_hook_failed', failure: { identity: RunIdentity; phase: 'idle'; error: unknown }): void
 }
 
 function assertIdentity(identity: RunIdentity, owner: string, session?: number): void {
@@ -56,7 +58,12 @@ export function createAgentChatService<C, I>(ports: AgentChatServicePorts<C, I>)
         try { await ports.events.notify(identity) } catch { /* 订阅者仍会定时读取 outbox。 */ }
       }
     } catch {
-      await ports.failStart(identity)
+      try {
+        await ports.failStart(identity)
+      } catch (error) {
+        try { ports.diagnose?.('finalization_hook_failed', { identity, phase: 'idle', error }) }
+        catch { /* 诊断失败不得覆盖原收尾流程。 */ }
+      }
     } finally {
       try { await ports.events.notify(identity) } catch { /* 持久状态仍可读取。 */ }
     }

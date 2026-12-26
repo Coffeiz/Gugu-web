@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { stableJson } from '@gugu/core/agent'
-import { desktopPlatformRefPattern } from '@gugu/core/byok/desktop-inference'
+import { desktopPlatformRefPattern } from '@gugu/model-gateway/desktop-inference'
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
 import { resolvePlatformModelSettings } from '../agent/llm/platform.js'
 import { createModelSelector } from '../agent/llm/selection.js'

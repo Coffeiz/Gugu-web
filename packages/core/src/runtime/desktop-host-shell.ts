@@ -1,16 +1,52 @@
+import { currentShellObserver } from '@gugu/sandbox/activity'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { windowsPowerShell } from '@gugu/sandbox/desktop'
 
+// 后台进程用独立管道感知宿主退出。用户命令的标准输入仍关闭，不依赖落盘 PID。
+const guardedShell = `
+exec 3<&0
+(read -r marker <&3 || kill -9 "-$$") >/dev/null 2>&1 &
+guard=$!
+/bin/sh -c "$1" </dev/null 3<&-
+code=$?
+kill "$guard" 2>/dev/null
+wait "$guard" 2>/dev/null
+exit "$code"`
+
+function guardedPowerShell(command: string) {
+  // 外层 PowerShell 持有实际进程句柄。父管道关闭时仅回收仍存活的本次进程树。
+  const encoded = windowsPowerShell(command).args.at(-1)!
+  return windowsPowerShell(`
+$child = New-Object System.Diagnostics.Process
+$child.StartInfo.FileName = Join-Path $PSHOME 'powershell.exe'
+$child.StartInfo.Arguments = '-NoLogo -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand ${encoded}'
+$child.StartInfo.UseShellExecute = $false
+$child.StartInfo.RedirectStandardInput = $true
+if (-not $child.Start()) { exit 1 }
+$child.StandardInput.Close()
+$eof = [Console]::OpenStandardInput().ReadAsync((New-Object byte[] 1), 0, 1)
+while (-not $child.WaitForExit(200)) {
+  if ($eof.IsCompleted -and -not $child.HasExited) {
+    & "$env:SystemRoot\System32\taskkill.exe" /PID $child.Id /T /F | Out-Null
+    exit 1
+  }
+}
+exit $child.ExitCode`)
+}
+
 export async function executeDesktopHostShell(command: string, cwd: string, timeout: number, limit: number, signal: AbortSignal) {
   signal.throwIfAborted()
   const windows = process.platform === 'win32'
   const systemRoot = process.env.SystemRoot ?? 'C:\\Windows'
-  const invocation = windows ? windowsPowerShell(command) : { executable: '/bin/sh', args: ['-c', command] }
+  const observer = currentShellObserver()
+  const invocation = windows
+    ? observer ? guardedPowerShell(command) : windowsPowerShell(command)
+    : { executable: '/bin/sh', args: observer ? ['-c', guardedShell, 'shell', command] : ['-c', command] }
   const child = spawn(invocation.executable, invocation.args, {
     cwd, windowsHide: true, windowsVerbatimArguments: false, detached: !windows,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: [observer ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     env: windows ? {
       SystemRoot: systemRoot, WINDIR: systemRoot, USERPROFILE: homedir(),
       ComSpec: join(systemRoot, 'System32', 'cmd.exe'),
@@ -23,12 +59,14 @@ export async function executeDesktopHostShell(command: string, cwd: string, time
     }
       : { HOME: homedir(), PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8' },
   })
+  observer?.start(child.pid)
   const outputs: Record<'stdout' | 'stderr', Buffer[]> = { stdout: [], stderr: [] }
   let budget = limit * 4
   let truncated = false
   let timedOut = false
   let stopping = false
-  for (const stream of ['stdout', 'stderr'] as const) child[stream].on('data', (chunk: Buffer) => {
+  for (const stream of ['stdout', 'stderr'] as const) child[stream]!.on('data', (chunk: Buffer) => {
+    observer?.output(stream, chunk)
     const kept = chunk.subarray(0, budget)
     if (kept.length) outputs[stream].push(kept)
     budget -= kept.length

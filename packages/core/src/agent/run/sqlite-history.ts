@@ -7,7 +7,7 @@ import { sanitizeMediaPayload } from '../context/messages/media.js'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '../models.js'
 import { hasDurableHistoryCompaction, projectDurableHistoryCompaction, selectHistoryCompactionPrefix, type HistoryCompactionRow } from './history-compaction.js'
 import { projectCanonicalRunHistory, type CanonicalRunHistory } from './history-projection.js'
-import { enqueueAgentRagRebuildInTransaction } from '../rag/rebuild-worker.js'
+import { enqueueSqliteSessionIndex } from '../rag/rebuild-worker.js'
 import { sqliteAgentRunScope } from './sqlite-store.js'
 
 async function readCompactionRows(connection: Kysely<Database>, session: number, baselineSeq: number) {
@@ -49,8 +49,8 @@ export async function writeSqliteAgentHistory(
 ) {
   const projection = projectCanonicalRunHistory(identity, history, checkpoint)
   const { owner, session, run } = sqliteAgentRunScope(identity)
-  const { rows } = await sql<{ last_message_seq: number; user_message_id: number; anchor_sequence: number; anchor_role: string }>`
-    SELECT s.last_message_seq,a.user_message_id,m.message_seq AS anchor_sequence,m.role AS anchor_role
+  const { rows } = await sql<{ last_message_seq: number; baseline_message_seq: number; user_message_id: number; anchor_sequence: number; anchor_role: string }>`
+    SELECT s.last_message_seq,s.baseline_message_seq,a.user_message_id,m.message_seq AS anchor_sequence,m.role AS anchor_role
     FROM agent_sessions s
     JOIN agent_run_admissions a ON a.session_id=s.id AND a.user_id=s.user_id AND a.run_id=${run}
     JOIN agent_messages m ON m.session_id=s.id AND m.id=a.user_message_id
@@ -126,6 +126,6 @@ export async function writeSqliteAgentHistory(
   if (total) {
     await sql`UPDATE agent_sessions SET last_message_seq=${sequence},updated_at=${at}
       WHERE id=${session} AND user_id=${owner}`.execute(tx)
-    await enqueueAgentRagRebuildInTransaction(tx, 'sqlite', identity.ownerId, 'conversation')
+    await enqueueSqliteSessionIndex(tx, identity.ownerId, session, current.baseline_message_seq ?? 0)
   }
 }

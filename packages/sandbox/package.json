@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./activity": "./dist/activity.js",
     "./public-address": "./dist/public-address.js",
     "./contracts": "./dist/contracts.js",
     "./desktop": "./dist/desktop.js",
@@ -14,7 +15,7 @@
     "./linux/pty": "./dist/linux/bubblewrap/pty.js",
     "./platform": "./dist/mxc/platform.js",
     "./policy": "./dist/policy.js",
-    "./linux/authorization": "./dist/linux/bubblewrap/authorization.js",
+    "./authorization": "./dist/authorization.js",
     "./linux/readiness": "./dist/linux/bubblewrap/readiness.js",
     "./linux/stdio": "./dist/linux/bubblewrap/stdio.js"
   },

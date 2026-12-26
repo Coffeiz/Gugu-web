@@ -33,7 +33,7 @@ function completed(value: unknown, successful = true, mutated = false): ToolResu
   return { kind: 'completed', value, successful, mutated }
 }
 function failed(error: string, extra: Record<string, unknown> = {}): ToolResult {
-  return completed(JSON.stringify({ error, ...extra }), false)
+  return completed({ error, ...extra }, false)
 }
 /** 使用已有 owner-scoped Core 数据服务，不另建联系人数据库实现。 */
 export function createClientTools(runtime: SqlDataRuntime): ToolDefinition[] {
@@ -74,7 +74,7 @@ export function createClientTools(runtime: SqlDataRuntime): ToolDefinition[] {
         }, { signal: scope.signal })
       } catch (error) {
         if (error === callbackError && error instanceof ClientValidationError) return {
-          kind: 'completed', value: JSON.stringify({ error: '联系人字段无效' }), successful: false, mutated: false,
+          kind: 'completed', value: { error: '联系人字段无效' }, successful: false, mutated: false,
           modelValue: enrichToolError(name, { error: redactToolError(`工具 ${name} 执行出错：ValueError: ${error.message}`) }),
         }
         if (error === callbackError && error instanceof CoreError && error.code === 'invalid_request') return failed('联系人字段无效')

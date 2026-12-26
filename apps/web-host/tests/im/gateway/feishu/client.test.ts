@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ProviderHttpRequest, ProviderTransport } from '@gugu/core/providers';
+import type { ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers';
 import { createFeishuClient, FeishuApiError } from '@gugu/gateway/feishu';
 
 function fixture() {

@@ -20,7 +20,7 @@ import { downloadMarkdownMathPng, toggleMarkdownMathSource } from '@/utils/chart
 const CONTACT_TOOLS = new Set(['create_contact', 'update_contact', 'delete_contact'])
 export const PROJECT_TOOLS = new Set(['create_project','update_project','delete_project','archive_project','update_stage','set_priority','set_color','add_stage','remove_stage','rename_stage','set_stages'])
 export const CALENDAR_TOOLS = new Set(['create_event','update_event','delete_event'])
-export const FILE_TOOLS = new Set(['edit_file','create_file','rename_file','move_items','copy_file','create_folder','delete_file','rename_folder','delete_folder','save_attachment','restore_file','permanent_delete'])
+export const FILE_TOOLS = new Set(['edit_file','create_file','rename_file','move_items','copy_file','create_folder','delete_item','rename_folder','save_attachment','restore_item','permanent_delete'])
 export const MIND_WRITE_TOOLS = new Set([
   'note_create', 'note_update', 'note_delete', 'note_restore', 'note_undo',
   'canvas_create', 'canvas_delete', 'canvas_create_note', 'canvas_update_note', 'canvas_delete_note',

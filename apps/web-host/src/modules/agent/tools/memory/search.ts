@@ -1,7 +1,7 @@
 import { configureRagJieba, createMemorySearch, createSqlMemoryScopeStateReader, type AuthorizedMemoryScope, type MemorySearchScope, type MemorySearchSnapshot } from '@gugu/core/agent/rag'
 import type { AgentObservationPort, RunIdentity } from '@gugu/core/agent'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import type { MemorySearchPort } from '@gugu/core/tools'
 import type { Pool } from 'pg'

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { backgroundRequest, provideShellTasks, shellTasks } from '@/components/common/gugu-chat/messages/tools/background'
+import BackgroundTasks from '@/components/common/gugu-chat/messages/tools/BackgroundTasks.vue'
 import { expect, it, vi } from 'vitest'
 import { encodeFileReferenceId } from '@gugu/core/file-reference'
 import { createApp, h, nextTick, reactive, ref } from 'vue'
@@ -768,5 +770,116 @@ it('工具详情收起时仍可折叠和点击已查看图片，实时附件与�
   } finally {
     app.unmount()
     vi.unstubAllGlobals()
+  }
+})
+
+it('后台任务仅在运行时显示入口，完成后在原工具行回看对应运行的输出', async () => {
+  const tool = message(1, 'tool', { toolName: 'shell', runId: 'run', toolCallId: 'same', toolStatus: 'success',
+    toolInput: { command: 'echo test', background: true }, toolResult: { task_id: 'run', status: 'running' } })
+  const items = ref(['old', 'run'].map(run_id => ({
+    run_id, tool_call_id: 'same', task_id: run_id, description: '构建' + run_id,
+    status: 'running', progress: null, elapsed_ms: 12000, truncated: false, sampling_limited: false, exit_code: null,
+  })))
+  const request = vi.fn(async (_id: number, query: Record<string, unknown>) => query.offset === 0
+    ? { content: '/workspace/', has_more: true, next_offset: 11 }
+    : { content: 'reports/示例.txt', has_more: false })
+  const host = document.createElement('div')
+  const expanded = ref(false)
+  const app = createApp({ render: () => [
+    h(BackgroundTasks, { sessionId: 10, confirmStop: async () => false }),
+    h(GuguChatToolBubble, { msg: tool, sessionId: 10, expanded: expanded.value,
+      'onUpdate:expanded': value => { expanded.value = value } }),
+  ] })
+  app.provide(shellTasks, { items, elapsed: row => row.elapsed_ms, request, refresh: vi.fn() })
+  app.use(i18n).use(createPinia()).mount(host)
+  try {
+    expect(host.querySelector('button')!.textContent?.trim()).toBe('')
+    host.querySelector('button')!.click()
+    await nextTick()
+    expect(host.textContent).toContain('构建run')
+    expect(host.textContent).toContain('构建old')
+    items.value[0]!.status = 'cancelled'
+    await nextTick()
+    expect(host.textContent).not.toContain('构建old')
+    expect(host.textContent).toContain('构建run')
+    expanded.value = true
+    await nextTick()
+    expect(host.querySelector('pre')?.textContent).toContain('echo test')
+    expect(host.textContent).not.toContain(i18n.global.t('chatUi.result'))
+    expect(request).not.toHaveBeenCalled()
+    items.value[1]!.status = 'interrupted'
+    await nextTick()
+    expect(host.querySelectorAll('button')).toHaveLength(1)
+    expect(host.textContent).toContain(i18n.global.t('bg.interrupted'))
+    await vi.waitFor(() => expect(host.querySelectorAll('pre')[1]?.textContent).toBe('/workspace/reports/示例.txt'))
+    expect(host.textContent).toContain(i18n.global.t('bg.reason_interrupted'))
+    // 同会话其他任务轮询会整体替换列表，已完成的输出不能被清空重拉。
+    items.value = items.value.map(row => ({ ...row }))
+    await nextTick()
+    expect(host.querySelectorAll('pre')[1]?.textContent).toBe('/workspace/reports/示例.txt')
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenLastCalledWith(10, expect.objectContaining({ action: 'logs', task_id: 'run', offset: 11 }))
+  } finally { app.unmount() }
+})
+
+it('展开历史 Shell 时等末页到齐再展示详情，收起后丢弃迟到的输出', async () => {
+  const tool = message(1, 'tool', { toolName: 'shell', runId: 'run', toolCallId: 'same', toolStatus: 'success',
+    toolInput: { command: 'echo test', background: true }, toolResult: { task_id: 'run', status: 'running' } })
+  const items = ref(['run'].map(run_id => ({
+    run_id, tool_call_id: 'same', task_id: run_id, description: '构建' + run_id,
+    status: 'succeeded', progress: null, elapsed_ms: 12000, truncated: false, sampling_limited: false, exit_code: null,
+  })))
+  const pending: Array<(page: unknown) => void> = []
+  const request = vi.fn(async (_id: number, query: Record<string, unknown>) => query.offset === 0
+    ? { content: '首行', has_more: true, next_offset: 2 }
+    : new Promise(resolve => pending.push(resolve)))
+  const host = document.createElement('div')
+  const expanded = ref(false)
+  const app = createApp({ render: () => h(GuguChatToolBubble, {
+    msg: tool, sessionId: 10, expanded: expanded.value, 'onUpdate:expanded': value => { expanded.value = value },
+  }) })
+  app.provide(shellTasks, { items, elapsed: row => row.elapsed_ms, request, refresh: vi.fn() })
+  app.use(i18n).use(createPinia()).mount(host)
+  try {
+    const toggle = () => host.querySelector('button')!.click()
+    toggle()
+    await vi.waitFor(() => expect(pending).toHaveLength(1))
+    expect(host.querySelector('pre')).toBeNull()
+    toggle()
+    await nextTick()
+    toggle()
+    await vi.waitFor(() => expect(pending).toHaveLength(2))
+    pending[0]!({ content: '过期输出' })
+    await nextTick()
+    expect(host.querySelector('pre')).toBeNull()
+    pending[1]!({ content: '末行' })
+    await vi.waitFor(() => expect(host.querySelectorAll('pre')).toHaveLength(2))
+    expect(host.querySelectorAll('pre')[1]?.textContent).toBe('首行末行')
+  } finally { app.unmount() }
+})
+
+it('空闲会话首次加载任务失败后退避重试，卸载后停止轮询', async () => {
+  vi.useFakeTimers()
+  const request = vi.fn().mockRejectedValueOnce(new Error('合成断线')).mockResolvedValue({
+    items: [{ task_id: 'active', status: 'running' }],
+  })
+  const host = document.createElement('div')
+  const app = createApp({
+    setup() {
+      provideShellTasks({ sessionId: 1, streaming: false, messages: [] })
+      return () => h(BackgroundTasks, { sessionId: 1, confirmStop: async () => false })
+    },
+  })
+  app.provide(backgroundRequest, request)
+  try {
+    app.use(i18n).use(createPinia()).mount(host)
+    await vi.advanceTimersByTimeAsync(1050)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('button')).not.toBeNull()
+    app.unmount()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(request).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
   }
 })

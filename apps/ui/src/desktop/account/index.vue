@@ -5,9 +5,11 @@ import ProfileMembershipCredits from '@/components/common/profile/ProfileMembers
 import { callDesktopBridge } from '@desktop/bridge/bridge'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import MacPrivacyPermissionGuide from '../shared/components/MacPrivacyPermissionGuide.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { getRegistrationValidationError } from '@/utils/registrationValidation'
 import { DesktopBridgeError, desktopLoginAccountKey, desktopRemoteAccount, hasRemoteAccountBridge, hasRemoteRegistrationBridge } from '@desktop/bridge/bridge'
+import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import type { RemoteAccountState, RemoteCapabilities } from '@gugu/auth/contracts'
 
 const props = defineProps<{ inDialog?: boolean }>()
@@ -32,7 +34,17 @@ const serverAddress = computed(() => {
 })
 const capabilities = ref<RemoteCapabilities | null>(null)
 const discoveryError = ref('')
+const localNetworkBlocked = ref(false)
 const discovering = ref(false)
+const isMacPlatform = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent)
+function isIncompleteServerAddress(address: string | undefined): boolean {
+  if (!address) return false
+  const trimmed = address.trim()
+  return trimmed.endsWith('://') || trimmed.endsWith(':')
+}
+function openLocalNetworkSettings() {
+  void desktopRemoteAccount.openLocalNetworkSettings().catch(reason => showAppError(errorMessage(reason)))
+}
 const discoveryMessage = computed(() => discovering.value ? t('pageUi.checkingRemote') : discoveryError.value)
 const verificationRequired = computed(() => capabilities.value?.registration === 'email-code')
 const canRegister = computed(() => registrationAvailable && capabilities.value !== null && capabilities.value.registration !== 'closed')
@@ -48,12 +60,24 @@ function resetCode() {
   verificationCode.value = ''
 }
 
+watch(selection, (mode, _previous, onCleanup) => {
+  if (!available || !isMacPlatform || mode !== 'custom') {
+    localNetworkBlocked.value = false
+    return
+  }
+  let active = true
+  void desktopRemoteAccount.checkLocalNetworkPermission()
+    .then(status => { if (active) localNetworkBlocked.value = status === 'denied' })
+    .catch(() => { if (active) localNetworkBlocked.value = false })
+  onCleanup(() => { active = false })
+}, { immediate: true })
+
 watch(serverAddress, (address, _previous, onCleanup) => {
   capabilities.value = null
   discoveryError.value = ''
   discovering.value = false
   resetCode()
-  if (!available || address === '') return
+  if (!available || address === '' || isIncompleteServerAddress(address)) return
   discovering.value = true
   let current = true
   const timer = setTimeout(async () => {
@@ -64,8 +88,13 @@ watch(serverAddress, (address, _previous, onCleanup) => {
         if (discovered.registration === 'closed') showRegistration(false)
       }
     } catch (reason) {
-      if (current) discoveryError.value = address === undefined && reason instanceof DesktopBridgeError && reason.code === 'unsupported'
-        ? t('auth.defaultServerUnavailable') : t('auth.serverDiscoveryFailed')
+      if (!current) return
+      const code = reason instanceof DesktopBridgeError ? reason.code : undefined
+      discoveryError.value = address === undefined && code === 'unsupported'
+        ? t('auth.defaultServerUnavailable')
+        : code === 'unavailable' || code === 'network_error'
+          ? t('auth.serverUnreachable')
+          : t('auth.serverDiscoveryFailed')
     } finally {
       if (current) discovering.value = false
     }
@@ -308,7 +337,9 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
         <legend class="pm-field-name">
           <span class="account-address-heading">
             <span>{{ t('desktopSettings.loginServer') }}</span>
-            <span v-if="discoveryMessage" class="account-discovery" :role="discovering ? 'status' : 'alert'" :title="discoveryMessage">{{ discoveryMessage }}</span>
+            <span v-if="discoveryMessage" class="account-discovery" :role="discovering ? 'status' : 'alert'" :title="discoveryMessage">
+              {{ discoveryMessage }}
+            </span>
           </span>
         </legend>
         <div class="account-server-buttons">
@@ -325,6 +356,13 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
           <span v-if="registering && discoveryMessage" class="account-discovery" :role="discovering ? 'status' : 'alert'" :title="discoveryMessage">{{ discoveryMessage }}</span>
         </div>
         <input v-model="server" class="form-input" type="text" inputmode="url" placeholder="https://gugu.example.com" maxlength="2048" required :disabled="busy" :aria-label="t('pageUi.serverAddress')" />
+        <MacPrivacyPermissionGuide
+          v-if="localNetworkBlocked"
+          :draggable="false"
+          :description="t('auth.localNetworkDragHint')"
+          :action-label="t('auth.openLocalNetworkSettings')"
+          @open-settings="openLocalNetworkSettings"
+        />
       </div>
       <div class="account-login-field">
         <span class="pm-field-name">{{ usernameLabel }}</span>
@@ -425,6 +463,18 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
   color: var(--text-secondary);
 }
 .account-discovery[role='alert'] { color: var(--status-danger); }
+.account-discovery-link {
+  margin-inline-start: var(--space-xs);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--action-primary);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.account-discovery-link:hover { opacity: 0.85; }
 .account-summary { display: grid; gap: var(--space-md); min-width: 0; }
 .account-summary span { overflow-wrap: anywhere; }
 .account-actions { display: flex; gap: var(--space-sm); margin-top: var(--space-md); flex-wrap: wrap; }

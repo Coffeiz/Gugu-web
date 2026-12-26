@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { CoreHost } from '../src/main/core-host.js'
 import { createRemoteAuthClient } from '@gugu/auth/client'
 import { expect, it, vi } from 'vitest'
-import { createDesktopProjectSync, createProjectSyncSchedule } from '../src/main/auth/project-sync.js'
+import { createDesktopProjectSync, createProjectSyncSchedule } from '../src/main/modules/auth/project-sync.js'
 
 const origin = process.env.GUGU_PROJECT_SYNC_TEST_ORIGIN
 type Project = { id: number; name: string; version: number; deletedAt: string | null; progress: number }
@@ -16,7 +16,7 @@ type Revision = { sync_id: string; version: number; operation: string; operated_
 it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与并发编辑', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-project-sync-'))
   const database = join(root, 'project.db')
-  const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
   const open = () => CoreHost.launch(process.execPath, entry, database)
   let desktop = await open()
   try {
@@ -282,7 +282,7 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
 const webOrigin = process.env.GUGU_WEBHOST_SYNC_TEST_ORIGIN
 it.skipIf(!webOrigin)('WebHost 自动同步无联系人的新项目，回执丢失重试只创建一次', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-web-sync-'))
-  const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
   const desktop = await CoreHost.launch(process.execPath, entry, join(root, 'project.db'))
   try {
     const username = 'sync_' + randomUUID().slice(0, 8)

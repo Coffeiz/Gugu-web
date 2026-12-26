@@ -150,7 +150,7 @@ watch(selected, client => {
       <nav class="glass-card mail-folders" data-overlay-scrollbar-owner :aria-label="$t('pageUi.contactCategories')">
         <header class="mail-pane-toolbar contacts-toolbar">
           <h2>{{ $t('pageUi.contacts') }}</h2>
-          <ActionButton fit :aria-label="$t('pageUi.newContact')" :title="$t('pageUi.newContact')" :disabled="busy" @click="startCreate"><RiUserAddLine size="16px" aria-hidden="true" /></ActionButton>
+          <ActionButton fit class="toolbar-icon-action" :aria-label="$t('pageUi.newContact')" :title="$t('pageUi.newContact')" :disabled="busy" @click="startCreate"><RiUserAddLine size="16px" aria-hidden="true" /></ActionButton>
         </header>
         <div class="mail-pane-scroll scroll-surface">
           <button v-for="item in filters" :key="item.id" type="button" class="mail-nav-row"

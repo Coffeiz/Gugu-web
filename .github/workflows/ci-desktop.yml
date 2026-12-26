@@ -1,16 +1,12 @@
 name: desktop
 on:
   workflow_call:
-    inputs:
-      installers:
-        required: true
-        type: boolean
 permissions:
   contents: read
 
 jobs:
-  desktop-node:
-    name: 平台测试 / ${{ matrix.os }}
+  desktop:
+    name: 桌面回归 / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -25,92 +21,17 @@ jobs:
       - uses: ./.github/actions/setup-desktop
       - name: 单次构建共享包与桌面运行时
         run: pnpm --filter @gugu/desktop run pretest
-      - name: Core 单元与 IPC
+      - name: Core 平台相关与 IPC
         shell: bash
         run: |
-          GUGU_CORE_TEST_SUITE=unit pnpm --filter @gugu/core exec vitest run
+          # 全量 unit 已在 Linux core 任务覆盖；desktop-host-shell 属 process 套件，Win/Mac 仅保留平台相关 unit 与 ipc。
+          pnpm --filter @gugu/core exec vitest run \
+            tests/runtime/desktop-shell.test.ts \
+            tests/agent/run/sqlite-run-store.test.ts \
+            tests/unit/domain/executor.test.ts \
+            tests/agent/core/portable-boundary.test.ts
           GUGU_CORE_TEST_SUITE=ipc pnpm --filter @gugu/core exec vitest run
-      - name: 桌面类型与宿主回归
-        shell: bash
-        run: |
-          pnpm --filter @gugu/desktop typecheck
-          pnpm --filter @gugu/desktop exec vitest run
-
-  package:
-    name: 制品冒烟 / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    env:
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-desktop
-      - run: pnpm --filter @gugu/auth... run build
-      - name: 复用同平台同编译参数的媒体工具
-        uses: actions/cache@v4
-        id: media
-        with:
-          path: apps/desktop/resources/media-tools
-          key: desktop-media-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/scripts/build/prepare-media-tools.ts') }}
-      # 保持平台默认 Shell，Git Bash 的 tar 会把 Windows 盘符当成远程主机。
-      - name: 准备 Windows 媒体工具编译环境
-        if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
-        uses: msys2/setup-msys2@v2
-        id: msys
-        with:
-          msystem: UCRT64
-          install: make diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib
-      - name: 构建真实应用与独立 Core
-        env:
-          GUGU_MSYS2_ROOT: ${{ steps.msys.outputs.msys2-location }}
-          GUGU_RELEASE_API_ORIGIN: ${{ vars.GUGU_RELEASE_API_ORIGIN }}
-          # 未设置时回落到 apps/desktop/config/origins.json 的 official 段。
-          GUGU_CLOUD_ORIGIN: ${{ vars.GUGU_CLOUD_ORIGIN }}
-        run: pnpm --dir apps/desktop build ${{ !inputs.installers && '--dir' || '' }}
-      - name: 检查 Windows 安装器直接解压应用文件
-        if: inputs.installers && runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $installers = @(Get-ChildItem apps/desktop/release -Filter 'gugu-desktop-*-win-x64.exe' -File -Recurse)
-          if ($installers.Count -ne 1) { throw '未找到唯一的 Windows 安装器' }
-          $entries = 7z l -slt $installers[0].FullName
-          if ($LASTEXITCODE -ne 0 -or $entries -notcontains 'Solid = -' -or
-              !($entries -match '^Path = .*resources[\\/]app\.asar$') -or
-              ($entries -match '^Path = .*app-(x64|arm64|ia32)\.(7z|zip)$')) {
-            throw '安装器必须直接包含应用文件，禁止固实压缩或嵌套应用归档'
-          }
-      - name: 真实应用创建、重启、收据与 Renderer 隔离
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            executable=$(find apps/desktop/release/win-unpacked -maxdepth 1 -name '*.exe' -print -quit)
-          else
-            application=$(find apps/desktop/release -maxdepth 2 -name '*.app' -type d -print -quit)
-            test -n "$application"
-            executable="$application/Contents/MacOS/咕咕桌面验证"
-            node apps/desktop/scripts/verify/smoke-sidecar.ts --root "$application/Contents/Resources/core-sidecar"
-          fi
-          test -n "$executable"
-          node apps/desktop/scripts/verify/smoke.ts --app "$executable"
-      - name: 保留平台安装制品
-        if: inputs.installers
-        shell: bash
-        run: |
-          cd apps/desktop/release
-          shopt -s nullglob
-          files=(gugu-desktop-*.exe gugu-desktop-*.dmg gugu-desktop-*.zip gugu-desktop-*.blockmap)
-          test "${#files[@]}" -gt 0
-          wc -c "${files[@]}"
-          tar -cf "../../../desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar" "${files[@]}"
-      - uses: actions/upload-artifact@v4
-        if: inputs.installers
-        with:
-          compression-level: 0
-          name: desktop-electron-${{ runner.os }}-${{ runner.arch }}
-          path: desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar
-          if-no-files-found: error
+      - name: 桌面类型检查
+        run: pnpm --filter @gugu/desktop typecheck
+      - name: 桌面宿主回归
+        run: pnpm --filter @gugu/desktop exec vitest run

@@ -1,3 +1,4 @@
+import { clearSessionTasks } from './task-cleanup.js'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import type { Pool, PoolClient } from 'pg'
 import { withBorrowedAgentPostgres } from '../../data/borrowed-postgres.js'
@@ -24,6 +25,7 @@ async function deleteSession(tx: Kysely<any>, rawOwnerId: string, sessionId: num
   const ownerId = dataContext(rawOwnerId).ownerId
   const session = (await sql`SELECT id FROM agent_sessions WHERE user_id=${ownerId} AND id=${sessionId} FOR UPDATE`.execute(tx)).rows[0]
   if (!session) return null
+  await clearSessionTasks(tx, ownerId, sessionId)
 
   const rows = await sql<{ storage_key: string }>`
     SELECT DISTINCT a.storage_key

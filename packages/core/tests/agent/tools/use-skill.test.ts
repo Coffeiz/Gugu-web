@@ -88,10 +88,32 @@ it('关联 Schema 只加入当前 Run 授权目录匹配项，撤权后不会再
   expect(result).toMatchObject({ canonicalEvents: [
     { type: 'skill-schema', skill_name: 'U2', tool_names: ['mcp_visible'] },
     { type: 'tool-schema', tool_name: 'mcp_visible', schema: { input_schema: { type: 'object' } } },
-  ] })
+  ], value: { available_related_tools: ['mcp_visible'] } })
   expect(JSON.stringify(result)).not.toContain('mcp_revoked')
   authorized = false
-  expect(await f.registry.tools.dispatch(call, scope)).not.toHaveProperty('canonicalEvents')
+  const revoked = await f.registry.tools.dispatch(call, scope)
+  expect(revoked).not.toHaveProperty('canonicalEvents')
+  expect(revoked).toMatchObject({ value: { available_related_tools: [] } })
+  expect(JSON.stringify(revoked)).not.toContain('mcp_revoked')
+})
+
+it('内置技能按可用工具或禁用工具集合过滤，无关联工具的技能保持可见', async () => {
+  const { filterBuiltinSkillsByAvailableTools, filterBuiltinSkillsByDisabledTools } = await import('../../../src/agent/skills/builtin.js')
+  const makeSkill = (key: string, related_tools: string[]) => ({
+    id: key, key, name: key, description: '', emoji: '', category: '', source: 'builtin' as const,
+    related_tools, load: async () => ({ content: '', contentDigest: 'd' }),
+  })
+  const skills = [
+    makeSkill('trash-only', ['list_trash', 'restore_item', 'permanent_delete']),
+    makeSkill('file-ops', ['shell', 'list_trash', 'permanent_delete']),
+    makeSkill('general', []),
+  ]
+  expect(filterBuiltinSkillsByDisabledTools(skills, new Set(['list_trash', 'restore_item', 'permanent_delete'])).map(s => s.key))
+    .toEqual(['file-ops', 'general'])
+  expect(filterBuiltinSkillsByAvailableTools(skills, new Set(['shell'])).map(s => s.key))
+    .toEqual(['file-ops', 'general'])
+  expect(filterBuiltinSkillsByAvailableTools(skills, new Set()).map(s => s.key))
+    .toEqual(['general'])
 })
 
 it('目录技能通过真实 use_skill 入口加载，随后以摘要去重', async () => {

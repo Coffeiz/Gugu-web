@@ -9,6 +9,7 @@ it('仅放行桌面 Agent 明确声明的宿主请求', () => {
     'agent.tools.policy',
     'agent.media.imageGeneration',
     'agent.media.generateCloudImage',
+    'agent.media.transcribe',
     'agent.files.resolveDroppedReference',
     'agent.files.saveAttachment',
     'agent.files.recordSkillHistory',
@@ -25,21 +26,21 @@ it('仅放行桌面 Agent 明确声明的宿主请求', () => {
 
 it('宿主按同一份契约分发，Core 直连能力仍不会开放给 Worker', async () => {
   const workerHandler = vi.fn(() => '生图配置')
-  const coreHandler = vi.fn(() => '转写结果')
+  const coreHandler = vi.fn(() => true)
   const dispatch = createDesktopHostRpcDispatcher({
     'agent.media.imageGeneration': workerHandler,
-    'agent.media.transcribe': coreHandler,
+    'agent.memory.compaction.delegated': coreHandler,
   }, () => { throw new Error('未注册的 RPC') })
   const signal = new AbortController().signal
   const params = {}
   const workerMethod = 'agent.media.imageGeneration'
-  const coreMethod = 'agent.media.transcribe'
+  const coreMethod = 'agent.memory.compaction.delegated'
 
   expect(isAllowedDesktopAgentHostRequest(workerMethod)).toBe(true)
   await expect(dispatch({ method: workerMethod, params, signal })).resolves.toBe('生图配置')
   expect(workerHandler).toHaveBeenCalledWith(params, signal, workerMethod)
   expect(isAllowedDesktopAgentHostRequest(coreMethod)).toBe(false)
-  await expect(dispatch({ method: coreMethod, params, signal })).resolves.toBe('转写结果')
+  await expect(dispatch({ method: coreMethod, params, signal })).resolves.toBe(true)
 
   for (const method of ['agent.media.imageGeneration.raw', 'constructor', '__proto__']) {
     expect(isAllowedDesktopAgentHostRequest(method)).toBe(false)

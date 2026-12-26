@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { ProviderError } from '@gugu/core/providers'
-import type { ProviderHttpRequest, ProviderTransport } from '@gugu/core/providers'
+import { ProviderError } from '@gugu/model-gateway/providers'
+import type { ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers'
 import { createILinkClient } from '@gugu/gateway/wechat'
 import { decryptAesEcb, encryptAesEcb } from '@gugu/gateway/wechat'
 import { createWechatMedia, validateWechatCdnUrl, WechatMediaError } from '@gugu/gateway/wechat'
@@ -151,7 +151,7 @@ test('取消和关闭清理响应及transport，不发起后续媒体请求', as
 })
 
 test('真实Node公共连接校验拒绝官方域名解析到本地地址，不放宽allowLocal', async () => {
-  const { NodeProviderTransport } = await import('@gugu/core/providers/node')
+  const { NodeProviderTransport } = await import('@gugu/model-gateway/node')
   const transport = new NodeProviderTransport({ trustEnvironment: false, resolve: async () => [{ address: '127.0.0.1', family: 4 }] })
   const media = createWechatMedia({ client: { getUploadUrl: async () => ({}) }, transport })
   try {

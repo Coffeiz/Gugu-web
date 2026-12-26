@@ -3,7 +3,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {imageSize} from 'image-size'
-import type {MediaLimits} from '@gugu/core/providers'
+import type {MediaLimits} from '@gugu/model-gateway/providers'
 import {runImMediaProcess} from './process.js'
 
 export interface ImImageInput {bytes:Uint8Array;ext:string;mime?:string}

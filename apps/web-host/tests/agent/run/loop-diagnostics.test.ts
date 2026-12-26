@@ -27,3 +27,24 @@ test('Agent 循环结构日志保留完整时间和 Run 指纹且过滤非枚举
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('模型准备失败只记录已知原因，不接受自由文本', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-agent-prepare-'))
+  try {
+    const file = join(root, 'agent.log')
+    const logger = createWebAgentLog(file, value => `fp-${value.length}`).log
+    const reasons = ['identity_mismatch', 'selection_invalid', 'access_scope_changed', 'continuation_scope_mismatch', 'continuation_unavailable']
+    for (const prepareReason of [...reasons, 'private-user-message']) {
+      logger.write({
+        identity: { ownerId: 'owner-synthetic', sessionId: 'session-synthetic', runId: 'run-synthetic' },
+        at: 0, level: 'warn', event: 'agent.provider.error', round: 1,
+        attributes: { providerStage: 'prepare', prepareReason },
+      })
+    }
+    const lines = (await readFile(file, 'utf8')).trim().split('\n')
+    assert.deepEqual(lines.map(line => JSON.parse(line).attributes), [
+      ...reasons.map(prepareReason => ({ providerStage: 'prepare', prepareReason })),
+      { providerStage: 'prepare' },
+    ])
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

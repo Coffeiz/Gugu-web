@@ -1,11 +1,21 @@
+/* 表格只定义基础表面，交互由 cell-overlay.css 叠加。编辑态的表头与正文同在 tbody。 */
+:where(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .clawhub-markdown, .privacy-body.md-content) th {
+  background-color: var(--surface-soft);
+  font-weight: 600;
+}
+:where(.md-view, .tv-md, .md-preview, .clawhub-markdown, .privacy-body.md-content) tbody tr:nth-child(even) td,
+.ne-body .ProseMirror tbody tr:nth-child(odd):not(:first-child) td {
+  background-color: var(--surface-soft-hover);
+}
+
 /* Markdown 行内代码由各渲染容器共享。 */
 :is(.md-view, .tv-md, .privacy-body.md-content, .md-preview, .ne-body .ProseMirror) code:not(pre code) {
   font-family: var(--font-mono, var(--font-family-mono));
   font-size: 0.88em;
-  color: var(--content-primary);
-  background: color-mix(in srgb, var(--action-primary) 12%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--action-outline) 50%, transparent);
-  border-radius: 5px; padding: 1px 5px;
+  color: color-mix(in srgb, var(--action-primary) 55%, var(--content-primary));
+  background: color-mix(in srgb, var(--content-primary) 6%, var(--surface-panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--content-primary) 12%, transparent);
+  border-radius: 5px; padding: 1px 6px;
 }
 
 /* 正文链接保留常驻下划线，单色配色下也能和周围文字区分。 */

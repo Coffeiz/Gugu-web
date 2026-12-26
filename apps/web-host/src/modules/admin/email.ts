@@ -18,11 +18,11 @@ import type { EmailTranslationDraft } from '@gugu/core/email/translate'
 
 import { translateEmailDraft } from '@gugu/core/email/translate'
 
-import { completeStandaloneText } from '@gugu/core/providers'
+import { completeStandaloneText } from '@gugu/model-gateway/providers'
 
-import type { ProviderConfig,ProviderDriverDependencies,ProviderTransport } from '@gugu/core/providers'
+import type { ProviderConfig,ProviderDriverDependencies,ProviderTransport } from '@gugu/model-gateway/providers'
 
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 
 import { createHash } from 'node:crypto'
 

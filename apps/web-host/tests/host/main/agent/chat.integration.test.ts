@@ -490,11 +490,11 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
                 } }] }, finish_reason: 'tool_calls' }
                 : needsRestoreFile
                   ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-restore-file', type: 'function', function: {
-                    name: 'call_tool', arguments: JSON.stringify({ tool_name: 'restore_file', arguments: { path: restoreFilePath } }),
+                    name: 'call_tool', arguments: JSON.stringify({ tool_name: 'restore_item', arguments: { path: restoreFilePath } }),
                   } }] }, finish_reason: 'tool_calls' }
                   : needsRestoreFolder
                     ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-restore-folder', type: 'function', function: {
-                      name: 'call_tool', arguments: JSON.stringify({ tool_name: 'restore_folder', arguments: { path: restoreFolderPath } }),
+                      name: 'call_tool', arguments: JSON.stringify({ tool_name: 'restore_item', arguments: { path: restoreFolderPath } }),
                     } }] }, finish_reason: 'tool_calls' }
           : needsListClients
       ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-list-clients', type: 'function', function: {
@@ -593,7 +593,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     await pool.query("UPDATE users SET timezone='Asia/Tokyo' WHERE id=$1", [owner])
     const auth = { authorization: `Bearer ${registered.access_token}` }
     async function decodeToolValue(text: string): Promise<any> {
-      if (!text.startsWith('[工具结果]')) return JSON.parse(text)
+      assert.ok(text.startsWith('[tool_result]'))
       const request = JSON.parse(requests.at(-1)!) as { messages: Array<{ role: string; tool_call_id?: string }> }
       const callId = request.messages.filter(message => message.role === 'tool').at(-1)?.tool_call_id
       assert.ok(callId)
@@ -1069,8 +1069,8 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     ])
     assert.equal(trash[0]!.deleted_at, deletedAt(60))
     for (const [tool, prompt, path, contents] of [
-      ['restore_file', '恢复合成回收站文件。', '单文件恢复样本.txt', '单文件恢复正文'],
-      ['restore_folder', '恢复合成回收站目录。', '合成资料目录/合成子文件.txt', '合成文件恢复正文'],
+      ['restore_item', '恢复合成回收站文件。', '单文件恢复样本.txt', '单文件恢复正文'],
+      ['restore_item', '恢复合成回收站目录。', '合成资料目录/合成子文件.txt', '合成文件恢复正文'],
     ] as const) {
       const restoredFile = join(storageRoot, personalRoot(owner), path)
       const response = await chat(prompt, 4)
@@ -1212,7 +1212,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const projectDetailText = (projectDetailContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof projectDetailText, 'string')
     assert.ok((projectDetailText as string).includes(ownerProject.rows[0]!.name))
-    assert.match(projectDetailText as string, /\[文件总数\][1-9]\d*/u)
+    assert.match(projectDetailText as string, /\[total_file_count\][1-9]\d*/u)
     assert.doesNotMatch(projectDetailText as string, /异主合成项目/u)
     const foreignProjectResponse = await chat('读取异主合成项目详情。', 4)
     const foreignProjectSse = await foreignProjectResponse.text()
@@ -1292,8 +1292,8 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(globalSearchContent))
     const globalSearchText = (globalSearchContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof globalSearchText, 'string')
-    assert.match(globalSearchText as string, /\[摘要\]命中 1 项/u)
-    assert.match(globalSearchText as string, /\[来源类型\]event/u)
+    assert.match(globalSearchText as string, /\[total\]1/u)
+    assert.match(globalSearchText as string, /\[source_type\]event/u)
     assert.ok((globalSearchText as string).includes(eventUpdatedTitle))
     assert.doesNotMatch(globalSearchText as string, /异主近期安排|异主提醒|异主机密标记/u,
       'global_search 必须以可信 lease owner 查询，忽略 Provider 传入的 owner_id')
@@ -1574,8 +1574,8 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(noteGetContent))
     const noteGetText = (noteGetContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof noteGetText, 'string')
-    const noteDetail = (await decodeToolValue(noteGetText as string)) as { node: { numbered_content: string } }
-    assert.equal(noteDetail.node.numbered_content, '1: 月球笔记：己方合成内容。\n2: 第二行')
+    assert.match(noteGetText as string, /\[content\]\n```\nL1:月球笔记：己方合成内容。\nL2:第二行/u)
+    assert.doesNotMatch(noteGetText as string, /\[(content_md|content_plain|numbered_content)\]/u)
     const foreignNoteResponse = await chat('读取异主合成笔记。', 4)
     const foreignNoteSse = await foreignNoteResponse.text()
     assert.equal(foreignNoteResponse.status, 200, foreignNoteSse)

@@ -655,4 +655,58 @@ Object.assign(messages['en-US'], { profileDevices: {
   title: 'Online devices', hint: 'Shows devices connected in the last 5 minutes.', signIn: 'Sign in to see online devices for your account.',
   refresh: 'Refresh online devices', empty: 'No online devices', browser: 'Browser session', recent: 'Last seen', previous: 'Previous', next: 'Next',
 } })
+Object.assign(messages['zh-CN'], { bg: {
+  title: "后台任务",
+  reason_timed_out: "已达到最长运行时间",
+  reason_stalled: "长时间无输出，连续三次未检测到进程活动",
+  reason_interrupted: "宿主中断或任务心跳丢失",
+  "queued": "排队中",
+  "running": "运行中",
+  "succeeded": "已完成",
+  "failed": "失败",
+  "timed_out": "已到运行上限",
+  "stalled": "停滞已终止",
+  "cancelled": "已取消",
+  "interrupted": "已中断",
+  "stop": "停止任务",
+  "confirm": "停止「{description}」及其所有子进程？",
+  "truncated": "仅保留最近的输出",
+  "error": "后台任务操作失败，请刷新后重试"
+} })
+Object.assign(messages['en-US'], { bg: {
+  title: "Background tasks",
+  reason_timed_out: "Runtime limit reached",
+  reason_stalled: "No output or process activity across three checks",
+  reason_interrupted: "Host interrupted or heartbeat lost",
+  "queued": "Queued",
+  "running": "Running",
+  "succeeded": "Completed",
+  "failed": "Failed",
+  "timed_out": "Time limit reached",
+  "stalled": "Stopped after inactivity",
+  "cancelled": "Cancelled",
+  "interrupted": "Interrupted",
+  "stop": "Stop task",
+  "confirm": "Stop “{description}” and all child processes?",
+  "truncated": "Only recent output retained",
+  "error": "Task operation failed. Refresh and try again."
+} })
+Object.assign(messages['ja-JP'], { bg: {
+  title: "バックグラウンドタスク",
+  reason_timed_out: "実行時間の上限に達しました",
+  reason_stalled: "出力がなく、3 回連続でプロセスの活動を検出できませんでした",
+  reason_interrupted: "ホストの中断またはハートビートの消失",
+  "queued": "待機中",
+  "running": "実行中",
+  "succeeded": "完了",
+  "failed": "失敗",
+  "timed_out": "制限時間に到達",
+  "stalled": "停止状態のため終了",
+  "cancelled": "キャンセル済み",
+  "interrupted": "中断",
+  "stop": "タスクを停止",
+  "confirm": "「{description}」と子プロセスをすべて停止しますか？",
+  "truncated": "最新の出力のみ保持",
+  "error": "タスクの操作に失敗しました。更新してください"
+} })
 }

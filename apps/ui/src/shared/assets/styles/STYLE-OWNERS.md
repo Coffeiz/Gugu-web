@@ -11,6 +11,7 @@ global.css
     ├── components/index.css        # 组件覆盖与迁移期 adoption
     │   ├── theme-adoption.css      # 旧组件主题兼容，含日历工具栏和 GuguChat 过渡规则
     │   ├── component-theme-refinements.css
+    │   ├── cell-overlay.css         # 表格、日志行和日历格的选中与悬停覆盖层
     │   ├── calendar.css             # 日历共享组件结构与 hover
     │   ├── files.css                # 文件卡和行内重命名
     │   ├── card-actions.css         # 卡片悬浮/行内操作按钮契约（文件卡与画布卡共用）
@@ -28,6 +29,7 @@ global.css
 
 - `variables.css` 是全局唯一样式入口；组件覆盖和 bridge 不得被页面直接重复引入。
 - `components/index.css` 负责最终组件 paint 的编排，日历工具栏、GuguChat 和文件工具栏的主题覆盖先保持原文件 owner。
+- `components/cell-overlay.css` 负责单元格选中与悬停，`components/markdown.css` 负责表头和条纹底色。日历通过组件变量调整颜色和尺寸，业务页不要用背景简写或高优先级覆盖交互状态。
 - `components/calendar.css` 负责日历页与 Dashboard 共用的近期节点胶囊和条目 hover；日历 Teleport 内容主题归 `EventFormPanel.vue` 等业务组件。
 - `components/files.css` 负责文件卡、文件夹卡和行内重命名控件的共享结构样式，以及 `.file-card-hover-actions` 和剪切半透明状态；列表/网格消费同一 `.cut` paint，不得在页面 scoped CSS 里重复定义。
 - `components/card-actions.css` 负责卡片悬浮/行内操作按钮的跨域契约（`.file-card-btn` /

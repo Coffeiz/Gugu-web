@@ -28,11 +28,11 @@ import { createWebAgentAskUserAuthorization } from '../../../src/modules/agent/t
 import type { WebCalendarCanvasToolName } from '../../../src/modules/agent/rag/authorize.js'
 import { createWebAgentToolPorts } from '../../../src/modules/agent/run/reconstruct.js'
 import { createWebAgentRagContextBuilder } from '../../../src/modules/agent/rag/context.js'
-import { createSqlRagPersistentIndexWriter } from '../../../../../packages/core/src/agent/rag/persistent-writer.js'
+import { createSqlRagPersistentIndexWriter } from '@gugu/core/host/memory'
 import { createGlobalSearchOperations } from '@gugu/search'
-import { createKyselySqliteGlobalSearchSources } from '../../../../../packages/core/src/search/sqlite.js'
+import { createKyselySqliteGlobalSearchSources } from '@gugu/core/search/sqlite'
 import { buildRunRagContext } from '@gugu/core/agent'
-import { recordForwardUndoOperation } from '../../../../../packages/core/src/data/undo.js'
+import { recordForwardUndoOperation } from '@gugu/core/host/storage'
 
 test('Web RAG 组合端口经真实注册器同时接通 conversation 与 owner memory 搜索', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-agent-rag-ports-'))
@@ -258,10 +258,6 @@ test('delete_project 经生产 Run 注册器受 lease 和持久确认门控制',
       assert.deepEqual(values, [ownerId, identity.sessionId, identity.runId, lease.token, lease.fence])
       return { rowCount: active ? 1 : 0, rows: [] }
     } }
-    const preparation = { async configuration() {
-      return { identity: { ownerId, subject: { kind: 'session' as const, id: identity.sessionId }, workspaceId: null },
-        source: 'web' as const, toolNames: ['delete_project'] }
-    } }
     const ports = createAuthorizedWebAgentProductionRagRunPorts({
       core: runtime, pool: pool as never, storageRoot: join(directory, 'storage'), lease,
       selection: { contextPolicy: { loadOwnerContext: true, memoryEnabled: true }, contextScopeKey: lease.input.accessVersion, modelIdentity: 'synthetic-model' },
@@ -318,8 +314,7 @@ test('Web RAG Run 配置只公开只读工具并在每次授权时复验 Postgre
   assert.equal(await authorization.authorize(identity, 'update_project', signal), false)
   assert.equal(await authorization.authorize(identity, 'search_tools', signal), true)
   assert.equal(await authorization.authorize(identity, 'list_scheduled_tasks', signal), false)
-  assert.equal(await authorization.authorize(identity, 'restore_file', signal), false)
-  assert.equal(await authorization.authorize(identity, 'restore_folder', signal), false)
+  assert.equal(await authorization.authorize(identity, 'restore_item', signal), false)
   assert.equal(await authorization.authorize(identity, 'session_read', signal), false)
   assert.equal(await authorization.authorize(identity, 'get_current_time', signal), false)
   assert.equal(await authorization.authorize(identity, 'list_events', signal), false)
@@ -501,7 +496,7 @@ test('Web Agent 按 Host 显式启用知识/日历/画布工具，并对其每�
   assert.equal((await withoutMindReads.configuration(identity, signal)).toolNames.includes('update_workspace'), false)
   assert.equal(await withoutMindReads.authorize(identity, 'note_get', signal), false)
   assert.deepEqual((await authorization.configuration(identity, signal)).toolNames,
-    ['session_search', 'search_memory', 'use_skill', 'list_skills', 'list_contacts', 'list_projects', 'search_tools', 'read_knowledge', 'save_knowledge', 'update_knowledge', 'list_events', 'get_upcoming', 'get_project', 'create_project', 'update_project', 'set_color', 'archive_project', 'add_stage', 'remove_stage', 'rename_stage', 'set_stages', 'update_stage', 'list_scheduled_tasks', 'list_workspaces', 'get_workspace', 'update_workspace', 'create_workspace', 'set_project_workspace', 'undo_last_action', 'restore_file', 'restore_folder', 'canvas_list', 'canvas_get', 'canvas_search', 'canvas_focus_node', 'canvas_search_placeable', 'canvas_create', 'canvas_create_note', 'canvas_add_node', 'canvas_update_node', 'canvas_remove_node', 'canvas_update_note', 'canvas_update_anchor', 'canvas_connect', 'note_search', 'note_get', 'note_delete', 'note_restore', 'note_undo', 'create_event', 'canvas_batch'])
+    ['session_search', 'search_memory', 'use_skill', 'list_skills', 'list_contacts', 'list_projects', 'search_tools', 'read_knowledge', 'save_knowledge', 'update_knowledge', 'list_events', 'get_upcoming', 'get_project', 'create_project', 'update_project', 'set_color', 'archive_project', 'add_stage', 'remove_stage', 'rename_stage', 'set_stages', 'update_stage', 'list_scheduled_tasks', 'list_workspaces', 'get_workspace', 'update_workspace', 'create_workspace', 'set_project_workspace', 'undo_last_action', 'restore_item', 'canvas_list', 'canvas_get', 'canvas_search', 'canvas_focus_node', 'canvas_search_placeable', 'canvas_create', 'canvas_create_note', 'canvas_add_node', 'canvas_update_node', 'canvas_remove_node', 'canvas_update_note', 'canvas_update_anchor', 'canvas_connect', 'note_search', 'note_get', 'note_delete', 'note_restore', 'note_undo', 'create_event', 'canvas_batch'])
   assert.equal(await authorization.authorize(identity, 'read_knowledge', signal), true)
   assert.equal(await authorization.authorize(identity, 'save_knowledge', signal), true)
   assert.equal(await authorization.authorize(identity, 'update_knowledge', signal), true)
@@ -516,10 +511,10 @@ test('Web Agent 按 Host 显式启用知识/日历/画布工具，并对其每�
   assert.equal(await withoutMindReads.authorize(identity, 'unlink_workspace', signal), false)
   for (const name of ['search_tools', 'create_project', 'update_project', 'set_color', 'archive_project', 'add_stage', 'remove_stage', 'rename_stage', 'set_stages', 'update_stage']) assert.equal(await authorization.authorize(identity, name, signal), true)
   assert.equal(await authorization.authorize(identity, 'list_scheduled_tasks', signal), true)
-  assert.equal(await authorization.authorize(identity, 'restore_file', signal), true)
+  assert.equal(await authorization.authorize(identity, 'restore_item', signal), true)
   assert.equal(await authorization.authorize(identity, 'update_workspace', signal), true)
   assert.equal(await authorization.authorize(identity, 'create_workspace', signal), true)
-  assert.equal(await authorization.authorize(identity, 'restore_folder', signal), true)
+  assert.equal(await authorization.authorize(identity, 'restore_item', signal), true)
   assert.equal(await authorization.authorize(identity, 'canvas_list', signal), true)
   assert.equal(await authorization.authorize(identity, 'canvas_focus_node', signal), true)
   assert.equal(await authorization.authorize(identity, 'canvas_search_placeable', signal), true)
@@ -552,8 +547,7 @@ test('Web Agent 按 Host 显式启用知识/日历/画布工具，并对其每�
   assert.equal(await authorization.authorize(identity, 'get_project', signal), false)
   assert.equal(await authorization.authorize(identity, 'list_scheduled_tasks', signal), false)
   assert.equal(await authorization.authorize(identity, 'update_workspace', signal), false)
-  assert.equal(await authorization.authorize(identity, 'restore_file', signal), false)
-  assert.equal(await authorization.authorize(identity, 'restore_folder', signal), false)
+  assert.equal(await authorization.authorize(identity, 'restore_item', signal), false)
   assert.equal(await authorization.authorize(identity, 'canvas_get', signal), false)
   assert.equal(await authorization.authorize(identity, 'canvas_search', signal), false)
   assert.equal(await authorization.authorize(identity, 'note_search', signal), false)
@@ -572,17 +566,17 @@ test('Web 工具授权拒绝已移除的数字文件夹删除', async () => {
   assert.equal(await disabled.authorize(identity, 'delete_folder', signal), false)
 })
 
-test('delete_file 仅在 Host 注入文件删除事务后加入 Web 工具授权', async () => {
+test('delete_item 仅在 Host 注入回收站能力后加入 Web 工具授权', async () => {
   const identity = { ownerId: 'owner-file-delete', sessionId: '53', runId: 'file-delete-run' }
   const lease = { identity, token: 'file-delete-token', fence: 1, input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) }, mode: 'start', cancelRequested: false } as const
   const pool = { async query() { return { rowCount: 1, rows: [] } } } as never
   const disabled = createWebAgentRagRunAuthorization(pool, lease)
   const enabled = createWebAgentRagRunAuthorization(pool, lease, { enabledFileDelete: true })
   const signal = new AbortController().signal
-  assert.equal((await disabled.configuration(identity, signal)).toolNames.includes('delete_file'), false)
-  assert.equal(await disabled.authorize(identity, 'delete_file', signal), false)
-  assert.equal((await enabled.configuration(identity, signal)).toolNames.includes('delete_file'), true)
-  assert.equal(await enabled.authorize(identity, 'delete_file', signal), true)
+  assert.equal((await disabled.configuration(identity, signal)).toolNames.includes('delete_item'), false)
+  assert.equal(await disabled.authorize(identity, 'delete_item', signal), false)
+  assert.equal((await enabled.configuration(identity, signal)).toolNames.includes('delete_item'), true)
+  assert.equal(await enabled.authorize(identity, 'delete_item', signal), true)
 })
 
 test('ask_user 仅在生产 Host 显式启用时发现，并在每次调用时复验活动 lease', async () => {
@@ -693,7 +687,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       enabledTrashList: true,
       enabledTrashRestore: true,
       enabledTrashPurge: true,
-      diskTrashTools: ['list_trash', 'restore_file', 'restore_folder', 'permanent_delete'].map(name => ({
+      diskTrashTools: ['list_trash', 'restore_item', 'permanent_delete'].map(name => ({
         definition: { name, schema: { type: 'function' as const, function: { name, description: '路径回收站', parameters: { type: 'object', properties: {} } } } },
         effect: name === 'list_trash' ? 'read' as const : 'write' as const,
         ...(name !== 'list_trash' ? { destructive: true, requiresInteraction: true, confirmationReplay: true } : {}),
@@ -738,8 +732,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
     assert.ok(configuration.toolNames.includes('list_workspaces'))
     assert.ok(configuration.toolNames.includes('get_workspace'))
     assert.ok(configuration.toolNames.includes('list_trash'))
-    assert.ok(configuration.toolNames.includes('restore_file'))
-    assert.ok(configuration.toolNames.includes('restore_folder'))
+    assert.ok(configuration.toolNames.includes('restore_item'))
     assert.ok(configuration.toolNames.includes('permanent_delete'))
     assert.ok(configuration.toolNames.includes('send_link_buttons'))
     assert.ok(configuration.toolNames.includes('get_project'))
@@ -755,8 +748,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
     assert.ok(definitions.some(tool => tool.name === 'list_workspaces'))
     assert.ok(definitions.some(tool => tool.name === 'get_workspace'))
     assert.ok(definitions.some(tool => tool.name === 'list_trash'))
-    assert.ok(definitions.some(tool => tool.name === 'restore_file'))
-    assert.ok(definitions.some(tool => tool.name === 'restore_folder'))
+    assert.ok(definitions.some(tool => tool.name === 'restore_item'))
     assert.ok(definitions.some(tool => tool.name === 'permanent_delete'))
     assert.ok(definitions.some(tool => tool.name === 'send_link_buttons'))
     const buttonCall = { id: 'button', name: 'send_link_buttons', input: { message: '入口', buttons: [
@@ -977,7 +969,7 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
     assert.ok(createdNote.kind === 'completed' && createdNote.successful && createdNote.mutated, JSON.stringify(createdNote))
     assert.match(JSON.stringify(createdNote), /代理新便签/u)
     const newNodeId = Number(await runtime.db.selectFrom('mind_nodes').select('id').where('user_id', '=', ownerKey).where('title', '=', '代理新便签').executeTakeFirstOrThrow().then(row => row.id))
-    const newItemId = Number(await runtime.db.selectFrom('mind_canvas_items').select('id').where('user_id', '=', ownerKey).where('node_id', '=', newNodeId).executeTakeFirstOrThrow().then(row => row.id))
+    await runtime.db.selectFrom('mind_canvas_items').select('id').where('user_id', '=', ownerKey).where('node_id', '=', newNodeId).executeTakeFirstOrThrow()
     const noteUpdated = await ports.toolRegistry.tools.dispatch({ id: 'canvas-note-update', name: 'canvas_update_note', input: { node_id: newNodeId, title: '代理已更新便签', content: '更新后的正文' } }, scope)
     assert.ok(noteUpdated.kind === 'completed' && noteUpdated.successful && noteUpdated.mutated, JSON.stringify(noteUpdated))
     assert.equal(await runtime.db.selectFrom('mind_nodes').select('title').where('id', '=', newNodeId).executeTakeFirstOrThrow().then(row => row.title), '代理已更新便签')

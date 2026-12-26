@@ -1,5 +1,3 @@
-import { magneticPosition } from '@/utils/scrubberMotion'
-
 /**
  * 日期滑条的纯数学层。
  *
@@ -66,14 +64,6 @@ export function elasticPosition(raw: number, count: number, response = 0.7): num
   const distance = raw < 0 ? -raw : raw - last
   const resisted = Math.log1p(distance) * response
   return raw < 0 ? -resisted : last + resisted
-}
-
-/** 每个日期中心是一处凹槽，拖动靠近中心时自然放慢，松手仍由状态机负责真正吸附。 */
-export function detentPosition(raw: number, count: number): number {
-  const banded = rubberBandPosition(raw, count)
-  const last = count - 1
-  if (banded < 0 || banded > last) return banded
-  return magneticPosition(banded, last)
 }
 
 export function slotOpacity(index: number, position: number): number {

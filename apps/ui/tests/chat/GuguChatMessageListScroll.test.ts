@@ -89,3 +89,38 @@ it.each(['ctrlKey', 'metaKey'])('%s+F 在聊天内查找未挂载消息并循环
     expect(host.querySelector('[role=search]')).toBeNull()
   } finally { app.unmount(); host.remove() }
 })
+
+it('视口缩短时保持贴底，用户向上阅读后不夺回滚动位置', async () => {
+  const observers = new Map<Element, () => void>()
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private callback: () => void) {}
+    observe(el: Element) { observers.set(el, this.callback) }
+    unobserve(el: Element) { observers.delete(el) }
+    disconnect() {}
+  })
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(GuguChatMessageList, {
+    messages: [{ id: 1, role: 'user', text: '合成消息', time: '12:00' }],
+    sessionId: null, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
+    voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: true,
+    statusKind: '', statusTyped: '', sessionSettling: false,
+  }) })
+  app.mount(host)
+  try {
+    await nextTick()
+    const el = host.querySelector<HTMLElement>('.chat-messages')!
+    let height = 400
+    Object.defineProperties(el, { scrollHeight: { value: 1000 }, clientHeight: { get: () => height } })
+    el.scrollTo = vi.fn((options: ScrollToOptions) => { el.scrollTop = options.top ?? 0 }) as typeof el.scrollTo
+    el.scrollTop = 600
+    el.dispatchEvent(new Event('scroll'))
+    height = 340
+    observers.get(el)!()
+    expect(el.scrollTop).toBe(660)
+    el.scrollTop = 560
+    el.dispatchEvent(new Event('scroll'))
+    height = 310
+    observers.get(el)!()
+    expect(el.scrollTop).toBe(560)
+  } finally { app.unmount() }
+})

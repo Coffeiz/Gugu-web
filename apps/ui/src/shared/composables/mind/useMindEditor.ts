@@ -483,11 +483,28 @@ export function resolveCodeLanguage(explicit: string | null | undefined, code: s
   return highlightCode(explicit, code).language
 }
 
-/** 链接 href 白名单：只放行 http(s)/mailto/相对路径，挡掉 `javascript:` 等注入手段——
+/** 解析受支持的 Mind 应用内对象链接。 */
+export function parseMindObjectLink(href: string): { type: string; id: number | string; revealUnsupportedFile?: boolean } | null {
+  const h = href.trim()
+  const objectMatch = /^gugu:\/\/open-object\/(project|event|canvas|note|scheduled-task|client)\/([1-9]\d*)$/i.exec(h)
+  if (objectMatch) return { type: objectMatch[1]!.toLowerCase(), id: Number(objectMatch[2]) }
+  const fileMatch = /^gugu:\/\/open-object\/file\/([^\s]+)$/i.exec(h)
+  // 路径段已在生成链接时逐段编码，这里保持原样交给 decodeMindFileReference 单次解码。
+  if (fileMatch) return { type: 'file', id: fileMatch[1]!, revealUnsupportedFile: true }
+  return null
+}
+
+/** 仅放行受支持的应用内对象链接协议格式。 */
+export function isAllowedMindObjectLink(href: string): boolean {
+  return parseMindObjectLink(href) !== null
+}
+
+/** 链接 href 白名单：只放行 http(s)/mailto/受支持的 gugu://open-object/ 相对路径，挡掉 `javascript:` 等注入手段——
  *  便签内容将来可能来自咕咕/粘贴，不是 100% 可信输入，渲染层要有兜底。 */
 function safeHref(href: string): string {
   const h = href.trim()
   if (/^(https?:|mailto:)/i.test(h)) return h
+  if (isAllowedMindObjectLink(h)) return h
   if (!/^[a-z][a-z0-9+.-]*:/i.test(h)) return h   // 无 scheme（相对路径/#锚点）视为安全
   return '#'
 }
@@ -500,7 +517,10 @@ function wrapHtml(escapedText: string, marks: { type: string; attrs?: any }[]): 
     else if (mk.type === 'italic') out = `<em>${out}</em>`
     else if (mk.type === 'strike') out = `<s>${out}</s>`
     else if (mk.type === 'code') out = `<code>${out}</code>`
-    else if (mk.type === 'link') out = `<a href="${esc(safeHref(mk.attrs?.href ?? ''))}" target="_blank" rel="noopener noreferrer">${out}</a>`
+    else if (mk.type === 'link') {
+      const href = esc(safeHref(mk.attrs?.href ?? ''))
+      out = `<a href="${href}" title="${href}" target="_blank" rel="noopener noreferrer">${out}</a>`
+    }
   }
   return out
 }
@@ -838,7 +858,14 @@ export function mindExtensions(placeholder = '写点什么…') {
       codeBlock: false,
       blockquote: false,       // 用下面 MindBlockquote 换掉——收窄 schema，禁止嵌套列表
       underline: false,
-      link: { openOnClick: true, autolink: false, defaultProtocol: 'https' },
+      // 关闭 Tiptap 默认 openOnClick，避免 gugu:// 或 # 链接触发 window.open 打开新窗口/开发页；
+      // 点击行为统一由 NoteEditor.vue 的 handleDOMEvents.click 接管，同时允许受支持的 gugu:// 对象链接通过 URI 校验。
+      link: {
+        openOnClick: false,
+        autolink: false,
+        defaultProtocol: 'https',
+        isAllowedUri: (url, ctx) => isAllowedMindObjectLink(url) || ctx.defaultValidate(url),
+      },
       heading: { levels: [1, 2, 3, 4, 5, 6] },
       listItem: false,        // 用下面 BulletListItem 的自定义渲染（手绘圆点，对齐待办缩进）
       orderedList: { itemTypeName: 'orderedListItem' },   // 数字跟圆点不能共用一个节点渲染

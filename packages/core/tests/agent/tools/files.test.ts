@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
 const { openLocalFile } = await import(new URL('../../../../fs/src/node.ts', import.meta.url).href)
 import type { ReadFilePorts } from '../../../src/agent/tools/files/index.js'
-import { createDeleteFileTool, createListRecentAttachmentsTool, createPresentFileTool, createOwnedTextReader, createSaveAttachmentTool } from '../../../src/agent/tools/files/index.js'
+import { createListRecentAttachmentsTool, createPresentFileTool, createOwnedTextReader, createSaveAttachmentTool } from '../../../src/agent/tools/files/index.js'
 import { createToolRegistry } from '../../../src/agent/tools/registry.js'
 
 const identity = { ownerId: '小北', sessionId: '1', runId: 'run' }
@@ -52,7 +52,7 @@ describe('受控正文读取使用真实临时文件', () => {
     const { dispatch } = await fixture(bytes, { relativePath: 'report.xlsx', writePath: 'report.xlsx', extension: 'xlsx' })
     const result = await dispatch({ file: personalFilePath, target_lines: '2-3' })
     expect(result).toMatchObject({ successful: true, value: {
-      name: '便签.xlsx', content: expect.stringContaining('合成计划'), numbered_content: expect.stringContaining('2:'),
+      name: '便签.xlsx', content: expect.stringContaining('合成计划'), numbered_content: expect.stringContaining('L2:'),
       line_range: { start: 2, end: 3 },
     } })
   })
@@ -84,7 +84,7 @@ describe('受控正文读取使用真实临时文件', () => {
     })
     expect(await dispatch({ attach_id: 'owner-text', target_lines: '2' })).toMatchObject({
       kind: 'completed', successful: true, mutated: false,
-      value: { attach_id: 'owner-text', name: '历史备注.txt', content: '附件第二行', numbered_content: '2: 附件第二行', line_range: { start: 2, end: 2 } },
+      value: { attach_id: 'owner-text', name: '历史备注.txt', content: '附件第二行', numbered_content: 'L2:附件第二行', line_range: { start: 2, end: 2 } },
     })
     expect(await dispatch({ items: [{ attach_id: 'owner-text', title: '历史附件' }] })).toMatchObject({
       kind: 'completed', successful: true,
@@ -135,7 +135,7 @@ describe('受控正文读取使用真实临时文件', () => {
   it('保留原始换行、绝对行号和源字节数', async () => {
     const { dispatch } = await fixture()
     expect(await dispatch({ file: personalFilePath, target_lines: '2,3' })).toMatchObject({ kind: 'completed', successful: true, mutated: false,
-      value: { file: personalFilePath, name: '便签', content: '乙\n丙', numbered_content: '2: 乙\n3: 丙', line_range: { start: 2, end: 3 }, _source_size_bytes: 12 } })
+      value: { file: personalFilePath, name: '便签', content: '乙\n丙', numbered_content: 'L2:乙\nL3:丙', line_range: { start: 2, end: 3 }, _source_size_bytes: 12 } })
   })
   it('测试resolver将owner越权与不存在文件都隐藏数据', async () => {
     const { dispatch } = await fixture()
@@ -178,9 +178,9 @@ describe('受控正文读取使用真实临时文件', () => {
     ] }, { identity, signal: new AbortController().signal })
     expect(result).toMatchObject({ kind: 'completed', successful: true, mutated: false, value: {
       successful_count: 2, failed_count: 1, results: [
-        { index: 1, label: '第二项', successful: true, value: { file: personalFilePath, content: '乙\n', numbered_content: '2: 乙', line_range: { start: 2, end: 2 } } },
+        { index: 1, label: '第二项', successful: true, value: { file: personalFilePath, content: '乙\n', numbered_content: 'L2:乙', line_range: { start: 2, end: 2 } } },
         { index: 2, label: '/personal/不存在.txt', successful: false, value: { error: '文件不存在或无权访问' } },
-        { index: 3, label: 'third', successful: true, value: { file: '/personal/第三项.txt', content: '甲\n', numbered_content: '1: 甲' } },
+        { index: 3, label: 'third', successful: true, value: { file: '/personal/第三项.txt', content: '甲\n', numbered_content: 'L1:甲' } },
       ],
     } })
     expect((completedValue(result) as { results: Array<{ value: Record<string, unknown> }> }).results.every(item => !('_source_size_bytes' in item.value))).toBe(true)
@@ -300,12 +300,12 @@ describe('文件读取安全边界', () => {
 
 describe('文本行选择对齐Unicode行号与空白规则', () => {
   it.each([
-    { target: '\u001cALL\u001f', content: '甲\r\n乙\n丙', numbered: '1: 甲\n2: 乙\n3: 丙', start: 1, end: 3 },
-    { target: '２', content: '乙\n', numbered: '2: 乙', start: 2, end: 2 },
-    { target: '٢-٣', content: '乙\n丙', numbered: '2: 乙\n3: 丙', start: 2, end: 3 },
-    { target: '２,٣', content: '乙\n丙', numbered: '2: 乙\n3: 丙', start: 2, end: 3 },
-    { target: '𝟚-३', content: '乙\n丙', numbered: '2: 乙\n3: 丙', start: 2, end: 3 },
-    { target: '\u0085２\u001c-\u2003٣\u001f', content: '乙\n丙', numbered: '2: 乙\n3: 丙', start: 2, end: 3 },
+    { target: '\u001cALL\u001f', content: '甲\r\n乙\n丙', numbered: 'L1:甲\nL2:乙\nL3:丙', start: 1, end: 3 },
+    { target: '２', content: '乙\n', numbered: 'L2:乙', start: 2, end: 2 },
+    { target: '٢-٣', content: '乙\n丙', numbered: 'L2:乙\nL3:丙', start: 2, end: 3 },
+    { target: '２,٣', content: '乙\n丙', numbered: 'L2:乙\nL3:丙', start: 2, end: 3 },
+    { target: '𝟚-३', content: '乙\n丙', numbered: 'L2:乙\nL3:丙', start: 2, end: 3 },
+    { target: '\u0085２\u001c-\u2003٣\u001f', content: '乙\n丙', numbered: 'L2:乙\nL3:丙', start: 2, end: 3 },
   ])('实际文件读取选择原始物理行：$target', async expected => {
     const original = '甲\r\n乙\n丙'
     const f = await fixture(original)
@@ -320,13 +320,13 @@ describe('文本行选择对齐Unicode行号与空白规则', () => {
     expect(await f.dispatch({ file: personalFilePath, target_lines: target })).toMatchObject({ successful: false, mutated: false })
     expect(await readFile(path.join(f.root, 'note'), 'utf8')).toBe(original)
   })
-  it.each(['\v', '\f', '\u001c', '\u001d', '\u001e', '\u0085', '\u2028', '\u2029'])('普通文本splitlines识别分隔符但numbered仅去CR/LF：%j', async separator => {
+  it.each(['\v', '\f', '\u001c', '\u001d', '\u001e', '\u0085', '\u2028', '\u2029'])('原文保留物理换行，行号视图去除行尾分隔符：%j', async separator => {
     const original = `甲${separator}乙`
     const f = await fixture(original, { extensionless: false })
     expect(await f.dispatch({ file: personalFilePath, target_lines: '１' })).toMatchObject({ successful: true,
-      value: { content: `甲${separator}`, numbered_content: `1: 甲${separator}`, line_range: { start: 1, end: 1 } } })
+      value: { content: `甲${separator}`, numbered_content: 'L1:甲', line_range: { start: 1, end: 1 } } })
     expect(await f.dispatch({ file: personalFilePath, target_lines: '２' })).toMatchObject({ successful: true,
-      value: { content: '乙', numbered_content: '2: 乙', line_range: { start: 2, end: 2 } } })
+      value: { content: '乙', numbered_content: 'L2:乙', line_range: { start: 2, end: 2 } } })
     expect(await readFile(path.join(f.root, 'note'), 'utf8')).toBe(original)
   })
 })
@@ -361,45 +361,6 @@ describe('聊天附件保存工具注册器行为', () => {
     authorized = false
     expect(await dispatch({ attach_id: 'attachment-4' })).toMatchObject({ successful: false, executed: false })
     expect(calls).toHaveLength(5)
-  })
-})
-
-describe('文件软删除工具注册器行为', () => {
-  it('只按 owner 解析文件库路径，并拒绝旧数字 ID、宿主路径和重复路径', async () => {
-    const calls: unknown[] = []
-    const registry = createToolRegistry({ authorize: async (current, name) => current.ownerId === identity.ownerId && name === 'delete_file',
-      tools: [createDeleteFileTool({ async resolveFilePath(current, path) {
-        calls.push(['resolve', current, path])
-        return path.startsWith('/personal/') && !path.includes('missing') ? `owner/个人文件/${path.slice('/personal/'.length)}` : null
-      }, async remove(current, path) {
-        calls.push(['remove', current, path])
-        return { kind: 'completed', successful: true, mutated: true,
-          value: { success: true, path, note: '已移入回收站，30 天内可还原' } }
-      }, async removeMany(current, paths) {
-        calls.push(['removeMany', current, paths])
-        return { kind: 'completed', successful: true, mutated: true, value: { success: true, deleted_count: paths.length } }
-      } })] })
-    const dispatch = (input: unknown) => registry.tools.dispatch({ id: 'delete-file', name: 'delete_file', input }, {
-      identity, roundId: 'round', signal: new AbortController().signal, resolution: null,
-      execute: async () => { throw new Error('文件删除不得执行宿主 Shell') },
-    })
-    expect(await dispatch({ file_id: 72 })).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-    expect(await dispatch({ file: '/personal/计划.md' })).toMatchObject({ kind: 'completed', successful: true, mutated: true,
-      value: { success: true, path: 'owner/个人文件/计划.md' } })
-    expect(await dispatch({ files: ['/personal/计划.md', '/personal/报告.md'] })).toMatchObject({ kind: 'completed', successful: true, mutated: true,
-      value: { success: true, deleted_count: 2 } })
-    expect(await dispatch({ file: '/personal/../outside.txt' })).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-    expect(await dispatch({ file: '/etc/passwd' })).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-    expect(await dispatch({ file: '/personal/missing.md' })).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-    expect(await dispatch({ files: ['/personal/计划.md', '/personal/计划.md'] })).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-    expect(calls).toEqual([
-      ['resolve', identity, '/personal/计划.md'],
-      ['remove', identity, 'owner/个人文件/计划.md'],
-      ['resolve', identity, '/personal/计划.md'],
-      ['resolve', identity, '/personal/报告.md'],
-      ['removeMany', identity, ['owner/个人文件/计划.md', 'owner/个人文件/报告.md']],
-      ['resolve', identity, '/personal/missing.md'],
-    ])
   })
 })
 

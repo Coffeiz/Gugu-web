@@ -9,7 +9,7 @@ import { z } from 'zod'
 
 import { planAccountMemoryCleanup,type AccountMemoryCleanupPlan,type readAccountMemoryCleanupSource } from '@gugu/core/memory/account-cleanup-preview'
 
-import type { ProviderConfig } from '@gugu/core/providers'
+import type { ProviderConfig } from '@gugu/model-gateway/providers'
 
 export function registerAccountMemoryCleanupRoutes(app: FastifyInstance, options: {
   requireAdmin: preHandlerHookHandler

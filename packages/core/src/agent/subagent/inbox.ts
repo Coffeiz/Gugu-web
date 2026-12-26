@@ -28,6 +28,21 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
   const codec = createAgentRunCodec(secret)
   const decode = createAgentInboxDecoder(secret)
   return {
+    async enqueueShell(tx: Kysely<Database>, identity: RunIdentity, task: { task_id: string; status: string; exit_code: number | null; termination_reason: string | null; elapsed_ms: number }) {
+      assertRunIdentity(identity)
+      const messageId = randomUUID()
+      const { nonce, payload } = codec.encryptContinuation(cipherIdentity(identity, {
+        message_id: messageId, sender_session_id: identity.sessionId, sender_run_id: identity.runId,
+      }), reference, {
+        target: { parent: true },
+        message: `【后台命令完成】${JSON.stringify(task)}`,
+      })
+      await sql`INSERT INTO agent_inbox_messages
+        (owner_id,sender_session_id,sender_run_id,recipient_session_id,recipient_run_id,call_id,message_id,nonce,payload)
+        VALUES(${identity.ownerId},${identity.sessionId},${identity.runId},${identity.sessionId},${identity.runId},
+          ${'bg_task_done:' + task.task_id},${messageId},${nonce},${payload})
+        ON CONFLICT(owner_id,sender_session_id,sender_run_id,call_id) DO NOTHING`.execute(tx)
+    },
     async enqueueBackgroundWait(tx: Kysely<Database>, wake: BackgroundWaitWake) {
       const { identity, toolCallId, childId, status, timedOut } = wake
       assertRunIdentity(identity)
@@ -49,7 +64,12 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
       const { rows } = await sql<AgentInboxRow & { recipient_run_id: string }>`
         SELECT message_id,sender_session_id,sender_run_id,recipient_run_id,nonce,payload
         FROM agent_inbox_messages m WHERE owner_id=${recipient.ownerId} AND recipient_session_id=${recipient.sessionId}
-          AND consumed_checkpoint_version IS NULL AND (recipient_run_id=${recipient.runId} OR (sender_session_id=recipient_session_id AND sender_run_id=recipient_run_id AND call_id LIKE 'background-wait:%') OR EXISTS (
+          AND consumed_checkpoint_version IS NULL AND (recipient_run_id=${recipient.runId} OR (sender_session_id=recipient_session_id AND sender_run_id=recipient_run_id AND (
+            call_id LIKE 'background-wait:%' OR EXISTS (
+              SELECT 1 FROM agent_shell_background_waits w JOIN agent_background_tasks t ON t.id=w.task_id
+              WHERE t.user_id=m.owner_id AND t.session_id=m.recipient_session_id AND t.run_id=m.recipient_run_id
+                AND m.call_id=('bg_task_done:' || t.id)
+            ))) OR EXISTS (
             SELECT 1 FROM agent_subagent_deliveries d WHERE d.owner_id=m.owner_id
               AND d.parent_session_id=m.recipient_session_id AND d.parent_run_id=m.recipient_run_id
               AND d.child_run_id=m.sender_run_id

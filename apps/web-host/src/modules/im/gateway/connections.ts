@@ -1,6 +1,6 @@
 import { createTelegramAdapter, type createTelegramSender } from '@gugu/gateway/telegram'
-import type { ProviderTransport } from '@gugu/core/providers'
-import type { AddressResolver } from '@gugu/core/providers/node'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
+import type { AddressResolver } from '@gugu/model-gateway/node'
 import { FeishuMediaIngressError, parseFeishuEvent } from '@gugu/gateway/feishu'
 import { parseQqMessage, type ParsedQqMessage } from '@gugu/gateway/qq'
 import type { RedisCommandClient } from '../../../workers/redis-stream-queue.js'

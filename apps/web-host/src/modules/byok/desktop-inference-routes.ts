@@ -2,8 +2,8 @@ import { modelChoice } from './model-catalog.js'
 import { Readable } from 'node:stream'
 import type { FastifyInstance, preHandlerHookHandler, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { desktopByokEndpoints, desktopByokInferenceRoot, desktopByokModelPath, desktopByokRefHeader, desktopAccountModelRefPattern } from '@gugu/core/byok/desktop-inference'
-import type { JsonObject } from '@gugu/core/providers'
+import { desktopByokEndpoints, desktopByokInferenceRoot, desktopByokModelPath, desktopByokRefHeader, desktopAccountModelRefPattern } from '@gugu/model-gateway/desktop-inference'
+import type { JsonObject } from '@gugu/model-gateway/providers'
 import type { DesktopByokInference } from './desktop-inference.js'
 
 const refSchema = z.string().regex(desktopAccountModelRefPattern)

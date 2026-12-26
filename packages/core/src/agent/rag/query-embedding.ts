@@ -1,4 +1,4 @@
-import type { JsonObject, ProviderTransport } from '../providers/contracts.js'
+import type { JsonObject, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 import { createHash } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 

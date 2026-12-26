@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { transcribeCompatibleAsr } from '../../../src/agent/providers/asr.js'
-import { DEEPSEEK_ASR_MAX_FILE_BYTES, deepseekAsrEndpoint } from '../../../src/agent/providers/deepseek/asr.js'
-import type { ProviderHttpRequest } from '../../../src/agent/providers/contracts.js'
+import { transcribeCompatibleAsr } from '@gugu/model-gateway/providers/asr'
+import { DEEPSEEK_ASR_MAX_FILE_BYTES, deepseekAsrEndpoint } from '@gugu/model-gateway/providers/deepseek/asr'
+import type { ProviderHttpRequest } from '@gugu/model-gateway/providers/contracts'
 
 function pcmWav(seconds = 1) {
   const bytes = Buffer.alloc(44 + seconds * 16_000)

@@ -5,6 +5,7 @@ import { agentApi } from '@/services/api'
 import { showAppError } from '@/composables/core/useAppToast'
 import type { ChatFile, ChatMessage, ChatReference, ChatSession, ChatStatusItem, QueuedMessagePayload } from '../chatTypes'
 import { createPendingQueueKey, getDraftPendingQueueId, getSessionPendingQueueId, isPendingQueueRecoveryNeeded, setPendingQueueRecoveryNeeded } from './chatPendingQueueStorage'
+import { steeredMessages, steerSyncKey } from './steeredMessage'
 import { dispatchPendingQueueItem } from './chatPendingQueueDispatch'
 
 export interface QueuedMessage extends QueuedMessagePayload {
@@ -178,8 +179,10 @@ export function useChatQueue(
   function restorePendingQueueForScope(targetSessionId: number | null, serverItems: QueuedMessagePayload[]) {
     const previousItems = pendingQueue.value.filter(item => item.sessionId === targetSessionId)
     const steeringRunIds = new Map(previousItems.map(item => [queueIdentity(item), item.steeringRunId]))
+    const delivered = targetSessionId !== null && targetSessionId === sessionId.value ? steeredMessages(messages.value) : null
     const restored = (Array.isArray(serverItems) ? serverItems : [])
       .filter(item => targetSessionId == null ? item.session_id == null : item.session_id === targetSessionId)
+      .filter(item => !delivered?.get(item.key)?.dbId)
       .filter(item => !acceptedQueueKeys.has(queueIdentity({ queueId: item.queue_id, key: item.key })))
       .map(item => ({
         ...item,
@@ -192,6 +195,7 @@ export function useChatQueue(
     const restoredIdentities = new Set(restored.map(queueIdentity))
     const unsavedLocalItems = previousItems.filter(item =>
       item.sessionId === targetSessionId
+      && !delivered?.get(item.key)?.dbId
       && !persistedQueueItems.has(queueIdentity(item))
       && !restoredIdentities.has(queueIdentity(item)),
     )
@@ -290,14 +294,8 @@ export function useChatQueue(
       await ensureQueueItemPersisted(item)
       const result = await queueAccess.steer(queueId, item.sessionId, key, runId)
       if (!result.accepted) throw new Error('引导未接收')
-      const syncKey = `client:steer:${runId}:${key}`
-      if (sameView() && findItem()?.steeringRunId === runId
-        && !messages.value.some(message => message._syncKey === syncKey)) {
-        messages.value.push({ id: mkid(), role: 'user', runId, text: item.text, time: now(), _syncKey: syncKey,
-          ...(item.attachments.length ? { files: item.attachments } : {}),
-          ...(item.references?.length ? { references: item.references } : {}) })
+      if (sameView() && findItem()?.steeringRunId === runId && showSteered(runId, item, item))
         void options.scrollBottom(true)
-      }
     } catch {
       const current = findItem()
       if (current?.steeringRunId !== runId) return
@@ -346,6 +344,10 @@ export function useChatQueue(
         let claimedText: string | undefined
         let dispatched = false
         const identity = queueIdentity(next)
+        if (next.sessionId !== null && steeredMessages(messages.value).get(next.key)?.dbId) {
+          acknowledgeQueued(identity)
+          continue
+        }
         if (takingQueueKeys.has(identity)) return
         dispatchingQueueKeys.add(identity)
         try {
@@ -494,7 +496,7 @@ export function useChatQueue(
 
   async function enqueue(
     text: string, atts: ChatFile[], refs: ChatReference[], modelId: string | undefined,
-    viewGeneration: number, scroll: boolean, stillCurrent: () => boolean,
+    viewGeneration: number, scroll: boolean, stillCurrent: () => boolean, shouldSteer: () => boolean,
   ) {
     // 等待状态对齐期间，新对话可能已经拿到正式会话 ID。
     // 入队时从同一个会话状态生成队列标识和归属。
@@ -513,6 +515,8 @@ export function useChatQueue(
     setPendingQueueRecoveryNeeded(true)
     try {
       await persistQueueItem(item)
+      if (stillCurrent() && streaming.value && shouldSteer() && atts.every(file => file.attach_id))
+        await steerQueued(pendingQueueId, item.key)
       if (!streaming.value && stillCurrent()) void drainPendingQueue().catch(() => {})
     } catch (error) {
       options.onQueuePersistenceError?.(error)
@@ -530,25 +534,37 @@ export function useChatQueue(
       && (waitingForInteraction() || options.sessions.value.some(session => session.id === sessionId.value && session.isRunning)))
   }
 
+  function showSteered(runId: string, entry: { key: number; text: string }, queued?: QueuedMessage) {
+    if (steeredMessages(messages.value).has(entry.key)) return false
+    const syncKey = steerSyncKey(runId, entry.key)
+    messages.value.push({
+      id: mkid(), role: 'user', runId, text: entry.text, time: now(), _syncKey: syncKey,
+      ...(queued?.attachments?.length ? { files: queued.attachments } : {}),
+      ...(queued?.references?.length ? { references: queued.references } : {}),
+    })
+    return true
+  }
+
   function acceptSteered(sid: number, runId: string, entries: Array<{ key: number; text: string }>) {
     for (const entry of entries) {
       if (!Number.isSafeInteger(entry?.key) || typeof entry?.text !== 'string') continue
       const queueId = getSessionPendingQueueId(sid)
       const queued = pendingQueue.value.find(item => item.queueId === queueId && item.key === entry.key)
       acknowledgeQueued(queueIdentity({ queueId, key: entry.key }))
-      const syncKey = `client:steer:${runId}:${entry.key}`
-      if (!messages.value.some(message => message._syncKey === syncKey))
-        messages.value.push({ id: mkid(), role: 'user', runId, text: entry.text, time: now(), _syncKey: syncKey,
-          ...(queued?.attachments?.length ? { files: queued.attachments } : {}),
-          ...(queued?.references?.length ? { references: queued.references } : {}) })
+      showSteered(runId, entry, queued)
     }
   }
 
   function finishSteering(session: number | null, runId: string, visible: boolean) {
+    const delivered = visible ? steeredMessages(messages.value) : null
     for (const item of pendingQueue.value) {
       if (item.sessionId !== session || item.steeringRunId !== runId) continue
-      const syncKey = `client:steer:${runId}:${item.key}`
-      if (visible) messages.value = messages.value.filter(message => message.dbId || message._syncKey !== syncKey)
+      const syncKey = steerSyncKey(runId, item.key)
+      if (delivered?.get(item.key)?.dbId) {
+        acknowledgeQueued(queueIdentity(item))
+        continue
+      }
+      if (visible) messages.value = messages.value.filter(message => message._syncKey !== syncKey)
       delete item.steeringRunId
     }
   }

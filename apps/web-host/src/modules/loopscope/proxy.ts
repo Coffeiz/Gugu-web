@@ -1,6 +1,6 @@
 import {Readable} from 'node:stream'
 import type {FastifyInstance,preHandlerHookHandler} from 'fastify'
-import type {ProviderTransport} from '@gugu/core/providers'
+import type {ProviderTransport} from '@gugu/model-gateway/providers'
 import {createLoopScopeClient} from '@gugu/loopscope'
 
 export interface LoopScopeProxyOptions {requireUser:preHandlerHookHandler;endpoint:string;transport:ProviderTransport}

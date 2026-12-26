@@ -29,7 +29,6 @@
   "agent/sandbox/routes.test.ts",
   "agent/sessions/bindings.test.ts",
   "agent/sessions/state.test.ts",
-  "agent/tools/files/delete.test.ts",
   "agent/tools/mcp/ports.test.ts",
   "agent/tools/mcp/preparation.test.ts",
   "agent/tools/projects.test.ts",

@@ -86,6 +86,9 @@ const bridge: DesktopBridge = Object.freeze({
   onlineDevices: (page: number) => ipcRenderer.invoke(DESKTOP_CHANNELS.onlineDevices, page),
   remoteAccount: (action?: RemoteAccountAction) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteAccount, action),
   remoteCapabilities: (input: Parameters<DesktopBridge['remoteCapabilities']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteCapabilities, input),
+  checkLocalNetworkPermission: () => ipcRenderer.invoke(DESKTOP_CHANNELS.checkLocalNetworkPermission),
+  openLocalNetworkSettings: () => ipcRenderer.invoke(DESKTOP_CHANNELS.openLocalNetworkSettings),
+  startAppBundleDrag: () => ipcRenderer.invoke(DESKTOP_CHANNELS.startAppBundleDrag),
   remoteRegistrationCode: (input: Parameters<DesktopBridge['remoteRegistrationCode']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteRegistrationCode, input),
   remoteLogin: (input: Parameters<DesktopBridge['remoteLogin']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteLogin, input),
   remoteFeedback: (input: Parameters<DesktopBridge['remoteFeedback']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteFeedback, input),
@@ -216,7 +219,7 @@ const bridge: DesktopBridge = Object.freeze({
   bringCanvasItemToFront: (canvasId: number, id: number, body: CanvasItemFrontBody) => ipcRenderer.invoke(DESKTOP_CHANNELS.bringCanvasItemToFront, canvasId, id, body),
   createCanvasRelation: (body: CanvasRelationBody) => ipcRenderer.invoke(DESKTOP_CHANNELS.createCanvasRelation, body),
   deleteCanvasRelation: (canvasId: number, id: number) => ipcRenderer.invoke(DESKTOP_CHANNELS.deleteCanvasRelation, canvasId, id),
-  createRefNode: (refType: 'project' | 'file' | 'event' | 'client', refId: number) => ipcRenderer.invoke(DESKTOP_CHANNELS.createRefNode, refType, refId),
+  createRefNode: (refType: 'project' | 'file' | 'event' | 'client' | 'note', refId: number) => ipcRenderer.invoke(DESKTOP_CHANNELS.createRefNode, refType, refId),
   canvasNoteLocation: (nodeId: number) => ipcRenderer.invoke(DESKTOP_CHANNELS.canvasNoteLocation, nodeId),
   createCanvasNote: (canvasId: number, body: CanvasNoteBody) => ipcRenderer.invoke(DESKTOP_CHANNELS.createCanvasNote, canvasId, body),
   updateCanvasNote: (id: number, fields: { version: number; contentMd?: string; title?: string | null; color?: string | null }) => ipcRenderer.invoke(DESKTOP_CHANNELS.updateCanvasNote, id, fields),
@@ -245,6 +248,14 @@ if (bootQuery.size && typeof MutationObserver !== 'undefined') {
     if (!boot?.nextElementSibling) return
     observer.disconnect()
     boot.dataset.bootActive = 'true'
+    try {
+      const preference = globalThis.localStorage?.getItem('gugu-theme')
+      const theme = preference === 'dark' || preference === 'light'
+        ? preference
+        : globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      document.documentElement.dataset.theme = theme
+      document.documentElement.style.colorScheme = theme
+    } catch { /* 本地存储不可用时沿用系统 color-scheme。 */ }
     if (/Windows/i.test(navigator.userAgent) && boot.classList.contains('fpw-native'))
       boot.classList.add('fpw-native-windows')
     // 隐藏的 BrowserWindow 可能暂停动画帧。静态框架解析完成后先请求显示，由浏览器绘制首帧。

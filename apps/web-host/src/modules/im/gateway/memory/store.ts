@@ -1,7 +1,7 @@
 import { sessionSnapshotContextSql } from '../../../agent/context/effects.js'
 import { createHash, createHmac, randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
-import type { ProviderWire } from '@gugu/core/providers'
+import type { ProviderWire } from '@gugu/model-gateway/providers'
 import { stableJson, projectManualHistoryCompaction, selectHistoryCompactionPrefix, summarizeHistoryPrefix,
   updateBaselineSnapshot, type CompactionPort, type RunIdentity, type SessionSnapshotState } from '@gugu/core/agent'
 import type { ImPreflightScope } from '@gugu/gateway'

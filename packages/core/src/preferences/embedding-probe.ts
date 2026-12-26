@@ -1,4 +1,4 @@
-import type {JsonObject,ProviderTransport} from '../agent/providers/contracts.js'
+import type {JsonObject,ProviderTransport} from '@gugu/model-gateway/providers/contracts'
 import {asciiDecimalDigits} from '../shared/unicode-decimal.js'
 export interface EmbeddingProbeSettings {provider:string;base_url:string;api_key:string;model:string;dimensions:number}
 export interface EmbeddingProbeInput extends Partial<EmbeddingProbeSettings> {multimodal?:boolean}

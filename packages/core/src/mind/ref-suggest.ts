@@ -7,6 +7,8 @@ export const MIND_REFERENCE_SUGGESTION_TYPES: readonly GlobalSearchType[] = Obje
 
 export interface MindReferenceSuggestionItem {
   type: string
+  /** 区分历史契约下同为 `canvas_note` 的普通笔记与画布便签。 */
+  sourceKind?: 'note' | 'canvas_note'
   id: number | string
   label: string
   subtitle: string | null
@@ -52,6 +54,7 @@ function searchItems(result: unknown): MindReferenceSuggestionItem[] {
       if (id === null) continue
       items.push({
         type: group.type === 'note' ? 'canvas_note' : group.type,
+        ...(group.type === 'note' || group.type === 'canvas_note' ? { sourceKind: group.type } : {}),
         id,
         label: item.title,
         subtitle: group.type === 'note' ? '笔记' : item.subtitle === undefined || item.subtitle === null ? null : String(item.subtitle),

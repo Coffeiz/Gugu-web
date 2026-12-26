@@ -12,7 +12,7 @@ import { embedRagQuery,enqueueAgentRagRebuildInTransaction,invalidateAgentMemory
 
 import { createUserLongMemoryVectorRefresher,createUserPatternVectorRefresher } from '@gugu/core/byok/vector-rebuild'
 
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 
 import {
 accountMemoryCleanupFiles,readAccountMemoryCleanupSource,type AccountMemoryCleanupPlan,

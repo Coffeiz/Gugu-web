@@ -1,6 +1,6 @@
 import { createLoopScopeTrace, defaultLoopScopeEndpoint, loopScopeTraceEnabled } from '@gugu/loopscope'
 import type { AgentObservation, AgentObservationPort } from '@gugu/core/agent'
-import type { ProviderHttpRequest, ProviderTransport } from '@gugu/core/providers'
+import type { ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers'
 
 export interface WebLoopScopeTrace {
   observation: AgentObservationPort

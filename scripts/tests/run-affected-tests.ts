@@ -2,6 +2,7 @@
 
 import { execFileSync, spawnSync } from 'node:child_process'
 import path from 'node:path'
+import { resolvePnpmInvocation } from '../pnpm-exec.ts'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const baseArg = process.argv.find(arg => arg.startsWith('--base='))?.slice('--base='.length)
@@ -11,14 +12,20 @@ function git(args) {
 }
 
 function run(label, command, args, cwd, env = {}) {
-  if (command === 'pnpm' && process.env.npm_execpath && process.env.npm_config_user_agent?.startsWith('pnpm/')) { args = [process.env.npm_execpath, ...args]; command = process.execPath }
+  let shell = false
+  if (command === 'pnpm') {
+    const invocation = resolvePnpmInvocation(args)
+    command = invocation.command
+    args = invocation.args
+    shell = invocation.shell
+  }
   if (command === 'node') command = process.execPath
   console.log(`[受影响测试] ${label}`)
   const result = spawnSync(command, args, {
     cwd,
     env: { ...process.env, ...env },
     stdio: 'inherit',
-    shell: process.platform === 'win32' && command === 'pnpm',
+    shell,
   })
   if (result.status !== 0) process.exit(result.status ?? 1)
 }

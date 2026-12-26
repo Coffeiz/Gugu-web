@@ -78,5 +78,13 @@
     "productionEntry": "资料页通知设置",
     "keyBehavior": "主动打开才申请通知权限，拒绝后保持关闭且邮件订阅独立更新；后台静音可通知且通知不含消息内容，重复完成不再弹出，账号切换后旧点击失效；工作台只显示站内通知开关，前台不弹系统横幅",
     "ci": "frontend"
+  },
+  "apps/ui/tests/profile/inboxNotification.test.ts": {
+    "domain": "notifications",
+    "layer": "L0",
+    "owner": "apps/ui/src/shared/stores",
+    "productionEntry": "apps/ui/src/shared/stores/ui.ts",
+    "keyBehavior": "重连时通知去重和账号隔离",
+    "ci": "frontend"
   }
 }

@@ -2,15 +2,16 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：规划中，尚未实施
+> 状态：🔲 待评估。现有规则能触发受控重试，独立回复判定模型尚未接入。
 > 创建：2026-08-31
+> 最近更新：2026-12-26
 > 所属层：Agent / LLM Reliability / Context Boundary / LoopScope
 > 前置：`PRD-LLM-10-工具调用守卫升级`、`PRD-LLM-16-工具SCHEMA语义显式化与注入优化`
 > 主要目标：将“本轮回复是否可以交付”的判断从主对话上下文中隔离出来。
 
 ## 0. 核心结论
 
-当前守卫主要由主循环中的代码规则完成：当模型出现空回复、行动宣告、过程播报或“声称完成但没有工具回执”时，向同一个主对话追加内部 follow-up，再请求主模型一次。
+[回复状态机](../../packages/core/src/agent/run/lifecycle.ts)由规则决定交付或重试，[执行循环](../../packages/core/src/agent/runner/loop.ts)处理待判定的可见正文。新增模型应独立验证工具回执、等待确认和失败时的交付行为。[LLM-33](PRD-LLM-33-决策模型最终筛选与能力预注入.md) 只处理主模型调用前的候选筛选，不能替代回复验收。
 
 本 PRD 将新增一个独立的 `ResponseGuard` 模型调用：
 
@@ -33,15 +34,7 @@
 
 ### 1.1 现有机制
 
-当前主循环在 `backend/agent/core.py` 中直接使用多类代码守卫：
-
-- 空回复重试；
-- 叙事守卫：模型声称读、改、建、删，但没有工具回执；
-- 意图守卫：模型说“我去查/我来修改”，但没有发起工具调用；
-- 工具进度守卫：只输出“正在查询”等占位话术；
-- 增删改后的查询核实和最终收束。
-
-部分守卫通过 `build_guard_followup()` 追加内部 system 消息。虽然历史持久化过滤会排除部分合成消息，但它们仍会进入当前 run 的主模型请求，可能造成：
+当前回复决策依据空回复、过程叙述、行动意图和工具调用等事实选择是否重试。重试提示会进入后续模型请求，需要评估以下影响。
 
 1. 主对话上下文变长；
 2. 动态尾部和工具历史增加，影响 cache prefix 稳定性；
@@ -90,26 +83,11 @@
 ### 3.1 目标目录树
 
 ```text
-backend/
-├── agent/
-│   ├── core.py                         # 主循环编排；调用守卫并执行有限重试
-│   ├── loop_drivers.py                 # Provider round 边界，不承载守卫判断
-│   ├── security/
-│   │   └── core_guards.py              # 保留纯代码硬规则和安全协议检查
-│   ├── response_guard/
-│   │   ├── __init__.py
-│   │   ├── models.py                   # RoundPacket、GuardDecision、枚举和版本
-│   │   ├── packet.py                   # 从 RoundResult 和工具事实构建最小输入
-│   │   ├── prompt.py                   # 守卫专用稳定 system prompt
-│   │   ├── service.py                  # 独立 provider 调用、超时和 JSON 解析
-│   │   └── policy.py                   # 触发条件、重试上限和故障降级
-│   └── runtime/
-│       └── loopscope_trace/             # 新增 guard span 的旁路观测
-├── tests/
-│   ├── test_response_guard.py          # 判定解析、降级和重试策略
-│   └── test_response_guard_integration.py
-└── docs/
-    └── devlog/                         # 实施和验证记录
+packages/core/src/agent/
+├── runner/loop.ts         【修改】接收判定，按本轮状态控制有限重试
+├── run/lifecycle.ts       【修改】保留确定性规则及确认门边界
+└── response-guard/         【新增】最小事实包、判定策略、提示词、超时与结果校验
+packages/core/tests/agent/ 【新增】决策、异常与交付路径回归
 ```
 
 ### 3.2 所有权
@@ -120,7 +98,7 @@ backend/
 | 工具真实调用 | `RoundResult.tool_calls` 与 dispatch 事件 |
 | 工具执行状态 | 工具 handler 返回的结构化结果 |
 | 用户确认状态 | Interaction / confirm gate |
-| 是否触发守卫 | `response_guard/policy.py` 与主循环状态 |
+| 是否触发守卫 | `response-guard/policy.ts` 与主循环状态 |
 | 守卫判断 | 独立 Guard provider 调用 |
 | 是否执行重试 | 主循环根据结构化 `GuardDecision` 决定 |
 | 观测记录 | LoopScope 旁路 trace |
@@ -361,7 +339,7 @@ LoopScope 可以保留受控开发环境下的完整 `RoundPacket` 和守卫原�
 - [ ] 守卫没有工具权限，不能触发外部副作用。
 - [ ] RoundPacket、trace 和日志不包含 Token、Cookie、API Key、密码。
 - [ ] Web、IM、scheduled 入口使用同一套策略。
-- [ ] `git diff --check`、后端测试、ownership/confirm 守卫和 compileall 通过。
+- [ ] `git diff --check`、Core 类型检查、运行循环测试、归属与确认门回归 通过。
 
 ### 11.4 观测验收
 
@@ -420,7 +398,7 @@ LoopScope 可以保留受控开发环境下的完整 `RoundPacket` 和守卫原�
 5. 开启有限 retry，补齐主循环集成测试。
 6. 用真实 Web/IM 连续 session 验证上下文、cache 和最终回复行为。
 7. 根据误报、漏报、延迟和 token 数据，删除重复的正则 follow-up。
-8. 更新 `docs/devlog/`、`docs/backend/OVERVIEW.md` 和相关测试说明。
+8. 更新 `docs/devlog/`、`packages/core/src/agent/README.md` 和相关测试说明。
 
 ## 15. 完成定义
 

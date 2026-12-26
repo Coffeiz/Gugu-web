@@ -70,7 +70,7 @@ import type { MindCanvasItem, MindRefSuggestItem } from '@/services/api'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
 import { isMindFileReference } from '@/composables/mind/fileReference'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
-import { showAppError } from '@/composables/core/useAppToast'
+import { showAppError, showAppNotice } from '@/composables/core/useAppToast'
 import { itemSize, type RelationAnchorSides } from '@/composables/mind/useMindCanvas'
 import { useMindStore } from '@/stores/mind'
 import { useProjectStore } from '@/stores/projects'
@@ -89,7 +89,7 @@ import {
   transferRelationRuntimeConnection as transferRuntimeConnection,
 } from './utils/relationRuntimeRegistry'
 
-type CanvasRefItem = MindRefSuggestItem & { type: 'project' | 'file' | 'event' }
+type CanvasRefItem = MindRefSuggestItem & { type: 'project' | 'file' | 'event' | 'client' | 'note' }
 
 const store = useMindStore()
 const uiStore = useUiStore()
@@ -216,6 +216,10 @@ async function ensureCanvas(requestedId?: number) {
   const rememberedId = Number(localStorage.getItem('mind-last-canvas-id'))
   const requestedCanvas = Number.isFinite(requestedId) && store.canvases.some(canvas => canvas.id === requestedId)
     ? requestedId : undefined
+  if (requestedId !== undefined && requestedCanvas === undefined) {
+    showAppNotice(t('mindUi.referenceMissing'))
+    return
+  }
   const fallbackId = requestedCanvas ?? (Number.isFinite(rememberedId) && store.canvases.some(canvas => canvas.id === rememberedId)
     ? rememberedId
     : store.canvases[0]?.id)

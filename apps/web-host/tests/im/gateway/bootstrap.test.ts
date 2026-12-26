@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { Agent } from 'node:https'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import { createNodeImHostRuntime } from '../../../src/modules/im/gateway/bootstrap.js'
 import { createRedisStreamCommands } from '../../../src/adapters/cache/redis-stream-commands.js'
 import { createRedisLiveSubscription, type LiveSubscription } from '../../../src/adapters/cache/redis-live-subscription.js'
@@ -189,19 +189,20 @@ for (const {platform,privateStreaming=false,chart=false,flip=false,plainFlip=fal
         body.messages as { role: string; tool_call_id?: string; content?: unknown }[]).find(message =>
         message.role === 'tool' && message.tool_call_id === 'mcp_schema_probe')
       assert.ok(result?.content)
-      const schema = JSON.parse(resultText(result.content))
+      const schema = resultText(result.content) as string
+      assert.match(schema, /^\[tool_result\]search_tools · success/u)
       if (group) {
-        assert.deepEqual(schema.results, [])
-        assert.deepEqual(schema.rejected, schemaProbeNames)
+        assert.ok(schema.includes('[results][]'))
+        assert.deepEqual([...schema.matchAll(/^  \[\d+\](.+)$/gmu)].map(match => match[1]), schemaProbeNames)
       }
       else {
-        assert.deepEqual(schema.results.map((tool: { name: string }) => tool.name), ['manage_mcp_servers'])
-        assert.equal(schema.schema_in_context, true)
+        assert.deepEqual([...schema.matchAll(/^    \[name\](.+)$/gmu)].map(match => match[1]), ['manage_mcp_servers'])
+        assert.ok(schema.includes('[schema_in_context]true'))
         const forwarded = requests.filter(body => body.stream).flatMap(body =>
           body.messages as { role: string; tool_call_id?: string; content?: unknown }[]).find(message =>
           message.role === 'tool' && message.tool_call_id === 'forwarded_time')
         assert.ok(forwarded?.content)
-        assert.match(resultText(forwarded.content), /\[时区\]UTC\b/)
+        assert.match(resultText(forwarded.content), /\[timezone\]UTC\b/)
       }
     }
     const sessionId = (await f.pool.query('SELECT id FROM agent_sessions')).rows[0]?.id

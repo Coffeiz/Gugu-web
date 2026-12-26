@@ -191,12 +191,12 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
         throw new RemoteAuthError('invalid_response', '记忆同步设置响应无效')
       return body.enabled
     },
-    async updateProfile(session: RemoteSession, displayName: string | null): Promise<RemoteUser> {
+    async updateProfile(session: RemoteSession, patch: { displayName?: string | null; emailSubscribed?: boolean }): Promise<RemoteUser> {
       if (!bindRemoteSession(request)(session))
         throw new RemoteAuthError('invalid_request', '远程会话格式无效')
       const body = await json(session.origin, session.provider === 'managed' ? 'me' : 'users/me', {
         method: 'PATCH', headers: { Authorization: 'Bearer ' + session.token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ displayName }),
+        body: JSON.stringify(patch),
       })
       const user = remoteUserSchema.safeParse(body)
       if (!user.success || user.data.id !== session.accountId || !user.data.isActive)

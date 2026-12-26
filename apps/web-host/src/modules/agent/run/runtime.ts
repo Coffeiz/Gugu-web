@@ -1,7 +1,7 @@
 import { modelNetwork } from '@gugu/model-gateway'
 import type { Pool } from 'pg'
 import { agentDispatchReadyChannel, createAgentRunStateReader, createAgentRuntime, createAgentRuntimeWithContextFactory, type AgentRuntimeOptions, type AgentRuntimeContextFactoryOptions, type CanonicalRunContext, type RunIdentity } from '@gugu/core/agent'
-import { createNodeProviderTransportFactory } from '@gugu/core/providers/node'
+import { createNodeProviderTransportFactory } from '@gugu/model-gateway/node'
 import type { RedisAgentCancellationCommands } from '../../../adapters/cache/redis-events.js'
 import type { LiveSubscriptionFactory } from '../../../adapters/cache/redis-live-subscription.js'
 import { createAgentRunEventStream } from './stream.js'

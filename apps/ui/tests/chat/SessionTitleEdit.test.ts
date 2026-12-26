@@ -195,4 +195,23 @@ describe('GuguChat 顶部标题栏改名', () => {
     expect(onRename).not.toHaveBeenCalled()
     expect(el.textContent).toBe('原会话标题')
   })
+
+  it('侧栏双击会话标题进入编辑态，Enter 提交重命名，且双击不向父级冒泡', async () => {
+    const mounted = mountEditor(false)
+    const parentDblClick = vi.fn()
+    mounted.host.addEventListener('dblclick', parentDblClick)
+    const title = mounted.host.querySelector<HTMLElement>('.exp-session-title')!
+
+    title.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
+    await nextTick()
+
+    expect(parentDblClick).not.toHaveBeenCalled()
+    const input = mounted.host.querySelector<HTMLInputElement>('.rename-input-inline')!
+    expect(input).not.toBeNull()
+    input.value = '双击改名'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    pressEnter(input)
+    expect(mounted.onRename).toHaveBeenCalledWith('双击改名')
+  })
 })

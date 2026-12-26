@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { RemoteSession } from '@gugu/auth/contracts'
-import { createDesktopCloudImage } from '../src/main/agent/cloud/image.js'
+import { createDesktopCloudImage } from '../src/main/modules/agent/cloud/image.js'
 
 it('cloud image retries the same authenticated request and rejects results after an account change', async () => {
   let session: RemoteSession = { provider: 'managed', origin: 'https://example.test',

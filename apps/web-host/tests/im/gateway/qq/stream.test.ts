@@ -407,6 +407,49 @@ test('同一Run事件内Mermaid与TeX保持上传顺序并各有独立持久op�
  try{assert.equal(await projection.project({identity,event:event(1,'final',{status:'completed',text}),deliveryId:'d1'}),'accepted');assert.deepEqual(types,['mermaid','math']);assert.equal(images,2);assert.equal(p.requests.length,0)}finally{await p.client.close()}
 })
 
+test('accepted 原子清除 inflight 与推进事件游标，不再依赖尾随 checkpoint', async () => {
+ const p = platform(), m = memory()
+ const acceptedStates: Array<{ inflight: unknown; eventSequence: number; stage: string }> = []
+ const writes: string[] = []
+ const baseProjection = m.receipts.projection!
+ const trackedReceipts: ImDeliverySession = {
+  ...m.receipts,
+  projection: {
+   read: () => baseProjection.read(),
+   async checkpoint(expected, value) {
+    writes.push('checkpoint')
+    return baseProjection.checkpoint(expected, value)
+   },
+   async accepted(key, expected, value) {
+    writes.push('accepted')
+    const snapshot = value as { inflight: unknown; eventSequence: number; stage: string }
+    acceptedStates.push({ inflight: snapshot.inflight, eventSequence: snapshot.eventSequence, stage: snapshot.stage })
+    return baseProjection.accepted(key, expected, value)
+   },
+  },
+ }
+ let time = 1000
+ const projection = createPersistentQqProjection({
+  identity, target, policyVersion: 'v1', receipts: trackedReceipts, sender: p.sender, authorize: p.authorize, now: () => time,
+ })
+ try {
+  assert.equal(await projection.project({ identity, event: event(1, 'token', { text: '第一段\n' }), deliveryId: 'd1' }), 'accepted')
+  assert.equal(writes.at(-1), 'accepted')
+  assert.deepEqual(acceptedStates.at(-1), { inflight: null, eventSequence: 1, stage: 'open' })
+  time = 1600
+  assert.equal(await projection.project({ identity, event: event(2, 'token', { text: '第二段\n' }), deliveryId: 'd2' }), 'accepted')
+  assert.equal(writes.at(-1), 'accepted')
+  assert.deepEqual(acceptedStates.at(-1), { inflight: null, eventSequence: 2, stage: 'open' })
+  assert.equal(await projection.project({ identity, event: event(3, 'final', { status: 'completed', text: '第一段\n第二段\n收尾' }), deliveryId: 'd3' }), 'accepted')
+  assert.equal(writes.at(-1), 'accepted')
+  assert.deepEqual(acceptedStates.at(-1), { inflight: null, eventSequence: 3, stage: 'finished' })
+  assert.deepEqual(p.requests.map(frame => [frame.input_state, frame.index]), [[1, 0], [1, 1], [10, 2]])
+ } finally {
+  await projection.close?.()
+  await p.client.close()
+ }
+})
+
 const url=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('真实PG加密projection+真实QQ HTTP适配：重建保持stream/index/seq，final evidence仅来自真实DONE，重放不重复', {skip:!url&&'需隔离PG随机schema；内存CAS不代替真实加密恢复'},async()=>{
  const {Pool}=await import('pg'),admin=new Pool({connectionString:url}),schema=`im_qq_stream_${randomUUID().replaceAll('-','')}`

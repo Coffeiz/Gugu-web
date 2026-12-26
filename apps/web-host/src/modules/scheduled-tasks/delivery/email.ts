@@ -118,9 +118,8 @@ function reminderMessage(plan: ScheduledTaskTestNotificationPlan, value: unknown
   return message
 }
 
-export function createPostgresEmailAttachmentResolver(
-  pool: Pick<Pool, 'query'>,
-  options: { storageRoot?: string; openPath?: OpenPath; downloadGenerated?(ownerId: string, id: string): Promise<GeneratedFile> },
+export function createHostEmailAttachmentResolver(
+  options: { openPath?: OpenPath; downloadGenerated?(ownerId: string, id: string): Promise<GeneratedFile> },
 ): ReturnType<typeof createEmailAttachmentResolver> {
   return createEmailAttachmentResolver({
     async openPath(ownerId, path) {
@@ -149,12 +148,11 @@ export function createPostgresScheduledTaskTestEmailDelivery(
     secretKey: string
     globalSmtp: SmtpFallback
     send(delivery: SmtpTestDelivery): Promise<void>
-    storageRoot?: string
     openPath?: OpenPath
     downloadGenerated?(ownerId: string, id: string): Promise<GeneratedFile>
   },
 ) {
-  const resolveAttachments = createPostgresEmailAttachmentResolver(pool, options)
+  const resolveAttachments = createHostEmailAttachmentResolver(options)
   return async (plan: ScheduledTaskTestNotificationPlan, references?: EmailAttachmentReferences, recipient?: string | null): Promise<Record<string, string>> => {
     try {
       const row = await readEmailProfile(pool, plan.ownerId)

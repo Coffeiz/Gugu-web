@@ -1,6 +1,6 @@
 import { asciiDecimalDigits, isDecimalDigits } from '../shared/unicode-decimal.js'
 import { strip } from '../shared/values.js'
-import { physicalLines } from './note-read.js'
+import { lineEnding, lineText, physicalLines } from '../shared/physical-lines.js'
 
 export class MindNoteContentError extends Error {}
 
@@ -22,28 +22,42 @@ export function applyMindLineEdits(text: string, edits: readonly MindLineEdit[])
     return { ...edit, start, end }
   }).sort((left, right) => right.start - left.start)
 
-  const normalize = (value: string) => value.replace(/\r\n?/gu, '\n').replace(/\n+$/u, '')
+  const normalize = (value: string) => physicalLines(value).map(lineText).join('\n').replace(/\n+$/u, '')
   for (const [index, edit] of parsed.entries()) {
     if (index && edit.end >= parsed[index - 1]!.start)
       throw new MindNoteContentError('line_edits 的目标行范围不能重叠')
     const before = lines.slice(edit.start - 1, edit.end).join('')
     if (edit.expected !== undefined && normalize(before) !== normalize(edit.expected))
-      throw new MindNoteContentError(`target_lines ${edit.start}-${edit.end} 的原文校验失败：该范围与 expected 不一致。请重新调用 note_get，按 numbered_content 的物理行号定位（标题和空行均计入），并复制对应 Markdown 原文，不含行号前缀。`)
-    const replacement = edit.content && /[\r\n]$/u.test(before) && !/[\r\n]$/u.test(edit.content)
-      ? edit.content + '\n' : edit.content
+      throw new MindNoteContentError(`target_lines ${edit.start}-${edit.end} 的原文校验失败：该范围与 expected 不一致。请重新调用 note_get，按 node.content 的物理行号定位（标题和空行均计入），并复制对应 Markdown 原文，不含行号前缀。`)
+    const ending = lineEnding(before)
+    const replacement = edit.content && ending && !lineEnding(edit.content) ? edit.content + ending : edit.content
     lines.splice(edit.start - 1, edit.end - edit.start + 1, replacement)
   }
   return lines.join('')
 }
 
 /** 对 Markdown 原文执行一次字面替换，重叠出现的匹配也算歧义。 */
-export function replaceUniqueMindText(text: string, find: string, replacement: string): string {
+export function replaceUniqueMindText(text: string, find: string, replacement: string, numberedView = false): string {
   if (!find.length) throw new MindNoteContentError('find_replace.find 不能为空')
-  const start = text.indexOf(find)
-  if (start === -1) throw new MindNoteContentError('find_replace 未找到原文。请从最新 note_get.content_md 逐字复制，保留空格和换行。')
-  if (text.indexOf(find, start + 1) !== -1)
+  // 模型视图统一为 LF，匹配后映射回原文偏移，保留命中范围之外的换行符。
+  const offsets: number[] = []
+  let source = text
+  if (numberedView) {
+    const breaks = /\r\n|[\r\v\f\x1c-\x1e\x85\u2028\u2029]/gu
+    source = text.replace(breaks, (separator: string, offset: number) => {
+      if (separator.length === 2) offsets.push(offset - offsets.length)
+      return '\n'
+    })
+    find = find.replace(breaks, '\n')
+  }
+  const start = source.indexOf(find)
+  if (start === -1) throw new MindNoteContentError(numberedView
+    ? 'find_replace 未找到原文。请重新调用 note_get，从 node.content 逐行去掉首个 L数字: 前缀，保留空格和换行。'
+    : 'find_replace 未找到原文。请重新读取最新正文，保留空格和换行。')
+  if (source.indexOf(find, start + 1) !== -1)
     throw new MindNoteContentError('find_replace 匹配多处。请扩大 find 的原文范围，直到只匹配一处。')
-  return text.slice(0, start) + replacement + text.slice(start + find.length)
+  const original = (position: number) => position + offsets.filter(offset => offset < position).length
+  return text.slice(0, original(start)) + replacement + text.slice(original(start + find.length))
 }
 
 /** 只转换正文中的应用链接，保留代码和转义示例。 */

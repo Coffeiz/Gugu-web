@@ -15,6 +15,7 @@ test('会话删除在 PostgreSQL 同事务清理正文、关闭终端、撤下�
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
     await pool.query(`
+      CREATE TABLE agent_background_tasks(user_id text,session_id text,status text);
       CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL);
       CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer NOT NULL REFERENCES agent_sessions(id));
       CREATE TABLE chat_attachments(id integer PRIMARY KEY,user_id uuid NOT NULL,message_id integer NOT NULL REFERENCES agent_messages(id),storage_key text NOT NULL);
@@ -39,7 +40,10 @@ test('会话删除在 PostgreSQL 同事务清理正文、关闭终端、撤下�
     await pool.query(`INSERT INTO rag_index_jobs
       (user_id,source_type,source_id,version,operation,status,generation,completed_generation,attempts,next_attempt_at,created_at,updated_at)
       VALUES($1,'conversation','','','refresh','queued',7,6,1,now()-interval '1 minute',now(),now())`, [owner])
+    await pool.query("INSERT INTO agent_background_tasks VALUES ($1,'1','running'),($1,'3','succeeded')", [owner])
     const repository = createPostgresAgentSessionDeleteRepository(pool)
+    await assert.rejects(repository.delete(owner, 1), /请先停止/)
+    await pool.query("UPDATE agent_background_tasks SET status='cancelled' WHERE session_id='1'")
     const claimed = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
     const db = new Kysely({ dialect: new PostgresDialect({ pool }) })
@@ -58,6 +62,7 @@ test('会话删除在 PostgreSQL 同事务清理正文、关闭终端、撤下�
       release.resolve()
       await stale
     }
+    assert.deepEqual((await pool.query('SELECT session_id FROM agent_background_tasks')).rows, [{ session_id: '3' }])
     assert.equal(await stale, 'superseded')
     assert.equal((await pool.query('SELECT id FROM agent_sessions WHERE id=1')).rowCount, 0)
     assert.equal((await pool.query('SELECT id FROM agent_messages WHERE session_id=1')).rowCount, 0)

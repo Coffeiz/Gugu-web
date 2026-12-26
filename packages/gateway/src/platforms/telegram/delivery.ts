@@ -1,4 +1,4 @@
-import { byteSource, multipartBody, type JsonObject, type ProviderHttpResponse, type ProviderTransport } from '@gugu/core/providers'
+import { byteSource, multipartBody, type JsonObject, type ProviderHttpResponse, type ProviderTransport } from '@gugu/model-gateway/providers'
 import { splitMarkdownV2 } from '@gugu/core/im/telegram-format'
 import { validateTelegramBotToken } from './client.js'
 import { verifyTelegramBotIdentity } from './pairing.js'

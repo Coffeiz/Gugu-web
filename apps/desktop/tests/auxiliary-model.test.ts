@@ -7,11 +7,11 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import type { DesktopAuxiliaryModelDraft } from '@gugu/core/byok/contracts'
-import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImageGenerationResolver, createDesktopImVoiceTranscriber } from '../src/main/agent/auxiliary-model.js'
-import { desktopAgentAttachmentHandlers } from '../src/main/agent/attachments.js'
-import { createDesktopCloudVoice } from '../src/main/agent/cloud/voice.js'
+import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImageGenerationResolver, createDesktopImVoiceTranscriber } from '../src/main/modules/agent/auxiliary-model.js'
+import { desktopAgentAttachmentHandlers } from '../src/main/modules/agent/attachments.js'
+import { createDesktopCloudVoice } from '../src/main/modules/agent/cloud/voice.js'
 import type { RemoteSession } from '@gugu/auth/contracts'
-import { createDesktopRecordingTranscriber } from '../src/main/agent/voice-recording.js'
+import { createDesktopRecordingTranscriber } from '../src/main/modules/agent/voice-recording.js'
 
 it('本机语音和 Embedding 独立启用、加密保存，并用各自的协议测试连接', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-auxiliary-'))

@@ -227,14 +227,10 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
   let waitCalls = 0
   const consumed: string[] = []
   let completedHistory: string | undefined
-  // 指定子任务使用生产工具定义；空参数只覆盖旧 checkpoint。
+  // 指定子任务和空参数等待均走生产工具校验。
   const parentTools = createSubagentServiceTools(toolContracts)
   expect(parentTools.some(tool => tool.definition.name === 'agent_inbox')).toBe(false)
   const definitions = parentTools.filter(item => ['agent_message', 'agent_wait'].includes(item.definition.name))
-    .map(item => any && item.definition.name === 'agent_wait' ? { ...item, requiresInteraction: true,
-      definition: { name: 'agent_wait', schema: { type: 'function', function: {
-        name: 'agent_wait', parameters: { type: 'object', properties: { childId: { type: 'string' } } },
-      } } }, validate: (input: unknown) => ({ success: true as const, data: input }) } : item)
   const registry = createToolRegistry({ tools: definitions.map(tool => ({
     ...tool,
     async execute() {
@@ -332,4 +328,49 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
   expect((await collect(restarted.resume(cancelledParent))).state.status).toBe('cancelled')
   expect(waitCalls).toBe(1)
   expect(consumed).toEqual([childId])
+})
+
+it('空参数等待后台 Shell，回执仅在原运行消费一次，无任务时不挂起', async () => {
+  const registry = createToolRegistry({ tools: createSubagentServiceTools(toolContracts), authorize: async () => true })
+  const consumed: string[] = []
+  let checkingEmpty = false
+  let ready = false
+  const options = runtime(registry.tools, {
+    async *stream({ round, context }) {
+      if (round === 1) yield* events('', [{ id: 'wait', name: 'agent_wait', input: {} }])
+      else {
+        if (consumed.length && !checkingEmpty) expect(JSON.stringify(context.prepared.area.entries)).toContain('合成后台回执')
+        yield* events('已核对')
+      }
+    },
+  }, async candidate => {
+    const tools = await registry.capabilities(candidate)
+    return { modelIdentity: '合成模型', contextWindow: 8000, accessScopeHash: '合成授权',
+      input: { ...candidate, fixedPrefix: [], history: [] },
+      capabilities: { tools, toolNames: tools.map(item => item.name) } }
+  })
+  const store = options.runtime.store
+  const binding = { ...options, runtime: { ...options.runtime, store: {
+    ...store,
+    async hasPendingShell() { return !ready },
+    async readSubagentFinals() { return [] },
+    async readAgentInbox() { return ready && !consumed.length ? [{ id: 'reply', message: '合成后台回执' }] : [] },
+    async commit(change: Parameters<typeof store.commit>[0]) {
+      await store.commit(change)
+      consumed.push(...change.inboxMessageIds ?? [])
+    },
+  } } }
+  const waiting = await collect(createCanonicalRunner(binding).start(identity))
+  expect(waiting.state).toMatchObject({ status: 'waiting', agentInboxWaiting: true, inflightCall: null })
+  expect(waiting.events.filter(event => event.type === 'tool_call')).toMatchObject([
+    { payload: { name: 'agent_wait', status: 'running' } },
+  ])
+  ready = true
+  const resumed = await collect(createCanonicalRunner(binding).resume(identity))
+  expect(resumed.state.status).toBe('completed')
+  expect(resumed.events.filter(event => event.type === 'tool_call')).toHaveLength(0)
+  expect(resumed.events.filter(event => event.type === 'tool_done')).toMatchObject([{ payload: { name: 'agent_wait' } }])
+  expect(consumed).toEqual(['reply'])
+  checkingEmpty = true
+  expect((await collect(createCanonicalRunner(binding).start({ ...identity, runId: 'empty' }))).state.status).toBe('completed')
 })

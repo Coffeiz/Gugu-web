@@ -6,6 +6,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { checkRelease } from '../../../../scripts/release/version.ts'
+import { resolvePnpmInvocation } from '../../../../scripts/pnpm-exec.ts'
 import { configureWindowsInstaller } from '../../installer/windows/build.ts'
 import { resolveOrigins } from '../origins.ts'
 import { prepareDesktopMediaTools } from '../build/prepare-media-tools.ts'
@@ -15,8 +16,8 @@ const desktop = fileURLToPath(new URL('../..', import.meta.url)),
   root = resolve(desktop, '../..')
 checkRelease(root)
 const require = createRequire(import.meta.url),
-  pnpm = process.env.npm_execpath
-if (!pnpm || !existsSync(pnpm)) throw new Error('请通过 pnpm run build 装配桌面制品')
+  pnpm = resolvePnpmInvocation([])
+if (!pnpm.fromCurrentProcess) throw new Error('请通过 pnpm run build 装配桌面制品')
 const fast = process.argv.includes('--fast')
 const options = process.argv.slice(2).filter((option) => option !== '--' && option !== '--sea' && option !== '--fast')
 if (fast && !options.includes('--dir')) options.push('--dir')
@@ -29,9 +30,13 @@ if (fast && targetArch !== process.arch) throw new Error('本地快速打包只�
 const sea = options.includes('--win') || (!options.includes('--mac') && process.platform === 'win32')
 if (sea && (process.platform !== 'win32' || options.includes('--mac')))
   throw new Error('Windows SEA 制品需要在 Windows 上构建')
-if (options.some((item) => !['--dir', '--mac', '--win', '--x64', '--arm64'].includes(item)))
+if (options.some((item) => !['--dir', '--mac', '--win', '--x64', '--arm64', '--dmg-only'].includes(item)))
   throw new Error('不支持的桌面构建参数')
+const dmgOnly = options.includes('--dmg-only')
+if (dmgOnly && !options.includes('--mac'))
+  throw new Error('--dmg-only 只能与 --mac 一起使用')
 const feed = process.env.GUGU_DESKTOP_UPDATE_URL
+if (dmgOnly && feed) throw new Error('更新制品必须包含 zip，不能只构建 dmg')
 if (fast && feed) throw new Error('本地快速打包不能使用发行更新地址')
 const releaseOptions: string[] = []
 if (feed) {
@@ -55,7 +60,12 @@ if (feed) {
 const node = process.execPath
 const run = (script: string, args: string[] = []) =>
   execFileSync(node, [script, ...args], { cwd: desktop, stdio: 'inherit' })
-const runPnpm = (args: string[]) => execFileSync(node, [pnpm, ...args], { cwd: desktop, stdio: 'inherit' })
+const runPnpm = (args: string[]) => {
+  const invocation = resolvePnpmInvocation(args)
+  return execFileSync(invocation.command, invocation.args, {
+    cwd: desktop, stdio: 'inherit', shell: invocation.shell,
+  })
+}
 const staging = resolve(desktop, '.tools')
 mkdirSync(staging, { recursive: true })
 const cacheRoot = join(staging, 'package-cache')
@@ -99,7 +109,9 @@ async function runCachedStep(name: string, key: string, outputs: string[], actio
 const workspaceInputs = workspaceFingerprintPaths(root)
 await prepareDesktopMediaTools(desktop, targetArch)
 const toolchain = `${process.platform}:${process.arch}:${process.versions.node}:${process.versions.modules}`
-const pnpmVersion = fast ? execFileSync(node, [pnpm, '--version'], { encoding: 'utf8' }).trim() : ''
+const pnpmVersion = fast ? execFileSync(pnpm.command, [...pnpm.args, '--version'], {
+  encoding: 'utf8', shell: pnpm.shell,
+}).trim() : ''
 const sidecarTarget = join(desktop, 'resources', sea ? 'core-sidecar-sea' : 'core-sidecar')
 const sidecarKey = fast ? fingerprintPaths([
   ...workspaceInputs,
@@ -128,6 +140,7 @@ await runCachedStep('desktop-main', desktopBuildKey, [
   join(desktop, 'dist/main/index.cjs'),
   join(desktop, 'dist/preload/index.cjs'),
   join(desktop, 'dist/preload/chat-fab.cjs'),
+  join(desktop, 'dist/preload/mac-privacy-helper.cjs'),
   join(desktop, '.tools/agent/runtime.mjs'),
 ], () => { run(join(desktop, 'scripts/build/build.ts')) }, !process.env.GUGU_GMAIL_OAUTH_CLIENT_ID?.trim())
 
@@ -225,7 +238,7 @@ if (deployCacheAllowed) {
     console.log('快速打包：复用生产依赖部署目录')
   } else {
     try {
-      run(pnpm, ['--filter', '@gugu/desktop', 'deploy', '--prod', '--legacy', '--config.node-linker=hoisted', stage])
+      runPnpm(['--filter', '@gugu/desktop', 'deploy', '--prod', '--legacy', '--config.node-linker=hoisted', stage])
       if (existsSync(cachedStage)) {
         if (!lstatSync(cachedStage).isDirectory() || lstatSync(cachedStage).isSymbolicLink())
           throw new Error('快速打包旧依赖缓存不是普通目录')
@@ -243,7 +256,7 @@ if (deployCacheAllowed) {
   }
 }
 try {
-  if (!persistentStage) run(pnpm, [
+  if (!persistentStage) runPnpm([
     '--filter', '@gugu/desktop', 'deploy', '--prod', '--legacy', '--config.node-linker=hoisted', stage,
   ])
   // 快速缓存保留生产依赖，但每次用本轮构建产物覆盖 Electron 代码与 UI。
@@ -318,7 +331,8 @@ try {
       ? [`--config.electronDist=${join(dirname(require.resolve('electron/package.json')), 'dist')}`,
         '--config.directories.output=release/fast'] : []),
     ...releaseOptions,
-    ...options,
+    ...(dmgOnly ? ['--config.mac.target=dmg'] : []),
+    ...options.filter((option) => option !== '--dmg-only'),
   ])
 } finally {
   if (!stage.startsWith(staging + sep) || lstatSync(stage).isSymbolicLink())

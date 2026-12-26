@@ -151,7 +151,7 @@ test('Telegram verification uses only the fixed HTTPS origin and never follows a
 
 test('Telegram photo delivery falls back to a bounded document upload only after a confirmed 400', async () => {
   const requests: Array<{ url: string; headers: Readonly<Record<string, string>>; body?: unknown }> = []
-  const api = createTelegramDeliveryApi({ async request(request: import('@gugu/core/providers').ProviderHttpRequest) {
+  const api = createTelegramDeliveryApi({ async request(request: import('@gugu/model-gateway/providers').ProviderHttpRequest) {
     requests.push(request)
     const body = requests.length === 1 ? '{"ok":false,"error_code":400}' : '{"ok":true,"result":{"message_id":21}}'
     return { status: 200, headers: {}, body: (async function* () { yield new TextEncoder().encode(body) })(), async cancel() {} }
@@ -201,7 +201,7 @@ test('Telegram 401 response maps to the invalid-token status without exposing up
 
 test('Telegram sendMessage uses the fixed official HTTPS origin and passes text as JSON', async () => {
   const requests: Array<{ url: string; body: unknown }> = []
-  const api = createTelegramDeliveryApi({ async request(request: import('@gugu/core/providers').ProviderHttpRequest) {
+  const api = createTelegramDeliveryApi({ async request(request: import('@gugu/model-gateway/providers').ProviderHttpRequest) {
     requests.push({ url: request.url, body: request.body })
     return { status: 200, headers: {}, body: (async function* () {
       yield Buffer.from('{"ok":true,"result":{"message_id":17}}')
@@ -239,7 +239,7 @@ test('Telegram MarkdownV2 splits long emoji by UTF-16 units and retains all sour
   assert.ok(chunks.every(chunk => Buffer.byteLength(chunk, 'utf16le') / 2 <= 4096))
 
   const requests: Array<{ body: unknown }> = []
-  const api = createTelegramDeliveryApi({ async request(request: import('@gugu/core/providers').ProviderHttpRequest) {
+  const api = createTelegramDeliveryApi({ async request(request: import('@gugu/model-gateway/providers').ProviderHttpRequest) {
     requests.push({ body: request.body })
     return { status: 200, headers: {}, body: (async function* () {
       yield Buffer.from('{"ok":true,"result":{"message_id":17}}')

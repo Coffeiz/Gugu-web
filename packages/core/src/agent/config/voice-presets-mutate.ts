@@ -1,4 +1,4 @@
-import {DEEPSEEK_ASR_MODEL,deepseekAsrEndpoint} from '../providers/deepseek/asr.js'
+import {DEEPSEEK_ASR_MODEL,deepseekAsrEndpoint} from '@gugu/model-gateway/providers/deepseek/asr'
 import {maskSecret} from '../../shared/secret-mask.js'
 import {length,strip} from '../../shared/values.js'
 type Document=Record<string,unknown>

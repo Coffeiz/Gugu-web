@@ -13,7 +13,7 @@ import { createSqliteAgentSessionSource, preserveSqliteSessionGoal } from '../ag
 import { projectManualHistoryCompaction, selectHistoryCompactionPrefix, summarizeHistoryPrefix, type HistoryCompactionRow } from '../agent/run/history-compaction.js'
 import { enqueueAgentRagRebuildInTransaction } from '../agent/rag/rebuild-worker.js'
 import { ProviderRuntime } from '../agent/providers/runtime.js'
-import type { ProviderConfig, ProviderTransportFactory } from '../agent/providers/contracts.js'
+import type { ProviderConfig, ProviderTransportFactory } from '@gugu/model-gateway/providers/contracts'
 import { appendDesktopAgentTurn } from '../agent/sessions/desktop.js'
 import { createSqlAgentPendingQueue } from '../agent/sessions/pending-queue.js'
 

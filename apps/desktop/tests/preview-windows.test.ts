@@ -1,8 +1,8 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createDesktopFileService } from '../src/main/files/service.js'
-import { desktopPreviewBounds } from '../src/main/preview-window-bounds.js'
+import { createDesktopFileService } from '../src/main/modules/files/service.js'
+import { desktopPreviewBounds } from '../src/main/platform/preview-window-bounds.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
@@ -51,7 +51,7 @@ vi.mock('electron', () => ({
   },
 }))
 
-vi.mock('../src/main/windows.js', () => ({
+vi.mock('../src/main/platform/windows.js', () => ({
   desktopWindowMaterial: () => ({}), secureWindow: vi.fn(),
   presentDesktopSecondaryWindow: async (window: { loadURL(url: string): Promise<void>; show(): void }, url: string) => {
     await window.loadURL(url)
@@ -62,8 +62,8 @@ vi.mock('../src/main/windows.js', () => ({
   windowOptions: () => ({ webPreferences: {} }),
 }))
 
-import { secureWindow } from '../src/main/windows.js'
-import { registerPreviewWindows } from '../src/main/preview-windows.js'
+import { secureWindow } from '../src/main/platform/windows.js'
+import { registerPreviewWindows } from '../src/main/platform/preview-windows.js'
 import { previewWindowChannels } from '@gugu/desktop-contracts'
 
 beforeEach(() => { state.windows.length = 0; state.handlers.clear() })

@@ -25,6 +25,7 @@
       <p v-if="contactDisplay.notes?.trim()" class="es-desc es-contact-notes">{{ contactDisplay.notes }}</p>
     </template>
     <span v-if="isTombstone" class="es-deleted">{{ t('mindUi.deletedSnapshot') }}</span>
+    <p v-if="noteExcerpt" class="es-desc">{{ noteExcerpt }}</p>
     <p v-if="eventDisplay?.description" class="es-desc">{{ eventDisplay.description }}</p>
     <span v-if="eventTimeLabel" class="es-time">
       <PhClock :size="11" weight="bold" />{{ eventTimeLabel }}
@@ -49,7 +50,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { PhCalendarBlank, PhClock, PhEnvelopeSimple, PhFile, PhMapPin, PhPhone, PhStack, PhTrash, PhUser } from '@phosphor-icons/vue'
+import { PhCalendarBlank, PhClock, PhEnvelopeSimple, PhFile, PhMapPin, PhNote, PhPhone, PhStack, PhTrash, PhUser } from '@phosphor-icons/vue'
 import { eventsApi } from '@/api/calendar'
 import type { MindCanvasItem } from '@/services/api'
 import { useMindRuntimeObject } from '@/composables/mind/useMindRuntimeObject'
@@ -73,7 +74,7 @@ const emit = defineEmits<{
 }>()
 
 // 项目/文件已有自己的引用卡，这个组件只承担活动等系统对象贴纸。
-const TYPE_ICON = { project: PhStack, file: PhFile, event: PhCalendarBlank, client: PhUser } as const
+const TYPE_ICON = { project: PhStack, file: PhFile, event: PhCalendarBlank, client: PhUser, note: PhNote } as const
 const { t, locale } = useI18n()
 const refType = computed(() => props.item.node.refType || 'event')
 const icon = computed(() => TYPE_ICON[refType.value as keyof typeof TYPE_ICON] || PhCalendarBlank)
@@ -87,7 +88,15 @@ const contactDetails = computed(() => [
   { kind: 'phone', icon: PhPhone, value: contactDisplay.value?.phone },
   { kind: 'address', icon: PhMapPin, value: contactDisplay.value?.address },
 ].filter(detail => detail.value?.trim()))
-const title = computed(() => contactDisplay.value?.name || props.item.node.title || t('mindUi.unnamedObject'))
+const title = computed(() => contactDisplay.value?.name || noteDisplay.value?.title || props.item.node.title || t('mindUi.unnamedObject'))
+const noteDisplay = computed(() => {
+  if (refType.value !== 'note') return null
+  const data = props.item.refData
+  if (data && 'excerpt' in data && typeof data.excerpt === 'string') return data as { title?: string; excerpt?: string }
+  const snap = props.item.node.refSnapshot
+  return snap && typeof snap.excerpt === 'string' ? snap as { title?: string; excerpt?: string } : null
+})
+const noteExcerpt = computed(() => noteDisplay.value?.excerpt?.trim() || '')
 const stickerStyle = computed(() => {
   const { w, h } = itemSize(props.item)
   return {
@@ -105,7 +114,7 @@ const missingEvent = ref(false)
 const isTombstone = computed(() => !!props.item.node.deletedAt || missingEvent.value)
 const eventRefData = computed(() => {
   const data = props.item.refData
-  return refType.value === 'event' && data && !('name' in data) ? data : null
+  return refType.value === 'event' && data && !('name' in data) && !('excerpt' in data) ? data : null
 })
 const eventDisplay = computed(() => refType.value === 'event'
   ? event.value ?? eventRefData.value ?? props.item.node.refSnapshot ?? null : null)

@@ -22,26 +22,29 @@
         <div v-if="open && q.trim()" ref="panelEl" class="gs-panel" :style="panelStyle">
           <div data-search-scroll class="gs-scroll scroll-surface scroll-surface--compact">
             <div v-if="!loading && !partial && !groups.length && !files.length" class="gs-hint">{{ t('common.searchNoResults', { query: q.trim() }) }}</div>
-            <div v-for="g in groups" :key="g.type" class="gs-group">
-              <div class="gs-group-label">{{ g.label }}</div>
+            <div v-for="g in groups" :key="g.type" class="search-list-group">
+              <div class="search-list-group-label">{{ g.label }}</div>
               <button
                 v-for="it in g.items"
                 :key="g.type + '-' + it.id"
-                class="gs-item"
+                class="search-list-item"
                 @click="go(g.type, it)"
               >
-                <ReferenceTypeIcon :type="g.type" class="gs-item-icon" :size="14" />
-                <span class="gs-item-title">{{ it.title }}</span>
-                <span v-if="it.subtitle" class="gs-item-sub">{{ it.subtitle }}</span>
+                <ReferenceTypeIcon :type="g.type" class="search-list-icon" :size="14" />
+                <span class="search-list-title">{{ it.title }}</span>
+                <span v-if="it.subtitle" class="search-list-sub">{{ it.subtitle }}</span>
               </button>
             </div>
-            <SearchRows v-if="files.length" v-slot="{ item }" :items="files" :height="34">
-              <button class="gs-item" type="button" @click="go(item.kind, item)">
-                <ReferenceTypeIcon :type="item.kind" class="gs-item-icon" :size="14" />
-                <span class="gs-item-title">{{ item.title }}</span>
-                <span class="gs-item-sub">{{ item.subtitle }}</span>
-              </button>
-            </SearchRows>
+            <div v-if="files.length" class="search-list-group">
+              <div class="search-list-group-label">{{ t('mindEditorUi.referenceTypes.file') }}</div>
+              <SearchRows v-slot="{ item }" :items="files" :height="34" :reset-key="q">
+                <button class="search-list-item" type="button" @click="go(item.kind, item)">
+                  <ReferenceTypeIcon :type="item.kind" class="search-list-icon" :size="14" />
+                  <span class="search-list-title">{{ item.title }}</span>
+                  <span class="search-list-sub">{{ item.subtitle }}</span>
+                </button>
+              </SearchRows>
+            </div>
             <SearchStatus v-if="loading || partial || groups.length || files.length" :loading="loading" :partial="partial" />
           </div>
         </div>
@@ -56,6 +59,7 @@ import { ref, shallowReactive, onMounted, onBeforeUnmount } from 'vue'
 import { createPressOutsideGuard } from '@/composables/shared/pressOutsideClose'
 import { nextZ } from '@/composables/core/windowz'
 import { useRouter } from 'vue-router'
+import { searchTypeRank } from '@/components/common/content/searchGroups'
 import SearchRows from '@/components/common/content/SearchRows.vue'
 import SearchStatus from '@/components/common/content/SearchStatus.vue'
 import { useProgressiveSearch } from '@/composables/useProgressiveSearch'
@@ -113,7 +117,9 @@ function onInput() {
   if (!text || !searchAccess) { reset(); return }
   const queries = [...new Set(text.split(/\s+/))]
   search(queries, false, signal => searchAccess.query(queries, signal), result => {
-    groups.value = result.groups.filter(group => group.items.length)
+    groups.value = result.groups
+      .filter(group => group.items.length)
+      .sort((a, b) => searchTypeRank(a.type) - searchTypeRank(b.type))
     if (result.partial) partial.value = true
   }, hits => files.push(...hits))
 }
@@ -267,54 +273,7 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
 }
 
-.gs-group { margin-bottom: 4px; }
-.gs-group:last-child { margin-bottom: 0; }
-.gs-group-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  padding: 7px 10px 4px;
-}
-
-.gs-item {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  text-align: left;
-  border: none;
-  background: transparent;
-  padding: 7px 10px;
-  border-radius: var(--radius-xs);
-  cursor: pointer;
-  transition: background 0.18s ease;
-}
-.gs-item:hover { background: color-mix(in srgb, var(--action-primary) 8%, transparent); }
-
-.gs-item-icon {
-  color: var(--topbar-search-result-icon);
-  flex-shrink: 0;
-}
-.gs-item-title {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--topbar-search-result-fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex-shrink: 0;
-  max-width: 56%;
-}
-.gs-item-sub {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--topbar-search-result-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-left: auto;
-  padding-left: 8px;
-}
+/* 分组与列表行样式统一复用 assets/styles/components/search-list.css。 */
 
 /* ── 下拉出现动画 ── */
 .gs-pop-enter-active, .gs-pop-leave-active {

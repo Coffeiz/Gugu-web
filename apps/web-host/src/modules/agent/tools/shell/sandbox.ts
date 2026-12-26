@@ -1,4 +1,4 @@
-import { runWhileAuthorized } from '@gugu/sandbox/linux/authorization'
+import { runWhileAuthorized } from '@gugu/sandbox/authorization'
 import type { RuntimeLog } from '@gugu/log/runtime'
 import { createHash } from 'node:crypto'
 import { actionApprovalMode, createHostShellGrants, evaluateSandboxShell, sandboxExecutionPlan, stableJson, type RunIdentity, type ToolResult } from '@gugu/core/agent'
@@ -29,6 +29,8 @@ const hostGrants = createHostShellGrants(30 * 60 * 1000)
 
 /** 每次准备、确认及执行都使用绑定当前 Run 的可信授权。 */
 export function createWebAgentShell(options: {
+  background?: import('@gugu/core/agent').BackgroundShell
+  recheck?(identity: RunIdentity): Promise<AgentShellSnapshot | null>
   log?: RuntimeLog
   rootfs: string
   read(identity: RunIdentity, signal: AbortSignal): Promise<AgentShellSnapshot | null>
@@ -48,12 +50,14 @@ export function createWebAgentShell(options: {
       && isIsolatedWorkspaceWrite(input.command, input.cwd, initial.isolatedWorkspace)
       ? initial.isolatedWorkspace : null
     const trash = !system && parseShellTrash(input.command)
+    if (input.background && trash) return rejected('移入回收站请使用同步 Shell')
     const facts = trash ? { ...initial.facts, userDangerousEnabled: true } : initial.facts
     const decision = evaluateSandboxShell(input.command, facts, { isolatedWorkspaceWrite: isolatedWorkspace !== null })
     if (!decision.allowed) return rejected(decision.reason)
     const snapshotKey = stableJson(initial)
+    let launched = false
     const stillAuthorized = async () => {
-      const current = await options.read(identity, signal)
+      const current = launched && options.recheck ? await options.recheck(identity) : await options.read(identity, signal)
       return current !== null && stableJson(current) === snapshotKey
     }
     const plan = sandboxExecutionPlan(decision, {
@@ -85,10 +89,10 @@ export function createWebAgentShell(options: {
     if (!await stillAuthorized()) return rejected('Shell 执行权限已变化')
     if (system && mode === 'verify') hostGrants.approve(identity, snapshotKey)
     if (system && mode === 'execute' && systemMode() !== 'execute') return rejected('宿主机 Shell 授权已过期')
-    const run = async (live: AbortSignal): Promise<ToolResult> => {
+    const run = async (live: AbortSignal, seconds: number): Promise<ToolResult> => {
       if (system) {
         const result = await executeAgentSystemShell({
-          command: input.command, cwd: input.cwd, timeout: input.timeout, maxOutputChars: input.max_output_chars,
+          command: input.command, cwd: input.cwd, timeout: seconds, maxOutputChars: input.max_output_chars,
         }, live)
         options.log?.('sandbox.system_completed', { ok: result.ok, timedOut: result.timed_out })
         return { kind: 'completed', successful: result.ok, mutated: true, executed: true, value: result }
@@ -113,7 +117,7 @@ export function createWebAgentShell(options: {
         throw error
       }
       const result = await executeBubblewrapShell(options.rootfs, mount, {
-        command: input.command, timeout: input.timeout, maxOutputChars: input.max_output_chars,
+        command: input.command, timeout: seconds, maxOutputChars: input.max_output_chars,
         egressProxyUrl: initial.egressProxyUrl, ...(input.output_dir ? { outputDirectory: input.output_dir } : {}),
       }, isolatedWorkspace ? { isolatedWorkspace } : plan.writable ? 'confirmed' : 'readonly', live)
       const executed = !('executed' in result) || result.executed !== false
@@ -123,11 +127,19 @@ export function createWebAgentShell(options: {
       } }
     }
     try {
-      const execution = await runWhileAuthorized(stillAuthorized, run, signal)
-      return execution.authorized ? execution.value : rejected('Shell 执行权限已变化')
+      const execute = async (live: AbortSignal, seconds: number) => {
+        const execution = await runWhileAuthorized(stillAuthorized, current => run(current,seconds), live)
+        return execution.authorized ? execution.value : rejected('Shell 执行权限已变化')
+      }
+      if (input.background && options.background) {
+        signal.throwIfAborted()
+        launched = true
+        return options.background.launch(identity,call.id,input,input.scope,execute)
+      }
+      return await execute(signal,input.timeout)
     } catch (error) {
       options.log?.('sandbox.command_failed', { error })
       throw error
     }
-  }, undefined, true, true)
+  }, undefined, true, true, !!options.background)
 }

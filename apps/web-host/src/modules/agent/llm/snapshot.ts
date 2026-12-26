@@ -1,7 +1,7 @@
 import { preferredPreset } from '../../byok/preference.js'
 import type { Pool, PoolClient } from 'pg'
 import type { RunIdentity } from '@gugu/core/agent'
-import type { ProviderConfig } from '@gugu/core/providers'
+import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import { LlmCredentialUnavailable, readPostgresLlmCredentialSnapshot } from '../../byok/store.js'
 import type { RecoverableModelSnapshot } from './recovery.js'
 

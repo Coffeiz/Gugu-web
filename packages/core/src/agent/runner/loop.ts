@@ -1,6 +1,6 @@
 import { repeatedInputHint } from '../tools/input-errors.js'
 import { waitInput } from '../tools/subagent/index.js'
-import { ProviderError, providerFailureFields } from '../providers/errors.js'
+import { ProviderError, providerFailureFields } from '@gugu/model-gateway/providers/errors'
 import { mergeUsage } from '../context/budget.js'
 import type { DisplayItem,DispatchOutcome,InteractionResolution,Lease,ProviderCursor,ReplyChoice,ReplyGateCall,RunCheckpoint,RunEvent,AgentRunner,RunIdentity,SanitizerCheckpoint,ToolCall,ToolPlan,ToolResult } from '../models.js'
 import { AgentRunError,isEarlyExit,RunStoreRejected,ToolResultCheckpointUnavailable } from '../models.js'
@@ -238,6 +238,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         if (!lease) throw new AgentRunError('invalid_state', '运行尚未建立')
         await ports.leases.assert(identity, lease)
       },
+      steerPending,
       skipBeforeDispatch: async call => await steerPending() ? stoppedResult(call, 'deferred') : null,
     })
     async function rejectPendingOverflow() {
@@ -335,7 +336,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         && ports.store.readBackgroundWaitTarget && state.subagentWaitDeadline == null
         ? waitInput.safeParse(call.input) : null
       const target = wait?.success && await ports.store.readBackgroundWaitTarget?.(identity, wait.data.childId)
-      const backgroundWait = wait?.success && target ? {
+      const shellWait = call.name === 'agent_wait' && result.successful && ports.store.readBackgroundWaitTarget
+        && !call.parseError && call.input && typeof call.input === 'object' && !Array.isArray(call.input)
+        && !Object.keys(call.input).length && await ports.store.hasPendingShell?.(identity)
+      const backgroundWait = shellWait ? { shell: true as const, toolCallId: call.id } : wait?.success && target ? {
         toolCallId: call.id, childId: wait.data.childId, childParentRunId: target.parentRunId,
         deadlineMs: wait.data.timeout === undefined ? null : Date.parse(ports.clock.now()) + wait.data.timeout * 1000,
       } : null
@@ -454,7 +458,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           const call = state.calls.find((item) => item.id === id)!
           const previous = state.toolResults.find((item) => item.callId === id)?.result
           if (previous) {
-            if (call.name === 'shell' && previous.kind === 'waiting' && previous.interaction.kind === 'confirmation') return
+            if (previous.kind === 'waiting' && previous.interaction.kind === 'confirmation') return
             serialWaiting ||= previous.kind === 'waiting' || previous.kind === 'unknown'
             continue
           }
@@ -477,16 +481,23 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               if (inline) yield await applyTool(call, cached)
               continue
             }
-            await commit({ status: 'waiting', subagentWaitChildId: childId,
-              subagentWaitDeadline: timeout === undefined ? null : Date.parse(ports.clock.now()) + timeout * 1000 })
+            yield (await commit({ status: 'waiting', subagentWaitChildId: childId,
+              subagentWaitDeadline: timeout === undefined ? null : Date.parse(ports.clock.now()) + timeout * 1000 },
+              'tool_call', { toolCallId: id, name: call.name, status: 'running' }))!
             return
           }
           if ((state.acceptsSubagentFinals || ports.acceptsAgentInbox) && call.name === 'agent_wait' && !call.parseError
             && input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).length === 0
             && !serialWaiting && !controller.signal.aborted && !state.inflightCall
-            && ports.store.readAgentInbox && !await agentInboxReady()) {
+            && ports.store.readAgentInbox
+            && (await ports.store.hasPendingShell?.(identity)
+              ? !ports.store.readBackgroundWaitTarget
+              : await ports.store.hasPendingSubagents?.(identity, state.backgroundSubagentIds))
+            && !await agentInboxReady()) {
             await checkCancellation()
-            await commit({ status: 'waiting', agentInboxWaiting: true })
+            // 等待意图与可见的工具开始事件一同落盘。此时尚未进入工具端口，不能登记 inflightCall。
+            yield (await commit({ status: 'waiting', agentInboxWaiting: true },
+              'tool_call', { toolCallId: id, name: call.name, status: 'running' }))!
             return
           }
           let result: ToolResult
@@ -495,7 +506,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           else if (state.inflightCall?.id === call.id)
             result = await ports.tools.reconcile(call, { ...identity, roundId: `${identity.runId}:${state.round}` })
           else {
-            yield (await commit({ inflightCall: call }, 'tool_call', { toolCallId: call.id, name: call.name, status: 'running' }))!
+            if (call.name === 'agent_wait' && toolStatuses.get(id) === 'running')
+              await commit({ inflightCall: call })
+            else
+              yield (await commit({ inflightCall: call }, 'tool_call', { toolCallId: call.id, name: call.name, status: 'running' }))!
             try {
               await checkCancellation()
               result = await executeTool(call, null)
@@ -516,8 +530,8 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             if (terminalRunStates.has(state.status))
               return
           }
-          // Shell 保持串行；确认重投完成后再派发剩余调用，保留各自的确认门。
-          if (call.name === 'shell' && cached.kind === 'waiting' && cached.interaction.kind === 'confirmation') return
+          // 确认门工具保持串行：当前确认重投完成后再派发剩余调用，避免同轮其余工具被标成 deferred。
+          if (cached.kind === 'waiting' && cached.interaction.kind === 'confirmation') return
         }
       }
       finally {
@@ -739,7 +753,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             const stored = state.toolResults.find((item) => item.callId === call.id)?.result
             if (!stored) {
               if (!state.toolsDispatched && state.queuedInteractions.some(item =>
-                item.kind === 'confirmation' && item.toolCall.name === 'shell')) break
+                item.kind === 'confirmation')) break
               throw new AgentRunError('invalid_state', '工具收据缺失')
             }
             yield await applyTool(call, await hydrateResult(call, stored))
@@ -940,7 +954,8 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             ? await ports.store.readSteeredInput?.(identity) ?? [] : []
           const finals = queuedFinals ?? (state.acceptsSubagentFinals ? await ports.store.readSubagentFinals?.(identity) : undefined) ?? []
           queuedFinals = undefined
-          const messages = queuedInbox ?? ((state.acceptsSubagentFinals || ports.acceptsAgentInbox ? await ports.store.readAgentInbox?.(identity) : undefined) ?? [])
+          // 已登记的回执由宿主按会话鉴权。后续禁用等待工具也必须消费，避免反复唤醒。
+          const messages = queuedInbox ?? ((state.acceptsSubagentFinals || ports.acceptsAgentInbox || ports.store.readBackgroundWaitTarget ? await ports.store.readAgentInbox?.(identity) : undefined) ?? [])
           queuedInbox = undefined
           if ((finals.length || messages.length) && !ports.context.appendReminder)
             throw new AgentRunError('invalid_state', '运行不支持追加消息')

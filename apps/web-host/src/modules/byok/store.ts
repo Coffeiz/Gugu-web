@@ -5,7 +5,8 @@ import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import type { Pool, PoolClient } from 'pg'
 import { normalizeOwnerId } from '../../shared/owner-context.js'
 import { sql, type Kysely } from 'kysely'
-import { resolveModelSelection, type ByokListRow } from '@gugu/core/agent/config'
+import { resolveModelSelection } from '@gugu/model-gateway/selection'
+import { type ByokListRow } from '@gugu/core/agent/config'
 import { createHmac } from 'node:crypto'
 import type { CredentialDestination } from '@gugu/core/byok/policy'
 
@@ -34,7 +35,7 @@ export function createCredentialCreator(options:CreateCredentialOptions){
  return async(ownerId:string,input:CredentialInput, makeDefault = true):Promise<CreatedCredential>=>{
   if(!options.enabled())throw Object.assign(new Error('用户 BYOK 未开放'),{statusCode:403})
   if (input.capability === 'image_generation') assertImageGenerationDestination(input)
-  const owner=dataContext(ownerId).ownerId,webSupported=input.capability==='llm'&&supportsByokWebSearch(input.provider,input.api_format??''),web=input.web_search_enabled??webSupported
+  const owner=dataContext(ownerId).ownerId,webSupported=input.capability==='llm'&&supportsByokWebSearch(input.provider,input.api_format??'',input.base_url??''),web=input.web_search_enabled??webSupported
   if(web&&!webSupported)throw Object.assign(new Error('当前 Provider 或 API 格式不支持联网搜索'),{statusCode:422})
   const allowEmpty=allowsEmptyByokKey(input.capability, input.provider, input.base_url ?? '')
   if(!input.value&&!allowEmpty)throw Object.assign(new Error('该 Provider 需要 API Key，不能为空'),{statusCode:422})
@@ -158,12 +159,12 @@ export function createCredentialPatch<DB>(db:Kysely<DB>,options:CredentialPatchO
     if(!input.value&&!allowEmpty)throw Object.assign(new Error('该 Provider 需要 API Key，不能为空'),{statusCode:422})
     try{envelope=await options.encrypt(input.value,allowEmpty)}catch(error){throw new ByokEncryptionUnavailable(error)}
    }
-   if(input.web_search_enabled===true&&(row.capability!=='llm'||!supportsByokWebSearch(provider,format)))throw Object.assign(new Error('当前 Provider 或 API 格式不支持联网搜索'),{statusCode:422})
+   if(input.web_search_enabled===true&&(row.capability!=='llm'||!supportsByokWebSearch(provider,format,url)))throw Object.assign(new Error('当前 Provider 或 API 格式不支持联网搜索'),{statusCode:422})
    if(row.capability!=='llm'&&input.web_search_enabled!=null)throw Object.assign(new Error('联网搜索开关只适用于 LLM 凭据'),{statusCode:422})
    const columns:Record<string,string>={provider:'provider',api_format:'api_format',base_url:'base_url',model:'model',dimensions:'dimensions',max_tokens:'max_tokens',context_tokens:'context_tokens',thinking:'thinking',reasoning_effort:'reasoning_effort',reasoning_persistence:'reasoning_persistence',web_search_enabled:'web_search_enabled',image:'image',video:'video',audio:'audio',image_detail:'image_detail',enabled:'enabled'}
    const values:[string,unknown][]=[]
    for(const [field,column] of Object.entries(columns))if(input[field as keyof CredentialPatchInput]!=null)values.push([column,input[field as keyof CredentialPatchInput]])
-   if (input.web_search_enabled == null && row.web_search_enabled === true && !supportsByokWebSearch(provider, format))
+   if (input.web_search_enabled == null && row.web_search_enabled === true && !supportsByokWebSearch(provider, format, url))
     values.push(['web_search_enabled', false])
    if(envelope){values.push(['encrypted_value',envelope.ciphertext],['nonce',envelope.nonce],['encrypted_data_key',envelope.encryptedDataKey],['key_version',envelope.keyVersion])}
    if (values.some(([column]) => column !== 'enabled') || !values.length)

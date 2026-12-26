@@ -438,6 +438,8 @@ export async function cacheResultForRun<C>(scope: RunCoordination<C>, call: Tool
     encoded = await scope.encodeResult(call, snapshot)
   }
   catch (error) {
+    try { scope.ports.diagnose('tool_receipt_failed', { identity: scope.identity, phase: scope.state!.phase, error }) }
+    catch { /* 诊断失败不得掩盖回执不可用终态。 */ }
     if (snapshot.kind === 'completed' && snapshot.executed !== false)
       throw new ToolResultCheckpointUnavailable({ callId: call.id, successful: snapshot.successful, mutated: snapshot.mutated })
     throw error

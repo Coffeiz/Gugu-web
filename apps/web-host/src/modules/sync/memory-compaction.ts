@@ -1,6 +1,6 @@
 import { modelNetwork } from '@gugu/model-gateway'
-import { completeStandaloneText, normalizedApiKey, providerSelection, type ProviderConfig } from '@gugu/core/providers'
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { completeStandaloneText, normalizedApiKey, providerSelection, type ProviderConfig } from '@gugu/model-gateway/providers'
+import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
 import type { Database } from '@gugu/core/data'

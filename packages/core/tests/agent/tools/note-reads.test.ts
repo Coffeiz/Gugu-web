@@ -1,3 +1,4 @@
+import { formatToolResult } from '../../../src/agent/providers/tool-result-format.js'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -64,10 +65,13 @@ it('真实搜索/详情分别返回摘要与正文，关系及正文引用按own
   references:[{from_node_id:1,ref_type:'project',ref_id:projectId,label:'当前项目名'},{from_node_id:1,ref_type:'file',ref_id:'drop-owned',label:'当前文件名',path:'/synthetic/当前文件名.md'},{from_node_id:1,ref_type:'event',ref_id:1,label:'当前活动名'}]}})
  if(searched.kind==='completed')expect((searched.value as {matches:object[]}).matches[0]).not.toHaveProperty('content_md')
  const full=await dispatch('note_get',{node_id:'#1',owner_id:other})
- expect(full).toMatchObject({successful:true,value:{node:{node_id:1,origin:'gugu',numbered_content:'1: # 重构😀\n2: 正文 [[project:'+projectId+'|旧名称]] [[file:drop-owned|旧文件]] [[event:1|旧活动]]\n3: '+tick+'[[project:'+foreignId+'|代码示例]]'+tick+'\n4: ~~~txt\n5: [[file:2|围栏]]\n6: ~~~\n7: \\[[file:2|转义]] [[project:'+foreignId+'|不可读]] [[file:2|不可读]] [[file:99|缺失]]'}}})
+ expect(full).toMatchObject({successful:true,value:{node:{node_id:1,origin:'gugu'}}})
  if(full.kind==='completed'){
-  const value=full.value as {node:{numbered_content:string};related:object[]}
-  expect(value.node.numbered_content).toContain('3: '+tick+'[[project:'+foreignId+'|代码示例]]'+tick)
+  const value=full.value as {related:object[]}
+  const result=formatToolResult('note_get', JSON.stringify(value), false)
+  expect(result).toContain('L1:# 重构😀\nL2:正文 [[project:'+projectId+'|旧名称]] [[file:drop-owned|旧文件]] [[event:1|旧活动]]\nL3:'+tick+'[[project:'+foreignId+'|代码示例]]'+tick+'\nL4:~~~txt\nL5:[[file:2|围栏]]\nL6:~~~\nL7:\\[[file:2|转义]] [[project:'+foreignId+'|不可读]] [[file:2|不可读]] [[file:99|缺失]]')
+  expect(result).not.toMatch(/^  \[(content_md|content_plain|preview|numbered_content)\]/mu)
+  expect(result).toContain('[preview]重构 条件乙')
   expect(value.related.every(row=>!Object.hasOwn(row,'from_node_id'))).toBe(true)
  }
  expect(JSON.stringify(searched)).not.toMatch(/他人|不可泄漏|已删邻居/)

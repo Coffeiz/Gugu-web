@@ -1,17 +1,17 @@
-import { dataContext } from '../../../packages/core/src/contracts/index.js'
-import { createDesktopChatAttachmentStore } from '../../../packages/core/src/agent/attachments/desktop-store.js'
-import { desktopFiles } from '../src/main/files/ipc.js'
+import { dataContext } from '@gugu/core/contracts'
+import { createDesktopChatAttachmentStore } from '@gugu/core/host/tools'
+import { desktopFiles } from '../src/main/modules/files/ipc.js'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
-import { createUserSkillBundle, listUserSkillBundles } from '../../../packages/core/src/agent/skills/bundle-store.js'
-import { loadSqliteAgentRunSecret } from '../../../packages/core/src/agent/run/sqlite-secret.js'
-import { desktopFileReferenceKey } from '../../../packages/core/src/agent/sessions/desktop-references.js'
+import { createUserSkillBundle, listUserSkillBundles } from '@gugu/core/skills'
+import { loadSqliteAgentRunSecret } from '@gugu/core/agent'
+import { desktopFileReferenceKey } from '@gugu/core/host/sessions'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { createDesktopContinuationStore } from '../../../packages/core/src/runtime/desktop-continuation.js'
-import { anthropicRequest } from '../../../packages/core/src/agent/providers/anthropic/driver.js'
-import { prepareAnthropicCache } from '../../../packages/core/src/agent/providers/cache.js'
-import type { JsonObject } from '../../../packages/core/src/agent/providers/contracts.js'
-import { minimaxPolicy } from '../../../packages/core/src/agent/providers/minimax/policy.js'
+import { createDesktopContinuationStore } from '@gugu/core/host/storage'
+import { anthropicRequest } from '@gugu/model-gateway/providers/anthropic/driver'
+import { prepareAnthropicCache } from '@gugu/model-gateway/providers/cache'
+import type { JsonObject } from '@gugu/model-gateway/providers'
+import { minimaxPolicy } from '@gugu/model-gateway/providers'
 import { createServer, type Server } from 'node:http'
 import { createHash, randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -19,28 +19,28 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from '../../../packages/core/node_modules/kysely/dist/index.js'
-import { initializeSqlite, openSqliteRuntime } from '../../../packages/core/src/data/sqlite.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
 import { createDesktopAgentRuns } from '../.tools/agent/runtime.mjs'
-import { admitDesktopImEvent, prepareDesktopImEvent, recordDesktopImGroupMessage } from '../../../packages/core/src/im/desktop-inbox.js'
-import { resolveImActor } from '../../../packages/core/src/im/access.js'
-import { createDesktopLoopScope } from '../../../packages/core/dist/runtime/desktop-loopscope.js'
-import { createDesktopProjectUndoAdapter } from '../../../packages/core/src/runtime/desktop-project-undo.js'
-import { createRuntimeUndoTransactionPort, createUndoStateMachine } from '../../../packages/core/src/undo/state-machine.js'
-import { desktopScheduleImConnection, type DesktopScheduleImTarget } from '../../../packages/core/src/tasks/desktop-im.js'
-import { createDesktopMemoryFiles } from '../../../packages/core/src/agent/memory/desktop-files.js'
-import { readSqliteAgentMemory } from '../../../packages/core/src/agent/memory/sqlite.js'
-import { createSqlAgentPendingQueue } from '../../../packages/core/src/agent/sessions/pending-queue.js'
-import { createSqliteAgentAdmission } from '../../../packages/core/src/agent/run/sqlite-admission.js'
-import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../packages/core/src/agent/run/sqlite-store.js'
-import type { CanonicalRunContext, RunCheckpoint } from '../../../packages/core/src/agent/models.js'
-import { createDesktopAgentSession, manageDesktopSessionShellMode, listDesktopAgentSessions, readDesktopAgentHistoryPage } from '../../../packages/core/src/agent/sessions/desktop.js'
-import { createFirstTurnTitleWriter } from '../../../packages/core/src/agent/sessions/title.js'
-import { createDesktopAgentEventReader } from '../../../packages/core/src/runtime/desktop-agent-events.js'
-import { stableJson } from '../../../packages/core/dist/agent/context/history/canonical-history.js'
-import { createLocalPreferenceTextFiles } from '../../../packages/core/src/preferences/text-files.js'
-import { desktopAgentPreference } from '../../../packages/core/src/preferences/desktop-agent.js'
-import { createDesktopAppearanceService } from '../../../packages/core/src/preferences/desktop-appearance.js'
-import { createKyselyPreferenceDocumentStore } from '../../../packages/core/src/preferences/document-store.js'
+import { admitDesktopImEvent, prepareDesktopImEvent, recordDesktopImGroupMessage } from '@gugu/core/host/im'
+import { resolveImActor } from '@gugu/core/im/access'
+import { createDesktopLoopScope } from '@gugu/core/host/storage'
+import { createDesktopProjectUndoAdapter } from '@gugu/core/host/storage'
+import { createRuntimeUndoTransactionPort, createUndoStateMachine } from '@gugu/core/undo'
+import { desktopScheduleImConnection, type DesktopScheduleImTarget } from '@gugu/core/host/tasks'
+import { createDesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
+import { readSqliteAgentMemory } from '@gugu/core/host/memory'
+import { createSqlAgentPendingQueue } from '@gugu/core/agent-sessions'
+import { createSqliteAgentAdmission } from '@gugu/core/host/run'
+import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '@gugu/core/agent'
+import type { CanonicalRunContext, RunCheckpoint } from '@gugu/core/agent'
+import { createDesktopAgentSession, manageDesktopSessionShellMode, listDesktopAgentSessions, readDesktopAgentHistoryPage } from '@gugu/core/host/sessions'
+import { createFirstTurnTitleWriter } from '@gugu/core/agent'
+import { createDesktopAgentEventReader } from '@gugu/core/host/storage'
+import { stableJson } from '@gugu/core/agent'
+import { createLocalPreferenceTextFiles } from '@gugu/core/host/preferences'
+import { desktopAgentPreference } from '@gugu/core/host/preferences'
+import { createDesktopAppearanceService } from '@gugu/core/host/preferences'
+import { createKyselyPreferenceDocumentStore } from '@gugu/core/host/preferences'
 import { closeHttpServer } from './support/http-server.js'
 
 describe('Desktop Agent Run 真实本机 Provider 接线', () => {
@@ -441,7 +441,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     expect((await listUserSkillBundles(directory, ownerId)).skills).toHaveLength(1)
   })
 
-  it('图片随本机和 QQ 首轮请求原生发送，后续轮次历史不带图片数据', async () => {
+  it('图片随本机和 QQ 首轮请求原生发送，后续轮次按配额回放历史图片', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-inline-image-'))
     const path = join(directory, 'core.db')
     await initializeSqlite(path)
@@ -494,7 +494,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     expect(JSON.stringify(streams[0]?.messages)).toContain('data:image/png;base64,')
     const second = await runs.start(session.id, '继续', 'synthetic-inline-next', config)
     await expect.poll(async () => (await read(session.id, second.run_id, 0)).status, { timeout: 8_000 }).toBe('completed')
-    expect(JSON.stringify(streams[1]?.messages)).not.toContain('data:image/png;base64,')
+    expect(JSON.stringify(streams[1]?.messages)).toContain('data:image/png;base64,')
 
     const connection = { platform: 'qq' as const, connectionId: 'b'.repeat(64) }
     const qqId = randomUUID().replaceAll('-', '')
@@ -641,7 +641,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     let shutdown: Promise<void> | undefined
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
       if (method === 'agent.tools.policy') return { disabledTools: [
-        'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete',
+        'list_trash', 'restore_item', 'permanent_delete',
       ] }
       if (method === 'agent.log.append') {
         if (providerRequests.length >= 4 && !params.diagnostic && JSON.parse(String(params.line)).event === 'agent.provider.round_result')
@@ -686,7 +686,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const timeContent = Array.isArray(timeReply?.content) ? timeReply.content[0]?.text : timeReply?.content
     expect(String(timeContent)).toContain(machineTimezone)
     expect(offeredNames).not.toEqual(expect.arrayContaining([
-      'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete', 'get_current_time',
+      'list_trash', 'restore_item', 'permanent_delete', 'get_current_time',
     ]))
     expect(offeredNames.length).toBeGreaterThan(0)
     expect(JSON.stringify(providerRequest)).toContain('每批最多同时调用 5 个工具')
@@ -852,7 +852,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const shellReply = (requests.at(-1)?.messages as Array<{ tool_call_id?: string; content?: string }>)
       .find(message => message.tool_call_id === 'synthetic-scheduled-shell')
     expect(JSON.stringify(shellReply?.content)).toContain('合成联网成功')
-    expect(JSON.stringify(shellReply?.content)).toContain('退出码')
+    expect(JSON.stringify(shellReply?.content)).toContain('[exit_code]0')
     expect((await runs.runScheduledInstruction(shellTask, true, async () => {})).status).toBe('success')
     expect(JSON.stringify(requests.at(-1)?.tools)).toContain('"name":"shell"')
     await createDesktopAppearanceService(preferences).update(ownerId, { automaticModeEnabled: false })
@@ -941,7 +941,7 @@ data: [DONE]
   const imageProviders = {
     minimax: { provider: 'minimax', baseUrl: 'https://api.minimax.cn', model: 'MiniMax-H3-Image' },
     volcengine: { provider: 'volcengine', baseUrl: 'https://ark.cn-beijing.volces.com', model: 'doubao-seedream-5-5-261028' },
-  } satisfies Record<import('#core-source/agent/providers/media/image-destination.js').ImageGenerationDestination['provider'],
+  } satisfies Record<import('@gugu/model-gateway/providers/media/image-destination').ImageGenerationDestination['provider'],
     { provider: string; baseUrl: string; model: string }>
   it.each(Object.values(imageProviders))('群聊主人可用 $provider 生图，Shell 跟随会话模式，普通成员不继承权限', async imageProvider => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-im-mode-'))
@@ -1102,7 +1102,7 @@ data: [DONE]
       hostCalls.push(method)
       if (method === 'agent.log.append') return null
       if (method === 'agent.tools.policy') return { disabledTools: [
-        'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete',
+        'list_trash', 'restore_item', 'permanent_delete',
       ] }
       if (method === 'agent.schedules.im.privateTarget') return privateBound ? privateTarget : null
       if (method === 'agent.im.authorizeGroupTool')
@@ -1307,9 +1307,10 @@ data: [DONE]
       AND payload IS NOT NULL`.execute(runtime.db)).rows.length).toBe(1)
     const memberPosition = sql`SELECT last_sequence FROM desktop_im_reflection_positions WHERE scope_type='platform-user'`
     expect((await memberPosition.execute(runtime.db)).rows).toEqual([])
-    expect(memberSummaryWrites).toBe(1)
+    // 反思计划落库后，摘要写盘在后续步骤异步完成，需等待其真正发生。
+    await expect.poll(() => memberSummaryWrites).toBe(1)
     const memberRequests = () => requests.filter(body => body.includes('synthetic-group:passive-member'))
-    expect(memberRequests()).toHaveLength(1)
+    await expect.poll(() => memberRequests().length).toBe(1)
     for (let n = 1; n <= 50; n++)
       expect(memberRequests()[0]!.split(`合成被动证据-${n}:结束`)).toHaveLength(2)
     failDaily = false
@@ -1402,7 +1403,7 @@ data: [DONE]
       if (method === 'agent.memory.resolveReflectionModel') return config
       expect(params).toEqual({})
       if (method === 'agent.tools.policy') return { disabledTools: [
-        'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete',
+        'list_trash', 'restore_item', 'permanent_delete',
       ] }
       if (method === 'agent.search.similar_image_search.available') return false
       if (method === 'agent.search.deep_research.available') return false
@@ -1543,7 +1544,7 @@ data: [DONE]
         return config
       }
       if (method === 'agent.tools.policy') return { disabledTools: [
-        'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete',
+        'list_trash', 'restore_item', 'permanent_delete',
       ] }
       if (method === 'agent.search.deep_research.available' || method === 'agent.search.similar_image_search.available') return false
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -1902,7 +1903,7 @@ it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主
   async function startPausedWorker(sessionId: number, task: string) {
     const script = join(directory, 'searcher-worker.mjs')
     const bundledRuntime = new URL('../.tools/agent/runtime.mjs', import.meta.url).href
-    const sqlite = new URL('../../../packages/core/dist/data/sqlite.js', import.meta.url).href
+    const sqlite = import.meta.resolve('@gugu/core/data')
     await writeFile(script, `import { openSqliteRuntime } from ${JSON.stringify(sqlite)}
 import { createDesktopAgentRuns } from ${JSON.stringify(bundledRuntime)}
 import { dirname } from 'node:path'
@@ -2139,3 +2140,83 @@ process.stdin.resume()
     await rm(directory, { recursive: true, force: true })
   }
 }, 45_000)
+
+it.runIf(process.platform === 'darwin').each(['等待回执', '前台收尾'])('后台任务阻止桌面热重载，%s后进程仍可正常交付', async mode => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-task-reload-'))
+  const path = join(directory, 'core.db')
+  await initializeSqlite(path)
+  const { runtime, ownerId } = await openSqliteRuntime(path)
+  const calls = [
+    { name: 'shell', input: { command: 'echo start; sleep 3; echo done', background: true } },
+    { name: 'call_tool', input: { tool_name: 'get_current_time', arguments: {} } },
+    ...(mode === '等待回执' ? [{ name: 'agent_wait', input: {} }] : []),
+  ]
+  let filterWait = false
+  let round = 0
+  const provider = createServer(async (request, response) => {
+    const chunks = []
+    for await (const chunk of request) chunks.push(chunk)
+    const body = JSON.parse(Buffer.concat(chunks).toString())
+    if (!body.stream) {
+      response.end(JSON.stringify({ choices: [{ message: { content: '合成标题' } }] }))
+      return
+    }
+    if (body.messages.at(-1)?.role === 'user' && JSON.stringify(body.messages.at(-1)).includes('合成后续提问')) {
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      response.end('data: {"choices":[{"delta":{"content":"合成后续回复"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+      return
+    }
+    const call = calls[round++]
+    const delta = call ? { tool_calls: [{ index: 0, id: 'probe-' + round, type: 'function',
+      function: { name: call.name, arguments: JSON.stringify(call.input) } }] } : { content: '已核对' }
+    response.writeHead(200, { 'content-type': 'text/event-stream' })
+    response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: call ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
+  })
+  await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve))
+  const address = provider.address()
+  if (!address || typeof address === 'string') throw new Error('合成模型未监听')
+  const config = {
+    provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
+    api_key: '', model: 'synthetic', context_tokens: 128000, max_tokens: 512, web_search_enabled: false,
+  }
+  const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+    if (method === 'agent.memory.resolveReflectionModel') return config
+    if (method === 'agent.tools.policy') return { disabledTools: filterWait ? ['agent_wait', 'agent_inbox'] : [] }
+    if (method === 'agent.files.workspaceRoot') return { path: directory, identity: '合成工作区' }
+    if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+    if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
+    if (method.endsWith('.available')) return false
+    return null
+  })
+  try {
+    const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '后台测试'))
+    await createKyselyPreferenceDocumentStore(runtime.db, 'sqlite').write(ownerId, { automatic_mode_enabled: true })
+    const { run_id } = await runs.start(session.id, '合成测试', randomUUID(), config, undefined, true)
+    const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
+    const status = async () => (await read(session.id, run_id, 0)).status
+    const task = async () => (await sql<{status: string}>`SELECT status FROM agent_background_tasks WHERE run_id=${run_id}`.execute(runtime.db)).rows[0]?.status
+    await expect.poll(status, { timeout: 2500 }).toBe('completed')
+    await expect.poll(task).toBe('running')
+    if (mode === '等待回执') {
+      const { events } = await read(session.id, run_id, 0)
+      expect(events).toContainEqual(expect.objectContaining({ type: 'tool_done', name: 'agent_wait', status: 'success' }))
+      filterWait = true
+      const followup = await runs.start(session.id, '合成后续提问', randomUUID(), config, undefined, true)
+      expect(followup.run_id).not.toBe(run_id)
+      await expect.poll(async () => (await read(session.id, followup.run_id, 0)).status).toBe('completed')
+      expect(await task()).toBe('running')
+    }
+    expect(runs.hasExecutingTasks()).toBe(true)
+    await expect.poll(task, { timeout: 7000 }).toBe('succeeded')
+    await expect.poll(status, { timeout: 4000 }).toBe('completed')
+    await expect.poll(() => runs.hasExecutingTasks()).toBe(false)
+    const { events } = await read(session.id, run_id, 0)
+    expect(events).toContainEqual(expect.objectContaining({ type: 'tool_done', name: 'get_current_time', status: 'success' }))
+    await expect.poll(() => round, { timeout: 4000 }).toBe(calls.length + 1)
+  } finally {
+    await runs.close()
+    await closeHttpServer(provider)
+    await runtime.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+}, 15000)

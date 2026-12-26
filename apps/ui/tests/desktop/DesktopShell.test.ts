@@ -587,3 +587,24 @@ it('开发面板可以播种，取消清理不发送请求，确认后才清理'
     await vi.waitFor(() => expect(host.textContent).toContain('已清理 4 条示例'))
   } finally { cleanup() }
 })
+
+it('桌面项目看板用 Cmd+Z 撤销删除并可重做', async () => {
+  const undoPreview = vi.fn(async (context: string) => ok(context === 'desktop-projects'
+    ? { undo: { operation_id: '撤销项', can_undo: true }, redo: { operation_id: '重做项', can_redo: true } }
+    : {}))
+  const undoApply = vi.fn(async () => ok({}))
+  const undoRedo = vi.fn(async () => ok({}))
+  const clients = vi.fn(async () => ok([]))
+  const { host, cleanup } = await mountShell('projects', { clients, undoPreview, undoApply, undoRedo }, async () => [])
+  try {
+    await vi.waitFor(() => expect(clients).toHaveBeenCalled())
+    await nextTick()
+    // 前序用例遗留的确认弹层会挡住全局快捷键，先清掉再模拟按键。
+    document.querySelectorAll('.confirm-dialog, .bm-overlay').forEach(node => node.remove())
+    const shortcut = (key: string) => new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true })
+    expect(host.dispatchEvent(shortcut('z'))).toBe(false)
+    await vi.waitFor(() => expect(undoApply).toHaveBeenCalledExactlyOnceWith('desktop-projects', '撤销项', expect.any(String)))
+    expect(host.dispatchEvent(shortcut('y'))).toBe(false)
+    await vi.waitFor(() => expect(undoRedo).toHaveBeenCalledExactlyOnceWith('desktop-projects', '重做项', expect.any(String)))
+  } finally { cleanup() }
+})

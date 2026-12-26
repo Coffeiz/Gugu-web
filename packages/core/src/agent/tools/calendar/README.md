@@ -21,7 +21,7 @@
 | `type` | 否 | `type='string'`，`enum=['event', 'deadline']` |
 | `subscription` | 否 | 订阅名称或订阅 ID，精确匹配。提供时只返回 ICS 订阅活动 |
 
-成功结果的内部 `ToolResult` 包裹示例。`value` 是活动数组，同时包含本地活动与匹配的订阅活动。模型侧将它格式化为 `[工具结果]查询日历事件（list_events） · 成功 · N 项` 及活动正文。
+成功结果的内部 `ToolResult` 包裹示例。`value` 是活动数组，同时包含本地活动与匹配的订阅活动。模型侧将它格式化为 `[tool_result]list_events · success`，在 `[items]` 下按序列出活动及提醒。
 
 ```json
 {

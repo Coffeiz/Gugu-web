@@ -46,14 +46,14 @@ Web UI 在 `apps/ui/src/web/` 接入 HTTP、SSE 与鉴权，Desktop 在 `apps/ui
 
 ## 聊天、任务与消息
 
-- [共享运行时](../../packages/core/src/agent/README.md)定义上下文、模型协议、工具调用、交互与取消。Web 在 `modules/agent/run/` 装配调度、检查点、事件和恢复，Desktop 在 `apps/desktop/src/main/agent/` 对接本机运行环境。
+- [共享运行时](../../packages/core/src/agent/README.md)定义上下文、模型协议、工具调用、交互与取消。Web 在 `modules/agent/run/` 装配调度、检查点、事件和恢复，Desktop 在 `apps/desktop/src/main/modules/agent/` 对接本机运行环境。
 - IM 的协议适配放在 `packages/gateway/`，Web 的生产接线在 `modules/im/gateway/`。只在一个消费实例启用 `IM__RUNTIME_OWNER=node`，并保留数据库归属锁。禁用时不启动消费。
 - 定时任务由调度、领取、执行和投递组成。领取者须持续持有租约，发送前再次校验任务状态。群聊、私聊、普通成员和主人各有独立的身份校验。工具发现和实际调用都要核对权限。
 - 需要调用 Shell 时区分 Web 隔离执行与桌面设备授权。安装器按宿主能力叠加沙盒配置，默认断网，必须单独检查就绪状态，容器与原生 Linux 的要求见 [Bubblewrap 说明](../../apps/web-host/deploy/bubblewrap/README.md)。
 
 ## 启动与排障
 
-在仓库根使用 Node.js 26.13+ 的 26.x 和 pnpm 10.15.0。开发前按 [Web Host 说明](../../apps/web-host/README.md) 提供专用服务连接、持久化目录和运行配置。首次编译后使用 `corepack pnpm --filter ./apps/web-host dev` 监听，另起 `corepack pnpm dev:web`。共享包变更可能触发宿主重启。
+在仓库根使用 Node.js 26.13+ 的 26.x 和 pnpm 12.30.1。开发前按 [Web Host 说明](../../apps/web-host/README.md) 提供专用服务连接、持久化目录和运行配置。首次编译后使用 `corepack pnpm --filter ./apps/web-host dev` 监听，另起 `corepack pnpm dev:web`。共享包变更可能触发宿主重启。
 
 - 进程无法启动时，检查连接、迁移状态和目录权限。应用启动前先对目标库执行 `migrate check`，有待迁移时备份后执行 `migrate apply` 再检查。
 - `/health` 检查服务存活，`/health/ready` 检查就绪。静态入口、登录和业务 API 还需独立验收。

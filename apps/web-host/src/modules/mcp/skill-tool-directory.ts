@@ -6,7 +6,7 @@ import {mcpConfigDigestPayload} from '@gugu/core/mcp/config-digest'
 import {descriptionForProvider,descriptionShortOf,prefixedToolName,sanitizeInputSchema,validateInputSchema} from '@gugu/core/mcp/schema-adapter'
 import {normalizeMcpSlots,validateMcpCredentialValues} from '@gugu/core/mcp/server-config'
 import {createMcpServerConfigLister,type McpStoredServer} from '@gugu/core/mcp/server-list'
-import type {ProviderTransport} from '@gugu/core/providers'
+import type {ProviderTransport} from '@gugu/model-gateway/providers'
 import {createMcpHttpClient} from '@gugu/core/mcp/sdk-client'
 import {createMcpSafeFetch} from '@gugu/core/mcp/safe-fetch'
 

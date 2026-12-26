@@ -9,7 +9,7 @@ export function createCachedMailService(store: MailStore, transport: MailTranspo
     ? { ...account, oauth: { ...account.oauth, refreshToken: undefined } } : account)
 
   function messageCacheKey(account: MailAccount, mailbox: string, validity: string, uid: number) {
-    return createHash('sha256').update(JSON.stringify([4, account, mailbox, validity, uid])).digest('hex')
+    return createHash('sha256').update(JSON.stringify([5, accountVersion(account), mailbox, validity, uid])).digest('hex')
   }
 
   async function executeCommand(owner: string, input: unknown, canSend?: (account: MailAccount) => boolean) {
@@ -62,9 +62,43 @@ export function createCachedMailService(store: MailStore, transport: MailTranspo
   }
 
   return { execute: executeCommand,
+    async organizeForAgent(owner: string, input: Record<string, unknown>, signal?: AbortSignal) {
+      signal?.throwIfAborted()
+      const { account: accountId, validity, uid, target, version } = input
+      const ref = { accountId, mailbox: 'INBOX', validity, uid }
+      const command = mailCommand.safeParse({ action: 'read', ...ref })
+      if (!command.success || command.data.action !== 'read' || !['read','unread','archive','trash'].includes(String(target)))
+        throw new MailError(400, '邮件引用无效')
+      const account = await store.get(owner, command.data.accountId)
+      if (!account) throw new MailError(404, '邮箱不存在')
+      const message = await transport.execute(account, command.data) as MailRead
+      const current = createHash('sha256').update(JSON.stringify([owner, account.id, account.email, account.imapHost,
+        account.username, account.oauth?.credentialId, validity, uid, message.subject, message.date, message.from])).digest('hex')
+      if (version !== undefined) {
+        if (version !== current) throw new MailError(409, '邮件已变化')
+        const operation = mailCommand.parse(target === 'read' || target === 'unread'
+          ? { ...ref, action: 'seen', seen: target === 'read' } : { ...ref, action: 'move', target })
+        if (operation.action !== 'move' && operation.action !== 'seen') throw new MailError(400, '操作无效')
+        signal?.throwIfAborted()
+        await transport.execute(account, operation)
+        await cache.clearAccount(owner, account.id)
+      }
+      return { version: current, subject: message.subject.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 120) }
+    },
     async listForAgent(owner: string, input: Record<string, unknown>, signal?: AbortSignal) {
       signal?.throwIfAborted()
       const { account, query, limit = 10 } = input
+      if (input.accounts_only === true) {
+        const accounts = await store.list(owner)
+        return { items: [], accounts: accounts.map(a => ({ account: a.id, email: a.email, receive_only: Boolean(a.receiveOnly) })),
+          unavailable_accounts: [], marked_read: 0, mark_read_failed: 0 }
+      }
+      if (input.uid !== undefined || input.validity !== undefined) {
+        const message = await execute(owner, { action: 'read', accountId: account, mailbox: 'INBOX',
+          uid: input.uid, validity: input.validity }) as MailRead
+        return { accounts: [], items: [{ snippet: mailSnippet(message), subject: message.subject.slice(0, 240), text: message.text.slice(0, 16000) }],
+          unavailable_accounts: [], marked_read: 0, mark_read_failed: 0 }
+      }
       if (typeof account !== 'string' || typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 50
         || (query !== undefined && (typeof query !== 'string' || !query.trim() || query.length > 120)))
         throw new MailError(400, '邮箱查询参数无效')
@@ -106,7 +140,7 @@ export function createCachedMailService(store: MailStore, transport: MailTranspo
         }
       }
       signal?.throwIfAborted()
-      return { items: returned.map(item => ({ account: item.accountId, subject: item.subject.slice(0, 240),
+      return { accounts: [], items: returned.map(item => ({ account: item.accountId, uid: item.uid, validity: item.validity, subject: item.subject.slice(0, 240),
         from: item.from.slice(0, 320), from_name: item.fromName?.slice(0, 160) ?? '', date: item.date, seen: item.seen, ...(item.snippet ? { snippet: item.snippet } : {}) })),
         unavailable_accounts: unavailable, marked_read: markedRead, mark_read_failed: markReadFailed }
     },

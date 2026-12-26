@@ -80,6 +80,7 @@ export function createSqliteAgentRunStore<C>(
   const outbox = createSqliteAgentEvents(db, codec, now, sqliteAgentRunScope)
   type TokenCursor = Awaited<ReturnType<typeof outbox.append>>
   let latest: { identity: RunIdentity; version: number; metadata: PreviousSqliteCheckpoint; contextVersion?: number; token?: TokenCursor } | undefined
+  let readContext: { identity: RunIdentity; version: number; contextVersion: number } | undefined
   const usesPreviousContext = Boolean(options.applyPreparedContext || options.persistPrivateContext)
 
   function remember(checkpoint: RunCheckpoint<C>, contextVersion?: number, token?: TokenCursor) {
@@ -132,12 +133,21 @@ export function createSqliteAgentRunStore<C>(
     readSubagentFinals: deliveries.pending,
     ...(options.backgroundWaitEnabled ? { readBackgroundWaitTarget: deliveries.readBackgroundWaitTarget } : {}),
     readAgentInbox: inbox.pending,
+    async hasPendingShell(identity) {
+      const { rows } = await sql`SELECT 1 FROM agent_background_tasks
+        WHERE user_id=${identity.ownerId} AND session_id=${identity.sessionId} AND run_id=${identity.runId}
+          AND status IN ('running','queued') LIMIT 1`.execute(db)
+      return rows.length > 0
+    },
     readSteeredInput: identity => pendingQueue.readSteered(identity.ownerId, Number(identity.sessionId), identity.runId),
     isSubagentPending: deliveries.isPending,
     hasPendingSubagents: deliveries.hasPending,
     async read(identity) {
       const row = await readRow(db, identity)
-      return row ? decode(identity, row) : null
+      if (!row) return null
+      const decoded = await decode(identity, row)
+      if (row.context_version !== null) readContext = { identity: { ...identity }, version: row.version, contextVersion: row.context_version }
+      return decoded
     },
     async create(checkpoint, lease, events) {
       const identity = checkpoint.identity
@@ -178,8 +188,10 @@ export function createSqliteAgentRunStore<C>(
           previous = checkpointMetadata(await decode(identity, row))
         }
       }
+      const cachedContextVersion = previousCommit?.contextVersion
+        ?? (readContext?.version === expectedVersion && sameRunIdentity(readContext.identity, identity) ? readContext.contextVersion : undefined)
       const { nonce, payload, context, contextVersion } = await encode(checkpoint,
-        change.reuseCheckpointContext ? previousCommit?.contextVersion : undefined)
+        change.reuseCheckpointContext ? cachedContextVersion : undefined)
       const token = await transaction(async tx => {
         await assertLease(tx, identity, change.lease, now())
         const { rows: [current] } = await sql<Pick<CheckpointRow, 'status' | 'version' | 'sequence'>>`

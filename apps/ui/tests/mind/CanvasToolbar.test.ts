@@ -68,10 +68,10 @@ describe('画布对象选择器', () => {
     search.dispatchEvent(new Event('input', { bubbles: true }))
     await flushUi()
 
-    expect([...root.querySelectorAll('.np-note strong')].map(item => item.textContent)).toEqual([
-      '音乐项目', '音乐.mp3', '音乐会',
+    expect([...root.querySelectorAll('.search-list-title')].map(item => item.textContent)).toEqual([
+      '音乐项目', '音乐会', '音乐.mp3',
     ])
-    root.querySelector<HTMLButtonElement>('.np-note')?.click()
+    root.querySelector<HTMLButtonElement>('.search-list-item')?.click()
     expect(onAddRef).toHaveBeenCalledWith(results[1])
   })
 

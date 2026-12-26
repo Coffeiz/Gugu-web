@@ -70,24 +70,32 @@ export function createUseSkillTool(ports: AgentSkillRuntimePorts): ToolDefinitio
       scope.signal.throwIfAborted()
       const skill = visible.find(item => item.id === id)
       if (!skill) throw new SkillRegistryError('unavailable')
-      const definitions = skill.related_tools?.length && scope.discoverRelatedTools ? await scope.discoverRelatedTools() : []
+      const definitions = skill.related_tools?.length && scope.discoverRelatedTools
+        ? await scope.discoverRelatedTools({ names: skill.related_tools }) : []
       const latest = definitions.length > 0 ? (await ports.skills.catalog(scope.identity)).find(item => item.id === id) : skill
       if (!latest) throw new SkillRegistryError('unavailable')
       scope.signal.throwIfAborted()
       const related = new Set(latest.related_tools ?? [])
       const schemas = definitions.filter(tool => related.has(tool.name))
+      const availableRelatedTools = schemas.map(tool => tool.name)
       const canonicalEvents = schemas.length > 0 ? [
-        { type: 'skill-schema', skill_name: latest.key ?? id, tool_names: schemas.map(tool => tool.name) },
+        { type: 'skill-schema', skill_name: latest.key ?? id, tool_names: availableRelatedTools },
         ...schemas.map(toolSchemaEvent),
       ] : undefined
+      // 仅返回当前会话实际可用的关联工具名，不泄漏未授权或已撤权的工具名称。
+      const relatedToolHint = scope.discoverRelatedTools && latest.related_tools?.length
+        ? { available_related_tools: availableRelatedTools }
+        : {}
       const previous = scope.loadedSkills?.[latest.key ?? id]
       if (previous?.digest === loaded.contentDigest && previous.source === origin.source
         && (origin.source === 'builtin' || previous.ownerFingerprint === origin.ownerFingerprint)) return { kind: 'completed', successful: true, mutated: false, value: {
         skill_id: id, ...(latest.key ? { skill_key: latest.key } : {}), ...(latest.path ? { path: latest.path } : {}), skill_name: loaded.name, already_loaded: true,
+        ...relatedToolHint,
         message: `技能「${loaded.name}」的正文已在当前上下文中，无需重复加载。`,
       }, ...(canonicalEvents ? { canonicalEvents } : {}) }
       return { kind: 'completed', successful: true, mutated: false, value: {
         skill_id: id, ...(latest.key ? { skill_key: latest.key } : {}), ...(latest.path ? { path: latest.path } : {}), skill_name: loaded.name, content: loaded.content,
+        ...relatedToolHint,
         _capability_usage: { kind: 'skill', id, loaded: true, content_digest: loaded.contentDigest,
           ...(origin.source === 'user' ? { source: 'user', owner_fingerprint: origin.ownerFingerprint }
             : latest.key ? { source: 'builtin', skill_key: latest.key } : {}) },

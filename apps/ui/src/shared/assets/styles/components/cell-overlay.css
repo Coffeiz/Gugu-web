@@ -1,0 +1,38 @@
+/* 静态底色留给表头、斑马纹和周末。两个覆盖层位于底色与内容之间，不拦截拖选、链接或调整列宽。 */
+:where(
+  .cell-overlay, .lt-row,
+  :is(.md-view, .md-preview, .tv-md, .ne-body .ProseMirror, .clawhub-markdown, .privacy-body.md-content,
+      .cell-table-rows) :is(th, td),
+  /* 大型只读工作表只为光标所在格绘制，避免为整张表建立层叠上下文。 */
+  .xlsx-grid td:hover
+) {
+  position: relative;
+  isolation: isolate;
+
+  &::before, &::after {
+    content: '';
+    position: absolute;
+    inset: var(--cell-overlay-inset, 0);
+    border-radius: var(--cell-overlay-radius, inherit);
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--hover-motion-micro);
+  }
+  &::before { background-color: var(--cell-selected-overlay); }
+  &::after { background-color: var(--cell-hover-overlay); }
+  &:is(.selectedCell, .is-selected, .selected, .expanded, [aria-selected='true'])::before {
+    opacity: 1;
+  }
+  &:is(.cell-hovered, :hover:not(.cell-hover-managed))::after {
+    opacity: 1;
+  }
+}
+
+/* 按行交互的表格也由每个单元格绘制，避免行底色被 th/td 遮住。 */
+.cell-table-rows tbody tr:hover > :is(th, td)::after {
+  opacity: 1;
+}
+.cell-table-rows tr:is(.selected, [aria-selected='true']) > :is(th, td)::before {
+  opacity: 1;
+}

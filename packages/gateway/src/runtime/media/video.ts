@@ -1,7 +1,7 @@
 import {mkdtemp,chmod,open,stat,readFile,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import type {VendorMediaSource} from '@gugu/core/providers'
+import type {VendorMediaSource} from '@gugu/model-gateway/providers'
 import {runImMediaProcess} from './process.js'
 
 export interface ImVideoProbe {width:number;height:number;bitRate:number;duration:number|null;codec:string|null;fps:number|null}
@@ -150,7 +150,7 @@ export function createImVideoProcessor(options:{ffmpegPath?:string;ffprobePath?:
 
 /** 宿主提供 Provider 传输，探测和转码复用同一个受限处理器。 */
 export function videoProcessorPorts(processor = createImVideoProcessor()):
-  Pick<import('@gugu/core/providers').VendorMediaDependencies, 'probeVideo' | 'transcodeVideo'> {
+  Pick<import('@gugu/model-gateway/providers').VendorMediaDependencies, 'probeVideo' | 'transcodeVideo'> {
   return {
     async probeVideo(source, signal) {
       return await processor.probe(source, signal) ?? { duration: null }

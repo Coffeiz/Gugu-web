@@ -83,7 +83,9 @@
                   <template #telegram-status="status"><slot name="telegram-status" v-bind="status" /></template>
                   <template #connection-notice><slot name="im-notice" /></template>
                 </ProfileImPane>
-                <ProfileNotificationsPane v-else-if="activeNav === 'notifications'" :desktop="!!desktop" />
+                <ProfileNotificationsPane v-else-if="activeNav === 'notifications'" :desktop="!!desktop">
+                  <template #email-subscription><slot name="email-subscription" /></template>
+                </ProfileNotificationsPane>
                 <ProfilePreferencesPane v-else-if="activeNav === 'prefs'">
                   <template #desktop-file-settings><slot name="desktop-file-settings" /></template>
                 </ProfilePreferencesPane>

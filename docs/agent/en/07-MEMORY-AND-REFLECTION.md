@@ -27,7 +27,7 @@ Keep owner conversations, group context and member information separate. Disting
 
 Desktop stores profiles, patterns, daily notes and summaries in [memory files](../../../packages/core/src/agent/memory/desktop-files.ts). The account’s SQLite database holds sessions and retrieval data. Changing the model leaves these records in place. Switching accounts changes the storage scope.
 
-[Memory sync](../../../apps/desktop/src/main/auth/memory-sync.ts) is separate from project sync and off by default. It covers personal memory, conversation history and summaries. Turning it off stops future exchanges. Remote models can still receive selected excerpts as part of inference. See the [privacy policy](../../legal/en/privacy.md).
+[Memory sync](../../../apps/desktop/src/main/modules/auth/memory-sync.ts) is separate from project sync and off by default. It covers personal memory, conversation history and summaries. Turning it off stops future exchanges. Remote models can still receive selected excerpts as part of inference. See the [privacy policy](../../legal/en/privacy.md).
 
 ## Snapshots and idle deadlines
 
@@ -63,7 +63,7 @@ flowchart TD
 
 1. **Filter turns.** The shared rule skips trivial acknowledgments such as “OK” without tool use. A turn using tools passes this filter even with a short message.
 2. **Freeze the range.** The [Web ledger](../../../apps/web-host/src/modules/agent/memory/reflection/intervals.ts) distinguishes `observed_through` from `completed_through`. An existing `frozen` batch takes priority. New arrivals remain in `pending`. Compaction can claim only a contiguous prefix of fully covered turns. A summary alone does not apply memory edits.
-3. **Verify the write version.** The [Web writer](../../../apps/web-host/src/modules/agent/memory/reflection/write.ts) recomputes the version and returns `stale` on conflict. [Desktop reflection](../../../apps/desktop/src/main/agent/runtime/reflection.ts) rereads the revision at commit. Old model output cannot directly overwrite a newer preference.
+3. **Verify the write version.** The [Web writer](../../../apps/web-host/src/modules/agent/memory/reflection/write.ts) recomputes the version and returns `stale` on conflict. [Desktop reflection](../../../apps/desktop/src/main/modules/agent/memory/reflection.ts) rereads the revision at commit. Old model output cannot directly overwrite a newer preference.
 
 ### Worked timeline
 

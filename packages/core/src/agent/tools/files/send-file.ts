@@ -75,16 +75,33 @@ export function createScheduledSendFileTool(resolve: (identity: RunIdentity, sou
 }
 
 export interface ImSendFileInput { identity: RunIdentity; roundId: string; toolCallId: string; attachId?: string; filePath?: string; url?: string }
+export type ImSendFileStatus = 'sent' | 'failed' | 'unknown'
+export type ImSendFileOutcome =
+  | ImSendFileStatus
+  | { status: 'failed'; message: string }
+  | Extract<ToolResult, { kind: 'waiting' }>
 export interface ImSendFilePort {
   /** 附件和文件路径由 Host 逐次核对授权。 */
   readonly allowFilePath?: boolean
   readonly allowHostAbsolutePath?: boolean
   readonly allowRemoteImage?: boolean
-  send(input: ImSendFileInput & {signal:AbortSignal}): Promise<'sent'|'failed'|'unknown'>
-  recover(input: ImSendFileInput): Promise<'sent'|'failed'|'unknown'>
+  send(input: ImSendFileInput & { signal: AbortSignal }, context?: { scope: import('../contracts.js').ToolScope; call: import('../../models.js').ToolCall }): Promise<ImSendFileOutcome>
+  recover(input: ImSendFileInput): Promise<ImSendFileOutcome>
 }
-const output=(status:'sent'|'failed'|'unknown'):ToolResult=>status==='unknown'?{kind:'unknown'}:{kind:'completed',successful:status==='sent',mutated:status==='sent',
-  value:{delivery_status:status,message:status==='sent'?'平台已接受文件发送':'文件未能发送'}}
+const output = (result: ImSendFileOutcome): ToolResult => {
+  if (typeof result === 'object') {
+    if ('kind' in result) return result
+    return { kind: 'completed', successful: false, mutated: false, value: { delivery_status: 'failed', message: result.message } }
+  }
+  return result === 'unknown'
+    ? { kind: 'unknown' }
+    : {
+      kind: 'completed',
+      successful: result === 'sent',
+      mutated: result === 'sent',
+      value: { delivery_status: result, message: result === 'sent' ? '平台已接受文件发送' : '文件未能发送' },
+    }
+}
 
 /** 由宿主声明可投递的来源，并在实际发送前再次校验。 */
 export function createImSendFileTool(port:ImSendFilePort):ToolDefinition {
@@ -117,8 +134,9 @@ export function createImSendFileTool(port:ImSendFilePort):ToolDefinition {
     parameters: { type: 'object', properties, additionalProperties: false,
       ...(keys.length > 1 ? { oneOf: keys.map(key => ({ required: [key] })) } : { required: keys }) },
   } } }, effect: 'write',
+    ...(port.allowHostAbsolutePath ? { requiresInteraction: true, confirmationReplay: true } : {}),
     validate:input=>schema.safeParse(input),
-    async execute(input,scope,call){scope.signal.throwIfAborted();return output(await port.send({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,...args(input),signal:scope.signal}))},
+    async execute(input,scope,call){scope.signal.throwIfAborted();return output(await port.send({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,...args(input),signal:scope.signal},{scope,call}))},
     async reconcile(input,identity,call){return output(await port.recover({identity,roundId:identity.roundId,toolCallId:call.id,...args(input)}))},
   }
 }

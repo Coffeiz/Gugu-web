@@ -5,7 +5,7 @@ import { stableJson } from '../../context/history/canonical-history.js'
 import type { CanonicalContextPorts } from '../../ports.js'
 import { createAgentRuntime, type AgentRuntimeOptions } from '../../runtime.js'
 import type { AssertScheduledTaskLease } from '@gugu/scheduler'
-import type { ProviderConfig } from '../../providers/contracts.js'
+import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
 
 type AttemptRuntime = Omit<AgentRuntimeOptions['runtime'], 'store' | 'leases' | 'cancellation' | 'interactions' | 'publish'>
 

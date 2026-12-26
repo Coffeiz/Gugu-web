@@ -4,7 +4,7 @@
 
 ## 桌面签名待办
 
-签名就绪前，桌面开发版和正式版由用户在外部浏览器手动下载。恢复应用内更新的条件和步骤见[桌面更新备忘](../../apps/desktop/src/main/updater/README.md)。Web Host 不受影响。
+签名就绪前，桌面开发版和正式版由用户在外部浏览器手动下载。恢复应用内更新的条件和步骤见[桌面更新备忘](../../apps/desktop/src/main/platform/updater/README.md)。Web Host 不受影响。
 
 ## 构建与测试
 
@@ -51,7 +51,7 @@ releases/v<版本>/<GitHub Release 附件名>
 
 索引字段为 `schema: 1`、`channel`、`versions`（版本号不带 v）。桌面单端和历史清单字段为 `schema: 1`、`channel`、`version`、`files`。每个文件包含 `name`、字节数 `size`、小写十六进制 `sha256`。新增平台须同步更新发布收集规则、清单校验和测试。摘要用于检查文件完整性，发布者身份由平台签名或独立可信审批确认。
 
-- [桌面端](../../apps/desktop/src/main/updater/README.md) 使用 HTTPS 静态目录和 Electron 原生 YAML、blockmap 协议，校验 SHA-512。主进程管理代理、下载、安装确认与退出。开发测试模式只下载校验。
+- [桌面端](../../apps/desktop/src/main/platform/updater/README.md) 使用 HTTPS 静态目录和 Electron 原生 YAML、blockmap 协议，校验 SHA-512。主进程管理代理、下载、安装确认与退出。开发测试模式只下载校验。
 - [WebHost 宿主工具](../../apps/web-host/scripts/update/README.md) 使用独立批准的补丁清单 SHA-256，要求 zstd 支持 `--patch-from`。基线和目标归档上限均为 1 GiB。`restore` 回调只在还原文件通过校验后运行，回调结束即清理临时目录。Docker 导入、备份和回滚由宿主工具与部署脚本负责。
 - Admin 使用 `parseDeltaState` 读取已批准任务，阶段为 ready、running、done 或 failed。服务端负责管理员鉴权及任务 ID 匹配。
 

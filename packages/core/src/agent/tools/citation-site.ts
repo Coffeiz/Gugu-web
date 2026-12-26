@@ -1,5 +1,5 @@
 import { parse, type DefaultTreeAdapterTypes } from 'parse5'
-import type { ProviderTransport } from '../providers/contracts.js'
+import type { ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 
 type Node = DefaultTreeAdapterTypes.Node
 type Egress = { withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>): Promise<T> }

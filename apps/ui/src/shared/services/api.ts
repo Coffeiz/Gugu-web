@@ -387,7 +387,7 @@ export interface MindNote {
   createdAt: string
   updatedAt: string
   deletedAt?: string | null
-  refType?: 'project' | 'file' | 'event' | 'client' | null
+  refType?: 'project' | 'file' | 'event' | 'client' | 'note' | null
   refId?: number | null
   /** 引用对象创建时缓存的极简快照，被引用对象删除后仍能显示这些字段；只在创建那一刻
    *  拍照，之后原对象改这些字段不会回填。字段按 refType 各不相同：
@@ -397,6 +397,7 @@ export interface MindNote {
     ext?: string | null
     fileReferenceId?: string
     date?: string | null; time?: string | null; endTime?: string | null; description?: string | null
+    excerpt?: string | null; capturedAt?: string | null
   } | null
 }
 export interface MindNoteCreate {
@@ -414,7 +415,9 @@ export interface MindNoteUpdate {
 }
 /** `[[` 补全候选：type+id 是写进正文的稳定锚点，label 只作展示 */
 export interface MindRefSuggestItem {
-  type: 'project' | 'client' | 'file' | 'folder' | 'event' | 'canvas_note' | 'conversation' | 'skill' | 'mcp' | 'scheduled_task'
+  type: 'project' | 'client' | 'file' | 'folder' | 'event' | 'note' | 'canvas_note' | 'conversation' | 'skill' | 'mcp' | 'scheduled_task'
+  /** 区分历史契约下同为 `canvas_note` 的普通笔记与画布便签。 */
+  sourceKind?: 'note' | 'canvas_note'
   // mcp 引用的 id 是 UUID 字符串（user_mcp_servers 主键），其余是 int 自增
   id: number | string
   label: string
@@ -897,6 +900,7 @@ export const agentApi = {
     const params = new URLSearchParams({ source: 'timeline', message_id: String(source.messageId), timeline_index: String(source.index) })
     return get<{ toolInput?: unknown; toolResult?: unknown }>(`/agent/sessions/${sessionId}/tool-event-details?${params.toString()}`)
   },
+  backgroundTask: (id: number, query: Record<string, unknown>) => post<unknown>(`/agent/sessions/${id}/background-task`, query),
   getSubagentSnapshot: (sessionId: number, runId: string, childId: string) => {
     const query = new URLSearchParams({ run_id: runId, child_id: childId })
     return get<unknown>(`/agent/sessions/${sessionId}/subagent-snapshot?${query}`)

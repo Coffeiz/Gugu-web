@@ -25,6 +25,8 @@
     }
     #preview-boot { display: none; }
     #preview-boot:is(:target, [data-boot-active]) { display: flex; }
+    #preview-boot.fpw-root { background: var(--desktop-l0-surface); border-color: var(--content-divider, light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.08))); }
+    #preview-boot .fpw-title { background: var(--surface-card-solid, light-dark(rgba(255, 255, 255, 0.55), #242424)); border-bottom-color: var(--content-divider, light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.08))); }
     #preview-boot .fpw-skeleton-title { flex: 1; min-width: 0; }
     #preview-boot .fpw-skeleton-name { display: block; width: min(40%, 180px); height: 12px; border-radius: var(--radius-sm, 8px); background: var(--surface-soft-hover, light-dark(#dcdde275, #ffffff23)); }
     #preview-boot .fpw-body { background: light-dark(rgba(220, 222, 232, 0.5), #242424); display: grid; place-items: center; color: var(--text-secondary, light-dark(#595b65, #bdc0cb)); }

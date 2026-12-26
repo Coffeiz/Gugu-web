@@ -62,15 +62,28 @@
       <EditorContent v-if="chatEditor" :editor="chatEditor" />
     </div>
     <div v-else class="rec-bar">
-      <span class="rec-status" role="status">
+      <span class="rec-indicator">
         <span class="rec-dot" aria-hidden="true"></span>
-        {{ t('chat.recording') }}
+        <span class="rec-sr-only" role="status">{{ t('chat.recording') }}</span>
+        <span class="rec-time">{{ String(Math.floor(recordSecs / 60)).padStart(2, '0') }}:{{ String(recordSecs % 60).padStart(2, '0') }}</span>
       </span>
-      <span class="rec-time">{{ String(Math.floor(recordSecs / 60)).padStart(2, '0') }}:{{ String(recordSecs % 60).padStart(2, '0') }}</span>
-      <button type="button" class="rec-cancel" @click="onCancelRecord">{{ t('chat.cancel') }}</button>
-      <button type="button" class="send-btn" :title="t('chat.sendRecording')" :aria-label="t('chat.sendRecording')" @click="onStopRecord">
-        <Icon name="status.success" :size="14" />
-      </button>
+      <div class="rec-wave" aria-hidden="true">
+        <span
+          v-for="(level, index) in recordWaveBars"
+          :key="index"
+          class="rec-wave-bar"
+          :class="{ 'is-active': level > 0.04 }"
+          :style="{ height: `${Math.max(3, Math.round(level * 22))}px` }"
+        ></span>
+      </div>
+      <div class="rec-actions">
+        <button type="button" class="rec-cancel" :title="t('chat.cancel')" :aria-label="t('chat.cancel')" @click="onCancelRecord">
+          <Icon name="action.close" :size="14" />
+        </button>
+        <button type="button" class="send-btn" :title="t('chat.sendRecording')" :aria-label="t('chat.sendRecording')" @click="onStopRecord">
+          <Icon name="status.success" :size="14" />
+        </button>
+      </div>
     </div>
     <div v-if="!recording" class="chat-composer-tools">
       <div v-if="!textOnly" class="chat-composer-tools__group">
@@ -111,6 +124,9 @@
             <span class="chat-composer-label" :title="selectedModelLabel(label)">{{ expanded ? selectedModelLabel(label) : compactModelLabel || label }}</span>
           </template>
           <template #options="{ select }">
+            <div v-if="sessionId != null && catalogModels.length > 1" class="chat-model-section chat-model-history-hint">
+              {{ t('chatComposer.historyImagesHint') }}
+            </div>
             <template v-for="(group, index) in modelGroups" :key="group.key">
               <div class="chat-model-section chat-model-group-title" :class="{ 'chat-model-group-title--divided': index > 0 }">{{ group.title }}</div>
               <button v-for="model in group.options" :key="model.value" type="button" class="popup-menu-item chat-composer-option"
@@ -175,7 +191,12 @@ import { animateSourceReturn, useRuntimeReferenceResolver } from './chatRuntimeR
  * 编辑器根节点是本组件内部的 DOM——父组件仍通过 expose 调用 focus/测高/重置高度，
  * 不重新拿一份引用，也不让 textarea 与视觉高亮层各自维护一套光标坐标。
  */
-import { CHAT_REF_SURFACE_ID, findClickedChatReference, type ChatFile, type ChatReference } from '../chatTypes'
+import { useChatInputHistory } from './useChatInputHistory'
+import { CHAT_REF_SURFACE_ID, type ChatMessage, findClickedChatReference, type ChatFile, type ChatReference } from '../chatTypes'
+
+const recordWaveBars = computed(() =>
+  props.recordLevels?.length ? props.recordLevels : Array(28).fill(0),
+)
 
 const { t } = useI18n()
 
@@ -193,6 +214,7 @@ const props = defineProps<{
   recording: boolean
   voiceInputAvailable: boolean
   recordSecs: number
+  recordLevels?: number[]
   expanded: boolean
   ownerZ: number
   streaming: boolean
@@ -209,7 +231,8 @@ const props = defineProps<{
   onFilePicked: (e: Event) => void
   onPaste: (e: ClipboardEvent) => void
   onReferenceClick: (reference: ChatReference) => void
-  onSend: () => void
+  messages?: ChatMessage[]
+  onSend: (steer?: boolean) => void
   onStopStreaming: () => void
 }>()
 
@@ -386,6 +409,7 @@ function updateCommandMenu(value: string) {
 }
 
 function syncEditorState() {
+  inputHistory.reset()
   const editor = chatEditor.value
   if (!editor) return
   const doc = editor.getJSON() as MindDocNode
@@ -449,8 +473,12 @@ function openModelCommand() {
   modelPopup.value.show()
 }
 
-function sendOrChooseModel() {
+const inputHistory = useChatInputHistory(() => props.sessionId, () => props.messages ?? [])
+
+function sendOrChooseModel(steer = false) {
+  inputHistory.reset()
   if (modelCatalog && /^\/model$/iu.test(props.modelValue.trim())) openModelCommand()
+  else if (steer) props.onSend(true)
   else props.onSend()
 }
 
@@ -542,8 +570,30 @@ const chatEditor = useEditor({
     attributes: { class: 'chat-prosemirror' },
     clipboardTextParser: parseChatClipboardText,
     handleKeyDown: (_view, event) => {
+      if (event.isComposing || event.keyCode === 229 || _view.composing) return false
       onKeydown(event)
       if (event.defaultPrevented) return true
+      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown')
+        && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+        && !referencePicker.value.open && !commandMenuVisible.value && !props.references.length
+        && !props.pendingAtt.length && !props.queueDraftLoading && !props.previewOnly) {
+        const { selection, doc } = _view.state
+        const up = event.key === 'ArrowUp'
+        const { $head } = selection
+        // 编辑器只判断当前段落的视觉行，先排除文档中间的段落。
+        const outer = $head.depth === 1 && (up ? $head.index(0) === 0 : $head.index(0) === doc.childCount - 1)
+        const atEdge = up ? selection.from === 1 : selection.to === doc.content.size - 1
+        if (selection.empty && outer && (atEdge || _view.endOfTextblock(up ? 'up' : 'down'))) {
+          const text = inputHistory.step(up ? -1 : 1, props.modelValue)
+          if (text !== undefined) {
+            event.preventDefault()
+            chatEditor.value?.commands.setContent(chatDoc(text, []), { emitUpdate: false })
+            chatEditor.value?.commands.setTextSelection(_view.state.doc.content.size - 1)
+            emit('update:modelValue', text)
+            return true
+          }
+        }
+      }
       if (event.key === 'Backspace' && !event.isComposing) {
         const { selection, doc, tr } = _view.state
         const { $from } = selection
@@ -557,9 +607,9 @@ const chatEditor = useEditor({
           }
         }
       }
-      if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+      if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey) {
         event.preventDefault()
-        sendOrChooseModel()
+        sendOrChooseModel(event.altKey || event.metaKey)
         return true
       }
       return false
@@ -969,55 +1019,107 @@ defineExpose({
 .chat-command-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .chat-command-copy strong { font-size: 12px; font-weight: 650; }
 .chat-command-copy small { overflow: hidden; color: var(--content-secondary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-/* 录音条：录音时替换输入框 */
+/* 录音条：录音时替换输入框与底部工具栏 */
 .rec-bar {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: 10px;
   min-width: 0;
-  padding: var(--space-xs);
-  border: 1px solid var(--popup-surface-border);
-  border-radius: var(--popup-surface-radius);
+  min-height: 44px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-soft, var(--control-bg)) 72%, transparent);
 }
-.rec-status {
+.rec-indicator {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-xs);
-  min-width: 0;
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: 999px;
-  background: var(--status-danger-bg);
-  color: var(--status-danger);
-  font-size: var(--font-size-xs);
+  gap: 7px;
+  flex: none;
+}
+.rec-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .rec-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   flex: none;
   border-radius: 50%;
-  background: currentColor;
-  animation: rec-pulse 1.6s ease-in-out infinite;
+  background: var(--status-danger);
+  animation: rec-pulse 1.4s ease-in-out infinite;
 }
-@keyframes rec-pulse { 50% { opacity: 0.4; } }
-@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+@keyframes rec-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.88); }
+}
 .rec-time {
-  font-size: var(--font-size-sm);
+  font-size: 12px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--content-primary);
+  min-width: 38px;
+}
+.rec-wave {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding-inline: 4px;
+  overflow: hidden;
+}
+.rec-wave-bar {
+  flex: 0 1 3px;
+  min-width: 2px;
+  min-height: 3px;
+  max-height: 22px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--content-tertiary) 55%, transparent);
+  transition: height 60ms ease-out, background-color 120ms ease;
+}
+.rec-wave-bar.is-active {
+  background: var(--action-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-dot { animation: none; }
+  .rec-wave-bar { transition: none; }
+}
+.rec-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 .rec-cancel {
-  margin-inline-start: auto;
-  flex: none;
-  min-height: 28px;
-  padding-inline: var(--space-sm);
-  border: 0;
-  border-radius: var(--radius-sm);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: var(--content-secondary);
-  font-size: var(--font-size-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+  flex: none;
+  transition: background-color 0.15s, color 0.15s;
 }
-.rec-cancel:hover { background: var(--surface-glass-hover); color: var(--content-primary); }
+.rec-cancel:hover {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+}
+.rec-cancel:focus-visible {
+  outline: 2px solid var(--action-primary);
+  outline-offset: 1px;
+}
 .chat-input-row textarea {
   flex: 1; border: none; background: none;
   font-size: 14px; color: var(--text-primary);

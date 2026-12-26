@@ -8,17 +8,17 @@ on:
     inputs:
       mode:
         type: string
-        default: package
+        default: full
       base:
         type: string
         default: origin/main
   workflow_dispatch:
     inputs:
       mode:
-        description: 验证范围
+        description: 开发用 quick，合并前用 full，安装包专项用 package
         type: choice
         options: [quick, full, package]
-        default: full
+        default: quick
       base:
         description: 比较基线，例如 origin/v2.0
         default: origin/main
@@ -66,6 +66,11 @@ jobs:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'desktop')
     uses: ./.github/workflows/ci-desktop.yml
+
+  desktop_smoke:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'desktop_smoke')
+    uses: ./.github/workflows/ci-desktop-smoke.yml
     with:
       installers: ${{ needs.plan.outputs.installers == 'true' }}
 
@@ -96,7 +101,7 @@ jobs:
 
   summary:
     name: ${{ inputs.mode == 'quick' && '快速检查' || '完整验收' }}
-    needs: [plan, quality, core, webhost, desktop, ui, runtime, e2e, loopscope, docker]
+    needs: [plan, quality, core, webhost, desktop, desktop_smoke, ui, runtime, e2e, loopscope, docker]
     if: always()
     runs-on: ubuntu-latest
     steps:

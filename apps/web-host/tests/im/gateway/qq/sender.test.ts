@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { ProviderHttpRequest } from '@gugu/core/providers'
+import type { ProviderHttpRequest } from '@gugu/model-gateway/providers'
 import { sendImLinkButtons } from '@gugu/gateway'
 import { createQqClient, QqApiError } from '@gugu/gateway/qq'
 import { buildQqKeyboard, resolveQqNoticeTarget, formatQqInteractionFallback, createQqSender, splitQqGroupMentions, type QqSequencePort } from '@gugu/gateway/qq'

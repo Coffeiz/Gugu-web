@@ -22,9 +22,9 @@ import { mkdtemp, mkdir, rename, rm, writeFile, readFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { createPostgresProjectUpdateRuntime } from '../../../src/modules/projects/update.js'
-import { ProviderStreamSanitizer, stripThinking } from '@gugu/core/providers'
+import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import { createAgentMindReader, createSqlMindCanvasReader } from '@gugu/core/mind'
-import { tablesSql } from '../../../../../packages/core/src/data/schema.js'
+import { tablesSql } from '@gugu/core/data'
 import { createAgentRuntime } from '@gugu/core/agent'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import { agentContextAccessScope } from '../../../src/modules/agent/llm/access.js'
@@ -295,8 +295,11 @@ test('新增八工具经Host runtime和隔离PG续轮：阶段顺序修改、笔
   assert.equal(discovery.schema_in_context, true)
   assert.match(JSON.stringify(reads.continuationMessages), /工具名：note_get/u)
   assert.deepEqual((reads.wireResults.get('search') as {matches:Array<{node_id:number;captured_at:string}>}).matches.map(row=>[row.node_id,row.captured_at]),[[1,'2026-11-15T00:00:00.000001+00:00']])
-  const note=reads.wireResults.get('note') as {node:{numbered_content:string};related:Array<{node:{node_id:number}}>;references:unknown[]}
-  assert.match(note.node.numbered_content,/1: # 重构\n2: 正文/)
+  const note=reads.wireResults.get('note') as {related:Array<{node:{node_id:number}}>;references:unknown[]}
+  const receipt = (reads.continuationMessages as {tool_call_id?:string;content:unknown}[]).find(row => row.tool_call_id === 'note')!.content
+  const text = Array.isArray(receipt) ? receipt[0].text : receipt
+  assert.match(text as string,/\[content\]\n```\nL1:# 重构\nL2:正文/)
+  assert.doesNotMatch(text as string,/\[(content_md|content_plain|numbered_content)\]/u)
   assert.deepEqual(note.related.map(row=>row.node.node_id),[2])
   assert.deepEqual(note.references,[{ref_type:'project',ref_id:project.id,label:'阶段测试'},{ref_type:'file',ref_id:'personal/资料.md',label:'当前文件名'}])
   assert.doesNotMatch(JSON.stringify(reads.wireResults.get('search')),/他人私有|不应泄漏/)
@@ -486,7 +489,7 @@ test('画布创建便签/放置引用/端点更新经真实Host与PG续轮，不
  const admin=new Pool({connectionString:databaseUrl,max:1});await admin.query('CREATE SCHEMA "'+schema+'"')
  const pool=new Pool({connectionString:databaseUrl,options:'-c search_path='+schema,max:2})
  const core=await createPostgresRuntime({url:databaseUrl!,schema,maxConnections:3})
- const owner=randomUUID(),other=randomUUID(),names=['canvas_create_note','canvas_add_node','canvas_update_anchor','canvas_connect'];let allowed=true,events=0
+ const owner=randomUUID(),names=['canvas_create_note','canvas_add_node','canvas_update_anchor','canvas_connect'];let allowed=true,events=0
  try{
   await prepareAgentIndexJobs(pool,owner)
   const ddl=tablesSql('postgres')

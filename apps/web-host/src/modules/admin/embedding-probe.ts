@@ -2,7 +2,7 @@ import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
 import { embeddingDimensions,probeEmbedding,type EmbeddingProbeInput,type EmbeddingProbeSettings } from '@gugu/core/preferences/embedding-probe'
 
-import { NodeProviderTransport } from '@gugu/core/providers/node'
+import { NodeProviderTransport } from '@gugu/model-gateway/node'
 
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
 

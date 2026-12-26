@@ -1,7 +1,7 @@
 import { Agent } from 'node:https'
 import type { LookupFunction } from 'node:net'
 import type { Duplex } from 'node:stream'
-import { openProxyTunnel, resolvePinnedTarget, type AddressResolver, type ProxyEndpoint, type ResolvedAddress } from '@gugu/core/providers/node'
+import { openProxyTunnel, resolvePinnedTarget, type AddressResolver, type ProxyEndpoint, type ResolvedAddress } from '@gugu/model-gateway/node'
 
 /** 官方SDK只支持HTTPS Agent注入；每个Bot独立实例，不把会话ticket写入日志。 */
 export function createFeishuWsNetwork(options: {

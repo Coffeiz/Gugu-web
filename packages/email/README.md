@@ -12,7 +12,7 @@
 | `src/service.ts` | 使用可信 owner 查找账号，验证后保存，聚合收件箱、处理分页及发送去重 |
 | `src/transport.ts` | IMAP 文件夹和消息读写、SMTP 验证与投递、MIME 解析与组装 |
 | `apps/web-host/src/modules/mail/` | 受认证的 HTTP 入口、按 owner 隔离并加密的账户文件、发送回执 |
-| `apps/desktop/src/main/mail/` | 桌面 IPC、系统安全存储、串行账户写入及咕咕邮件发送适配 |
+| `apps/desktop/src/main/modules/mail/` | 桌面 IPC、本机加密存储、串行账户写入及咕咕邮件发送适配 |
 | `apps/ui/src/shared/views/Mail/` | Web 与桌面共用账户栏、添加弹窗、收件列表、阅读和写信 |
 
 数据流为 UI → Web Host HTTP 或桌面 IPC → 邮箱服务 → 宿主存储与协议适配器。包本身无数据库、Electron、Fastify 或 Core 依赖。前端仅导入 `@gugu/email/contracts`，不加载 Node 邮件协议代码。
@@ -148,9 +148,22 @@ corepack pnpm --filter @gugu/email test
 
 ## 桌面 OAuth 邮箱
 
-桌面进程读取以下环境变量。新账号入口暂用 IMAP/SMTP 密码连接。以下配置供后续启用 OAuth 和已有 OAuth 账号重新授权使用。OAuth 使用系统浏览器和随机端口的回环回调。
+桌面进程读取以下环境变量。配置客户端后可在添加账户时授权。Gmail 也可选择应用专用密码。OAuth 使用系统浏览器和随机端口的回环回调。
 
 - Outlook / Microsoft 365 设置 `GUGU_OUTLOOK_OAUTH_CLIENT_ID`。在 Microsoft Entra 注册移动和桌面应用，将 `http://localhost/mail/oauth` 配置为桌面重定向 URI。要支持 Outlook.com 和工作或学校账号，应用注册需同时允许个人 Microsoft 账号与组织账号。委托权限包括 `IMAP.AccessAsUser.All`、`SMTP.Send`，授权时请求 `offline_access`。组织可能要求管理员同意或启用邮箱的 SMTP AUTH。
 - Gmail 设置 `GUGU_GMAIL_OAUTH_CLIENT_ID`，使用 Google Cloud 的桌面客户端凭据。需要客户端密钥时，在桌面进程环境提供 `GUGU_GMAIL_OAUTH_CLIENT_SECRET`。使用 `https://mail.google.com/` 权限，公开分发前须按 Google 要求完成审核。
 
-访问令牌仅在主进程内存中使用，刷新令牌与其他邮箱凭据一起加密保存。邮箱工具沿用现有发送确认流程。Web 邮箱继续使用现有连接方式。
+访问令牌仅在主进程内存中使用，刷新令牌与其他邮箱凭据一起加密保存。邮箱工具沿用现有发送确认流程。
+
+## Web Host 授权
+
+为站点单独注册 Web OAuth 客户端。设置 `GUGU_MAIL_OAUTH_ORIGIN` 为用户访问的 HTTPS 来源，例如 `https://workspace.example.org`，不含路径和末尾斜杠。向服务商登记同源回调 `https://workspace.example.org/mail-oauth.html`。
+
+| 服务商 | 服务端配置 |
+| --- | --- |
+| Gmail | `GUGU_GMAIL_OAUTH_CLIENT_ID`、`GUGU_GMAIL_OAUTH_CLIENT_SECRET` |
+| Outlook | `GUGU_OUTLOOK_OAUTH_CLIENT_ID`、`GUGU_OUTLOOK_OAUTH_CLIENT_SECRET` |
+
+只配置需要的服务商。回调页清理地址参数并用同源 BroadcastChannel 通知原窗口。原窗口通过已登录的 `POST /api/v1/mail/oauth` 完成授权。Web Host 按用户保留最新一次授权，三分钟过期，重启后需重新发起。多实例部署须保持授权请求落到同一实例。反向代理应关闭回调路径的查询串记录。断开连接清除本机凭据，如需撤销服务商授权，请到对应账户的授权管理页操作。
+
+发送成功后，Gmail 和 Outlook 由服务商归档。其他邮箱按 Message-ID 检查已发送文件夹，确认不存在时才追加。无法确认时返回 `sentCopy: unknown`，不重新发信。服务商延迟归档时仍可能出现重复副本。

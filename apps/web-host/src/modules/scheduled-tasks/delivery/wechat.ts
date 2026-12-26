@@ -1,6 +1,6 @@
 import { proactiveImText } from '../../im/gateway/delivery/proactive.js'
 import type { Pool } from 'pg'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import { createWechatBotApi, wechatAttachmentLimit, wechatOrigin } from '@gugu/core/im/wechat-bot-api'
 import { bindScheduledImRecipient, fixedDeliveryTarget, type PreparedScheduledImDelivery, type ScheduledTaskDeliveryPlan } from './targets.js'
 import type { createWebScheduledAttachmentResources } from './files.js'

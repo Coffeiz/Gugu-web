@@ -1,5 +1,6 @@
-import { createNodeProviderTransport, type NodeProviderTransportOptions } from '@gugu/core/providers/node'
-import { ProviderError, type ProviderTransport } from '@gugu/core/providers'
+import { createNodeProviderTransport, type NodeProviderTransportOptions } from './providers/transport/node.js'
+import { ProviderError, type ProviderTransport } from './providers/index.js'
+export { observeRelayBody, type RelayReport, createRelayUsage, createSseObserver, createUsageCollector } from './usage.js'
 
 /** 开发代理可代为解析域名。直连、生产及宿主指定的安全解析器始终固定目标地址。 */
 export function modelNetwork(environment: NodeJS.ProcessEnv, connectTimeoutMs = 10_000): NodeProviderTransportOptions {

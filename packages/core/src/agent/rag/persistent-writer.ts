@@ -1,3 +1,4 @@
+import { sessionIndexTarget } from './session-index-target.js'
 import { createHash } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
@@ -34,9 +35,14 @@ export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgr
   signal?.throwIfAborted()
   const normalized=dataContext(rawOwner).ownerId,owner=backend==='sqlite'?normalized.replaceAll('-',''):normalized
   if(!sourceType || sourceType==='file')throw new Error('RAG 索引来源无效')
+  const sessionTarget = backend === 'sqlite' && sourceType === 'conversation' && fence
+   ? sessionIndexTarget(sourceId) : undefined
   const unique=new Set<string>()
   for(const doc of documents){
-   if(doc.source_type!==sourceType || !doc.source_id || (sourceId!==null&&doc.source_id!==sourceId) || !doc.parent_id || !doc.document_version || !doc.scope_type || !Number.isSafeInteger(doc.chunk_index) || doc.chunk_index!<0 || !Number.isSafeInteger(doc.chunk_count) || doc.chunk_count!<1 || doc.chunk_index!>=doc.chunk_count!)throw new Error('RAG 索引文档无效')
+   const outsideTarget = sessionTarget
+    ? doc.metadata?.session_id !== sessionTarget.sessionId
+    : sourceId !== null && doc.source_id !== sourceId
+   if(doc.source_type!==sourceType || !doc.source_id || outsideTarget || !doc.parent_id || !doc.document_version || !doc.scope_type || !Number.isSafeInteger(doc.chunk_index) || doc.chunk_index!<0 || !Number.isSafeInteger(doc.chunk_count) || doc.chunk_count!<1 || doc.chunk_index!>=doc.chunk_count!)throw new Error('RAG 索引文档无效')
    const item=key(doc.source_id,doc.document_version,doc.chunk_index!)
    if(unique.has(item))throw new Error('RAG 索引文档重复')
    unique.add(item)
@@ -56,7 +62,13 @@ export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgr
     stamp=new Date(Math.max(Date.now(),previous+1)).toISOString().replace('T',' ').replace('Z','000')
    }
    if(!stamp)throw new Error('RAG 索引时间无效')
-   const whereSource=sourceId===null?sql``:sql`AND source_id=${sourceId}`
+   // 消息 ID 全局唯一。按所属会话查出旧版本，包含压缩水位以前需要撤回的消息。
+   const whereSource = sessionTarget ? sql`AND source_id IN (
+     SELECT CAST(m.id AS TEXT) FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
+     WHERE s.id=${Number(sessionTarget.sessionId)} AND s.user_id=${owner}
+       AND m.message_seq>${sessionTarget.baseline}
+     UNION ALL SELECT ${sessionTarget.sessionId + ':summary'}
+   )` : sourceId===null?sql``:sql`AND source_id=${sourceId}`
    const sourceUpdatedAt=backend==='postgres'
     ? sql`replace(to_char(source_updated_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),'.000000','') || '+00:00'`
     : sql`source_updated_at`

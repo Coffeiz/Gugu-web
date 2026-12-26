@@ -1,6 +1,5 @@
 import { withVoiceHistory } from '@gugu/core/agent'
 import type { Pool } from 'pg'
-import { createPostgresHistoryImages } from '@gugu/core/agent/context/history/images-postgres'
 import type { HistoryReaderPort, PersistedHistoryRow, Json } from '@gugu/core/agent'
 
 interface HistoryRow {
@@ -19,10 +18,9 @@ function number(value: string | null): number | null {
   return result
 }
 
-/** 单条查询提供同一快照的 owner 授权、baseline 与正文；图片由独立受限端口读取。 */
+/** 单条查询提供同一快照的 owner 授权、baseline 与正文；附件媒体不在此端口读取。 */
 export function createPostgresCanonicalHistoryReader(pool: Pick<Pool, 'query' | 'connect'>): HistoryReaderPort {
   return {
-    images: createPostgresHistoryImages(pool),
     async read(identity, signal) {
       signal?.throwIfAborted()
       if (!identity.ownerId || !/^[1-9]\d*$/.test(identity.sessionId) || !Number.isSafeInteger(Number(identity.sessionId)))

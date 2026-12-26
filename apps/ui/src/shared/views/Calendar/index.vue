@@ -1292,8 +1292,6 @@ watch([projectTimelines, dragOverRange], () => _weekBarsCache.clear())
 .add-proj-btn { background: var(--action-primary-bg); border-color: transparent; color: var(--content-on-accent); box-shadow: none; }
 .add-proj-btn:hover { background: var(--action-primary-bg-hover); border-color: transparent; opacity: 1; box-shadow: none; }
 .sidebar-events { display: flex; flex-direction: column; gap: var(--space-xs); margin-bottom: var(--space-xs); }
-.sidebar-ev { display: flex; gap: var(--space-sm); align-items: flex-start; background: rgba(255,255,255,0.66); border: 1px solid rgba(255,255,255,0.88); border-radius: 10px; padding: var(--space-sm) var(--space-sm); transition: box-shadow 0.25s ease; }
-.sidebar-ev:hover { box-shadow: inset 0 0 0 100px rgba(255,255,255,0.2), 0 3px 10px rgba(0,0,0,0.10); }
 .sidebar-ev-body { flex: 1; min-width: 0; }
 .ev-del-btn {
   background: rgba(176,120,88,0.08);

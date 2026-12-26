@@ -1,4 +1,4 @@
-import { ProviderError } from '../agent/providers/errors.js'
+import { ProviderError } from '@gugu/model-gateway/providers/errors'
 import { boundedScopeMemory, MAX_BATCH_CHARS, messageBatches, scopeRevision } from './maintenance-batches.js'
 import { mergeImMaintenanceOutputs } from './im-maintenance-apply.js'
 import type { ImMaintenanceCursor, ImMaintenanceMessage } from './im-maintenance-source.js'

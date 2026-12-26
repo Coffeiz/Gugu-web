@@ -21,8 +21,8 @@ const compiledPackages = ['updater', 'log', 'loopscope', 'charts', 'scheduler', 
 const hostOutputs = [
   resolve(desktop, 'dist/main/index.cjs'),
   resolve(desktop, 'dist/preload/index.cjs'),
-  resolve(desktop, '.tools/agent/runtime.mjs'),
 ]
+const agentOutput = resolve(desktop, '.tools/agent/runtime.mjs')
 
 if (!existsSync(viteCli) || !existsSync(electronCli) || !existsSync(tsc))
   throw new Error('桌面开发依赖未安装')
@@ -103,6 +103,7 @@ if (process.argv.includes('--open')) viteArgs.push('--open', previewPath)
 let vite
 let electron
 let runningHostFingerprint
+let runningAgentFingerprint
 let stopping = false
 let restarting = false
 let builder
@@ -175,9 +176,29 @@ async function resolveLoopScopeEnv() {
   return { endpoint }
 }
 
+/** 读取可选的 apps/desktop/.env.local；命令行显式传入的环境变量优先级更高。 */
+function loadDesktopEnvLocal() {
+  const envPath = resolve(desktop, '.env.local')
+  if (!existsSync(envPath)) return
+  for (const rawLine of readFileSync(envPath, 'utf8').split(/\r?\n/u)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const sep = line.indexOf('=')
+    if (sep <= 0) continue
+    const key = line.slice(0, sep).trim()
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(key) || process.env[key]?.trim()) continue
+    let value = line.slice(sep + 1).trim()
+    if (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
+      value = value.slice(1, -1)
+    }
+    if (value) process.env[key] = value
+  }
+}
+
+loadDesktopEnvLocal()
 const loopScope = await resolveLoopScopeEnv()
-// 开发环境连接本机 Web Host。地址取自 apps/desktop/config/origins.json 的 development 段，
-// 已在外部显式设置时以外部为准。构建同样读这两个变量，所以要在启动构建前写入。
+// 开发环境连接本机 Web Host。地址优先级：命令行 env > apps/desktop/.env.local > origins.json 的 development 段。
+// 构建同样读这两个变量，所以要在启动构建前写入。
 const developmentOrigins = resolveOrigins('development')
 if (!process.env.GUGU_CLOUD_ORIGIN?.trim()) process.env.GUGU_CLOUD_ORIGIN = developmentOrigins.cloud
 if (!process.env.GUGU_RELEASE_API_ORIGIN?.trim()) process.env.GUGU_RELEASE_API_ORIGIN = developmentOrigins.release
@@ -192,6 +213,7 @@ electronEnv.NODE_OPTIONS = electronEnv.NODE_OPTIONS?.replace(/(?:^|\s)--use-bund
 
 function launchElectron() {
   runningHostFingerprint = hostFingerprint()
+  runningAgentFingerprint = agentFingerprint()
   electron = spawn(process.execPath, [electronCli, '.'], { cwd: desktop, stdio: 'inherit', env: electronEnv })
   electron.on('error', error => { console.error(error.message); stop(1) })
   electron.on('exit', code => {
@@ -236,6 +258,11 @@ function hostFingerprint() {
   const hash = createHash('sha256')
   for (const path of hostOutputs) hash.update(readFileSync(path))
   return hash.digest('hex')
+}
+
+// 开发模式下 Agent 模块由独立 Core 进程加载，无需退出 Electron 和销毁预览连接。
+function agentFingerprint() {
+  return createHash('sha256').update(readFileSync(agentOutput)).digest('hex')
 }
 
 function reloadRuntime(target) {
@@ -301,11 +328,14 @@ async function rebuild() {
       return
     }
     if (stopping) return
-    const restartHost = runningHostFingerprint !== hostFingerprint()
-    if (restartHost || level === 2) console.log('桌面构建完成，等待运行中的任务结束后重载')
+    const nextAgent = agentFingerprint()
+    const restartCore = level === 2 || runningAgentFingerprint !== nextAgent
+    const restartHost = runningHostFingerprint !== hostFingerprint() || (coreSea && restartCore)
+    if (restartHost || restartCore) console.log('桌面构建完成，等待运行中的任务结束后重载')
     if (restartHost) await restartElectron()
-    else if (level === 2) {
+    else if (restartCore) {
       await reloadRuntime('core')
+      runningAgentFingerprint = nextAgent
       console.log('桌面 Core 已自动重载')
     }
   } catch (error) {

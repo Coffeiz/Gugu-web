@@ -158,4 +158,35 @@ describe('共享 Agent 自动 RAG 上下文构建器', () => {
     const indexed = await createSqlRagPersistentIndexReader(runtime.db, 'sqlite').snapshot(ownerId)
     expect(indexed.documents.some(document => document.content?.includes('prefers concise project status updates'))).toBe(true)
   })
+
+  it('自动召回开启 staleWhileRevalidate 时跳过同步扫表并在后台刷新供下轮使用', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-rag-swr-'))
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    cleanups.push(async () => { await runtime.close(); await rm(directory, { recursive: true, force: true }) })
+    const owner = ownerId.replaceAll('-', '')
+    const reader = createSqlRagPersistentIndexReader(runtime.db, 'sqlite', { cacheSqliteOwner: true })
+    await sql`INSERT INTO knowledge_index_entries(owner_user_id,source_type,source_id,document_id,document_version,content,content_hash)
+      VALUES (${owner},'project','swr','swr','v1','初始快照','swr-1')`.execute(runtime.db)
+
+    // 首次读取写入缓存
+    const first = await reader.snapshotForScope(ownerId, { scope_type: 'owner' }, undefined, undefined, { staleWhileRevalidate: true })
+    expect(first.documents[0]?.content).toBe('初始快照')
+
+    // 写入新内容推进 generation
+    await sql`UPDATE knowledge_index_entries SET content='更新后快照' WHERE owner_user_id=${owner}`.execute(runtime.db)
+
+    // 热路径立即返回上一代缓存，不触发同步 snapshot_sql_ms
+    const swrTimings = new Set<string>()
+    const immediate = await reader.snapshotForScope(ownerId, { scope_type: 'owner' }, undefined, stage => swrTimings.add(stage), { staleWhileRevalidate: true })
+    expect(immediate.documents[0]?.content).toBe('初始快照')
+    expect([...swrTimings]).toEqual(['snapshot_generation_ms', 'snapshot_cache_hit_copy_ms'])
+
+    // 等待后台刷新完成后，下一轮读取命中新快照
+    await expect.poll(async () => {
+      const next = await reader.snapshotForScope(ownerId, { scope_type: 'owner' }, undefined, undefined, { staleWhileRevalidate: true })
+      return next.documents[0]?.content
+    }, { timeout: 3_000 }).toBe('更新后快照')
+  })
 })

@@ -17,7 +17,7 @@ import { clearSqliteAgentMemory, forgetSqliteAgentMemory, readSqliteAgentMemory 
 import { loadSqliteAgentRunSecret } from '../agent/run/sqlite-secret.js'
 import { readDesktopImAttachmentReference, nextDesktopQqSequence, recordDesktopImGroupMessage, readDesktopImGroupAttentionHistory, resumeDesktopImPendingAsk, readPendingDesktopImConnection, desktopImProjection, rejectDesktopImEvent, desktopImPrompt, admitDesktopImEvent, prepareDesktopImEvent, readDesktopImCancellationTarget, readDesktopImSessionId, updateDesktopImDelivery } from '../im/desktop-inbox.js'
 import { createKyselyNotificationOperations, recordLocalTaskNotice } from '../notifications/notifications.js'
-import { DESKTOP_CALENDAR_UNDO_CONTEXT, MAX_AGENT_RESPONSE } from '../contracts/desktop.js'
+import { DESKTOP_CALENDAR_UNDO_CONTEXT, DESKTOP_PROJECTS_UNDO_CONTEXT, MAX_AGENT_RESPONSE } from '../contracts/desktop.js'
 import { createDesktopMemoryFiles } from '../agent/memory/desktop-files.js'
 import { settleClosedSqliteInteraction } from '../agent/run/sqlite-recovery.js'
 import { randomUUID } from 'node:crypto'
@@ -27,7 +27,7 @@ import { compactDesktopSession } from './desktop-manual-compaction.js'
 import { createDesktopLoopScope } from './desktop-loopscope.js'
 import type { DesktopAgentRuntimeModule } from './desktop-agent-port.js'
 import type { RagQueryEmbeddingSettings } from '../agent/rag/query-embedding.js'
-import type { ProviderConfig } from '../agent/providers/contracts.js'
+import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
 import { createSqliteAgentAdmission } from '../agent/run/sqlite-admission.js'
 import { applySessionPinCommand, createSessionPins } from '../agent/sessions/pins.js'
 import { createSqlAgentPendingQueue, QueueConflict, type PendingQueueChange } from '../agent/sessions/pending-queue.js'
@@ -84,7 +84,7 @@ import { createMindRefNodeCreator } from '../mind/ref-node-create.js'
 import { createSqlMindRefNodeCreateRuntime } from '../mind/ref-node-create-sql.js'
 import { desktopMcp } from './desktop-resources.js'
 import { createDesktopMcpAgentRuntime } from '../mcp/desktop-agent-runtime.js'
-import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions, type ProxyEndpoint } from '../agent/providers/transport/node.js'
+import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions, type ProxyEndpoint } from '@gugu/model-gateway/providers/transport/node'
 import { filterConfiguredAgentTools } from '../agent/tools/configuration.js'
 import { isAllowedDesktopAgentHostRequest } from './desktop-host-method-policy.js'
 import { createDesktopMcpCrypto } from '../mcp/desktop-crypto.js'
@@ -107,6 +107,8 @@ import { createKyselyProjectCreateRuntime } from '../projects/create-store.js'
 import { applyProjectUpdateInTransaction } from '../projects/project-update.js'
 import { createKyselyProjectUpdateTransaction } from '../projects/update-store.js'
 import { desktopProjectFields, purgeDesktopProject, setDesktopProjectDeleted } from '../projects/desktop-board.js'
+import { deleteDesktopProjectWithUndo } from '../projects/desktop-delete-undo.js'
+import { createDesktopProjectUndoAdapter } from './desktop-project-undo.js'
 import { projectResponse } from '../projects/project-projection.js'
 import { projectRecord } from '../data/codec.js'
 import { createKyselyPreferenceDocumentStore } from '../preferences/document-store.js'
@@ -161,6 +163,7 @@ try {
     signal?.throwIfAborted()
     const requestId = ++hostRequestSequence
     let timeoutMs = 15_000
+    if (method === 'agent.media.transcribe') timeoutMs = 30_000
     if (method === 'agent.search.deep_research' || method === 'agent.search.similar_image_search') timeoutMs = 120_000
     // 云生图服务最多等待 780 秒，额外预留结果传输时间。
     if (method === 'agent.media.generateCloudImage') timeoutMs = 810_000
@@ -675,6 +678,12 @@ try {
                 throw error
               }
               break
+            case 'agent.sessions.backgroundTask': {
+              const id = safeInteger(job.params.id)
+              if (!agentRuns?.backgroundTask) throw new CoreError('invalid_request', '后台任务不可用')
+              result = await agentRuns.backgroundTask(id, job.params.query)
+              break
+            }
             case 'agent.sessions.subagentSnapshot': {
               const id = safeInteger(job.params.id)
               if (typeof job.params.runId !== 'string' || !/^[A-Za-z0-9:_-]{1,128}$/u.test(job.params.runId) || typeof job.params.childId !== 'string'
@@ -1098,7 +1107,7 @@ try {
             : job.method === 'projects.rename' ? { name: job.params.name }
             : create ? job.params : desktopProjectFields(job.params.fields)
           const mutate = async (tx: Transaction<Database>) => {
-            const metadata = { undoContextId: 'desktop-projects' }
+            const metadata = { undoContextId: DESKTOP_PROJECTS_UNDO_CONTEXT }
             const project = create
               ? (await createProjectCreator(createKyselyProjectCreateRuntime({
                 db: runtime.db, transaction: tx, backend: runtime.backend, async publishProjectCreated() {},
@@ -1118,14 +1127,24 @@ try {
           validateCommandParams(job.method, job.params)
           if (!job.operationId) throw new CoreError('invalid_request', '项目写入必须提供稳定操作标识')
           const deleted = job.method === 'projects.board.delete'
+          const undoContextId = typeof job.params.context_id === 'string' ? job.params.context_id.trim() : ''
           const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
             async (tx, owner) => {
               if (job.method === 'projects.board.purge') {
                 await purgeDesktopProject(tx, owner, job.params.id)
                 return null
               }
-              const project = await setDesktopProjectDeleted(tx, owner, job.params.id, deleted)
-              return deleted ? null : projectResponse(projectRecord(project), 0)
+              if (!deleted) {
+                const project = await setDesktopProjectDeleted(tx, owner, job.params.id, false)
+                return projectResponse(projectRecord(project), 0)
+              }
+              // 删除与撤销快照同事务写入，避免出现已删除却无法撤销的中间态。
+              const expectedVersion = typeof job.params.expected_version === 'number'
+                ? job.params.expected_version : undefined
+              await deleteDesktopProjectWithUndo(tx, runtime.backend,
+                { owner, ownerId, id: safeInteger(job.params.id), contextId: undoContextId,
+                  ...(expectedVersion !== undefined ? { expectedVersion } : {}) })
+              return null
             }, { signal })
           result = outcome.result
         } else if (job.method === 'onboarding.desktop.get') {
@@ -1144,10 +1163,78 @@ try {
         } else if (job.method === 'undo.apply' || job.method === 'undo.redo') {
           validateCommandParams(job.method, job.params)
           if (!job.operationId) throw new CoreError('invalid_request', '撤销写入必须提供稳定操作标识')
-          const { result: outcome, replayed } = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
-            tx => applyUndoInTransaction(tx, runtime.backend, ownerId, job.params.context_id as string, job.params.undo_id as string, job.method === 'undo.apply' ? 'undo' : 'redo', { adapters: { calendar: createCalendarUndoAdapter(runtime.backend) } }), { signal })
-          if (outcome.error) throw new UndoError(outcome.error.code, outcome.error.message, outcome.error.statusCode)
-          result = replayed ? { ...outcome.result!, events: [] } : outcome.result
+          // 外层事务作用域持有目录补偿，覆盖 adapter 返回后的 undo_operations 更新、回执写入与 COMMIT 失败。
+          let pendingRollback: {
+            projectId: number
+            beforeDeletedAt: string | null
+            revert: () => Promise<void>
+          } | undefined
+          const compensateIfUncommitted = async () => {
+            if (!pendingRollback) return
+            const compensation = pendingRollback
+            const current = await runtime.db.selectFrom('projects').select(['deleted_at'])
+              .where('user_id', '=', ownerId.replaceAll('-', ''))
+              .where('id', '=', compensation.projectId)
+              .executeTakeFirst()
+              .catch(() => undefined)
+            // 提交结果未知时先核对数据库状态，无法确认或反向搬移失败时保留 pending 并显式报错。
+            if (!current) throw new CoreError('storage_error', '无法确认项目撤销事务状态，请核对项目目录')
+            if ((current.deleted_at ?? null) !== compensation.beforeDeletedAt) {
+              pendingRollback = undefined
+              return
+            }
+            try {
+              await compensation.revert()
+              pendingRollback = undefined
+            } catch {
+              throw new CoreError('storage_error', '撤销失败且项目目录回滚未能完成，请核对项目目录')
+            }
+          }
+          try {
+            const { result: outcome, replayed } = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
+              tx => applyUndoInTransaction(tx, runtime.backend, ownerId, job.params.context_id as string, job.params.undo_id as string, job.method === 'undo.apply' ? 'undo' : 'redo', {
+                adapters: {
+                  calendar: createCalendarUndoAdapter(runtime.backend),
+                  projects: createDesktopProjectUndoAdapter({
+                    externalCompensation: true,
+                    directory: {
+                      move: async (project, direction) => {
+                        // 在派发前先登记补偿意图：宿主 moveProjectDirectory 由同项目目录锁串行化且自身幂等，
+                        // 即使 15s IPC 超时后宿主才完成搬移，补偿调用也会排队等到原操作释放锁后再安全复原或空操作。
+                        pendingRollback = {
+                          projectId: project.id,
+                          beforeDeletedAt: project.deletedAt ?? null,
+                          revert: async () => {
+                            await hostRequest('agent.projects.restoreDirectory', {
+                              id: project.id,
+                              direction: direction === 'restore' ? 'park' : 'restore',
+                              name: project.name,
+                              start_date: project.startDate,
+                              created_at: project.createdAt,
+                            })
+                          },
+                        }
+                        const movedResult = await hostRequest('agent.projects.restoreDirectory', {
+                          id: project.id, direction, name: project.name,
+                          start_date: project.startDate, created_at: project.createdAt,
+                        })
+                        if (movedResult && typeof movedResult === 'object' && 'moved' in movedResult && movedResult.moved === false)
+                          pendingRollback = undefined
+                      },
+                    },
+                  }),
+                },
+              }), { signal })
+            if (outcome.error) {
+              await compensateIfUncommitted()
+              throw new UndoError(outcome.error.code, outcome.error.message, outcome.error.statusCode)
+            }
+            pendingRollback = undefined
+            result = replayed ? { ...outcome.result!, events: [] } : outcome.result
+          } catch (error) {
+            await compensateIfUncommitted()
+            throw error
+          }
         } else if (job.method === 'calendar.sync') {
           validateCommandParams(job.method, job.params)
           result = await desktopCalendarSync(runtime.db, ownerId, job.params, signal)

@@ -44,6 +44,7 @@ test('Host read_knowledge dispatch reads the owner FS and searches the persisten
     const options = {
       timezone: async () => 'Asia/Shanghai',
       vectors: async (ownerId: string) => {
+        assert.equal(ownerId, owner)
         return { version: 'test-embedding-v1', source: async (boundOwner: string) => {
           assert.equal(boundOwner, owner)
           vectorReads += 1

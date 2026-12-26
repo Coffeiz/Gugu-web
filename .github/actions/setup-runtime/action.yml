@@ -10,7 +10,7 @@ runs:
     - name: Checkout pinned Runtime
       uses: actions/checkout@v4
       with:
-        repository: Coffeiz/Gugu-interaction-runtime
+        repository: Coffeiz/gugu-interaction-runtime
         ref: ${{ env.RUNTIME_COMMIT }}
         path: gugu-interaction-runtime
         persist-credentials: false

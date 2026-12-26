@@ -19,6 +19,8 @@ export function createScopedRagSearch(ports:{
  filterDocuments?(documents:readonly RagDocument[],signal?:AbortSignal):Promise<readonly RagDocument[]>
  lexicalCorpus?(owner: string, revision: string, documents: RagDocument[]): ReturnType<typeof createRagLexicalIndex>
  vectors?:ScopedRagVectors
+ /** 自动召回热路径允许复用上一代已授权快照并后台刷新，显式工具检索保持严格实时。 */
+ staleWhileRevalidate?: boolean
 }) {
  return async(owner:string,scope:RagSearchScope|readonly RagSearchScope[],query:string,options:{sourceTypes:readonly string[];limit:number;beforeMessageId?:number;selectionMode?:'confidence'|'top_k';excludeContentHashes?:readonly string[]},signal?:AbortSignal)=>{
   signal?.throwIfAborted()
@@ -37,7 +39,7 @@ export function createScopedRagSearch(ports:{
    const authorizeStarted=performance.now()
    if(!await ports.authorize(owner,current,signal))throw new Error('RAG 检索未授权')
    addSnapshotTiming('snapshot_authorize_ms',performance.now()-authorizeStarted)
-   signal?.throwIfAborted();snapshots.push(await ports.index.snapshotForScope(owner,current,signal,addSnapshotTiming))
+   signal?.throwIfAborted();snapshots.push(await ports.index.snapshotForScope(owner,current,signal,addSnapshotTiming,ports.staleWhileRevalidate ? { staleWhileRevalidate: true } : undefined))
   }
   for (const [stage,duration] of Object.entries(snapshotTimings))stageMs[stage]=Math.round(duration)
   stageMs.scope_snapshot_ms=Math.max(0,Math.round(performance.now()-stageStarted))

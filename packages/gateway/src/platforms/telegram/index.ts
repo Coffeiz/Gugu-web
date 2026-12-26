@@ -1,4 +1,4 @@
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import { createTelegramBotApi } from './client.js'
 import { connectTelegramPolling, type TelegramPollingOptions } from './polling.js'
 import { createTelegramSender } from './sender.js'

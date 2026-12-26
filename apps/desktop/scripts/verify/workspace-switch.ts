@@ -9,7 +9,7 @@ import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { expect } from 'playwright/test'
 import type { DesktopBridge } from '@gugu/desktop-contracts'
 import { createRemoteAuthClient } from '@gugu/auth/client'
-import { createDesktopWorkspaces } from '../../src/main/auth/workspaces.ts'
+import { createDesktopWorkspaces } from '../../src/main/modules/auth/workspaces.ts'
 
 const desktop = dirname(dirname(import.meta.dirname))
 const directory = await realpath(await mkdtemp(join(tmpdir(), 'gugu-native-switch-')))
@@ -31,7 +31,7 @@ const publicUser = (id: string) => ({
   avatarUrl: null, createdAt: '2026-01-01', imChannels: [], timezone: null, emailSubscribed: false,
 })
 let revocations = 0
-let interrupt = true
+let unexpectedPushes = 0
 type Mutation = { base_version: number; mutation_id: string; sync_id: string; data: unknown; kind?: string; operation?: string; operated_at: string }
 const feeds: Record<string, Array<Mutation & { cursor: string; version: number }>> = {
   projects: [{ cursor: '1', version: 1, base_version: 0, mutation_id: randomUUID(), sync_id: randomUUID(),
@@ -64,46 +64,22 @@ const fixture = createServer(async (request, response) => {
   let result: unknown
   const route = new URL(request.url ?? '/', 'http://localhost')
   const syncMatch = /^\/api\/v1\/sync\/(projects|workspace)\/(push|pull)$/u.exec(route.pathname)
-  if (syncMatch && upstreamAccount) {
+  if (syncMatch) {
     assert.equal(request.headers.authorization, 'Bearer ' + remoteId)
-    const upstreamResponse = await sendUpstream(request.url!, request.method === 'POST' ? await body(request) : undefined)
-    const raw = await upstreamResponse.text()
-    if (syncMatch[2] === 'push' && upstreamResponse.ok && interrupt) {
-      interrupt = false
-      response.writeHead(503).end()
+    // 本地导入只写目标账号的本机数据库。网络回执重试由项目同步套件验证。
+    if (syncMatch[2] === 'push') {
+      unexpectedPushes++
+      response.writeHead(409).end()
       return
     }
-    response.writeHead(upstreamResponse.status, { 'Content-Type': 'application/json' }).end(raw)
-    return
-  }
-  if (syncMatch) {
-    const feed = feeds[syncMatch[1]!]!
-    const mode = syncMatch[2]
-    assert.equal(request.headers.authorization, 'Bearer ' + remoteId)
-    if (mode === 'pull') {
-      const cursor = route.searchParams.get('cursor') ?? '0'
-      const changes = feed.filter(row => Number(row.cursor) > Number(cursor))
-      result = { changes, next_cursor: changes.at(-1)?.cursor ?? cursor, has_more: false }
-    } else {
-      const input = await body(request)
-      const mutation: Mutation = syncMatch[1] === 'projects' ? input.mutations[0] : input
-      assert.equal(mutation.base_version, 0)
-      const previous = feed.find(row => row.sync_id === mutation.sync_id)
-      if (previous) {
-        result = { results: [previous.mutation_id === mutation.mutation_id
-          ? { ...previous, status: 'applied', replayed: true }
-          : { mutation_id: mutation.mutation_id, status: 'conflict', current: previous }] }
-      } else {
-        const next = { ...mutation, cursor: String(feed.length + 1), version: 1 }
-        feed.push(next)
-        if (interrupt) {
-          interrupt = false
-          response.writeHead(503).end()
-          return
-        }
-        result = { results: [{ ...next, status: 'applied' }] }
-      }
+    if (upstreamAccount) {
+      const upstreamResponse = await sendUpstream(request.url!)
+      response.writeHead(upstreamResponse.status, { 'Content-Type': 'application/json' }).end(await upstreamResponse.text())
+      return
     }
+    const cursor = route.searchParams.get('cursor') ?? '0'
+    const changes = feeds[syncMatch[1]!]!.filter(row => Number(row.cursor) > Number(cursor))
+    result = { changes, next_cursor: changes.at(-1)?.cursor ?? cursor, has_more: false }
   }
   if (request.url === '/api/v1/auth/capabilities')
     result = { version: 1, profile: 'self-hosted', registration: 'closed', sync: { projects: true, workspace: true } }
@@ -179,26 +155,30 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('switch-proof')), null)
   const target = { origin, accountId: remoteId }
   assert.deepEqual(await bridge(page, 'notes'), { ok: true, result: [] })
-  const interrupted = await bridge(page, 'syncLocalWorkspace', target)
-  assert.ok(!interrupted.ok)
-  assert.equal(interrupted.error.code, 'unavailable')
+  const beforeImport = await bridge(page, 'remoteAccount')
+  assert.ok(beforeImport.ok && beforeImport.result.state === 'connected')
+  const mismatched = await bridge(page, 'syncLocalWorkspace', { origin, accountId: badId })
+  assert.ok(!mismatched.ok)
+  assert.equal(mismatched.error.code, 'session_changed')
   const successful = await bridge(page, 'syncLocalWorkspace', target)
-  assert.deepEqual(successful, { ok: true, result: { sent: 3, skipped: 1, rejected: 0 } })
+  assert.deepEqual(successful, { ok: true, result: { sent: 4, skipped: 0, rejected: 0 } })
   const repeated = await bridge(page, 'syncLocalWorkspace', target)
   assert.deepEqual(repeated, { ok: true, result: { sent: 0, skipped: 4, rejected: 0 } })
   if (upstreamAccount) {
     const projects = await sendUpstream('/api/v1/sync/projects/pull?cursor=0&limit=20')
     const pulledProjects = (await projects.json()).changes
-    assert.equal(pulledProjects.length, 2)
+    assert.equal(pulledProjects.length, 1)
     assert.ok(pulledProjects.some((entry: { data: { name: string } }) => entry.data.name === '云端已有项目'))
   } else {
-    assert.equal(feeds.projects?.length, 2)
-    assert.equal(feeds.workspace?.length, 3)
+    assert.equal(feeds.projects?.length, 1)
+    assert.equal(feeds.workspace?.length, 0)
   }
+  assert.equal(unexpectedPushes, 0)
   const notes = await bridge(page, 'notes')
   assert.ok(notes.ok && notes.result.length === 1)
   const account = await bridge(page, 'remoteAccount')
-  assert.ok(account.ok && account.result.state === 'connected' && !account.result.projectSync?.automatic)
+  assert.ok(account.ok && account.result.state === 'connected')
+  assert.equal(account.result.projectSync?.automatic, beforeImport.result.projectSync?.automatic)
 
   await rename(local.database, local.database + '.fixture')
   await writeFile(local.database, 'invalid database')
@@ -214,7 +194,7 @@ try {
   await expect.poll(() => revocations).toBe(1)
   assert.equal(await page.evaluate(() => localStorage.getItem('switch-proof')), 'local-only')
   assert.equal(app.process().pid, pid)
-  console.log('桌面进程保持不变，账号切换失败恢复原窗口，本地同步断线重试与重复执行均不重复写入')
+  console.log('桌面进程保持不变，账号切换失败恢复原窗口，本地导入拒绝错误账号、重复执行无新增写入且未向远端推送')
 } finally {
   await app?.close().catch(() => undefined)
   await new Promise<void>(resolve => fixture.close(() => resolve()))

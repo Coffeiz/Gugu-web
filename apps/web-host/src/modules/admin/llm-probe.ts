@@ -11,7 +11,7 @@ import { parseQueryBoolean } from '../../http/query-boolean.js'
 
 import { createLlmCapabilityProbe,LlmCapabilityProbeError } from '@gugu/core/agent/config'
 
-import type { ProviderConfig,ProviderTransport } from '@gugu/core/providers'
+import type { ProviderConfig,ProviderTransport } from '@gugu/model-gateway/providers'
 
 
 import type { LlmStrategyMutator } from '@gugu/core/agent/config/llm-strategy'

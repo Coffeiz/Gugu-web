@@ -6,7 +6,7 @@ import { createCalendarSyncStore } from './store.js'
 import { readCalendarFeed } from './providers/ics.js'
 import { parseCalendarFeed } from './providers/ics-parser.js'
 import { pullCalendarSnapshot } from './snapshot.js'
-import { createNodeProviderTransport } from '../../agent/providers/transport/node.js'
+import { createNodeProviderTransport } from '@gugu/model-gateway/providers/transport/node'
 import { openStreamedAgentGet } from '../../agent/tools/web/streamed-http-get.js'
 import type { ExternalCalendarEvent } from './contracts.js'
 

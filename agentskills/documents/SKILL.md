@@ -7,7 +7,9 @@ description: 文档编写规范。PRD、技术报告、devlog 等文档的格式
 
 ## PRD 格式
 
-PRD 文件位于 `docs/product/PRD/` 目录，命名规范：`PRD-{领域}-{编号}-{标题}.md`
+PRD 文件位于 `docs/prds/` 目录，命名规范：`PRD-{领域}-{编号}-{标题}.md`
+
+未结项的 PRD 保留在根目录。验收完成后移入 `completed/`，退役或撤销后移入 `archived/`。文件名前缀和引用更新遵循 [PRD 维护规范](../../docs/prds/README.md)。
 
 ### 模板
 

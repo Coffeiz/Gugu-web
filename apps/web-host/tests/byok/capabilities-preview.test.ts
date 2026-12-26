@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
-import {createProviderCapabilityPreview} from '../../../../packages/core/src/byok/capabilities-preview.js'
+import {createProviderCapabilityPreview} from '@gugu/core/byok/capabilities-preview'
 import { registerProviderCapabilityPreviewRoute } from '../../src/modules/byok/routes.js'
 import {installHttpErrorHandler} from '../../src/http/errors.js'
 

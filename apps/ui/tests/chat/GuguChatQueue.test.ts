@@ -117,8 +117,8 @@ it('单附件直接打开，多附件合并在一个可展开的入口', async (
 
 it('引导消息进入对话后，队列只保留可见项，最后一项消失时收起整条区域', async () => {
   const items = ref<QueuedMessage[]>([1, 2].map(key => ({
-    key, text: String(key), attachments: [], references: [], viewGeneration: 1,
-    queueId: 'session-1', queue_id: 'session-1', sessionId: 1, steeringRunId: 'run-1',
+    key, text: '1', attachments: [], references: [], viewGeneration: 1,
+    queueId: 'session-1', queue_id: 'session-1', sessionId: 1, ...(key === 1 ? { steeringRunId: 'run-1' } : { steering: true }),
   })))
   const messages = ref<ChatMessage[]>([])
   const host = document.createElement('div')
@@ -132,7 +132,8 @@ it('引导消息进入对话后，队列只保留可见项，最后一项消失�
   try {
     expect(host.querySelectorAll('[role=listitem]')).toHaveLength(2)
     for (const id of [1, 2]) {
-      messages.value.push({ id, role: 'user', text: String(id), time: '12:00', _syncKey: `client:steer:run-1:${id}` })
+      messages.value.push({ id, role: 'user', text: '1', time: '12:00',
+        ...(id === 1 ? { _syncKey: 'client:steer:run-1:1' } : { dbId: 2, clientMessageId: 'steer:run-1:2' }) })
       await nextTick()
       await vi.waitFor(() => expect(host.querySelectorAll('[role=listitem]')).toHaveLength(2 - id))
     }

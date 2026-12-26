@@ -101,12 +101,13 @@ function observePopupSize() {
   resizeObserver.observe(popupRef.value)
   if (props.anchor) resizeObserver.observe(props.anchor)
 }
-watch(() => props.style, value => {
+watch(() => props.style, (value, oldValue) => {
   const next = { ...popupStyle.value, ...value }
   for (const key of ['top', 'bottom', 'left', 'right', 'width', 'minWidth', 'transformOrigin']) {
-    if (!(key in value)) delete next[key]
+    if (oldValue && key in oldValue && !(key in value)) delete next[key]
   }
   popupStyle.value = next
+  if (props.show) refresh()
 }, { deep: true })
 watch(() => [props.anchor, props.position, props.placement, props.centered, props.horizontalAlign, props.matchAnchorWidth], () => {
   if (props.show) refresh()

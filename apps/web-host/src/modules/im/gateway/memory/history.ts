@@ -1,22 +1,17 @@
 import type {Pool,PoolClient} from 'pg'
 import type {RunIdentity} from '@gugu/core/agent'
-import {normalizeFileOwnerId,isOwnedFilePath} from '../../../files/store.js'
+import {withBorrowedAgentPostgres} from '@gugu/core/data'
+import {enqueueAttachmentCleanup,processAttachmentCleanup} from '../../../agent/attachments/retention.js'
+import {normalizeFileOwnerId} from '../../../files/store.js'
 import {withPostgresTransaction} from '../../../../adapters/database/postgres-transaction.js'
 
 export class ImHistoryRetentionError extends Error{constructor(){super('IM 历史保留任务暂不可用');this.name='ImHistoryRetentionError'}}
 const invalid=()=>new ImHistoryRetentionError()
 const sessionNumber=(raw:string|number)=>{const value=Number(raw);if(!/^[1-9]\d*$/.test(String(raw))||!Number.isSafeInteger(value)||value>2147483647)throw invalid();return value}
-function safeKey(owner:string,key:unknown):key is string{return typeof key==='string'&&key.length<=4096&&isOwnedFilePath(owner,key)
- &&!/[\\\u0000-\u001f]/u.test(key)&&key.split('/').every(part=>part!==''&&part!=='.'&&part!=='..')}
-
-/** 只登记真实删除事务取回的owned附件引用；消息/会话删除失败时本记录也回滚。 */
+/** 复用当前删除事务，路径校验和存储回收与普通会话一致。 */
 export async function enqueueCleanupLocked(client:PoolClient,rawOwner:string,storageKeys:readonly string[]):Promise<void>{
  try{
-  const owner=normalizeFileOwnerId(rawOwner),keys=[...new Set(storageKeys)]
-  if(keys.some(key=>!safeKey(owner,key)))throw invalid()
-  for(let offset=0;offset<keys.length;offset+=500)await client.query(`INSERT INTO gugu_im_history_retention_storage(user_id,storage_key)
-    SELECT $1,unnest($2::text[]) ON CONFLICT(user_id,storage_key) DO UPDATE SET generation=gugu_im_history_retention_storage.generation+1,
-      next_attempt_at=clock_timestamp()`,[owner,keys.slice(offset,offset+500)])
+  await withBorrowedAgentPostgres(client,db=>enqueueAttachmentCleanup(db,rawOwner,storageKeys))
  }catch{throw invalid()}
 }
 export interface ImHistoryRetentionOptions{
@@ -160,20 +155,12 @@ export function createImHistoryRetention(options:ImHistoryRetentionOptions){
    throw invalid()
   }
  }
- async function cleanup(signal:AbortSignal){
-  const rows=(await options.pool.query<{user_id:string;storage_key:string;generation:string}>(`SELECT user_id,storage_key,generation::text FROM gugu_im_history_retention_storage
-   WHERE next_attempt_at<=clock_timestamp() ORDER BY next_attempt_at,user_id,storage_key LIMIT 500`)).rows
-  let cursor=0,processed=0
-  await Promise.all(Array.from({length:concurrency},async()=>{while(cursor<rows.length){signal.throwIfAborted();const row=rows[cursor++]!
-   try{
-    if(!safeKey(normalizeFileOwnerId(row.user_id),row.storage_key))throw invalid()
-    await options.removeIfUnreferenced(row.user_id,row.storage_key)
-    await options.pool.query('DELETE FROM gugu_im_history_retention_storage WHERE user_id=$1 AND storage_key=$2 AND generation=$3',[row.user_id,row.storage_key,row.generation]);processed++
-   }catch{
-    diagnose('im_history_storage_cleanup_failed')
-    await options.pool.query("UPDATE gugu_im_history_retention_storage SET attempts=LEAST(attempts+1,1000),next_attempt_at=clock_timestamp()+$4*interval '1 millisecond' WHERE user_id=$1 AND storage_key=$2 AND generation=$3",[row.user_id,row.storage_key,row.generation,deferMs])
-   }
-  }}));return processed
+ function cleanup(signal:AbortSignal){
+  return processAttachmentCleanup({
+   pool:options.pool,removeIfUnreferenced:options.removeIfUnreferenced,concurrency,deferMs,
+   shouldStop(){signal.throwIfAborted();return false},
+   onFailure:()=>diagnose('im_history_storage_cleanup_failed'),
+  })
  }
  function processCleanup(rawSignal?:AbortSignal):Promise<number>{
   if(closed)return Promise.reject(invalid());if(cleaning)return cleaning

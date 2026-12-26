@@ -5,7 +5,7 @@
   <div class="chat-message-viewport" data-markdown-table-overlay-host>
   <DocumentFindBar v-if="findOpen" ref="findBar" v-model="findQuery" keyboard-only open
     :placeholder="t('viewerUi.findInChat')" :current="findCurrent" :total="findTotal" @step="stepFind" @close="closeFind" />
-  <div class="chat-messages" :class="{ 'is-session-settling': sessionSettling, 'is-switch-buffered': switchBuffered }" :inert="switchBuffered" ref="messagesEl" @scroll.passive="updateScrollPosition" @pointerdown.capture="onSelectionPointerDown" @contextmenu="openChatFileMenu">
+  <div class="chat-messages" :class="{ 'is-session-settling': sessionSettling, 'is-switch-buffered': switchBuffered }" :inert="switchBuffered" ref="messagesEl" @scroll.passive="onListScroll" @pointerdown.capture="onSelectionPointerDown" @contextmenu="openChatFileMenu">
     <div v-if="historyState?.hasMore && nearHistoryTop && !sessionSettling" class="chat-history-status">
       <button type="button" :disabled="historyState.loading" @click="onLoadHistory?.()">
         {{ t(historyState.loading ? 'chatUi.loadingEarlier' : historyState.error ? 'chatUi.loadEarlierFailed' : 'chatUi.loadEarlier') }}
@@ -167,8 +167,15 @@ function openChatFileMenu(event: MouseEvent) {
   const file = decodeFile(reference)
   const libraryHref = canResolveLibraryLink && libraryLinkPattern.test(href) ? href : undefined
   const attachment = button.dataset.chatFileReference
-  const attachmentPath = attachment && (/^\/personal\//u.test(attachment)
-    || canResolveLibraryLink && /^\/(?:project|workspace)\//u.test(attachment)) ? attachment : undefined
+  const attachmentPath = attachment && (
+    /^\/personal\//u.test(attachment)
+    || canResolveLibraryLink && (
+      /^\/(?:project|workspace)\//u.test(attachment)
+      || /^file:\/\/\/(?!\/)/i.test(attachment)
+      || /^\/(?!\/)/u.test(attachment)
+      || /^[A-Za-z]:[\\/]/u.test(attachment)
+    )
+  ) ? attachment : undefined
   event.preventDefault()
   event.stopPropagation()
   fileMenu.value = { x: event.clientX, y: event.clientY, button, file: file ?? undefined, libraryHref, attachmentPath }
@@ -281,6 +288,20 @@ function onSelectionPointerCancel() {
   pinnedSelectionIds.value = null
 }
 
+// 记录用户实际抵达的底部。虚拟行补测或输入区变高后，旧 scrollTop 不再是新底部。
+let bottomOffset: number | null = null
+function onListScroll() {
+  const el = messagesEl.value
+  bottomOffset = el && el.scrollHeight - el.clientHeight - el.scrollTop <= 1 ? el.scrollTop : null
+  updateScrollPosition()
+}
+function reconcileBottom() {
+  const el = messagesEl.value
+  if (!el || props.resizing || props.sessionSettling || switchBuffered.value) return
+  if (bottomOffset !== null && el.scrollTop >= bottomOffset - 1 && el.scrollHeight - el.clientHeight - el.scrollTop > 1)
+    scrollToBottom()
+  updateScrollPosition()
+}
 function updateScrollPosition() {
   const element = messagesEl.value
   if (!element) {
@@ -303,6 +324,7 @@ function cancelVirtualScroll() {
 }
 
 function cancelScroll() {
+  bottomOffset = null
   if (!cancelVirtualScroll() && messagesEl.value)
     virtualizer.value.scrollToOffset(messagesEl.value.scrollTop)
 }
@@ -393,6 +415,7 @@ const sourceByMessage = computed<Map<number, ChatSource[] | undefined>>(previous
   })))
 
 watch(() => props.sessionId, (sessionId, _previous, onCleanup) => {
+  bottomOffset = null
   expandedToolMessageIds.value = new Set()
   expandedActivityIds.value = new Set()
   selectionActive.value = false
@@ -444,7 +467,7 @@ onMounted(() => {
   document.addEventListener('selectionchange', syncPinnedSelection)
   window.addEventListener('pointerup', onSelectionPointerEnd)
   window.addEventListener('pointercancel', onSelectionPointerCancel)
-  nextTick(updateScrollPosition)
+  nextTick(onListScroll)
 })
 onUnmounted(() => {
   document.removeEventListener('selectionchange', syncPinnedSelection)
@@ -461,8 +484,13 @@ watch(virtualRows, (rows) => {
     if (m && m.role === 'ai' && !m.streaming && m.html == null) m.html = renderMd(m.text)
   }
 })
-// 行高的贴底和视口锚点由虚拟列表统一处理。
-watch(virtualTotalSize, updateScrollPosition, { flush: 'post' })
+watch(virtualTotalSize, reconcileBottom, { flush: 'post' })
+watch(messagesEl, (el, _, cleanup) => {
+  if (!el) return
+  const observer = new ResizeObserver(reconcileBottom)
+  observer.observe(el)
+  cleanup(() => observer.disconnect())
+}, { flush: 'post' })
 watch(statusEl, (status, _, onCleanup) => {
   if (!status) {
     statusHeight.value = 0

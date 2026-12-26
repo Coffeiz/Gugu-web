@@ -54,7 +54,6 @@ defineExpose({ focus: () => inputEl.value?.focus() })
 }
 .search-input:focus-within, .search-input.active { background:var(--input-bg-focus); border-color:var(--input-border-focus); }
 .search-input-icon { flex:0 0 auto; }
-.search-input:focus-within .search-input-icon, .search-input.active .search-input-icon { color:var(--action-primary); }
 .search-input-field {
   flex:1; min-width:0; height:100%; padding:0; border:0; outline:0; appearance:none; -webkit-appearance:none;
   background:transparent; color:var(--content-primary); font:var(--font-weight-medium) var(--font-size-body)/var(--line-height-ui) var(--font-sans);

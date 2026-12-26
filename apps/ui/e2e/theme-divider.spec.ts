@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const palettes = ['mist', 'cafe', 'rose', 'sky', 'sage']
+const palettes = ['neutral', 'cafe', 'red', 'blue', 'green']
 
 test('所有浅色配色和材质下的分隔线与虚线边界都有可见对比', async ({ page }) => {
   await page.goto('/skills')
@@ -109,4 +109,82 @@ test('日历侧栏的组间分隔线跟随主题内容色，不受卡片描边�
   for (const { name, colors, expectedColor } of samples) {
     expect(colors, `${name} 日历侧栏三个分隔线颜色`).toEqual(Array(3).fill(expectedColor))
   }
+})
+
+test.describe('笔记表格', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+
+  test('Markdown 预览的边线、表头与隔行底色跟随主题，悬停不改写底色', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/e2e/fixtures/mind-table.html')
+    const cells = page.locator('#preview tr > :first-child')
+    await expect(cells).toHaveCount(4)
+    await cells.nth(2).hover()
+    for (const theme of ['light', 'dark']) {
+      const colors = await cells.evaluateAll((nodes, mode) => {
+        document.documentElement.dataset.theme = mode
+        const sample = document.createElement('span')
+        sample.style.cssText = 'border: 1px solid var(--border-document-table); background: var(--surface-soft); color: var(--surface-soft-hover)'
+        nodes[0].append(sample)
+        const reference = getComputedStyle(sample)
+        const result = {
+          borders: nodes.map(node => getComputedStyle(node).borderTopColor),
+          widths: nodes.map(node => getComputedStyle(node).borderTopWidth),
+          fills: nodes.map(node => getComputedStyle(node).backgroundColor),
+          hover: nodes.map(node => getComputedStyle(node, '::after').opacity),
+          border: reference.borderTopColor,
+          header: reference.backgroundColor,
+          stripe: reference.color,
+        }
+        sample.remove()
+        return result
+      }, theme)
+      expect(colors.widths).toEqual(Array(4).fill('1px'))
+      expect(colors.borders).toEqual(Array(4).fill(colors.border))
+      expect(colors.fills[0]).toBe(colors.header)
+      expect(colors.fills[1]).toBe(colors.fills[3])
+      expect(colors.fills[2]).toBe(colors.stripe)
+      expect(colors.fills[1]).not.toBe(colors.fills[2])
+      expect(colors.hover).toEqual(['0', '0', '1', '0'])
+    }
+  })
+
+  test('跨表头、普通行与深色条纹拖选，悬停和选区各自保留，取消后恢复底色', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/e2e/fixtures/mind-table.html')
+    const cells = page.locator('.ne-body tr > :first-child')
+    await expect(cells).toHaveCount(4)
+    const backgrounds = () => cells.evaluateAll(nodes => nodes.map(cell => getComputedStyle(cell).backgroundColor))
+    const initial = await backgrounds()
+    expect(initial[1]).not.toBe(initial[2])
+    await cells.first().hover()
+    await page.mouse.down()
+    await cells.nth(2).hover()
+    await page.mouse.up()
+    await expect(page.locator('.selectedCell')).toHaveCount(3)
+    await expect.poll(backgrounds).toEqual(initial)
+    for (const theme of ['light', 'dark']) {
+      for (const palette of palettes) {
+        await page.evaluate(values => Object.assign(document.documentElement.dataset, values), { theme, palette })
+        const paint = await cells.evaluateAll(nodes => nodes.map(cell => {
+          const selection = getComputedStyle(cell, '::before')
+          const hover = getComputedStyle(cell, '::after')
+          return {
+            selected: selection.opacity,
+            hovered: hover.opacity,
+            tint: selection.backgroundColor,
+            hit: selection.pointerEvents,
+          }
+        }))
+        expect(paint.map(p => p.selected), theme + '/' + palette).toEqual(['1', '1', '1', '0'])
+        expect(paint.map(p => p.hovered)).toEqual(['0', '0', '1', '0'])
+        expect(new Set(paint.map(p => p.tint)).size).toBe(1)
+        expect(paint[0].tint).not.toBe('rgba(0, 0, 0, 0)')
+        expect(paint.every(p => p.hit === 'none')).toBe(true)
+      }
+    }
+    await cells.last().click()
+    await expect(page.locator('.selectedCell')).toHaveCount(0)
+    await expect.poll(() => cells.nth(2).evaluate(cell => getComputedStyle(cell, '::before').opacity)).toBe('0')
+  })
 })

@@ -96,12 +96,12 @@ test('Web 拒绝退役工具并保留受控正文读取', async () => {
     }
     const result = await read({ file: '/personal/notes.txt', target_lines: '2-3' }, scope)
     assert.deepEqual(result.kind === 'completed' ? result.value : null, {
-      file: '/personal/notes.txt', name: 'notes.txt', content: '第二行\n第三行', numbered_content: '2: 第二行\n3: 第三行',
+      file: '/personal/notes.txt', name: 'notes.txt', content: '第二行\n第三行', numbered_content: 'L2:第二行\nL3:第三行',
       line_range: { start: 2, end: 3 }, _source_size_bytes: Buffer.byteLength('第一行\r\n第二行\n第三行'),
     })
     const pathRead = await read({ file: '/personal/notes.txt', target_lines: '1' }, scope)
     assert.deepEqual(pathRead.kind === 'completed' ? pathRead.value : null, {
-      file: '/personal/notes.txt', name: 'notes.txt', content: '第一行\r\n', numbered_content: '1: 第一行',
+      file: '/personal/notes.txt', name: 'notes.txt', content: '第一行\r\n', numbered_content: 'L1:第一行',
       line_range: { start: 1, end: 1 }, _source_size_bytes: Buffer.byteLength('第一行\r\n第二行\n第三行'),
     })
     const officeRead = await read({ file: '/personal/report.pdf' }, scope)
@@ -113,7 +113,7 @@ test('Web 拒绝退役工具并保留受控正文读取', async () => {
     }, scope)
     assert.deepEqual(attachmentRead.kind === 'completed' ? attachmentRead.value : null, {
       attach_id: 'historical-text', name: '历史备注.txt', content: '历史附件第二行',
-      numbered_content: '2: 历史附件第二行', line_range: { start: 2, end: 2 },
+      numbered_content: 'L2:历史附件第二行', line_range: { start: 2, end: 2 },
       _source_size_bytes: Buffer.byteLength('历史附件第一行\n历史附件第二行'),
     })
     const attachmentBatch = await read({
@@ -122,7 +122,7 @@ test('Web 拒绝退役工具并保留受控正文读取', async () => {
     assert.deepEqual(attachmentBatch.kind === 'completed' ? attachmentBatch.value : null, {
       results: [{ index: 1, label: '旧附件', successful: true, value: {
         attach_id: 'historical-text', name: '历史备注.txt', content: '历史附件第一行\n历史附件第二行',
-        numbered_content: '1: 历史附件第一行\n2: 历史附件第二行', line_range: { start: 1, end: 2 },
+        numbered_content: 'L1:历史附件第一行\nL2:历史附件第二行', line_range: { start: 1, end: 2 },
       } }], successful_count: 1, failed_count: 0,
       total_source_size_bytes: Buffer.byteLength('历史附件第一行\n历史附件第二行'),
     })
@@ -140,7 +140,7 @@ test('Web 拒绝退役工具并保留受控正文读取', async () => {
     assert.deepEqual(batch.kind === 'completed' ? batch.value : null, {
       results: [
         { index: 1, label: '已有文件', successful: true, value: {
-          file: '/personal/notes.txt', name: 'notes.txt', content: '第一行\r\n', numbered_content: '1: 第一行',
+          file: '/personal/notes.txt', name: 'notes.txt', content: '第一行\r\n', numbered_content: 'L1:第一行',
           line_range: { start: 1, end: 1 },
         } },
         { index: 2, label: '异主或不存在', successful: false, value: { error: '文件不存在或无权访问' } },

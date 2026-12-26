@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import type { ProviderHttpRequest, ProviderTransport } from '@gugu/core/providers';
+import type { ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers';
 import { createQqClient } from '@gugu/gateway/qq';
 import { createQqMediaUploader, QqMediaUploadError, QQ_ATTACHMENT_MAX_BYTES } from '@gugu/gateway/qq';
 

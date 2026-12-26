@@ -1,4 +1,28 @@
 {
+  "apps/web-host/tests/agent/context/history-images.test.ts": {
+    "domain": "agent-context",
+    "layer": "L2",
+    "owner": "apps/web-host/src/modules/agent/context/history-images.ts",
+    "productionEntry": "Web 会话历史图片回放 → Postgres chat_attachments 校验与缩放读取",
+    "keyBehavior": "按 ownerId 和 sessionId 校验归属，兼容合法附件读取并拒绝跨账号或缺失文件",
+    "ci": "web-host"
+  },
+  "packages/core/tests/agent/context/image-replay.test.ts": {
+    "domain": "agent-context",
+    "layer": "L1",
+    "owner": "packages/core/src/agent/context/history/image-replay.ts",
+    "productionEntry": "Agent 上下文装配与恢复 → 历史图片回放、裁剪、脱水与切模型降级",
+    "keyBehavior": "配额裁剪保留最新图片、支持 16/32 位 attach_id、缺失降级占位、R3 缓存锚点及 checkpoint 脱水往返",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/providers/opencode.test.ts": {
+    "domain": "agent-providers",
+    "layer": "L1",
+    "owner": "packages/model-gateway/src/providers/opencode/policy.ts",
+    "productionEntry": "OpenCode Provider 策略与联网搜索适配",
+    "keyBehavior": "验证协议推断、模型列表地址解析、Bearer 鉴权及 console/api/websearch 请求契约",
+    "ci": "core-node"
+  },
   "apps/web-host/tests/agent/memory/intervals.postgres.test.ts": {
     "domain": "agent-memory",
     "layer": "L2",
@@ -205,6 +229,14 @@
     "owner": "apps/web-host/src/adapters/cache/redis-events.ts",
     "productionEntry": "Host Redis RESP adapter for legacy chatfile scan/delete",
     "keyBehavior": "Redis 脚本按 owner 前缀列出兼容旧键并按精确键删除；隔离 RESP server 不代表真实 Redis 验收",
+    "ci": "web-host"
+  },
+  "apps/web-host/tests/agent/attachments/retention.postgres.test.ts": {
+    "domain": "agent-attachments",
+    "layer": "L2",
+    "owner": "apps/web-host/src/modules/agent/attachments/retention.ts",
+    "productionEntry": "createSessionHistoryMaintenance + createSessionAttachmentCleanup",
+    "keyBehavior": "附件与消息裁剪同事务登记，失败可重试并保护重新引用的文件",
     "ci": "web-host"
   },
   "apps/web-host/tests/agent/attachments/delete.postgres.test.ts": {
@@ -447,6 +479,14 @@
     "keyBehavior": "owner隔离、摘要水位和历史顺序、附件稳定引用、当前消息去重与动态上下文布局",
     "ci": "core-node"
   },
+  "packages/core/tests/agent/run/shell-steering.test.ts": {
+    "domain": "agent-harness",
+    "layer": "L2",
+    "owner": "packages/core/src/agent/runner/tool-execution.ts",
+    "productionEntry": "packages/core/src/agent/runner/loop.ts",
+    "keyBehavior": "引导打断当前前台命令，进程清理后继续运行，后台任务和子智能体不受影响",
+    "ci": "core-node"
+  },
   "packages/core/tests/agent/run/engine.test.ts": {
     "domain": "agent-harness",
     "layer": "L1",
@@ -531,7 +571,7 @@
     "domain": "agent-provider",
     "layer": "L1",
     "owner": "packages/core/src/agent/providers",
-    "productionEntry": "packages/core/src/agent/providers/openai/driver.ts",
+    "productionEntry": "packages/model-gateway/src/providers/openai/driver.ts",
     "keyBehavior": "OpenAI Chat真实请求参数、配对历史与缓存锚点、工具参数和usage归一化、空流/断流及输出后禁止重放",
     "ci": "core-node"
   },
@@ -539,7 +579,7 @@
     "domain": "agent-provider",
     "layer": "L1",
     "owner": "packages/core/src/agent/providers",
-    "productionEntry": "packages/core/src/agent/providers/openai/responses.ts",
+    "productionEntry": "packages/model-gateway/src/providers/openai/responses.ts",
     "keyBehavior": "Responses独立input/instructions、稳定item/call标识和原生推理续接、媒体能力拒绝、结构化输出及failed/incomplete/usage终态",
     "ci": "core-node"
   },
@@ -547,7 +587,7 @@
     "domain": "agent-provider",
     "layer": "L1",
     "owner": "packages/core/src/agent/providers",
-    "productionEntry": "packages/core/src/agent/providers/anthropic/driver.ts",
+    "productionEntry": "packages/model-gateway/src/providers/anthropic/driver.ts",
     "keyBehavior": "Anthropic内容块顺序、签名思考历史与工具JSON解析、已知缺块恢复边界、缓存usage和MiniMax业务错误分类",
     "ci": "core-node"
   },
@@ -563,7 +603,7 @@
     "domain": "agent-provider",
     "layer": "L1",
     "owner": "packages/core/src/agent/providers",
-    "productionEntry": "packages/core/src/agent/providers/transport/node.ts",
+    "productionEntry": "packages/model-gateway/src/providers/transport/node.ts",
     "keyBehavior": "真实TCP验证DNS固定与SSRF拒绝、代理CONNECT/NO_PROXY、TLS域名及CA、重定向拒绝、gzip体积预算、读写空闲超时及取消释放",
     "ci": "core-node"
   },
@@ -571,7 +611,7 @@
     "domain": "agent-provider",
     "layer": "L1",
     "owner": "packages/core/src/agent/providers",
-    "productionEntry": "packages/core/src/agent/providers/deepseek/asr.ts",
+    "productionEntry": "packages/model-gateway/src/providers/deepseek/asr.ts",
     "keyBehavior": "DeepSeek ASR 按官方协议提交音频文件，按实际音频检查大小与时长，拒绝向自定义地址发送凭据",
     "ci": "core-node"
   },
@@ -579,7 +619,7 @@
     "domain": "agent-provider",
     "layer": "L1",
     "owner": "packages/core/src/agent/providers",
-    "productionEntry": "packages/core/src/agent/providers/provider-policies.ts、search.ts + search/、deep-research.ts、similar-image.ts、asr.ts + asr/shared.ts + openai/asr.ts + qwen/asr.ts + minimax/asr.ts、media.ts + minimax/media.ts + mimo/media.ts",
+    "productionEntry": "packages/model-gateway/src/providers/provider-policies.ts、search.ts + search/、deep-research.ts、similar-image.ts、asr.ts + asr/shared.ts + openai/asr.ts + qwen/asr.ts + minimax/asr.ts、media.ts + minimax/media.ts + mimo/media.ts",
     "keyBehavior": "厂商与模型能力/思考参数及协议选择、深度研究和相似图请求投影、显式本地授权、MiniMax图片/视频时长和上传/ASR预检、业务码及安全错误边界",
     "ci": "core-node"
   },
@@ -587,7 +627,7 @@
     "domain": "agent-provider",
     "layer": "L1",
     "owner": "packages/core/src/agent/providers",
-    "productionEntry": "packages/core/src/agent/providers/ollama/driver.ts",
+    "productionEntry": "packages/model-gateway/src/providers/ollama/driver.ts",
     "keyBehavior": "Ollama原生NDJSON与工具历史配对、usage原始钩子和显式空输出预算、终止/取消；厂商搜索原生字段、官方主机凭据限制及结果体积预算",
     "ci": "core-node"
   },
@@ -807,12 +847,28 @@
     "keyBehavior": "SQLite 快照失效、并发 epoch 和用户隔离",
     "ci": "core-node"
   },
+  "packages/core/tests/agent/sessions/retention.sqlite.test.ts": {
+    "domain": "agent-sessions",
+    "layer": "L1",
+    "owner": "packages/core/src/agent/sessions",
+    "productionEntry": "packages/core/src/agent/sessions/retention.ts",
+    "keyBehavior": "SQLite 结算后复核归属和待处理状态，保留置顶并支持幂等补扫",
+    "ci": "core-node"
+  },
   "packages/core/tests/agent/sessions/refresh.postgres.test.ts": {
     "domain": "agent-sessions",
     "layer": "L2",
     "owner": "packages/core/src/agent/sessions",
     "productionEntry": "packages/core/src/agent/sessions/refresh.ts",
     "keyBehavior": "隔离 PostgreSQL 快照失效与并发 epoch 契约",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/sessions/retention.postgres.test.ts": {
+    "domain": "agent-sessions",
+    "layer": "L2",
+    "owner": "packages/core/src/agent/sessions",
+    "productionEntry": "packages/core/src/agent/sessions/retention.ts",
+    "keyBehavior": "PostgreSQL 结算后复核归属和待处理状态，保留置顶并支持幂等补扫",
     "ci": "core-node"
   },
   "packages/core/tests/agent/context/messages.test.ts": {
@@ -1319,6 +1375,14 @@
     "keyBehavior": "冻结滑动 TTL、静默过期、Infinity TTL 与 LRU 驱逐，防止活跃 memory 索引被固定 TTL 提前淘汰",
     "ci": "core-node"
   },
+  "packages/core/tests/agent/rag/snapshot-capacity.test.ts": {
+    "domain": "agent-rag",
+    "layer": "L2",
+    "owner": "packages/core/src/agent/rag/persistent-index.ts",
+    "productionEntry": "createSqlRagPersistentIndexReader",
+    "keyBehavior": "SQLite 索引超过缓存容量后，同步与后台刷新均淘汰旧快照，下一轮能读取新文档",
+    "ci": "core-node"
+  },
   "packages/core/tests/agent/rag/service-cache.test.ts": {
     "domain": "agent-rag",
     "layer": "L1",
@@ -1386,7 +1450,7 @@
   "packages/core/tests/agent/providers/standalone.test.ts": {
     "domain": "agent-provider",
     "layer": "L1",
-    "owner": "packages/core/src/agent/providers/standalone.ts",
+    "owner": "packages/model-gateway/src/providers/standalone.ts",
     "productionEntry": "共享 Provider standalone completion 与注入的安全 Host transport",
     "keyBehavior": "按选定协议生成短 completion，应用输出预算并移除思考内容",
     "ci": "core-node"
@@ -1619,7 +1683,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/agent/tools/registry.ts；packages/core/src/agent/providers/contracts.ts；packages/core/src/byok/credential-probe.ts",
+    "productionEntry": "packages/core/src/agent/tools/registry.ts；packages/model-gateway/src/providers/contracts.ts；packages/core/src/byok/credential-probe.ts",
     "keyBehavior": "文生图只发送官方模型与声明参数，拒绝无效尺寸及同项混填；图片编辑按混合引用顺序上传字节，下载成功项并保留下载目录文件，无权访问时不向供应商发送",
     "ci": "core-node"
   },
@@ -1634,9 +1698,17 @@
   "packages/core/tests/agent/providers/providerlist.test.ts": {
     "domain": "agent-provider",
     "layer": "L1",
-    "owner": "packages/core/src/agent/providers/providerlist/update.ts",
+    "owner": "packages/model-gateway/src/providers/providerlist/update.ts",
     "productionEntry": "模型目录更新与供应项能力",
     "keyBehavior": "手动获取 MiniMax 目录只返回厂商接口实际结果；按供应商和供应项精确关联，推理强度能传入实际协议参数",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/tools/delete-item.test.ts": {
+    "domain": "agent-tools",
+    "layer": "L1",
+    "owner": "packages/core/src/agent/tools/files/delete-item.ts",
+    "productionEntry": "Core delete_item 工具与桌面端删除文件工具共用同一套契约",
+    "keyBehavior": "单目标必须同时给 kind 与 path，批量改用 items 且不超过 50 项；归一化去重保留调用方顺序；参数 Schema 与确认摘要两端一致",
     "ci": "core-node"
   }
 }

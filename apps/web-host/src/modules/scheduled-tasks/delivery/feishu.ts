@@ -1,7 +1,7 @@
 import { proactiveImText } from '../../im/gateway/delivery/proactive.js'
 import type { Pool } from 'pg'
 import { createFeishuBotApi, feishuAttachmentLimit } from '@gugu/core/im/feishu-bot-api'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import { bindScheduledImRecipient, fixedDeliveryTarget, type PreparedScheduledImDelivery, type ScheduledTaskDeliveryPlan } from './targets.js'
 import { InvalidScheduledTaskDeliveryTarget } from '@gugu/scheduler/tasks'
 import { readEnabledFeishuBot } from '../../im/routes.js'

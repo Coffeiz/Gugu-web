@@ -66,7 +66,7 @@ corepack pnpm --filter ./apps/web-host exec web-push generate-vapid-keys
 
 ## 从源码运行
 
-需要 Node.js 26.13 或更新的 26.x、pnpm 10.15.0、PostgreSQL 15+ 和 Redis。已有开发环境时，直接在两个终端分别启动服务端和网页端。
+需要 Node.js 26.13 或更新的 26.x、pnpm 12.30.1、PostgreSQL 15+ 和 Redis。已有开发环境时，直接在两个终端分别启动服务端和网页端。
 
 <details>
 <summary>首次开发：配置环境、安装依赖和初始化数据库</summary>
@@ -110,6 +110,12 @@ corepack pnpm dev:web
 
 - 快速测试用 `corepack pnpm --filter ./apps/web-host test:fast`。完整集成测试需要隔离环境，见[测试手册](../../docs/testing/README.md)。
 - 验证生产静态资源时，先执行 `corepack pnpm build:web`，再运行 `corepack pnpm --filter ./apps/web-host start`。
+
+## 后端代码导航
+
+[服务启动](src/startup/server.ts) 负责进程生命周期。[应用装配](src/startup/app.ts) 组合路由依赖，账号注册与资料更新见 [accounts.ts](src/startup/accounts.ts)。[Agent 装配](src/startup/agent.ts) 分别接入[用户工具](src/startup/owner-tools.ts)和[记忆反思](src/startup/reflection.ts)。
+
+业务实现按领域放在 [modules](src/modules/)，外部依赖放在 [adapters](src/adapters/)，后台执行放在 [workers](src/workers/)。跨端改动先核对[双宿主模块边界](../../docs/architecture/README.md#双宿主模块边界)。
 
 ## 继续阅读
 

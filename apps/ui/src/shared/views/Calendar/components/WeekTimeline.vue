@@ -2,7 +2,7 @@
   <div class="week-view">
     <div class="wv-head">
       <div class="wv-gutter"></div>
-      <div v-for="d in weekDays" :key="d.iso" class="wv-dhead" :class="{ today: d.isToday, weekend: d.isWeekend, selected: isDaySelected(d.iso) }"
+      <div v-for="d in weekDays" :key="d.iso" class="wv-dhead cell-overlay" :class="{ today: d.isToday, weekend: d.isWeekend, selected: isDaySelected(d.iso) }"
            @mousedown="emit('all-day-down', $event)" @contextmenu.prevent="emit('all-day-contextmenu', $event)">
         <span class="wv-dow">{{ t('calendarUi.weekPrefix') }}{{ d.cn }}</span>
         <span class="wv-dnum" :class="{ today: d.isToday }">{{ d.dateNum }}</span>
@@ -135,15 +135,7 @@ const emit = defineEmits<{
 .week-view { display: flex; flex-direction: column; flex: 1; min-height: 0; user-select: none; -webkit-user-select: none; }
 .wv-gutter { width: 46px; flex: none; }
 .wv-head { display: flex; border-bottom: 1px solid color-mix(in srgb, var(--action-primary) 18%, transparent); padding: 0 calc(var(--scrollbar-size-default) + 2px) 4px 0; }
-.wv-dhead { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0; cursor: pointer; }
-.wv-dhead > span { position: relative; z-index: 1; }
-.wv-dhead::before, .wv-dhead::after { content: ''; position: absolute; inset: 2px 4px; border-radius: 7px; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
-.wv-dhead::before { background: var(--calendar-selected-cell-bg); }
-.wv-dhead::after { background: var(--calendar-cell-hover-bg); }
-.wv-dhead.selected::before { opacity: 1; }
-.wv-dhead:hover::after { opacity: 1; }
-.wv-dhead.weekend::before { background: var(--calendar-weekend-selected-bg); }
-.wv-dhead.weekend::after { background: var(--calendar-weekend-hover-bg); }
+.wv-dhead { --cell-overlay-inset: 2px 4px; --cell-overlay-radius: 7px; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0; cursor: pointer; }
 .wv-dhead.weekend .wv-dow { color: var(--calendar-weekend-fg); }
 .wv-dow { font-size: 11px; font-weight: 600; color: var(--content-secondary); }
 .wv-dnum { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 15px; font-weight: 600; color: var(--content-primary); line-height: 1; }

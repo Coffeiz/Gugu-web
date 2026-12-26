@@ -1,4 +1,4 @@
-import type { JsonObject, ProviderTransport } from '../agent/providers/contracts.js'
+import type { JsonObject, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 
 const base = 'https://open.feishu.cn/open-apis'
 const imageExtensions = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'])

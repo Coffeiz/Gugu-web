@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
-import { createPostgresRuntime } from '../../../../../packages/core/src/data/postgres.js'
-import { createUserBotUpdater } from '../../../../../packages/core/src/im/user-bot-update.js'
+import { createPostgresRuntime } from '@gugu/core/data'
+import { createUserBotUpdater } from '@gugu/core/im/user-bot-update'
 
 test('QQ、飞书和 Telegram 私聊流式开关默认开启并能持久化更新，微信拒绝该设置', async () => {
   const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL

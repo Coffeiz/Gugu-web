@@ -4,6 +4,16 @@ import { AgentRunError } from '../models.js'
 import type { AgentRunnerPorts,RunCoordination } from '../ports.js'
 import { runIdentityKey,terminalRunStates } from './lifecycle.js'
 
+// 引导仅结束当前前台命令。与父运行停止、授权撤销和执行结果未知分开处理。
+export class ShellSteeringInterrupt extends DOMException {
+  constructor() { super('收到引导，已中断前台命令', 'AbortError') }
+}
+
+export function isShellSteeringInterrupt(signal: AbortSignal, error: unknown) {
+  return signal.reason instanceof ShellSteeringInterrupt && (error === signal.reason
+    || (error instanceof Error && 'code' in error && error.code === 'cancelled'))
+}
+
 /** 同一轮只绑定一次 AbortSignal；已完成的结果优先于同一时刻到达的取消。 */
 export async function cancellable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
   let settled: {

@@ -1,7 +1,8 @@
 import type { QqMediaRequirement } from './message.js'
 import { imImageFormat, imMediaFilename } from '../../runtime/media-format.js'
-import type { ProviderTransport } from '@gugu/core/providers'
-import { resolvePinnedTarget, type AddressResolver } from '@gugu/core/providers/node'
+import { gatewayRequest } from '../../runtime/latency.js'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
+import { resolvePinnedTarget, type AddressResolver } from '@gugu/model-gateway/node'
 
 export type QqQuotedMediaFailure = 'qq_media_address' | 'qq_media_download' | 'qq_media_size' | 'qq_media_stage' | 'qq_quote_unavailable'
 
@@ -30,15 +31,28 @@ export class QqMediaIngressError extends Error {
 export async function downloadQqMedia(raw: unknown, signal: AbortSignal, remaining: number, options: {
   transport: Pick<ProviderTransport, 'request'>
   resolve?: AddressResolver
+  resolveProxy?: (url: URL, signal: AbortSignal) => Promise<unknown>
 }): Promise<Uint8Array> {
   if (typeof raw !== 'string' || !raw || /[\x00-\x20\x7f\\]/u.test(raw)) throw new QqMediaIngressError('qq_media_address')
   let url = raw.startsWith('http') ? raw : 'https://' + raw.replace(/^\/+/, '')
   for (let redirects = 0; redirects < 4; redirects++) {
-    const safe = await resolvePinnedTarget(url, { signal, resolve: options.resolve }).catch(() => {
+    let proxy: unknown
+    if (options.resolveProxy) {
+      let targetUrl: URL
+      try { targetUrl = new URL(url) } catch { throw new QqMediaIngressError('qq_media_address') }
+      proxy = await options.resolveProxy(targetUrl, signal).catch(() => undefined)
+      signal.throwIfAborted()
+    }
+    const safe = await resolvePinnedTarget(url, {
+      signal,
+      resolve: options.resolve,
+      signedWebGet: true,
+      proxyResolved: proxy !== undefined,
+    }).catch(() => {
       signal.throwIfAborted()
       throw new QqMediaIngressError('qq_media_address')
     })
-    const response = await options.transport.request({ url: safe.url.href, method: 'GET', headers: {}, timeoutMs: 60_000 }, signal)
+    const response = await options.transport.request(gatewayRequest('qq', { url: safe.url.href, method: 'GET', signedWebGet: true, headers: {}, timeoutMs: 60_000 }), signal)
     try {
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = Object.entries(response.headers).find(([key]) => key.toLowerCase() === 'location')?.[1]

@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { hostBoundaryErrors } from './host-boundaries.ts'
+
 const packages = new URL('../../packages/', import.meta.url)
 const failures = new Set<string>()
 const repo = fileURLToPath(new URL('../', packages))
@@ -19,6 +21,9 @@ const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'
   cwd: repo, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
 }).split('\0')
 for (const file of files) {
+  if (file.endsWith('.ts') && /^(?:apps\/(?:desktop|web-host)|packages\/[^/]+\/src)\//u.test(file) && existsSync(join(repo, file))) {
+    for (const error of hostBoundaryErrors(file, readFileSync(join(repo, file), 'utf8'))) failures.add(file + ' ' + error)
+  }
   if (/\.(?:[cm]?jsx?|py)$/.test(file) && !exceptions.has(file) && existsSync(join(repo, file))) failures.add(file)
 }
 function checkTarget(name, target) {
@@ -36,6 +41,11 @@ for (const name of readdirSync(packages)) {
   if (!existsSync(manifest)) continue
   count++
   const pkg = JSON.parse(readFileSync(manifest, 'utf8'))
+  if (name === 'model-gateway') {
+    for (const deps of [pkg.dependencies, pkg.devDependencies, pkg.peerDependencies, pkg.optionalDependencies]) {
+      if (deps && '@gugu/core' in deps) failures.add('model-gateway 不得反向依赖 Core')
+    }
+  }
   checkTarget(name, [pkg.exports, pkg.main, pkg.module, pkg.bin])
   for (const dir of ['', 'src']) {
     const path = new URL(dir ? dir + '/' : './', root)

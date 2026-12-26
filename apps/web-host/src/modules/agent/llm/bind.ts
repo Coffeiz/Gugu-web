@@ -1,7 +1,8 @@
 import { type ByokCredential } from '../../byok/store.js'
 import { randomUUID } from 'node:crypto'
 import type { RunIdentity } from '@gugu/core/agent'
-import type { ProviderConfig, ProviderRuntimeOptions } from '@gugu/core/providers'
+import type { ProviderRuntimeOptions } from '@gugu/core/providers'
+import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import { resolveByokLlm } from './byok.js'
 
 /** 宿主负责选择策略、读取提示词和用户凭据；所有配置只能来自可信服务。 */

@@ -1,5 +1,5 @@
-import { ProviderError } from '../../providers/errors.js'
-import { readMediaFile } from './media-file.js'
+import { ProviderError } from '@gugu/model-gateway/providers/errors'
+import { MediaFileSizeError, readMediaFile } from './media-file.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { imageSize } from 'image-size'
 import type { FileHandle } from 'node:fs/promises'
@@ -7,13 +7,13 @@ import { z } from 'zod'
 import type { HistoryIdentity, Json, MessageEntry, RunIdentity, ToolCall, ToolResult } from '../../models.js'
 import { stableJson } from '../../context/history/canonical-history.js'
 import type { ContextReferenceCodec } from '../../ports.js'
-import type { ProviderHttpResponse } from '../../providers/contracts.js'
+import type { ProviderHttpResponse } from '@gugu/model-gateway/providers/contracts'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
-import { prepareProviderVideo, supportsMiniMaxVideoUpload, VideoMediaError } from '../../providers/video.js'
-import { MIMO_AUDIO_NATIVE_EXTS } from '../../providers/mimo/media.js'
-import { adapterFor } from '../../providers/registry.js'
-import type { ProviderConfig } from '../../providers/contracts.js'
-import type { VendorMediaDependencies } from '../../providers/media.js'
+import { prepareProviderVideo, supportsMiniMaxVideoUpload, VideoMediaError } from '@gugu/model-gateway/providers/video'
+import { MIMO_AUDIO_NATIVE_EXTS } from '@gugu/model-gateway/providers/mimo/media'
+import { adapterFor } from '@gugu/model-gateway/providers/registry'
+import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
+import type { VendorMediaDependencies } from '@gugu/model-gateway/providers/media'
 
 const maxBytes = 4 * 1024 * 1024
 const maxMediaBytes = 90 * 1024 * 1024
@@ -187,13 +187,14 @@ async function readUrl(open: (url: string, signal: AbortSignal) => Promise<Provi
     if (response.status !== 200) throw Object.assign(new Error(`HTTP ${response.status}`), { httpStatus: response.status })
     const mime = response.headers['content-type']?.split(';')[0]?.trim().toLowerCase()
     const limit = imagesOnly ? maxBytes : byteLimit(new URL(url).pathname, mime)
-    if (Number(response.headers['content-length']) > limit) throw new Error()
+    const declaredSize = Number(response.headers['content-length'])
+    if (Number.isFinite(declaredSize) && declaredSize > limit) throw new MediaFileSizeError(declaredSize, limit)
     const chunks: Uint8Array[] = []
     let size = 0
     for await (const chunk of response.body) {
       signal.throwIfAborted()
       size += chunk.byteLength
-      if (size > limit) throw new Error()
+      if (size > limit) throw new MediaFileSizeError(size, limit)
       chunks.push(chunk)
     }
     return { bytes: Buffer.concat(chunks, size), mime }
@@ -253,7 +254,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
               ? { ownerId: identity.ownerId, sessionId: identity.sessionId,
                 source: 'attach_id' in input ? { attachId: input.attach_id } : { path: input.path } } : undefined) }] : [])],
         })
-        async function prepareVideo(config: ProviderConfig, source: import('../../providers/media.js').VendorMediaSource) {
+        async function prepareVideo(config: ProviderConfig, source: import('@gugu/model-gateway/providers/media').VendorMediaSource) {
           if (!options.video) return error('当前主模型未开启受支持的视频输入')
           const selected = { ...config, base_url: config.base_url?.trim() || adapterFor(config).baseUrl(config) }
           const block = await options.video(selected, deps => prepareProviderVideo(source, selected, {
@@ -356,13 +357,28 @@ export function createViewMediaTool(options: ViewMediaPorts & {
               format, data: `data:${declared};base64,${bytes.toString('base64')}`,
             } })
           }
-          const transcript = await options.transcribe?.(identity, { bytes, mime: declared, ext: format }, signal)
+          let transcript: string | null | undefined
+          try {
+            transcript = await options.transcribe?.(identity, { bytes, mime: declared, ext: format }, signal)
+          } catch (transcribeError) {
+            signal.throwIfAborted()
+            try { options.report?.(transcribeError, identity) } catch { /* 诊断不影响工具结果。 */ }
+            // 仅透传明确安全的 CoreError 文案，避免把本地临时路径等底层异常暴露给模型上下文。
+            const isCoreError = transcribeError instanceof Error && transcribeError.name === 'CoreError'
+            const detail = isCoreError ? transcribeError.message.trim() : ''
+            return error(detail
+              ? `音频转写失败：${detail}`
+              : '音频转写失败，请检查语音转写模型配置和音频格式')
+          }
           if (!await authorized()) return error('媒体查看权限已变化')
           if (!transcript?.trim()) return error('音频转写未返回文本，请检查语音转写模型配置和音频格式')
           return success(declared, `音频转写：${transcript}`)
         }
         if (!await options.supportsImage(identity, signal)) return error('当前模型不支持图片输入')
-        if (bytes.length > maxBytes) return error('图片格式或尺寸不受支持')
+        if (bytes.length > maxBytes) {
+          const mb = (value: number) => `${(value / (1024 * 1024)).toFixed(1)} MB`
+          return error(`图片超过查看工具的 ${mb(maxBytes)} 大小上限（当前 ${mb(bytes.length)}），请压缩或缩放后再查看`)
+        }
         const { type, width, height } = imageSize(bytes)
         const mime = type && mediaTypes.get(type)
         if (!mime || !width || !height || width * height > maxPixels) return error('图片格式或尺寸不受支持')
@@ -374,6 +390,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
       } catch (failure) {
         signal.throwIfAborted()
         if (failure instanceof ProviderError && failure.code === 'input_rejected') return error('媒体地址或请求未通过网络访问校验，请使用可访问的直链、已授权文件或附件')
+        if (failure instanceof MediaFileSizeError) return error(`${failure.message}，请压缩或缩放后再查看`)
         if (failure instanceof VideoMediaError) return error(failure.message)
         try { options.report?.(failure, identity) } catch { /* 诊断不影响工具结果。 */ }
         const status = (failure as { httpStatus?: number } | null)?.httpStatus

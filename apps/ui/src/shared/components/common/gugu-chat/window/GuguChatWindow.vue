@@ -61,7 +61,10 @@
         </div>
       </div>
 
-      <div v-if="pinAccess && sessionId && pins.length && !previewOnly" class="chat-pin-float"
+      <div class="chat-pin-float">
+      <BackgroundTasks v-if="sessionId && !previewOnly" :pins-open="pinsOpen" @open="hidePinsPanel" :key="sessionId" :session-id="sessionId"
+        :confirm-stop="description => chatConfirm.confirm({title:t('bg.stop'),message:t('bg.confirm',{description}),confirmText:t('bg.stop'),tone:'danger'})" />
+      <div v-if="pinAccess && sessionId && pins.length && !previewOnly"
         @keydown.esc="closePinsPanel($event)">
         <button ref="pinTrigger" type="button" class="chat-pins-toggle"
           :title="t('chatUi.pins')" :aria-label="t('chatUi.pins')"
@@ -102,6 +105,7 @@
           </section>
         </Transition>
       </div>
+      </div>
       <GuguChatMessageList
         ref="messageListRef"
         :messages="messages" :session-id="sessionId" :is-group-session="isGroupSession"
@@ -126,6 +130,7 @@
 
       <slot name="conversation-status" />
 
+
       <!-- 输入框 -->
       <slot name="composer">
         <GuguChatComposer
@@ -135,7 +140,7 @@
           :preview-only="previewOnly" :text-only="textOnly" :queue-draft-loading="queueDraftLoading"
           :references="props.references" @update:references="emit('update:references', $event)"
           :pending-att="pendingAtt" :on-open-file="onOpenFile" :att-uploading="attUploading" :standalone-references="dropFilesAsReferences"
-          :recording="recording" :record-secs="recordSecs" :voice-input-available="voiceInputAvailable"
+          :recording="recording" :record-secs="recordSecs" :record-levels="recordLevels" :voice-input-available="voiceInputAvailable"
           :expanded="expanded" :streaming="streaming" :can-stop-run="canStopRun" :vw="vw"
           :automatic-mode-enabled="automaticModeEnabled"
           :automatic-mode-available="automaticModeAvailable"
@@ -144,7 +149,7 @@
           :on-remove-att="onRemoveAtt"
           :on-start-record="onStartRecord" :on-cancel-record="onCancelRecord" :on-stop-record="onStopRecord"
           :on-file-picked="onFilePicked" :on-paste="onPaste"
-          :on-send="onSend" :on-stop-streaming="onStopStreaming" :on-reference-click="onReferenceClick"
+          :messages="messages" :on-send="onSend" :on-stop-streaming="onStopStreaming" :on-reference-click="onReferenceClick"
         />
       </slot>
     </div>
@@ -175,6 +180,8 @@ import Icon from '@/components/common/icons/Icon.vue'
  * composerRef（GuguChatComposer 实例，暴露 focus 等编辑器方法）。通过
  * defineExpose 暴露给父组件，父组件再注入 useChatWindow / useChatSession。
  */
+import BackgroundTasks from '../messages/tools/BackgroundTasks.vue'
+import { provideShellTasks } from '../messages/tools/background'
 import GuguChatSubagentStatus from '../messages/tools/GuguChatSubagentStatus.vue'
 import GuguChatMessageList from '../messages/GuguChatMessageList.vue'
 import GuguChatComposer from '../composer/GuguChatComposer.vue'
@@ -238,6 +245,7 @@ const props = defineProps<{
   recording: boolean
   voiceInputAvailable: boolean
   recordSecs: number
+  recordLevels?: number[]
   vw: number
   // 回调
   onRemoveAtt: (a: ChatFile) => void
@@ -246,7 +254,7 @@ const props = defineProps<{
   onStopRecord: () => void
   onFilePicked: (e: Event) => void
   onPaste: (e: ClipboardEvent) => void
-  onSend: () => void
+  onSend: (steer?: boolean) => void
   onStopStreaming: () => void
   onCopy: (msg: ChatMessage) => void
   onToggleVoice: (file: ChatFile) => void
@@ -331,6 +339,7 @@ function onRefPointerUp() { refDropHover.value = false }
 window.addEventListener('pointerup', onRefPointerUp, true)
 window.addEventListener('pointerup', onRefPointerUp)
 const messageListRef = ref<InstanceType<typeof GuguChatMessageList> | null>(null)
+provideShellTasks(props)
 const composerRef = ref<InstanceType<typeof GuguChatComposer> | null>(null)
 
 
@@ -383,11 +392,15 @@ function savePinScrollPosition() {
   if (pinsOpen.value && pinList.value) pinScrollTop.value = pinList.value.scrollTop
 }
 
+function hidePinsPanel() {
+  savePinScrollPosition()
+  pinsOpen.value = false
+}
+
 function closePinsPanel(event?: KeyboardEvent) {
   if (!pinsOpen.value) return
   event?.stopPropagation()
-  savePinScrollPosition()
-  pinsOpen.value = false
+  hidePinsPanel()
   pinTrigger.value?.focus()
 }
 
@@ -432,6 +445,7 @@ defineExpose({
 })
 </script>
 
+<style scoped src="./chatFloat.css"></style>
 <style scoped>
 .chat-pin-float {
   position: absolute;
@@ -439,41 +453,9 @@ defineExpose({
   inset-inline: var(--space-md);
   z-index: calc(var(--scrollbar-overlay-z-index) + 1);
   pointer-events: none;
-  display: grid;
-  justify-items: end;
-}
-.chat-pins-toggle {
-  pointer-events: auto;
-  position: relative;
-  display: grid;
-  place-items: center;
-  inline-size: 36px;
-  block-size: 36px;
-  border: 1px solid var(--gugu-chat-assistant-border);
-  border-radius: 50%;
-  background: var(--surface-raised);
-  color: var(--content-secondary);
-  box-shadow: var(--elevation-card);
-  cursor: pointer;
-  transition: color 150ms ease, background-color 150ms ease;
-}
-.chat-pins-toggle:is(:hover, [aria-expanded="true"]) {
-  background: color-mix(in srgb, var(--surface-raised) 92%, var(--action-primary));
-  color: var(--action-primary);
-}
-.chat-pin-panel {
-  position: absolute;
-  inset-block-start: calc(100% + var(--space-xs));
-  inset-inline-end: 0;
-  inline-size: min(340px, 100%);
-  box-sizing: border-box;
-  pointer-events: auto;
-  overflow: hidden;
-  border: 1px solid var(--gugu-chat-assistant-border);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  box-shadow: var(--elevation-card);
-  color: var(--content-primary);
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-xs);
 }
 .chat-pin-panel-header, .chat-pin-heading, .chat-pin-actions {
   display: flex;
@@ -1527,6 +1509,7 @@ html[data-theme='light'] .chat-window :deep(.chat-smart-layout-view :is(progress
   font-size: var(--font-size-sm);
 }
 :deep(button.msg-speaker-subagent) {
+  margin-block-end: 0;
   border: 0; background: transparent; padding: 0; cursor: pointer;
   border-radius: var(--radius-xs);
 }

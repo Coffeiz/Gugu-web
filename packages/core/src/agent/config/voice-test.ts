@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import { redactToolError } from '../core.js'
-import { classifyProviderError, ProviderError } from '../providers/errors.js'
-import { minimaxErrorDetails } from '../providers/minimax/errors.js'
-import { transcribeMiniMax } from '../providers/minimax/asr.js'
-import { transcribeCompatibleAsr, type CompatibleAsrDependencies, type ProviderTransport } from '../providers/index.js'
-import { createNodeProviderProbeTransport } from '../providers/transport/node.js'
-import { DEEPSEEK_ASR_MODEL, deepseekAsrEndpoint } from '../providers/deepseek/asr.js'
-import { dashscopeAsrServiceForModel } from '../providers/qwen/asr.js'
+import { classifyProviderError, ProviderError } from '@gugu/model-gateway/providers/errors'
+import { minimaxErrorDetails } from '@gugu/model-gateway/providers/minimax/errors'
+import { transcribeMiniMax } from '@gugu/model-gateway/providers/minimax/asr'
+import { transcribeCompatibleAsr, type CompatibleAsrDependencies, type ProviderTransport } from '@gugu/model-gateway/providers'
+import { createNodeProviderProbeTransport } from '@gugu/model-gateway/providers/transport/node'
+import { DEEPSEEK_ASR_MODEL, deepseekAsrEndpoint } from '@gugu/model-gateway/providers/deepseek/asr'
+import { dashscopeAsrServiceForModel } from '@gugu/model-gateway/providers/qwen/asr'
 
 export interface VoiceTestSettings {
   readonly provider?: string

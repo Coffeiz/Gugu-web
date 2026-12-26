@@ -59,7 +59,7 @@
         <span>{{ t('adminAudit.empty') }}</span>
       </div>
       <template v-else>
-        <table class="log-table">
+        <table class="cell-table-rows log-table">
           <thead>
             <tr>
               <th style="width:160px">{{ t('adminAudit.time') }}</th>
@@ -119,7 +119,7 @@
       <div class="log-table-wrap">
         <div v-if="securityLoading" class="state-center admin-state"><div class="spinner" /></div>
         <div v-else-if="!securityRows.length" class="state-center admin-state admin-state--compact">{{ t('adminAudit.noSecurity') }}</div>
-        <table v-else class="log-table security-table">
+        <table v-else class="cell-table-rows log-table security-table">
           <thead><tr><th>{{ t('adminAudit.time') }}</th><th>{{ t('adminAudit.userFingerprint') }}</th><th>{{ t('adminAudit.event') }}</th><th>{{ t('adminAudit.resource') }}</th><th>{{ t('adminAudit.actionType') }}</th><th>{{ t('adminAudit.sourceFingerprint') }}</th></tr></thead>
           <tbody>
             <tr v-for="row in securityRows" :key="row.id">
@@ -385,7 +385,6 @@ onMounted(() => { load(); loadSecurity() })
   border-bottom: 1px solid var(--panel-divider);
 }
 .log-table tbody tr:last-child td { border-bottom: none; }
-.log-table tbody tr:hover td { background: rgba(255,255,255,0.03); }
 
 .col-time { color: rgba(255,255,255,0.35); white-space: nowrap; font-size: 12px; }
 .col-user { color: rgba(255,255,255,0.8); font-weight: 500; }

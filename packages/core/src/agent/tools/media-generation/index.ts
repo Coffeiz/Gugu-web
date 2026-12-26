@@ -6,14 +6,14 @@ import type { Json, RunIdentity, ToolCall, ToolResult } from '../../models.js'
 import {
   downloadMiniMaxImage, inspectGenerationImage, MAX_REFERENCE_IMAGE_BYTES, minimaxImageInput, prepareMiniMaxImageRequest,
   type GenerationImage, type ImageReference,
-} from '../../providers/minimax/image-generation.js'
-export { MINIMAX_IMAGE_MODEL, MINIMAX_IMAGE_ORIGIN, minimaxImageOrigin, minimaxImageInput, inspectGenerationImage, prepareMiniMaxImageRequest, downloadMiniMaxImage, MAX_REFERENCE_IMAGE_BYTES } from '../../providers/minimax/image-generation.js'
+} from '@gugu/model-gateway/providers/minimax/image-generation'
+export { MINIMAX_IMAGE_MODEL, MINIMAX_IMAGE_ORIGIN, minimaxImageOrigin, minimaxImageInput, inspectGenerationImage, prepareMiniMaxImageRequest, downloadMiniMaxImage, MAX_REFERENCE_IMAGE_BYTES } from '@gugu/model-gateway/providers/minimax/image-generation'
 import {
   ARK_IMAGE_BODY_LIMIT, ARK_REFERENCE_IMAGE_LIMIT, downloadSeedreamImage, inspectSeedreamReference, prepareSeedreamImageRequest, seedreamImageInputFor,
-} from '../../providers/volcengine/image-generation.js'
-import type { ImageGenerationResponse } from '../../providers/media/image-generation.js'
-export { imageGenerationDestination } from '../../providers/media/image-destination.js'
-import type { ProviderTransport } from '../../providers/contracts.js'
+} from '@gugu/model-gateway/providers/volcengine/image-generation'
+import type { ImageGenerationResponse } from '@gugu/model-gateway/providers/media/image-generation'
+export { imageGenerationDestination } from '@gugu/model-gateway/providers/media/image-destination'
+import type { ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
 import { readMediaFile, type ReadableMediaFile } from '../files/media-file.js'
 import type { ImSendFileInput, ImSendFilePort } from '../files/send-file.js'

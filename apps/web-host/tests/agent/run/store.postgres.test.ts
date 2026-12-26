@@ -19,6 +19,9 @@ import { createPostgresAgentRunStore } from '../../../src/modules/agent/run/stor
 import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
 import { createAgentRunCodec } from '@gugu/core/agent/run/codec'
 import { definePostgresLogicalMigrations, runPostgresMigrations } from '../../../../../packages/database/src/postgres/migrate.js'
+import { backgroundShell } from '../../../../../packages/database/src/migrations/0085_background_shell.js'
+import { backgroundSlots } from '../../../../../packages/database/src/migrations/0086_background_slots.js'
+import { shellBackgroundWaits } from '../../../../../packages/database/src/migrations/0087_shell_background_waits.js'
 import { postgresCheckpointContext } from '../../../../../packages/database/src/migrations/0063_postgres_checkpoint_context.js'
 
 const ownerId = '00000000-0000-4000-8000-000000000091'
@@ -491,6 +494,8 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     assert.equal((await pool.query('SELECT child_run_id FROM agent_subagent_execution_sessions')).rowCount, 0)
     await pool.query(agentInboxSchema('bytea'))
     const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
+    for (const migration of [backgroundShell, backgroundSlots, shellBackgroundWaits])
+      for (const statement of migration.build(db)) await statement.execute()
     const deliveries = createSubagentDeliveryStore(db, 'synthetic-secret-key', undefined, 'postgres')
     const launch = { input: { task: '合成输入' }, modelIdentity: '合成模型' }
     const admit = () => deliveries.admit(identity, '合成委派', '合成输入', launch)

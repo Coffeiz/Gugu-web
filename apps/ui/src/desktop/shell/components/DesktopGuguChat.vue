@@ -11,6 +11,7 @@ import { usePanelGeometry } from '../../chat-fab/usePanelGeometry'
 import { chatFabHost } from '../../chat-fab/bridge'
 import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
+import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
 import { chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 import type { DesktopBridge, DesktopChatModelList } from '@gugu/core/desktop'
 import { type ChatReference, type QueuedMessagePayload } from '@/components/common/gugu-chat/chatTypes'
@@ -115,6 +116,7 @@ if (hasDesktopAgentModelBridge()) {
 provide(chatCommandCatalogKey, listDesktopChatCommands)
 
 provide(chatToolDetailsKey, readDesktopChatToolDetails)
+provide(backgroundRequest, (id, query) => requestDesktopAgentSessions({action:'backgroundTask',id,query}))
 provide(chatSubagentSnapshotKey, {
   read: (id, runId, childId) => requestDesktopAgentSessions({ action: 'subagentSnapshot', id, runId, childId }),
   subscribe: subscribeDesktopAgentRunChanges,

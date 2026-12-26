@@ -14,6 +14,7 @@ export class PostgresMigrationError extends Error {
 }
 
 interface PostgresMigrationDefinition {
+  readonly removedColumnSlot?: { revision: string; table: string; position: number }
   readonly revision: string
   readonly sql: string
   readonly statements?: readonly { sql: string; parameters: readonly unknown[] }[]
@@ -51,6 +52,8 @@ async function definitions(
   downstreamApplied: boolean | readonly string[] = false,
 ): Promise<string> {
   const appliedRevisions = typeof downstreamApplied === 'boolean' ? [] : downstreamApplied
+  const slot = migration.removedColumnSlot
+  const reserveSlot = slot && (migration.revision === slot.revision || appliedRevisions.includes(slot.revision))
   const legacyApplied = typeof downstreamApplied === 'boolean'
     ? downstreamApplied
     : Boolean(migration.downstreamRemovedBy && appliedRevisions.includes(migration.downstreamRemovedBy))
@@ -76,7 +79,11 @@ async function definitions(
          AND NOT ($8::boolean AND c.relname=ANY($9::text[]))
     )
     SELECT 'column' AS kind,m.relname||'.'||a.attname AS name,
-      jsonb_build_array(a.attnum,format_type(a.atttypid,a.atttypmod),a.attnotnull,a.attidentity,
+      -- 逻辑恢复会压紧列号。仅补回已登记且物理空位已消失的历史位置，保留列顺序校验。
+      jsonb_build_array(CASE WHEN m.relname=$16::text AND a.attnum >= $17::int
+        AND NOT EXISTS (SELECT 1 FROM pg_attribute gap WHERE gap.attrelid=m.oid
+          AND gap.attnum=$17::int AND gap.attisdropped)
+        THEN a.attnum+1 ELSE a.attnum END,format_type(a.atttypid,a.atttypmod),a.attnotnull,a.attidentity,
         CASE WHEN $13::jsonb ? (m.relname||'.'||a.attname)
           THEN $13::jsonb->>(m.relname||'.'||a.attname) ELSE pg_get_expr(d.adbin,d.adrelid) END)::text AS detail
       FROM managed m JOIN pg_attribute a ON a.attrelid=m.oid
@@ -120,6 +127,7 @@ async function definitions(
     changedFunctions, removedIndexes,
     JSON.stringify(migration.downstreamFieldDefaults ?? {}),
     downstreamIsApplied, addedFields,
+    reserveSlot ? slot.table : null, reserveSlot ? slot.position : null,
   ])
   const triggers = new Set(await migration.downstreamTriggers?.(client))
   if (!triggers.size) return hash(JSON.stringify(rows))

@@ -1,12 +1,13 @@
 const enums = new Map(Object.entries({
   errorCode: ['upstream_failed', 'tool_failed', 'invalid_arguments', 'result_unknown', 'provider_error', 'rate_limited', 'timeout', 'transport', 'upstream_busy', 'stream_recovery', 'unknown', 'cancelled'],
-  providerErrorCode: ['cancelled', 'timeout', 'authentication', 'rate_limit', 'busy', 'network', 'input_rejected', 'minimax_balance_insufficient', 'context_overflow', 'unsupported', 'protocol', 'stream_incomplete', 'upstream'],
+  providerErrorCode: ['cancelled', 'timeout', 'authentication', 'rate_limit', 'busy', 'network', 'input_rejected', 'insufficient_credits', 'minimax_balance_insufficient', 'context_overflow', 'unsupported', 'protocol', 'stream_incomplete', 'upstream'],
   streamBlockType: ['text', 'tool_use', 'thinking', 'redacted_thinking', 'unknown'],
   streamDeltaType: ['text_delta', 'input_json_delta', 'thinking_delta', 'signature_delta', 'citations_delta', 'unknown'],
   streamEvent: ['message_start', 'message_delta', 'message_stop', 'content_block_start', 'content_block_delta', 'content_block_stop'],
   providerProtocol: ['openai', 'responses', 'anthropic', 'ollama'],
   protocolDetail: ['sse_invalid_json', 'stream_invalid_utf8', 'stream_line_limit', 'sse_event_limit', 'ndjson_invalid_json', 'ndjson_invalid_record', 'duplicate_message_start', 'event_before_message_start', 'invalid_block_index', 'unsupported_block_type', 'event_after_block_stop', 'unexpected_block_delta', 'unexpected_stream_event', 'invalid_tool_identity', 'invalid_tool_arguments', 'duplicate_tool_id', 'invalid_response_shape', 'missing_content_block', 'recovery_content_mismatch', 'unclassified_protocol_error'],
   providerStage: ['prepare', 'transport', 'http', 'decode', 'stream', 'continuation'],
+  prepareReason: ['identity_mismatch', 'selection_invalid', 'access_scope_changed', 'continuation_scope_mismatch', 'continuation_unavailable'],
   transportHop: ['dns', 'proxy', 'provider'],
   timeoutPhase: ['connect', 'write', 'read', 'pool'],
   transportCode: ['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH',
@@ -53,7 +54,7 @@ const imMediaErrors = new Set(['qq_media_address', 'qq_media_download', 'qq_medi
 
 export function failureCode(error: unknown) {
   const code = error instanceof Error && 'code' in error ? error.code : null
-  return typeof code === 'string' && (runErrors.has(code) || enums.get('providerErrorCode')?.has(code) || imMediaErrors.has(code) || /^(?:\d{2}|P0|XX)[0-9A-Z]{3}$/.test(code))
+  return typeof code === 'string' && (runErrors.has(code) || enums.get('providerErrorCode')?.has(code) || imMediaErrors.has(code) || /^SQLITE_[A-Z0-9_]{1,48}$/.test(code) || /^(?:\d{2}|P0|XX)[0-9A-Z]{3}$/.test(code))
     ? code : 'internal_error'
 }
 

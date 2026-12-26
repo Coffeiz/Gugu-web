@@ -9,7 +9,7 @@
 <script setup lang="ts" generic="T">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 
-const props = defineProps<{ items: T[]; height: number; active?: number }>()
+const props = defineProps<{ items: T[]; height: number; active?: number; resetKey?: string | number }>()
 const root = ref<HTMLElement>()
 const start = ref(0)
 const count = ref(40)
@@ -38,8 +38,13 @@ onBeforeUnmount(() => {
   viewport?.removeEventListener('scroll', measure)
   resize?.disconnect()
 })
-watch(() => props.items, () => {
-  if (viewport) viewport.scrollTop = 0
+watch(() => props.resetKey, (next, prev) => {
+  if (viewport && next !== prev) viewport.scrollTop = 0
+  measure()
+}, { flush: 'post' })
+watch([() => props.items, () => props.items.length], ([, nextLen], [, prevLen]) => {
+  // 渐进追加新批次时不重置 scrollTop，避免用户滚动查看时被不断拉回顶部。
+  if (viewport && nextLen === 0 && prevLen !== 0) viewport.scrollTop = 0
   measure()
 }, { flush: 'post' })
 watch(() => props.active, index => {

@@ -62,5 +62,13 @@
     "productionEntry": "packages/model-gateway/src/index.ts",
     "keyBehavior": "开发代理与直连地址校验、流式取消、重定向拒绝和协议参数约束",
     "ci": "manual"
+  },
+  "packages/model-gateway/tests/relay.test.ts": {
+    "domain": "gateway",
+    "layer": "L1",
+    "owner": "packages/model-gateway",
+    "productionEntry": "packages/model-gateway/src/relay.ts；packages/model-gateway/src/usage.ts",
+    "keyBehavior": "协议字段、目录选择、分包计数和提前退出",
+    "ci": "manual"
   }
 }

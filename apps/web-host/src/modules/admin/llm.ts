@@ -7,7 +7,7 @@ import { maskSecret } from '@gugu/core/shared/secret-mask'
 
 import type { FastifyReply } from 'fastify'
 
-import { SEEDREAM_IMAGE_MODEL } from '@gugu/core/models/seedream'
+import { SEEDREAM_IMAGE_MODEL } from '@gugu/model-gateway/providers/volcengine/models'
 import { ImagePresetError, type createImagePresetStore } from '../agent/tools/image-presets.js'
 import type { createAdminModelDirectory } from '@gugu/core/agent/config/admin-model-directory'
 

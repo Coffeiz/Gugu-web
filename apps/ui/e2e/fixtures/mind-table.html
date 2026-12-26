@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-family="mono" data-palette="cafe">
+<head><meta charset="UTF-8"><title>笔记表格选区测试</title></head>
+<body style="padding: 32px; background: var(--surface-panel); color: var(--content-primary)">
+<div class="ne-body"></div>
+<div id="preview"></div>
+<script type="module">
+import { createApp } from 'vue'
+import { i18n } from '/src/shared/i18n/index.ts'
+import MarkdownView from '/src/shared/components/common/content/MarkdownView.vue'
+import { Editor } from '@tiptap/core'
+import { markdownToDoc, noteEditorOptions } from '/src/shared/composables/mind/useMindEditor.ts'
+import '/src/shared/assets/styles/global.css'
+import '/src/shared/views/Mind/components/mind-content.css'
+
+const text = `# 项目交付清单
+
+| 交付物 | 进度 | 备注 |
+| --- | --- | --- |
+| 首页设计稿 | 已完成 | 等待反馈 |
+| 移动端布局 | 进行中 | 调整间距 |
+| 项目说明 | 待确认 | 核对日期 |`
+
+new Editor({
+  element: document.querySelector('.ne-body'),
+  ...noteEditorOptions(),
+  content: markdownToDoc(text),
+})
+createApp(MarkdownView, { text }).use(i18n).mount('#preview')
+</script></body>
+</html>

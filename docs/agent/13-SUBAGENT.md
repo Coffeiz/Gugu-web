@@ -107,4 +107,4 @@ Desktop 继续观察处于内部等待的 Run，直到终态、需要用户处�
 - [后台等待](../../packages/core/src/agent/subagent/background-wait.ts)
 - [清理条件](../../packages/core/src/agent/subagent/retention.ts)
 - [服务端装配](../../apps/web-host/src/startup/agent.ts)
-- [桌面调度](../../apps/desktop/src/main/agent/runtime/subagent-runtime.ts)
+- [桌面调度](../../apps/desktop/src/main/modules/agent/run/subagent-runtime.ts)

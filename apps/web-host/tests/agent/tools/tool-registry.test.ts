@@ -1,3 +1,4 @@
+import { filterConfiguredAgentTools } from '@gugu/core/agent'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -10,7 +11,7 @@ import type { ProjectCreateRuntime } from '@gugu/core/project-create'
 import { createBuiltinSkillDefinitions, createSkillRegistry } from '@gugu/core/skills'
 import type { ClientDeleteConfirmationPort, ClientDeletePort, CalendarDeleteConfirmationPort, CalendarDeletePort, CalendarEventCreateToolPort, CalendarEventUpdateToolPort, CanvasBatchConfirmationPort, CanvasBatchPort, CanvasDeleteNotePort, CanvasDisconnectPort, CanvasDeletePort, KnowledgeWritePort, ScheduledTaskListPort, UseSkillPorts } from '@gugu/core/tools'
 import { createScheduledSendFileTool, createWebLinkButtonDeliveryPort, createUndoLastActionTool } from '@gugu/core/tools'
-import { createAgentToolRegistry, filterConfiguredWebAgentTools, type AgentToolRegistryOptions } from '../../../src/modules/agent/tools/registry.js'
+import { createAgentToolRegistry, type AgentToolRegistryOptions } from '../../../src/modules/agent/tools/registry.js'
 import { createWebAgentShell } from '../../../src/modules/agent/tools/shell/sandbox.js'
 
 const identity = { ownerId: '00000000-0000-4000-8000-000000000001', sessionId: '1', runId: 'run' }
@@ -47,8 +48,8 @@ test('Main 工具白名单保留已接入的业务工具组名称，并过滤未
     'note_create', 'note_update', 'delete_scheduled_task', 'web_search', 'similar_image_search', 'deep_research',
     'grep', 'read_file', 'save_uploaded_file', 'save_im_attachment', 'view_media', 'delete_folder', 'save_attachment', 'mcp_demo_lookup', 'unlink_workspace', 'delete_workspace_directory', 'untrusted_tool', 'mcp_demo_../lookup',
   ]
-  const retired = new Set(['unlink_workspace', 'delete_workspace_directory', 'delete_folder', 'compress_files', 'extract_files', 'grep', 'read_file', 'save_uploaded_file', 'save_im_attachment'])
-  assert.deepEqual(filterConfiguredWebAgentTools(configured), [...new Set(configured.slice(0, -2).filter(name => !retired.has(name)))])
+  const retired = new Set(['unlink_workspace', 'delete_workspace_directory', 'delete_folder', 'delete_file', 'compress_files', 'extract_files', 'grep', 'read_file', 'save_uploaded_file', 'save_im_attachment'])
+  assert.deepEqual(filterConfiguredAgentTools(configured), [...new Set(configured.slice(0, -2).filter(name => !retired.has(name)))])
 })
 
 test('Agent Shell 按风险和自动模式判定操作确认', async () => {

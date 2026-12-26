@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { ProviderHttpRequest } from '@gugu/core/providers'
+import type { ProviderHttpRequest } from '@gugu/model-gateway/providers'
 import type { RunEvent } from '@gugu/core/agent'
 import { formatImToolReceipt } from '@gugu/gateway'
 import { buildFeishuStreamingCard, createFeishuRunEventProjector, type FeishuStreamEvent } from '@gugu/gateway/feishu'
@@ -177,7 +177,7 @@ test('IM 流式卡片和工具回执使用共享操作说明，标题不包含�
   assert.deepEqual(await projector.push(runEvent('tool_call', {})), [])
   assert.deepEqual(await projector.push(runEvent('tool_done', {
     name: 'agent_wait', toolCallId: '合成调用', status: 'success',
-  })), [{ type: 'tool_done', name: 'agent_wait', toolCallId: '合成调用', status: 'success', label: '等待子 Agent' }])
+  })), [{ type: 'tool_done', name: 'agent_wait', toolCallId: '合成调用', status: 'success', label: '等待任务回执' }])
   const display = { shellActivity: { action: 'git_diff', target: '合成内部文件' },
     toolInput: { command: 'git diff 合成内部文件', description: '查看 Git 差异' }, toolLabelOverride: '通用 Shell 标签' }
   for (const [status, expected] of [

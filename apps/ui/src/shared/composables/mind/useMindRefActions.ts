@@ -19,7 +19,7 @@ import { errorMessage, showAppError, showAppNotice } from '@/composables/core/us
 import { i18n } from '@/i18n'
 
 import { decodeMindFileReference, isMindFileReference, isWorkspaceFileReference } from './fileReference'
-import { encodeFileReferenceId } from '@gugu/core/file-reference'
+import { droppedFileReferenceIdPattern, encodeFileReferenceId } from '@gugu/core/file-reference'
 
 type LocateSessionMessage = (messageId: number) => Promise<{ id: number; sessionId: number }>
 export const locateSessionMessageKey: InjectionKey<LocateSessionMessage> = Symbol('locateSessionMessage')
@@ -123,7 +123,11 @@ export function useMindRefActions() {
       }
     }
     if (refType === 'file' && typeof refId === 'string' && refId.startsWith('drop-')) {
-      if (!fileOpenAccess?.openDroppedReference) return false
+      if (!droppedFileReferenceIdPattern.test(refId)) return false
+      if (!fileOpenAccess?.openDroppedReference) {
+        showAppNotice(i18n.global.t('filesUi.droppedReferenceDesktopOnly'))
+        return true
+      }
       try { await fileOpenAccess.openDroppedReference(refId); return true }
       catch (error) { showAppError(errorMessage(error)); return false }
     }
@@ -145,6 +149,18 @@ export function useMindRefActions() {
         await router.push('/files')
       }
       else await pathFilesApi.download(file).catch(error => showAppNotice(error instanceof Error ? error.message : i18n.global.t('mindUi.referenceMissing')))
+      return true
+    }
+    if (refType === 'note') {
+      const id = Number(refId)
+      if (!Number.isSafeInteger(id) || id < 1) return false
+      await router.push({ path: '/notes', query: { object_id: String(id) } })
+      return true
+    }
+    if (refType === 'canvas') {
+      const id = Number(refId)
+      if (!Number.isSafeInteger(id) || id < 1) return false
+      await router.push({ path: '/canvases', query: { object_id: String(id) } })
       return true
     }
     if (refType === 'canvas_note') {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { CanonicalMessage, ProviderEvent, Usage } from '../../../src/agent/models.js'
-import type { JsonObject } from '../../../src/agent/providers/contracts.js'
-import { providerSelection } from '../../../src/agent/providers/registry.js'
-import { ollamaDriver, projectOllamaHistory } from '../../../src/agent/providers/ollama/driver.js'
-import { ollamaPolicy } from '../../../src/agent/providers/ollama/policy.js'
-import { limitSearchResult, providerSearchSchema, readSearchResponse, searchProvider, supportsProviderSearch, MAX_SEARCH_RESULT_BYTES } from '../../../src/agent/providers/search.js'
+import type { JsonObject } from '@gugu/model-gateway/providers/contracts'
+import { providerSelection } from '@gugu/model-gateway/providers/registry'
+import { ollamaDriver, projectOllamaHistory } from '@gugu/model-gateway/providers/ollama/driver'
+import { ollamaPolicy } from '@gugu/model-gateway/providers/ollama/policy'
+import { limitSearchResult, providerSearchSchema, readSearchResponse, searchProvider, supportsProviderSearch, MAX_SEARCH_RESULT_BYTES } from '@gugu/model-gateway/providers/search'
 import { fakeDependencies, fakeResponse, invocation, requestJsonBody } from './fixtures.js'
 
 const encoder = new TextEncoder()

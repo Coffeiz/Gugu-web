@@ -81,7 +81,7 @@ Mobile 的入口与 Runtime 是两种角色，可以在同一个 App 内组合�
 | [filesystem_authorization.py](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/app/services/filesystem_authorization.py)、[filesystem_policy.py](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/agent/tools/filesystem_policy.py) | Shell 的 workspace 授权与文件库工具规则不同 | 拆分时保留现有 Web 行为，不能把两个授权范围合并 |
 | [Sandbox](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/agent/sandbox/client.py)、[Terminal](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/agent/terminal/contracts.py)、[MCP stdio](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/agent/mcp/stdio_client.py) | 当前执行连接依赖 sandboxd、Unix socket 和容器环境 | Shell、PTY、MCP stdio 共用平台执行入口，避免旁路 |
 | [文件监听桥](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/app/services/filesync/ts_sidecar.py) | Linux 使用 Python watcher，其他平台当前分支走 Node 制品 | 桌面发布必须显式处理 watcher，不能只打包 Python 就宣称可用 |
-| [数据迁移 PRD](../../prds/%5B已完成%5DPRD-DATA-1-用户数据可移植导出与桌面迁移.md) | 原方案提出时仅有 Web 归档，现已支持桌面导入；长期记忆还包含对象文件 | 沿用归档契约，不以复制数据库代替完整数据迁移 |
+| [数据迁移 PRD](../../prds/completed/%5B已完成%5DPRD-DATA-1-用户数据可移植导出与桌面迁移.md) | 原方案提出时仅有 Web 归档，现已支持桌面导入；长期记忆还包含对象文件 | 沿用归档契约，不以复制数据库代替完整数据迁移 |
 
 当前 `backend/app/core` 是历史目录名，不等于本方案的 Gugu Core。新边界按依赖和职责判断，不直接整体搬走该目录。
 
@@ -474,7 +474,7 @@ P6 / P7 是目标产品阶段，不因本次边界调整就提前移除 SaaS 首
 
 ### 12.1 迁移原则
 
-沿用 [PRD-DATA-1](../../prds/%5B已完成%5DPRD-DATA-1-用户数据可移植导出与桌面迁移.md) 的版本化加密归档和字段白名单。Web 用户导出的业务数据映射到桌面本地所有者，重建实体 ID/引用；不导入站点身份、密码、凭据、确认授权、旧运行租约、Provider 私有推理状态或旧机器路径。
+沿用 [PRD-DATA-1](../../prds/completed/%5B已完成%5DPRD-DATA-1-用户数据可移植导出与桌面迁移.md) 的版本化加密归档和字段白名单。Web 用户导出的业务数据映射到桌面本地所有者，重建实体 ID/引用；不导入站点身份、密码、凭据、确认授权、旧运行租约、Provider 私有推理状态或旧机器路径。
 
 归档迁移是一次性数据转移，云同步是持续复制与冲突处理，二者共用领域映射但不混用协议。同步建议使用稳定实体标识、明确的版本 / 游标与删除标记；冲突规则按领域确定，不能对所有记录直接采用最后写入覆盖，也不能把本机授权随任务或 workspace 记录复制到云端。
 

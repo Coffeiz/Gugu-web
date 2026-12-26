@@ -1,6 +1,7 @@
-import { springStep } from '@/utils/scrubberMotion'
+import { rubberBandPosition } from '@/views/Mind/utils/dateScrubberMath'
+import { nearestTick, tickPreview } from '@/utils/scrubberMotion'
+import { useScrubberSnap } from '@/composables/useScrubberSnap'
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { clampScrubberPosition, detentPosition } from '@/views/Mind/utils/dateScrubberMath'
 
 type MotionPhase = 'idle' | 'dragging' | 'settling' | 'handoff'
 
@@ -18,7 +19,7 @@ interface DateScrubberMotionOptions {
  * 滞后一帧把已吸附的滑条拉回去。
  */
 export function useDateScrubberMotion(options: DateScrubberMotionOptions) {
-  const visualPosition = ref(0)
+  const { position: visualPosition, animate, stop } = useScrubberSnap(0, options.onPosition)
   const phase = ref<MotionPhase>('idle')
   const dragging = computed(() => phase.value === 'dragging')
   const animating = computed(() => phase.value === 'settling')
@@ -26,35 +27,17 @@ export function useDateScrubberMotion(options: DateScrubberMotionOptions) {
   let pointerStartX = 0
   let positionAtStart = 0
   let pitchAtStart = 1
-  let velocity = 0
   let moved = false
-  const DRAG_SPRING = 360
-  const DRAG_DAMPING = 38
   let dragTarget = 0
-  let dragLastAt = 0
-  let dragRaf = 0
-  let rafId = 0
-  let animationRun = 0
   let handoffTarget: number | null = null
   let handoffTimer: ReturnType<typeof setTimeout> | null = null
 
   function stopMotion() {
-    animationRun += 1
-    if (rafId) cancelAnimationFrame(rafId)
-    if (dragRaf) cancelAnimationFrame(dragRaf)
-    rafId = 0
-    dragRaf = 0
+    stop()
     if (handoffTimer) clearTimeout(handoffTimer)
     handoffTimer = null
     handoffTarget = null
     phase.value = 'idle'
-  }
-
-  function setPosition(position: number) {
-    visualPosition.value = position
-    // 保留边界外的橡皮筋位置；内容列需要这段连续位移来同步自己的回弹。
-    // 选中日期仍由消费者按边界裁剪，不能在这里提前丢掉视觉状态。
-    options.onPosition(position)
   }
 
   function begin(pointerX: number, pitch: number) {
@@ -63,81 +46,44 @@ export function useDateScrubberMotion(options: DateScrubberMotionOptions) {
     positionAtStart = visualPosition.value
     dragTarget = visualPosition.value
     pitchAtStart = Math.max(1, pitch)
-    velocity = 0
     moved = false
     phase.value = 'dragging'
   }
 
-  function dragFrame(now: number) {
-    if (phase.value !== 'dragging') { dragRaf = 0; return }
-    const elapsed = Math.min(1 / 30, Math.max(1 / 240, (now - dragLastAt) / 1000))
-    dragLastAt = now
-    const delta = dragTarget - visualPosition.value
-    velocity += (DRAG_SPRING * delta - DRAG_DAMPING * velocity) * elapsed
-    setPosition(visualPosition.value + velocity * elapsed)
-    if (Math.abs(delta) > 0.001 || Math.abs(velocity) > 0.01) {
-      dragRaf = requestAnimationFrame(dragFrame)
-    } else {
-      dragRaf = 0
-      velocity = 0
-      setPosition(dragTarget)
-    }
-  }
-
   function move(pointerX: number, ratio: number) {
-    if (phase.value !== 'dragging') return
+    if (!dragging.value) return
     const delta = pointerX - pointerStartX
     if (Math.abs(delta) > 3) moved = true
-    const target = detentPosition(positionAtStart - (delta * ratio) / pitchAtStart, options.getCount())
-    dragTarget = target
-    if (!dragRaf) {
-      dragLastAt = performance.now()
-      dragRaf = requestAnimationFrame(dragFrame)
-    }
+    const count = options.getCount()
+    if (!count) return
+    const raw = positionAtStart - delta * ratio / pitchAtStart
+    dragTarget = nearestTick(raw, count)
+    // 越界位移只用于滑条和内容列回弹，松手始终提交有效日期。
+    animate(raw < 0 || raw > count - 1 ? rubberBandPosition(raw, count) : tickPreview(raw, count))
   }
 
   function end(clickedIndex: number | null) {
-    if (phase.value !== 'dragging') return
-    const count = options.getCount()
-    if (!count) return stopMotion()
-    const last = count - 1
-    const target = !moved && clickedIndex !== null
-      ? clampScrubberPosition(clickedIndex, count)
-      : Math.round(clampScrubberPosition(visualPosition.value + Math.max(-4, Math.min(4, velocity * 150)), count))
-    settleTo(Math.min(last, target), velocity)
+    if (!dragging.value) return
+    settleTo(!moved && clickedIndex !== null ? clickedIndex : dragTarget)
   }
 
-  function settleTo(target: number, initialVelocity = 0) {
-    const run = ++animationRun
-    let position = visualPosition.value
-    let springVelocity = initialVelocity
-    let previousAt = performance.now()
+  function settleTo(index: number) {
+    const count = options.getCount()
+    if (!count) return stopMotion()
+    const target = nearestTick(index, count)
+    if (handoffTimer) clearTimeout(handoffTimer)
     phase.value = 'settling'
-    const frame = (now: number) => {
-      if (run !== animationRun) return
-      const step = springStep(position, springVelocity, target, now - previousAt)
-      previousAt = now
-      position = step.position
-      springVelocity = step.velocity
-      setPosition(position)
-      if (step.moving) {
-        rafId = requestAnimationFrame(frame)
-        return
-      }
-      rafId = 0
-      visualPosition.value = target
-      options.onPosition(target)
-      options.onSettled(target)
+    animate(target, () => {
       handoffTarget = target
       phase.value = 'handoff'
-      // 内容列有自己的阻尼，会晚于滑条到位；超时只防止被异常外部状态永久锁住。
+      // 内容列有自己的阻尼，等待实际滚动追上滑条后再交还控制权。
       handoffTimer = setTimeout(() => {
         handoffTimer = null
         handoffTarget = null
         phase.value = 'idle'
       }, 700)
-    }
-    rafId = requestAnimationFrame(frame)
+      options.onSettled(target)
+    })
   }
 
   function syncExternal(position: number) {

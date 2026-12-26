@@ -1,7 +1,7 @@
-import { desktopByokInferenceRoot, desktopByokRefHeader, desktopByokModelIdPattern } from '../byok/desktop-inference.js'
-import { ProviderError } from '../agent/providers/errors.js'
-import type { ProviderConfig, ProviderTransportFactory } from '../agent/providers/contracts.js'
-import { createNodeProviderTransportFactory, desktopModelTransportOptions, desktopTransportOptions, type NodeProviderTransportOptions } from '../agent/providers/transport/node.js'
+import { desktopByokInferenceRoot, desktopByokRefHeader, desktopByokModelIdPattern } from '@gugu/model-gateway/desktop-inference'
+import { ProviderError } from '@gugu/model-gateway/providers/errors'
+import type { ProviderConfig, ProviderTransportFactory } from '@gugu/model-gateway/providers/contracts'
+import { createNodeProviderTransportFactory, desktopModelTransportOptions, desktopTransportOptions, type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 
 export const desktopCloudInferencePath = '/api/v1/desktop/inference/v1'
 
