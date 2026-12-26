@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import type { RemoteSession } from '@gugu/auth/contracts'
-import { createRemoteNotificationCache, createRemoteNotificationHandlers } from '../src/main/auth/notifications.js'
-import { createDesktopPreviewEncryption } from '../src/main/preview-directory.js'
+import { createRemoteNotificationCache, createRemoteNotificationHandlers } from '../src/main/modules/auth/notifications.js'
+import { createDesktopPreviewEncryption } from '../src/main/platform/preview-directory.js'
 
 it('系统通知离线时复用同一账号快照，重连后刷新并隔离其他账号', async () => {
   const account: RemoteSession = {

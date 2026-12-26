@@ -21,7 +21,7 @@
 
 ## Agent 运行与能力边界
 
-[共享运行时](../../agent/02-ARCHITECTURE.md)负责会话、工具契约、记忆规则与搜索。本机 [Runner](../../../apps/desktop/src/main/agent/runtime/runner.ts)装配 SQLite、本机文件和模型端口。记忆正文位于当前账号的数据目录，SQLite 保存会话、运行和检索索引。模型调用可能引用相关记忆，见[数据处理](../../security/data-handling.md)。
+[共享运行时](../../agent/02-ARCHITECTURE.md)负责会话、工具契约、记忆规则与搜索。本机 [Runner](../../../apps/desktop/src/main/modules/agent/run/runner.ts)装配 SQLite、本机文件和模型端口。记忆正文位于当前账号的数据目录，SQLite 保存会话、运行和检索索引。模型调用可能引用相关记忆，见[数据处理](../../security/data-handling.md)。
 
 会话可以绑定工作区。每次运行开始时按当前账号重新核验目录。拖入文件提供的是受授权的文件引用，不代表对整个父目录授权。工作区选择、单个附件访问和[宿主 Shell 执行](../PERMISSIONS.md#宿主机-shell)分别校验。工具失败时先检查当前工作区与执行范围，再检查确认回执。
 
@@ -34,3 +34,9 @@
 ## 历史设计
 
 [迁移方案](../_archive/桌面应用迁移方案.md)与[早期职责划分](../_archive/Gugu-Core与桌面端职责划分方案.md)只用于追溯设计。
+
+## 账号与运行资源
+
+[账号生命周期](../../../apps/desktop/src/main/startup/lifecycle.ts)管理本机 Core 连接。[运行模块入口](../../../apps/desktop/src/main/startup/agent.ts)单独打包到 `host/agent/runtime.mjs`，由 Sidecar 加载，不能导入 Electron。运行模块与宿主 RPC 通过同一组 Core 公开入口解析契约。
+
+账号级 Runner 持有[检索和向量预热](../../../apps/desktop/src/main/modules/agent/rag/account.ts)、[会话投递](../../../apps/desktop/src/main/modules/agent/sessions/delivery-worker.ts)和[历史维护](../../../apps/desktop/src/main/workers/agent-retention.ts)。单次运行创建自己的模型、工具与授权上下文。关闭时停止唤醒，取消预热和定时器，等待在途任务释放。重复关闭共享同一个结果。构建后运行 `smoke:sidecar`，用隔离副本验证启动和重启。

@@ -3,7 +3,7 @@
 > 状态：✅ 已完成
 > 创建：2026-12-19
 > 最近更新：2026-12-21
-> 关联模块：`packages/core/src/agent/tools/sessions/`、`packages/core/src/agent/sessions/`、`packages/core/src/agent/context/history/`、`apps/web-host/src/startup/`、`apps/desktop/src/main/agent/`、`apps/ui/src/shared/components/common/gugu-chat/`
+> 关联模块：`packages/core/src/agent/tools/sessions/`、`packages/core/src/agent/sessions/`、`packages/core/src/agent/context/history/`、`apps/web-host/src/startup/`、`apps/desktop/src/main/modules/agent/`、`apps/ui/src/shared/components/common/gugu-chat/`
 > 背景参考：[PRD-AGENT-7 目标任务生命周期与续跑](../PRD-AGENT-7-目标任务生命周期与续跑.md)、[PRD-AGENT-8 可组合上下文与子 Agent 运行时](../PRD-AGENT-8-可组合上下文与子Agent运行时.md)
 
 ## 0. 实际状态
@@ -223,7 +223,7 @@ apps/web-host/src/
   modules/agent/run/reconstruct.ts        【已改】恢复时透传会话发送端口并开启 enabledSessions 授权
   startup/agent.ts                        【已改】toolPorts 返回 sessions / sessionSend，makeConfirmation 增加 session_send 摘要分支
   startup/app.ts                          【已改】会话列表传入 executionPhases
-apps/desktop/src/main/agent/              【已改】SQLite 读取、执行阶段、确认投递与排队
+apps/desktop/src/main/modules/agent/              【已改】SQLite 读取、执行阶段、确认投递与排队
 apps/ui/src/shared/components/common/gugu-chat/
   sessions/GuguChatSidebar.vue            【已改】等待确认徽标
   sessions/useWebSessionBadges.ts         【已改】IM 会话徽标

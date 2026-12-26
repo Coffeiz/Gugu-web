@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { DESKTOP_CHANNELS, type DesktopAgentEventPage } from '@gugu/core/desktop'
-import type { createDesktopAgentModelService } from '../src/main/agent/model.js'
-import { agentSessionHandlers } from '../src/main/agent/ipc.js'
+import type { createDesktopAgentModelService } from '../src/main/modules/agent/model.js'
+import { agentSessionHandlers } from '../src/main/modules/agent/ipc.js'
 
 it('桌面会话续看持续到运行终态或调用方断开，不受固定请求时限截断', async () => {
   const request = vi.fn(async <T,>(method: string): Promise<T> => {
@@ -189,7 +189,7 @@ it('桌面内部等待期间保留原运行的连接并继续接收回复', asyn
 })
 
 it('原生聊天 IPC 在请求结束前向对应窗口发送文本和工具事件', async () => {
-  const { registerDesktopIpc } = await import('../src/main/ipc/register.js')
+  const { registerDesktopIpc } = await import('../src/main/adapters/ipc/register.js')
   const register = vi.fn<Pick<import('electron').IpcMain, 'handle'>['handle']>()
   let complete!: () => void
   const pending = new Promise<void>(resolve => { complete = resolve })

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
 import {registerLlmPresetMutationRoutes} from '../../../../src/modules/admin/llm-settings.js'
-import {createLlmPresetMutations} from '../../../../../../packages/core/src/agent/config/llm-preset-mutations.js'
+import {createLlmPresetMutations} from '@gugu/core/agent/config/llm-preset-mutations'
 import {installHttpErrorHandler} from '../../../../src/http/errors.js'
 
 test('LLM创建/更新DTO字段校验，权限先于写入，响应遮蔽凭据',async()=>{

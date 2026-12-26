@@ -29,7 +29,7 @@ flowchart TD
 
 | 层 | 负责的决策 | 代码入口 |
 | --- | --- | --- |
-| Desktop | 解析会话绑定、账号偏好与本机选择，决定走哪个宿主 | [model.ts](../../apps/desktop/src/main/agent/model.ts) |
+| Desktop | 解析会话绑定、账号偏好与本机选择，决定走哪个宿主 | [model.ts](../../apps/desktop/src/main/modules/agent/model.ts) |
 | WebHost | 校验账号归属，解析管理员预设或个人凭据，校验请求字段与模型单次输出上限 | [desktop-inference.ts](../../apps/web-host/src/modules/byok/desktop-inference.ts)、[desktop-platform-wire.ts](../../apps/web-host/src/modules/byok/desktop-platform-wire.ts) |
 | Model Gateway | 生成传输选项、约束模型请求体、适配响应流 | [src/index.ts](src/index.ts) |
 | Core Providers | 实现厂商协议、地址校验、DNS 解析、代理隧道和 HTTP 连接 | [协议注册表](../core/src/agent/providers/registry.ts)、[Node 传输](../core/src/agent/providers/transport/node.ts) |

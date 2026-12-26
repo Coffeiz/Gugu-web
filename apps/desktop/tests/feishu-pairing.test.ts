@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { createDesktopFeishuPairing } from '../src/main/im/connect/platforms/feishu/index.js'
+import { createDesktopFeishuPairing } from '../src/main/modules/im/connect/platforms/feishu/index.js'
 
 it('飞书扫码替换旧任务，确认后仅通过加密存储保留凭据', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-feishu-'))

@@ -113,7 +113,7 @@ flowchart LR
 
 同进程调用包的公开入口，跨进程使用明确的 HTTP、SSE 或 IPC 契约。Host 负责协议转换、身份来源、进程生命周期和端口装配。相同业务动作从 HTTP、IPC 或 Agent 工具发起时，应汇到同一个用例，使用相同的权限和状态转换规则。
 
-新增跨包调用使用 `package.json#exports` 中的公开入口。Core 的内部重构应优先收敛宿主调用面，再清理现有 `#core-source/*` 深引用。UI 可导入面向客户端的 DTO、客户端和展示工具。数据库连接、凭据和本机路径解析通过相应 Host 持有的端口提供。
+新增跨包调用使用 `package.json#exports` 中的公开入口。两端只从公开入口导入 Core。宿主专用能力采用逐项声明的领域子路径，禁止直接导入内部源码和构建目录。UI 可导入面向客户端的 DTO、客户端和展示工具。数据库连接、凭据和本机路径解析通过相应 Host 持有的端口提供。
 
 ## 账号与业务归属
 
@@ -159,6 +159,20 @@ LoopScope 独立采集和查看 Run trace。开发 trace 与普通运行日志�
 - 新增模块先明确数据所有者、公开入口、调用方向和事务边界。协议改动同步检查 Web、Desktop 和测试消费者。
 - 对共享行为优先使用同一组契约测试，并在宿主入口覆盖权限、错误映射和数据迁移。两种数据库的并发语义需分别验收。
 - 按 [仓库开发约定](../../AGENTS.md) 选择领域技能、测试和发布流程。
+
+## 双宿主模块边界
+
+从 Web 的 `apps/web-host/src` 或桌面的 `apps/desktop/src/main` 进入。先按职责选择目录，再找领域。对应实现见[运行调用图](../agent/02-ARCHITECTURE.md)与[桌面进程边界](desktop/README.md)。
+
+| 目录 | Web Host | Desktop |
+| --- | --- | --- |
+| `modules/` | HTTP、租约及 PostgreSQL 适配 | 本机业务与 SQLite 适配 |
+| `startup/` | 认证、应用、Agent 与后台任务装配 | 账号生命周期与独立 Agent 模块 |
+| `adapters/` | 服务端网络、缓存和存储 | IPC 和本机网络 |
+| `workers/` | 后台任务调度、重启与逆序关闭 | 账号级维护定时器和停止信号 |
+| `platform/` | 无对应模块 | 窗口、菜单与更新器 |
+
+共有领域使用同名目录，如 `workspaces`、`terminals`、`scheduled-tasks`。公共规则优先进入 Core，平台能力通过端口注入。新增领域须在[边界检查](../../scripts/tests/host-boundaries.ts)登记。双端日志对照测试只允许加载指定的两个 Web 诊断适配器。
 
 ## 待实施的模块化设计
 

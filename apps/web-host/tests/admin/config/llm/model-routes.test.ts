@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
 import {registerModelDirectoryRoutes} from '../../../../src/modules/admin/llm.js'
-import {createAdminModelDirectory} from '../../../../../../packages/core/src/agent/config/admin-model-directory.js'
+import {createAdminModelDirectory} from '@gugu/core/agent/config/admin-model-directory'
 import {installHttpErrorHandler} from '../../../../src/http/errors.js'
 
 test('模型列表权限先于读取/请求，保存凭据仅用于同目的地语音预览，临时配置不写文件',async()=>{

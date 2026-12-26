@@ -23,7 +23,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const desktop = resolve(fileURLToPath(new URL('../..', import.meta.url))),
   root = resolve(desktop, '../..')
@@ -94,7 +94,7 @@ async function prepareSidecar() {
   // Agent 打包会解析 Gateway 的媒体入口，干净工作区必须先生成入口文件。
   await runPnpm(['--filter', '@gugu/gateway', 'build'])
   await buildDesktopAgentRuntime()
-  const { CORE_SCHEMA_VERSION } = await import(pathToFileURL(join(core, 'dist/contracts/desktop.js')).href)
+  const { CORE_SCHEMA_VERSION } = await import('@gugu/core/desktop')
   const host = join(stage, 'host')
   await runPnpm(['--filter', '@gugu/core', 'deploy', '--prod', '--legacy', '--config.node-linker=hoisted', host])
   // deploy 的模块结构必须自包含，禁止把工作区链接带进安装包。

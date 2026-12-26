@@ -21,8 +21,12 @@ export function createBackgroundWorkerLifecycle(starters: readonly StartWorker[]
 
   async function drain(): Promise<void> {
     online = false
-    const results = await Promise.allSettled(workers.map(worker => Promise.resolve().then(() => worker.stop())))
-    workers = workers.filter((_worker, index) => results[index]?.status === 'rejected')
+    for (let i = workers.length - 1; i >= 0; i--) {
+      try {
+        await workers[i]!.stop()
+        workers.splice(i, 1)
+      } catch { /* 保留失败的实例供下次关闭重试 */ }
+    }
     if (workers.length) throw new Error('后台任务停止失败')
   }
 

@@ -65,7 +65,7 @@ flowchart TD
 
 1. **筛选回合。** 共享规则跳过没有使用工具的简单应答，例如“好的”。使用了工具的回合即使文字很短也符合该项筛选。
 2. **冻结范围。** [Web 私聊账本](../../apps/web-host/src/modules/agent/memory/reflection/intervals.ts)用 `observed_through` 标记已观察位置，`completed_through` 标记已处理位置。已有 `frozen` 批次优先，新到消息留在 `pending`。压缩只能领取从队首开始、每条消息都被摘要覆盖的连续回合。摘要本身不能代替记忆变更。
-3. **核对写入版本。** [Web 写入器](../../apps/web-host/src/modules/agent/memory/reflection/write.ts)重新计算版本，过期返回 `stale`。[桌面反思](../../apps/desktop/src/main/agent/runtime/reflection.ts)在提交时重读记忆版本。若期间用户修改了偏好，旧模型结果不能直接覆盖新记录。
+3. **核对写入版本。** [Web 写入器](../../apps/web-host/src/modules/agent/memory/reflection/write.ts)重新计算版本，过期返回 `stale`。[桌面反思](../../apps/desktop/src/main/modules/agent/memory/reflection.ts)在提交时重读记忆版本。若期间用户修改了偏好，旧模型结果不能直接覆盖新记录。
 
 ### 时间线示例
 
@@ -91,7 +91,7 @@ flowchart TD
 
 桌面端通过[记忆文件](../../packages/core/src/agent/memory/desktop-files.ts)管理个人画像、习惯、日记和摘要。当前账号的 SQLite 保存会话和检索数据。切换模型不会迁移这些记录。切换账号时重新选择存储范围。
 
-[记忆同步](../../apps/desktop/src/main/auth/memory-sync.ts)独立于项目同步，默认关闭，启用后会处理个人记忆、对话与摘要。关闭只停止后续交换。即使未同步，远程模型处理请求时仍可能接收选中的片段。见[隐私政策](../legal/zh/privacy.md)。
+[记忆同步](../../apps/desktop/src/main/modules/auth/memory-sync.ts)独立于项目同步，默认关闭，启用后会处理个人记忆、对话与摘要。关闭只停止后续交换。即使未同步，远程模型处理请求时仍可能接收选中的片段。见[隐私政策](../legal/zh/privacy.md)。
 
 ## 回归重点
 

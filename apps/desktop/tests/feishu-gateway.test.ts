@@ -1,12 +1,12 @@
 import { feishuPrivateReply } from '../../../packages/gateway/tests/fixtures/private-replies.js'
-import type { createDesktopImDispatch } from '../src/main/im/gateway/delivery/dispatch.js'
+import type { createDesktopImDispatch } from '../src/main/modules/im/gateway/delivery/dispatch.js'
 import { feishuPrivateInteraction } from '../../../packages/gateway/tests/fixtures/feishu-private-interaction.js'
 import { feishuPrivateMessage, feishuPrivateText } from '../../../packages/gateway/tests/fixtures/feishu-private-message.js'
 import { expect, it, vi } from 'vitest'
-import { createDesktopImCallback } from '../src/main/im/gateway/interactions/callback.js'
-import type { IpcHost } from '../src/main/ipc/types.js'
+import { createDesktopImCallback } from '../src/main/modules/im/gateway/interactions/callback.js'
+import type { IpcHost } from '../src/main/adapters/ipc/types.js'
 import type { FeishuConnectionOptions } from '@gugu/gateway/feishu'
-import { createDesktopFeishuGateway } from '../src/main/im/gateway/platforms/feishu/index.js'
+import { createDesktopFeishuGateway } from '../src/main/modules/im/gateway/platforms/feishu/index.js'
 
 it('飞书桌面只登记绑定用户私聊，撤权后拒绝入站', async () => {
   const appId = 'cli_0123456789abcdef'

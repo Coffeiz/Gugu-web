@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { applicationMenuChannels } from '@gugu/desktop-contracts'
 import { nativeEditingChannel, type EditingFocus } from '../src/keyboard-editing.js'
-import { DesktopLifecycle } from '../src/main/lifecycle.js'
-import { createDesktopUpdater, DesktopUpdater, desktopDownloadPage, openDownloadPage } from '../src/main/updater/index.js'
+import { DesktopLifecycle } from '../src/main/startup/lifecycle.js'
+import { createDesktopUpdater, DesktopUpdater, desktopDownloadPage, openDownloadPage } from '../src/main/platform/updater/index.js'
 import {
   createMainWindowSizeStore,
   createProjectWindowBoundsStore,
@@ -13,7 +13,7 @@ import {
   trustedCaller,
   secureWindow,
   uiResourcePath,
-} from '../src/main/windows.js'
+} from '../src/main/platform/windows.js'
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -490,7 +490,7 @@ it.each([true, false])('开发和正式入口均只处理官网跳转，不启�
 })
 
 it('桌面端通过公开版本服务发现新安装包，仅点击下载后在外部打开', async () => {
-  const { desktopReleases } = await import('../src/main/updater/releases.js')
+  const { desktopReleases } = await import('../src/main/platform/updater/releases.js')
   const url = 'https://files.example.org/releases/v2.1.0/gugu-desktop-2.1.0-mac-arm64.dmg'
   const open = vi.fn()
   const backend = desktopReleases('https://api.example.org', '2.0.0', async () => Response.json({
@@ -504,4 +504,37 @@ it('桌面端通过公开版本服务发现新安装包，仅点击下载后在�
   await updater.download()
   expect(open).toHaveBeenCalledWith(url)
   await expect(updater.install(true)).rejects.toMatchObject({ code: 'update_unavailable' })
+})
+
+it('账号订阅失败回收半启动实例，十次切换后旧回调不再通知新账号', async () => {
+  const callbacks: Array<() => void> = []
+  const changed = vi.fn()
+  const closed = vi.fn(async () => {})
+  let subscriptions = 0
+  const lifecycle = new DesktopLifecycle(async () => ({
+    request: vi.fn(), close: closed,
+    onAgentRunChanged(listener) {
+      callbacks.push(() => listener(1, 'synthetic'))
+      subscriptions++
+      return () => { subscriptions-- }
+    },
+    onAgentMemoryChanged() {
+      if (callbacks.length === 1) throw new Error('合成订阅失败')
+      subscriptions++
+      return () => { subscriptions-- }
+    },
+  }))
+  lifecycle.onAgentRunChanged(changed)
+  await expect(lifecycle.start()).rejects.toMatchObject({ code: 'startup_failed' })
+  expect(subscriptions).toBe(0)
+  for (let i = 0; i < 10; i++) {
+    await Promise.all([lifecycle.start(), lifecycle.start()])
+    expect(subscriptions).toBe(2)
+    callbacks.forEach(notify => notify())
+    expect(changed).toHaveBeenCalledTimes(i + 1)
+    await Promise.all([lifecycle.pause(), lifecycle.pause()])
+    expect(subscriptions).toBe(0)
+  }
+  await lifecycle.close()
+  expect(closed).toHaveBeenCalledTimes(11)
 })

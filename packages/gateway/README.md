@@ -26,8 +26,8 @@ Core 决定消息是否触发 Agent、绑定哪个会话、使用哪些场景权
 - [IR](src/ir/) 定义消息、交互回调和回复。平台载荷中的身份需与宿主提供的连接对照。
 - [连接监督](src/runtime.ts) 管理连接生命周期。[入站预检](src/runtime/inbound/preflight.ts) 处理交互、绑定与控制消息。宿主在发起 Agent 或发送回复前复核当前绑定。
 - **统一传输与媒体下载策略**：四个平台（QQ / 飞书 / 微信 / Telegram）的 API 与媒体下载请求统一经由 [`gatewayRequest(platform, input)`](src/runtime/latency.ts) 包装，默认开启 `reuseProxyTunnel: true` 并接入进程内延迟观测；代理与 DNS 安全校验由 `transport` 单点负责。若平台适配器在发请求前仍需独立调用 `resolvePinnedTarget`（如 QQ 附件下载和各平台 WS 建连），必须同时传入 `proxyResolved`（按当前 URL 是否命中代理判定），HTTPS 签名媒体直链还须传入 `signedWebGet: true`，避免在 TUN Fake-IP 或未授予本地网络权限时误拒公网 CDN。
-- Desktop 的[连接设置](../../apps/desktop/src/main/im/connect/)与[网关](../../apps/desktop/src/main/im/gateway/)使用本机加密凭据和 SQLite。Web Host 的[连接设置](../../apps/web-host/src/modules/im/connect/)与[网关](../../apps/web-host/src/modules/im/gateway/)装配账户、PostgreSQL 和 Redis。
-- 微信的桌面入口可从[扫码绑定](../../apps/desktop/src/main/im/connect/platforms/wechat/index.ts)追到[轮询和回复](../../apps/desktop/src/main/im/gateway/platforms/wechat/index.ts)，再查看[扫码测试](../../apps/desktop/tests/wechat-pairing.test.ts)和 [Web Host 平台测试](../../apps/web-host/tests/im/gateway/wechat/)。
+- Desktop 的[连接设置](../../apps/desktop/src/main/modules/im/connect/)与[网关](../../apps/desktop/src/main/modules/im/gateway/)使用本机加密凭据和 SQLite。Web Host 的[连接设置](../../apps/web-host/src/modules/im/connect/)与[网关](../../apps/web-host/src/modules/im/gateway/)装配账户、PostgreSQL 和 Redis。
+- 微信的桌面入口可从[扫码绑定](../../apps/desktop/src/main/modules/im/connect/platforms/wechat/index.ts)追到[轮询和回复](../../apps/desktop/src/main/modules/im/gateway/platforms/wechat/index.ts)，再查看[扫码测试](../../apps/desktop/tests/wechat-pairing.test.ts)和 [Web Host 平台测试](../../apps/web-host/tests/im/gateway/wechat/)。
 
 ## 入站 API
 

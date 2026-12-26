@@ -111,3 +111,12 @@ export function createScheduledTaskQueries(
     },
   }
 }
+
+/** 会话工具与计划执行共用同一查询，能力开关在每次读取时复核。 */
+export function createHostScheduledTaskQueries(core: import('../data/runtime.js').SqlDataRuntime,
+  capabilities: () => ScheduledTaskCapabilities) {
+  const queries = createScheduledTaskQueries(createKyselyScheduledTaskReader(core.db, core.backend), capabilities)
+  return { queries, tools: {
+    list: (identity: import('../agent/models.js').RunIdentity, signal: AbortSignal) => queries.agent(identity.ownerId, signal),
+  } }
+}

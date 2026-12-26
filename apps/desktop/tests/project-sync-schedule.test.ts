@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { RemoteSession } from '@gugu/auth/contracts'
-import { createDesktopSyncEvents } from '../src/main/auth/sync-events.js'
-import { createDesktopProjectSync, createProjectSyncSchedule } from '../src/main/auth/project-sync.js'
+import { createDesktopSyncEvents } from '../src/main/modules/auth/sync-events.js'
+import { createDesktopProjectSync, createProjectSyncSchedule } from '../src/main/modules/auth/project-sync.js'
 
 it('合并连续项目写入，同步期间的新写入触发下一轮，空闲时定期读取云端', async () => {
   vi.useFakeTimers()

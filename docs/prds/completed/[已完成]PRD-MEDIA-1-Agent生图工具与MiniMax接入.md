@@ -6,7 +6,7 @@
 >
 > 最近更新：2026-12-12
 >
-> 关联模块：`packages/core/src/agent/tools/media-generation/`、`packages/core/src/agent/scenes/chat/`、`apps/desktop/src/main/agent/`、`apps/web-host/src/modules/agent/`
+> 关联模块：`packages/core/src/agent/tools/media-generation/`、`packages/core/src/agent/scenes/chat/`、`apps/desktop/src/main/modules/agent/`、`apps/web-host/src/modules/agent/`
 >
 > 背景参考：[媒体生成工具设计](../../../packages/core/src/agent/tools/media-generation/README.md)、[MiniMax 文生图](https://platform.minimax.cn/docs/api-reference/image-generation-h3-generations)、[MiniMax 图片编辑](https://platform.minimax.cn/docs/api-reference/image-generation-h3-edits)
 
@@ -58,7 +58,7 @@ packages/core/src/agent/
 │   ├── README.md                             【修改】共享设计
 │   └── index.ts                              【新增】工具及共享契约
 └── providers/minimax/image-generation.ts     【新增】H3 请求与响应适配
-apps/desktop/src/main/agent/                   【修改】桌面生图配置与执行端口
+apps/desktop/src/main/modules/agent/                   【修改】桌面生图配置与执行端口
 apps/web-host/src/modules/agent/               【修改】WebHost 生图配置与执行端口
 apps/ui/src/shared/components/common/gugu-chat/ 【条件】现有确认或附件展示无法表达时扩展
 ```

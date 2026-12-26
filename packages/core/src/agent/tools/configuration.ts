@@ -29,3 +29,9 @@ export function filterConfiguredAgentTools(names: readonly string[]): string[] {
   return [...new Set(names.map(canonicalAgentToolName))].filter(name => CONFIGURED_AGENT_TOOL_NAMES.has(name)
     || (name.length <= 64 && /^mcp_[A-Za-z0-9_]+_[A-Za-z0-9_]+$/u.test(name)))
 }
+
+/** 动态工具只接受已经由当前身份注册器校验的名称。禁用策略在规范化后执行。 */
+export function selectHostAgentTools(names: readonly string[], disabled: ReadonlySet<string>, registered: boolean) {
+  const candidates = registered ? [...new Set(names.map(canonicalAgentToolName))] : filterConfiguredAgentTools(names)
+  return candidates.filter(name => !disabled.has(name))
+}

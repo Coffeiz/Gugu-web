@@ -6,7 +6,7 @@
 > 创建：2026-11-21
 > 最近更新：2026-12-26
 > 最近核验：桌面 QQ、飞书、Telegram 群工具授权与附件准入现在共用 Core 判定；Core IM 权限测试 15/15、桌面 QQ/飞书/Telegram/微信网关与配对专项 6 个文件 10/10、Web/Desktop 共享 IM 设置面板和 Telegram 桌面设置回归 3 个文件 29/29、桌面微信网关/配对回归 4 个文件 4/4 通过。Core、Desktop 与 WebUI 类型检查均通过。此前桌面 QQ 群工具读写已改用 Core 共享规则。桌面四平台连接、网关及 ASK 队列回归 11 个文件共 32/32 通过；Gateway IR/平台解析 7 个文件 59/59、Core IM/记忆 23 个文件 168/168 通过。Gateway 跨平台流式投递、四平台发送、共享媒体和入站专项在隔离 PostgreSQL 下 12 个文件共 133/133 通过，原先依赖数据库的跳过项已实际执行。Telegram Web Host 连接器的 SQLite 与 PostgreSQL 事务回归 14/14 通过；修复了 SQLite 写入 JSON 设置和布尔字段的方言差异，并补齐 PostgreSQL 测试表中与正式 schema 同步的群设置列。Core、Gateway、Desktop、WebUI 类型检查及 Web Host 生产构建类型检查通过；Web Host 四平台连接路由与默认设置非 PostgreSQL 专项 19/19 通过。此前 Web Host 私聊流式配置读取、HTTP 更新 DTO、临时 PostgreSQL 跨平台默认及持久化回归各 1/1 通过。桌面预览可见四个平台入口且无页面脚本错误；飞书与 Telegram 动态设置卡尚未用已配置账号做实页验收。旧 Bot parity 全量用例仍需专用 Python parity 环境，未运行。上述均为合成或隔离测试；扫码、绑定、真实消息往返和桌面重启恢复仍待真实账号验收。
-> 关联模块：`packages/gateway`、`packages/core/src/im`、`apps/desktop/src/main/im`、`apps/web-host/src/modules/im`
+> 关联模块：`packages/gateway`、`packages/core/src/im`、`apps/desktop/src/main/modules/im`、`apps/web-host/src/modules/im`
 > 背景参考：PRD-IM-2、PRD-IM-15
 
 [桌面网关测试](../../apps/desktop/tests/qq-gateway.test.ts)与[共享消息测试](../../packages/gateway/tests/qq-message.test.ts)覆盖合成事件。真实账号收发、重启恢复和双端设置仍按本文验收。新增的 QQ 表情缓存和合并转发调查由 [IM-19](PRD-IM-19-QQ入站表情与合并转发.md) 跟踪，不增加本次接入验收范围。
@@ -90,7 +90,7 @@ packages/gateway/
 | `packages/gateway/src/platforms/` | 集中维护各平台的授权协议、身份绑定交互、连接、事件映射及回复适配。 |
 | `packages/gateway/src/ir/` 与 `runtime/` | 定义事件契约，执行 IM 权限校验、去重、会话路由与运行投递。 |
 | `packages/core/` | 提供通用 Agent、用户身份、工具权限及运行接口。 |
-| `apps/desktop/src/main/im/` | 装配本地连接和桌面 IPC，提供加密凭据、SQLite 入站及投递记录、本地 Agent 调度。 |
+| `apps/desktop/src/main/modules/im/` | 装配本地连接和桌面 IPC，提供加密凭据、SQLite 入站及投递记录、本地 Agent 调度。 |
 | `apps/web-host/src/modules/im/` | 继续装配服务器端的可信账号、配置、持久化和调度，逐步接入相同契约。 |
 | `ImConnectPane.vue` | 共用平台列表、连接状态和表单交互。通过运行时适配层获取能力及执行操作。 |
 
@@ -103,7 +103,7 @@ Desktop 与 WebUI 的界面入口使用相同的 `im/` 相对结构。Desktop �
 | 层 | Desktop 根目录 | Web 根目录 | 两端共用的相对路径 |
 |---|---|---|---|
 | 设置与连接界面 | `apps/ui/src/desktop/im/` | `apps/ui/src/shared/im/` | 共享入口位于 `connect/`；桌面专属连接适配器位于 `apps/ui/src/desktop/im/connect/platforms/<platform>/` |
-| 宿主接入 | `apps/desktop/src/main/im/` | `apps/web-host/src/modules/im/` | `connect/` 为连接配置和绑定装配，`gateway/platforms/<platform>/` 为平台装配，`gateway/{inbound,interactions,delivery}/` 为消息、回调和回复入口 |
+| 宿主接入 | `apps/desktop/src/main/modules/im/` | `apps/web-host/src/modules/im/` | `connect/` 为连接配置和绑定装配，`gateway/platforms/<platform>/` 为平台装配，`gateway/{inbound,interactions,delivery}/` 为消息、回调和回复入口 |
 
 **UI 源码归属**：共享面板、平台列表、通用交互、状态展示及样式统一维护在 `apps/ui/src/shared/im/`，以 WebUI 的行为和界面为准；桌面只在 `apps/ui/src/desktop/im/` 放置桌面专属桥接与适配器。WebUI 直接使用共享 `ImConnectPane.vue`，Desktop 通过类型化适配器接入同一面板。两个 UI 目录采用一致的 `im/connect/platforms/<platform>/` 组织方式。该约定仅适用于 UI；Desktop 仍在本机完成绑定、收发和 Agent 调度。
 

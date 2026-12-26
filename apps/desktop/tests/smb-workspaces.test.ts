@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { fileWorkspaces } from '../src/main/files/workspaces'
+import { fileWorkspaces } from '../src/main/modules/files/workspaces'
 import { smbShareUrl } from '../src/main/platform/macos/smb-workspaces'
 
 it('SMB 重连只发起一次连接，合并并发浏览并把下一次请求留给稍后的手动重试', async () => {

@@ -32,7 +32,7 @@
 | --- | --- | --- |
 | [共享包入口](../../packages/model-gateway/src/index.ts)与[依赖声明](../../packages/model-gateway/package.json) | 已导出网络选项、传输构造、请求体锁定及响应适配。仍导入 Core Provider | 保留可用入口，迁移底层实现 |
 | [Core 模型选择](../../packages/core/src/agent/config/model-selection.ts) | 新运行以 undefined 读取当前选择，已绑定的 null 表示宿主模型 | 迁移时保留三态，禁止用空值合并重新选模 |
-| [桌面模型](../../apps/desktop/src/main/agent/model.ts)与[远端模型](../../apps/desktop/src/main/agent/web-byok-models.ts) | 桌面组合本机存储、设备偏好和远端目录 | 共享选择算法，保留本机存储和连接管理 |
+| [桌面模型](../../apps/desktop/src/main/modules/agent/model.ts)与[远端模型](../../apps/desktop/src/main/modules/agent/web-byok-models.ts) | 桌面组合本机存储、设备偏好和远端目录 | 共享选择算法，保留本机存储和连接管理 |
 | [WebHost 推理](../../apps/web-host/src/modules/byok/desktop-inference.ts)与[请求约束](../../apps/web-host/src/modules/byok/desktop-platform-wire.ts) | 宿主绑定账号和预设，校验协议字段，限制单次输出 | 保留授权与预设解析，抽取协议规则 |
 | [转发路由](../../apps/web-host/src/modules/byok/desktop-inference-routes.ts)与[用量解析](../../apps/web-host/src/modules/byok/desktop-platform-usage.ts) | 当前共用取消路径，平台响应结束时记录统计 | 迁出解析与取消语义，事务留在宿主 |
 

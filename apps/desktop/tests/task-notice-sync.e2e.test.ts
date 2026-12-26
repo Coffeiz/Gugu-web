@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { createRemoteAuthClient } from '@gugu/auth/client'
 import { expect, it, vi } from 'vitest'
-import { createTaskNoticeSync } from '../src/main/auth/task-notice-sync.js'
+import { createTaskNoticeSync } from '../src/main/modules/auth/task-notice-sync.js'
 import { CoreHost } from '../src/main/core-host.js'
-import { createDesktopSyncEvents } from '../src/main/auth/sync-events.js'
+import { createDesktopSyncEvents } from '../src/main/modules/auth/sync-events.js'
 
 const origin = process.env.GUGU_NOTIFICATIONS_TEST_ORIGIN
 const isolated = origin && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) &&
@@ -16,7 +16,7 @@ const isolated = origin && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) &&
 
 it.skipIf(!isolated)('任务通知在授权后入队，重启补传并双向同步已读状态', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-task-notice-'))
-  const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
   const open = () => CoreHost.launch(process.execPath, entry, join(root, 'core.db'))
   let host = await open()
   async function user() {

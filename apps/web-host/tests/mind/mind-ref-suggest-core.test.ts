@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { GLOBAL_SEARCH_TYPES } from '@gugu/search'
-import { createMindReferenceSuggester } from '../../../../packages/core/src/mind/ref-suggest.js'
+import { createMindReferenceSuggester } from '@gugu/core/mind'
 
 const owner = 'd1e37042-3229-4cbe-a260-a63dcb95e001'
 

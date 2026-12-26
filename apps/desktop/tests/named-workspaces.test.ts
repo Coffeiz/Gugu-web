@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileWorkspaces } from '../src/main/files/workspaces.js'
+import { fileWorkspaces } from '../src/main/modules/files/workspaces.js'
 
 it('按名称创建独立工作区，拒绝路径逃逸与重名覆盖', async () => {
   const root = await mkdtemp(join(tmpdir(), 'workspace-create-'))

@@ -1,4 +1,4 @@
-import type { SyncWake } from '../src/main/auth/project-sync.js'
+import type { SyncWake } from '../src/main/modules/auth/project-sync.js'
 import { bindRemoteSession } from '@gugu/auth/client'
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -9,11 +9,11 @@ import { createRemoteByokClient as createRemoteByokClientWithTransport } from '@
 import { createRemoteAuthClient, RemoteAuthError } from '@gugu/auth/client'
 import type { RemoteSession, RemoteUser } from '@gugu/auth/contracts'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
-import { createDesktopTrack } from '../src/main/auth/track.js'
-import { createEncryptedDesktopStore, createRemoteSessionStore, readEncryptedStoreOrReset } from '../src/main/auth/store.js'
-import { createRemoteAccountHandlers } from '../src/main/auth/session.js'
-import { createDesktopPreferenceSync } from '../src/main/auth/preference-sync.js'
-import { getDesktopDeviceId } from '../src/main/auth/device-id.js'
+import { createDesktopTrack } from '../src/main/modules/auth/track.js'
+import { createEncryptedDesktopStore, createRemoteSessionStore, readEncryptedStoreOrReset } from '../src/main/modules/auth/store.js'
+import { createRemoteAccountHandlers } from '../src/main/modules/auth/session.js'
+import { createDesktopPreferenceSync } from '../src/main/modules/auth/preference-sync.js'
+import { getDesktopDeviceId } from '../src/main/modules/auth/device-id.js'
 
 const createRemoteByokClient = (request: typeof fetch) => createRemoteByokClientWithTransport(bindRemoteSession(request))
 

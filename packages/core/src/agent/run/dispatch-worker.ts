@@ -35,6 +35,7 @@ export interface AgentDispatchWorkerPorts<C, L extends AgentDispatchRuntimeLease
   } | null>
   /** 仅当没有 checkpoint 且租约仍有效时记录安全启动失败。 */
   failStart(lease: L): Promise<boolean>
+  afterSettled?(ownerId: string, sessionId: string): Promise<void>
   runExclusive?<T>(task: () => Promise<T>, ownerId: string, sessionId: string): Promise<T>
   renewIntervalMs?: number
 }
@@ -136,7 +137,13 @@ export function createAgentDispatchWorker<C, L extends AgentDispatchRuntimeLease
       const admittedGeneration = generation
       const task = () => {
         if (admittedGeneration !== generation) return Promise.resolve('idle' as const)
-        const work = execute(owner, session).finally(() => tasks.delete(work))
+        const work = execute(owner, session).then(async result => {
+          if (result === 'settled' && ports.afterSettled) {
+            try { await ports.afterSettled(owner, session) }
+            catch { /* 维护异常不能把已提交的运行变成投递失败 */ }
+          }
+          return result
+        }).finally(() => tasks.delete(work))
         tasks.add(work)
         return work
       }

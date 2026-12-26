@@ -92,5 +92,12 @@ export function createSessionHistoryMaintenance<DB>(db: Kysely<DB>, backend: 'po
       }
     }
   }
-  return { trim, sweep }
+  // 只在运行提交后调用。资格始终在事务中复核，维护失败交给定期补扫。
+  async function afterSettled(owner: string, session: string | number, diagnose?: () => void) {
+    try { await trim(owner, Number(session)) }
+    catch {
+      try { diagnose?.() } catch { /* 诊断不可改变已提交的终态 */ }
+    }
+  }
+  return { trim, sweep, afterSettled }
 }

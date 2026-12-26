@@ -102,3 +102,16 @@ test('createApp 将服务重启路由接入管理员保护域', async () => {
     await app.close()
   }
 })
+
+test('后台任务启动失败按依赖逆序释放，重复停止不重复关闭', async () => {
+  const stopped: number[] = []
+  const lifecycle = createBackgroundWorkerLifecycle([
+    () => ({ async stop() { stopped.push(1) } }),
+    () => ({ async stop() { await Promise.resolve(); stopped.push(2) } }),
+    () => { throw new Error('合成启动失败') },
+  ])
+  await assert.rejects(lifecycle.start(), /合成启动失败/)
+  await Promise.all([lifecycle.stop(), lifecycle.stop()])
+  assert.deepEqual(stopped, [2, 1])
+  assert.equal(lifecycle.status().online, false)
+})

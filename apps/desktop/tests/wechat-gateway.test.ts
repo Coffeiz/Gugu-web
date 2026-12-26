@@ -3,9 +3,9 @@ import { wechatPrivateReply } from '../../../packages/gateway/tests/fixtures/wec
 import { wechatPrivateMessage } from '../../../packages/gateway/tests/fixtures/wechat-private-message.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { expect, it, vi } from 'vitest'
-import { createDesktopWechatGateway } from '../src/main/im/gateway/platforms/wechat/index.js'
-import type { IpcHost } from '../src/main/ipc/types.js'
-import type { createDesktopImDispatch } from '../src/main/im/gateway/delivery/dispatch.js'
+import { createDesktopWechatGateway } from '../src/main/modules/im/gateway/platforms/wechat/index.js'
+import type { IpcHost } from '../src/main/adapters/ipc/types.js'
+import type { createDesktopImDispatch } from '../src/main/modules/im/gateway/delivery/dispatch.js'
 
 it('微信桌面轮询只接受绑定私聊，回复携带原会话凭据，停用后停止发送', async () => {
   const bot = { botId: 'bot', userId: wechatPrivateMessage.from_user_id, token: 'synthetic-token', baseUrl: 'https://ilinkai.weixin.qq.com', enabled: true, revision: '1' }

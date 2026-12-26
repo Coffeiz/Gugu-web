@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import test from 'node:test'
 import {Pool} from 'pg'
-import {tablesSql} from '../../../../../packages/core/src/data/schema.js'
-import {createNotificationBroadcaster} from '../../../../../packages/core/src/notifications/broadcast.js'
+import {tablesSql} from '@gugu/core/data'
+import {createNotificationBroadcaster} from '@gugu/core/notifications/broadcast'
 const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
 test('通知先持久化再发布，渠道独立、TTL和失败无回滚且无效目标不投递', {skip:!url&&'需要隔离PG'},async()=>{

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createMcpToolDirectory} from '../../../../../../packages/core/src/mcp/tool-directory.js'
+import {createMcpToolDirectory} from '@gugu/core/mcp/tool-directory'
 
 test('按用户配置命中快照；配置变化重发现且失败不覆盖旧快照',async()=>{
  let config='v1',discoveries=0,writes=0,fail=false

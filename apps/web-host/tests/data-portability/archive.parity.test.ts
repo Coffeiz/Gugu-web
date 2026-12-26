@@ -3,7 +3,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
-import {openPortableArchive} from '../../../../packages/core/src/data-portability/archive-reader-node.js'
+import {openPortableArchive} from '@gugu/core/host/data-portability'
 import { writePortableArchive } from '../helpers/portable-archive.js'
 
 test('分块归档读取验证context/密钥/布局，并在跨1MiB边界只输出认证明文', async()=>{

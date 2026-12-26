@@ -6,9 +6,9 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {Pool} from 'pg'
-import {createPostgresRuntime} from '../../../../../packages/core/src/data/postgres.js'
-import {createQqBotCreator} from '../../../../../packages/core/src/im/user-bot-create.js'
-import {createUserBotUpdater} from '../../../../../packages/core/src/im/user-bot-update.js'
+import {createPostgresRuntime} from '@gugu/core/data'
+import {createQqBotCreator} from '@gugu/core/im/user-bot-create'
+import {createUserBotUpdater} from '@gugu/core/im/user-bot-update'
 import {encryptEncryptedString,decryptEncryptedString} from '../../../src/adapters/security/encrypted-string.js'
 test('Bot更新真实PG保留掩码密钥、隔离owner、归一化群权限，验证失败无副作用并序列化版本',async()=>{
  const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL;assert.ok(url)

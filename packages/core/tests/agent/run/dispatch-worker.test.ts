@@ -182,3 +182,47 @@ describe('Core Agent dispatch execution', () => {
     expect(closed).toBe(true)
   })
 })
+
+it('已提交运行只通知一次，关闭等待维护完成，维护异常不重放执行', async () => {
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const afterSettled = vi.fn(async () => {
+    started.resolve()
+    await finish.promise
+    throw new Error('合成维护故障')
+  })
+  const worker = createAgentDispatchWorker<string, Lease>({
+    dispatch: dispatch({ settleExpired: async () => true }), afterSettled,
+    async failStart() { return false }, async reconstruct() { return null },
+  })
+  const run = worker.runOnce('owner', '7')
+  await started.promise
+  const closed = vi.fn()
+  const closing = worker.close().then(closed)
+  await Promise.resolve()
+  expect(closed).not.toHaveBeenCalled()
+  finish.resolve()
+  expect(await run).toBe('settled')
+  await closing
+  expect(await worker.runOnce('owner', '7')).toBe('idle')
+  expect(afterSettled).toHaveBeenCalledExactlyOnceWith('owner', '7')
+})
+
+it('持久结算未成功时不通知历史维护，也不继续认领', async () => {
+  const afterSettled = vi.fn()
+  const ports = dispatch({ finish: async () => false })
+  const worker = createAgentDispatchWorker<string, Lease>({
+    dispatch: ports, afterSettled, async failStart() { return false },
+    async reconstruct() {
+      return {
+        cancellation: { async request() {}, async notify() {} },
+        harness: { async *start() { yield event; return done }, async *resume() { yield event; return done } },
+        async close() {},
+      }
+    },
+  })
+  await worker.kick('owner-synthetic', '1')
+  await worker.close()
+  expect(ports.claim).toHaveBeenCalledTimes(1)
+  expect(afterSettled).not.toHaveBeenCalled()
+})

@@ -1,19 +1,19 @@
 import { filesPreviewRoute, mailPreviewRoute, resourcesPreviewRoute, workspacePreviewRoutes, agentModelPreviewPath, agentSessionPreviewPath, previewAttachmentPath } from '@gugu/desktop-contracts'
-import { streamPreviewRunChanges } from './agent/preview-run-changes.js'
+import { streamPreviewRunChanges } from './modules/agent/preview-run-changes.js'
 import { createServer } from 'node:http'
 import { timingSafeEqual } from 'node:crypto'
 import { DESKTOP_CHANNELS, MAX_FRAME } from '@gugu/core/desktop'
 import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
 import { DesktopError, desktopReply } from './core-host.js'
-import { handlePreviewAttachment } from './agent/preview-attachments.js'
-import { servePreviewFile } from './files/preview.js'
-import type { IpcHandlers } from './ipc/types.js'
+import { handlePreviewAttachment } from './modules/agent/preview-attachments.js'
+import { servePreviewFile } from './modules/files/preview.js'
+import type { IpcHandlers } from './adapters/ipc/types.js'
 
 export async function startDesktopPreviewAgent(socket: string, secret: string, handlers: IpcHandlers, quitForReload?: (ready: () => void, signal: AbortSignal) => Promise<void>,
   subscribeRunChanges?: Parameters<typeof streamPreviewRunChanges>[1],
   reloadCore?: (signal: AbortSignal) => Promise<void>,
   files?: Parameters<typeof servePreviewFile>[2],
-  scheduledIm?: ReturnType<typeof import('./scheduled-tasks/im.js').bindDesktopScheduledIm>,
+  scheduledIm?: ReturnType<typeof import('./modules/scheduled-tasks/im.js').bindDesktopScheduledIm>,
   streamWorkspaceChanges?: (res: import('node:http').ServerResponse) => Promise<void>,
   subscribeNotifications?: (notify: () => void) => () => void,
   subscribePreferences?: (notify: () => void) => () => void,

@@ -477,6 +477,8 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       ALTER TABLE user_bots ADD COLUMN group_memory_enabled boolean DEFAULT true;
       ALTER TABLE user_bots ADD COLUMN feishu_group_chat_enabled boolean DEFAULT true;
       ALTER TABLE user_bots ADD COLUMN group_chat_enabled boolean DEFAULT true;
+      CREATE TABLE agent_session_pins(session_id int,message_id int);
+      CREATE TABLE knowledge_index_entries(owner_user_id uuid,source_type text,source_id text);
       CREATE TABLE agent_sessions(id serial PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text,
         title text,title_locked boolean,summary text,platform_user_id text,context_epoch int,baseline_message_seq int,
         last_message_seq int DEFAULT 0,execution_state text DEFAULT 'idle',active_run_id text,

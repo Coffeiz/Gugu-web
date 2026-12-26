@@ -67,8 +67,8 @@
 | `packages/core/src/calendar/index.ts`、`application/event-{create,update,delete}.ts` | 导出同步入口，接入原生日程的共享写回队列 |
 | `packages/database/src/migrations/` | 新增共享日历同步迁移，登记到 `catalog.ts`，覆盖 SQLite 与 PostgreSQL |
 | `apps/web-host/src/modules/calendar/` | 修改 `routes.ts`，新增 `sync/routes.ts`、`sync/google-oauth.ts`、`sync/runtime.ts`，复用现有 `publish.ts` |
-| `apps/desktop/src/main/calendar-sync/` | 新增 `runtime.ts`、`google-oauth.ts`、`eventkit/bridge.ts`、`eventkit/CalendarBridge.swift` |
-| `apps/desktop/src/main/workspace/calendar.ts`、`packages/desktop-contracts/src/`、桌面 preload 与 macOS 打包配置 | 接入日历同步命令、桥接产物、权限描述和签名。macOS 13.5 与 14+ 分别验证权限路径 |
+| `apps/desktop/src/main/modules/calendar/sync/` | 新增 `runtime.ts`、`google-oauth.ts`、`eventkit/bridge.ts`、`eventkit/CalendarBridge.swift` |
+| `apps/desktop/src/main/modules/workspaces/calendar.ts`、`packages/desktop-contracts/src/`、桌面 preload 与 macOS 打包配置 | 接入日历同步命令、桥接产物、权限描述和签名。macOS 13.5 与 14+ 分别验证权限路径 |
 | `apps/ui/src/shared/api/calendar.ts`、`shared/composables/calendar/` | 增加同步 API 与 `useCalendarSync.ts`，调整 `useCalendarData.ts` |
 | `apps/ui/src/shared/views/Calendar/components/`、`apps/ui/src/desktop/calendar/composables/useDesktopCalendar.ts` | 更新侧栏，新增 `CalendarConnectionsDialog.vue`，桌面接入统一列表和刷新逻辑 |
 

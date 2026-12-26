@@ -28,11 +28,11 @@ import { createWebAgentAskUserAuthorization } from '../../../src/modules/agent/t
 import type { WebCalendarCanvasToolName } from '../../../src/modules/agent/rag/authorize.js'
 import { createWebAgentToolPorts } from '../../../src/modules/agent/run/reconstruct.js'
 import { createWebAgentRagContextBuilder } from '../../../src/modules/agent/rag/context.js'
-import { createSqlRagPersistentIndexWriter } from '../../../../../packages/core/src/agent/rag/persistent-writer.js'
+import { createSqlRagPersistentIndexWriter } from '@gugu/core/host/memory'
 import { createGlobalSearchOperations } from '@gugu/search'
-import { createKyselySqliteGlobalSearchSources } from '../../../../../packages/core/src/search/sqlite.js'
+import { createKyselySqliteGlobalSearchSources } from '@gugu/core/search/sqlite'
 import { buildRunRagContext } from '@gugu/core/agent'
-import { recordForwardUndoOperation } from '../../../../../packages/core/src/data/undo.js'
+import { recordForwardUndoOperation } from '@gugu/core/host/storage'
 
 test('Web RAG 组合端口经真实注册器同时接通 conversation 与 owner memory 搜索', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-agent-rag-ports-'))

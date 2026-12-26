@@ -83,7 +83,7 @@ Agent 持久化会话使用 `Session`，一次执行使用 `Run`，列表和读�
 - Desktop 内由应用发起的外部工具请求和链接读取统一使用 `@gugu/core/providers/node` 的 `desktopTransportOptions`。代理关闭时由该入口禁用环境代理，正常使用系统 DNS。macOS 的默认解析全为 Fake IP 时，改用活动物理网卡的 DHCP DNS。没有真实结果时返回网络错误。
 - 目标校验分两层：字面地址在任何模式下都必须判定为公网地址；域名目标在本机主机名、无点单标签主机名或本地解析出私网地址时拒绝。走代理时目标域名交由代理端解析——本地 DNS 在代理或 TUN 环境下可能是假 IP 或被污染的地址，固定它们会连到错误的服务端；此时本地解析结果只作尽力而为的私网提示，只能用「明确指向私网」当拒绝依据，不能用「非公网」当拒绝依据（污染地址会让真实公网域名被误杀）。直连时解析并固定公网地址。重定向一律不跟随。
 - 本地解析的权威性显式区分：走代理时本地解析只是提示，解析失败不阻断请求——代理解析才是权威解析方，一次本地 DNS 抖动不该打掉整条请求；直连时本地解析是唯一来源，失败必须拒绝。服务端以代理侧 DoH 作唯一私网判定的出站必须显式声明权威模式，保持 fail-closed。
-- Desktop 主进程自托管服务的直连 HTTP 使用 `apps/desktop/src/main/network.ts`，与工具共用 DNS 策略。自托管入口可使用用户指定的局域网地址。
+- Desktop 主进程自托管服务的直连 HTTP 使用 `apps/desktop/src/main/adapters/network.ts`，与工具共用 DNS 策略。自托管入口可使用用户指定的局域网地址。
 - Web Host 的公网 Agent 出站不使用上述入口，改用 `apps/web-host/src/adapters/network/safe-egress-proxy.ts`：目标域名经代理侧 DoH 解析并固定为公网 IP，与桌面端不可混用。
 - 新增应用内的 HTTP 入口时复用上述入口。由外部浏览器打开的链接遵循浏览器的网络设置。
 
@@ -93,3 +93,9 @@ Agent 持久化会话使用 `Session`，一次执行使用 `Run`，列表和读�
 - 业务运行、构建、数据库迁移和回归测试都由 Node.js 执行，禁止重新引入平行服务或运行时回退。
 - 通过业务用例、权限正反例、实际持久化或端到端路径验收。仅注册路由或验证未认证请求返回 401，不能单独作为业务功能完成证据。
 - 修改共享模块前检查工作区和并行会话的编辑范围；发生职责重叠时先协调并保留其他会话的未提交改动。完成通用收敛后通知相关会话复用入口和边界规则。
+
+## 双宿主开发入口
+
+Web 以 `apps/web-host/src` 为根，Desktop 以 `apps/desktop/src/main` 为根。业务从 `modules/<领域>` 查找，生命周期和依赖组装放在 `startup/`，调度放在 `workers/`，通用传输放在 `adapters/`。桌面系统对象归 `platform/`。新增共享领域在 `scripts/tests/host-boundaries.ts` 登记，保留平台专属能力的单端实现。
+
+优先用已有 Core 入口。仅在确有宿主消费者时为 `packages/core/src/host/` 增加具名导出并在包清单逐项声明。禁止宿主互相引用或直接加载 Core 内部实现。先构建共享包，运行 `corepack pnpm check:shared-ts` 和 `corepack pnpm typecheck:scripts`。改动桌面运行模块后重新装配并执行独立 Sidecar 冒烟。

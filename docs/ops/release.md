@@ -9,7 +9,8 @@
 - 任何进入 main 的代码必须走 dev → main 的 PR，禁止直接 push main。
 - PR 标题与描述按 §1.1 编写；仓库的 `.github/PULL_REQUEST_TEMPLATE.md` 是创建 PR 时的填写模板。
 - **GitHub CI 不随 PR 自动运行**。经用户授权，在 PR 分支运行 `gh workflow run runtime-integration.yml --ref <PR分支> -f mode=full -f base=origin/<目标分支>`，遵循 local skill 的代理配置。
-  核对 PR 最新提交的 Gugu CI 完整验收成功，包含 Docker 构建、启动和 Trivy 扫描。package 包含全部检查，quick 仅用于开发反馈。见[运行与性能说明](ci.md)。
+  日常分支默认 `quick`，合并前显式选择 `full`。main 自动执行 `full`。这两种模式均不制作安装包，只有 `full` 运行独立的桌面目录制品冒烟。版本标签显式调用 `package`。涉及更新器、安装脚本或原生依赖时可提前手动验证 `package`，无需再跑同一提交的 `full`。
+- 核对 PR 最新提交的 Gugu CI 完整验收成功，包含 Docker 构建、启动和 Trivy 扫描。package 包含全部检查，quick 仅用于开发反馈。见[运行与性能说明](ci.md)。
 - PR 合并前的手动 CI 与 main 合并后的自动 CI 是两个不同门禁：前者决定是否合并，后者是发版前置条件（见 §2）。
 
 ### 1.1 PR 标题与描述

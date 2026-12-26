@@ -1,3 +1,4 @@
+import { filterConfiguredAgentTools } from '@gugu/core/agent'
 import { createOwnerFileTools } from '../../../../src/modules/agent/tools/owner.js'
 import { createViewMediaTool } from '../../../../src/modules/agent/tools/files/media.js'
 import assert from 'node:assert/strict'
@@ -6,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import { createAgentToolRegistry, filterConfiguredWebAgentTools } from '../../../../src/modules/agent/tools/registry.js'
+import { createAgentToolRegistry } from '../../../../src/modules/agent/tools/registry.js'
 import { createAgentDiskTrashTools } from '../../../../src/modules/agent/tools/trash/disk.js'
 
 type Options = Parameters<typeof createAgentDiskTrashTools>[0]
@@ -70,7 +71,7 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
     },
   })
   const toolNames = ownerTools.diskTrashTools!.map(tool => tool.definition.name)
-  assert.deepEqual(filterConfiguredWebAgentTools(toolNames), toolNames)
+  assert.deepEqual(filterConfiguredAgentTools(toolNames), toolNames)
   const registry = createAgentToolRegistry({
     core: {} as SqlDataRuntime, ...ownerTools,
     async authorize(owner, name) { return owner.ownerId === identity.ownerId && toolNames.includes(name) },
