@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, globSync, readFileSync } from 'node:fs'
 
-export const targets = ['quality','core','webhost','desktop','ui','runtime','e2e','loopscope','docker']
+export const targets = ['quality','core','webhost','desktop','desktop_smoke','ui','runtime','e2e','loopscope','docker']
 const hosts = ['core','webhost','desktop','e2e','docker']
 const roots: Record<string,string[]> = {
   'apps/ui': ['ui','desktop','e2e','docker'],
@@ -46,7 +46,8 @@ export function plan(mode: string, changes: string[], graph = consumers()) {
       else runAll = true
     }
   }
-  return { mode, installers: mode === 'package', jobs: runAll ? targets : [...selected] }
+  const jobs = runAll ? targets : [...selected]
+  return { mode, installers: mode === 'package', jobs: mode === 'quick' ? jobs.filter(job => job !== 'desktop_smoke') : jobs }
 }
 
 export function verify(expected: string[], results: Record<string,{result:string}>) {
