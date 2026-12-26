@@ -3,7 +3,7 @@
 > 状态：🟡 部分完成。公共片段组装器已接入 Greeting、主会话、定时任务和现有反思链路。Searcher 已接入 Web 和 Desktop 持久化委派。稳定子会话已接入跨父 Run 续聊。普通调度切换和旧路径下线待实施。
 > 创建：2026-11-17
 > 最近更新：2026-11-22
-> 关联模块：`packages/core/src/agent/context/`、`apps/web-host/src/modules/agent/`、`apps/desktop/src/main/agent/`
+> 关联模块：`packages/core/src/agent/context/`、`apps/web-host/src/modules/agent/`、`apps/desktop/src/main/modules/agent/`
 > 背景参考：[Gugu 2.0 架构说明](../refactor/Gugu-2.0-架构说明.md)、[PRD-AGENT-7 目标任务生命周期与续跑](PRD-AGENT-7-目标任务生命周期与续跑.md)
 
 ## 0. 实际状态
@@ -421,9 +421,9 @@ type AgentInspectOutput =
     │   ├── scheduled-tasks/run/context.ts       【修改】定时任务场景装配
     │   └── agent/subagent/routes.ts             【新增】配置和目录 HTTP 接口
     ├── web-host/tests/agent/context/greeting.test.ts 【修改】验证选源及缓存命中
-    ├── desktop/src/main/agent/
-    │   ├── runtime.ts                           【修改】宿主场景与可信端口接线
-    │   └── subagent-ipc.ts                      【新增】配置和目录 IPC 处理
+    ├── desktop/src/main/modules/agent/
+    │   ├── run/runner.ts                        【修改】宿主场景与可信端口接线
+    │   └── ipc.ts                               【修改】配置和目录 IPC 处理
     └── ui/src/shared/components/common/profile/
         ├── ProfileModal.vue                     【修改】接入子 Agent 配置入口
         └── subagents/SubagentSettingsPane.vue   【新增】两端共享编辑界面

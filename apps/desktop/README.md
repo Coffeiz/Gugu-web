@@ -4,6 +4,12 @@ Electron 主进程通过 preload 为 `apps/ui/src/desktop/bridge/` 提供具名�
 
 当前桌面 Host、依赖、打包与 CI 均以 Electron 实现。
 
+## 主进程代码导航
+
+从 [index.ts](src/main/index.ts) 进入。账号启动和关闭由 [startup](src/main/startup/) 装配，窗口、系统菜单和更新器归 [platform](src/main/platform/)，IPC 与网络归 [adapters](src/main/adapters/)。业务入口按领域放在 [modules](src/main/modules/)，后台维护放在 [workers](src/main/workers/)。
+
+修改聊天执行时先看 [运行装配](src/main/modules/agent/run/runner.ts) 和 [会话调度](src/main/modules/agent/run/session-runs.ts)。两端共用的状态规则与验证入口见[双宿主模块边界](../../docs/architecture/README.md#双宿主模块边界)。
+
 ## 开发与构建
 
 macOS 仅构建 Apple Silicon（arm64）版本。请使用原生 arm64 Node.js 运行开发和打包命令。Windows x64 构建保持不变。

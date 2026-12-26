@@ -163,13 +163,14 @@ flowchart LR
 apps/
 ├── desktop/src/main/
 │   ├── core-host.ts                       Core 子进程与业务服务入口
-│   ├── agent/
+│   ├── modules/agent/
 │   │   ├── launcher.ts                    共享 Worker 的桌面进程适配
 │   │   ├── ipc.ts                         Renderer 与 Worker 的边界
 │   │   ├── business-api.ts                本地业务契约传输和授权装配
 │   │   ├── events.ts                      续订及桌面 UI 事件转发
 │   │   └── storage/                       SQLite 端口装配
-│   └── auth/、im/、lifecycle/               现有宿主职责
+│   ├── modules/auth/、modules/im/          身份与即时通信
+│   └── startup/lifecycle.ts               宿主生命周期
 └── web-host/src/
     ├── modules/
     │   ├── business/                      业务契约的内部入口与适配

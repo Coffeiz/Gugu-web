@@ -3,7 +3,7 @@
 > 状态：已完成（核心功能、双端接入、共享读取/水合缓存、真实模型多轮与 A/B 缓存对比及 PR #145 审查修复均已完成）
 > 创建：2026-12-25
 > 最近更新：2026-12-25
-> 关联模块：`packages/core/src/agent/context/history/image-replay.ts`、`packages/core/src/agent/attachments/fitted-image-reader.ts`、`packages/core/src/agent/context/assemble.ts`、`packages/core/src/agent/providers/openai/history.ts`、`apps/desktop/src/main/agent/runtime/runner.ts`、`apps/web-host/src/modules/agent/context/history-images.ts`
+> 关联模块：`packages/core/src/agent/context/history/image-replay.ts`、`packages/core/src/agent/attachments/fitted-image-reader.ts`、`packages/core/src/agent/context/assemble.ts`、`packages/core/src/agent/providers/openai/history.ts`、`apps/desktop/src/main/modules/agent/run/runner.ts`、`apps/web-host/src/modules/agent/context/history-images.ts`
 > 背景参考：[2026-12-25-历史图片装载与切模型降级方案.md](../development/2026-12-25-历史图片装载与切模型降级方案.md)
 
 ## 0. 实际状态
@@ -36,7 +36,7 @@
 | --- | --- | --- |
 | 回放挂载位置 | 在 `HistoryReaderPort` 上挂 `replay` | 同时支持在 `PreparationPorts` 上挂可选 `replayImages`（`prepareContext` 内部调用）。这样在已知当前轮实际内联图片张数（`currentTurnImageCount`）后再分配剩余预算，无需让 `loadSessionHistory` 耦合当前轮上下文。 |
 | 缓存锚点截断（R3） | 担心往 provider 块加私有标记 | 实际上 `prepareOpenAiCache` 只扫描 `0..stableCount-1` 的稳定历史前缀。当前轮图片本身就在 `stableCount` 之后的动态尾部；历史回放图片由不可变 `attach_id` 确定性读取，字节在跨轮间完全稳定。因此只要让 `prepareOpenAiCache` 不因稳定前缀里的确定性图片块而截断 `limit`，即可让历史图片及其之后的文本前缀全部命中缓存，无需在 wire 块中夹带私有标记。 |
-| 桌面端图片缓存上限 | 未提及 | `apps/desktop/src/main/agent/runtime/runner.ts` 的 `fittedImages` 缓存上限目前写死为 `6`，需同步提升至 `MAX_IMAGES_PER_REQUEST`（20），确保回放不重复缩放、字节完全确定。 |
+| 桌面端图片缓存上限 | 未提及 | `apps/desktop/src/main/modules/agent/run/runner.ts` 的 `fittedImages` 缓存上限目前写死为 `6`，需同步提升至 `MAX_IMAGES_PER_REQUEST`（20），确保回放不重复缩放、字节完全确定。 |
 | 历史占位符去重 | 未明确 | 当某张历史图片**已成功回放为 image block** 时，从该消息的 `[历史图片附件：…]` 文本中移除已回放项，避免模型误以为需要再调用 `view_media`。仅在「未回放（超预算 / 不可用）」时保留/替换为显式说明文案。 |
 | 切模型降级顺序 | 在 `prepareOpenAiCache` 之前 | `providers/openai/driver.ts`、`providers/openai/responses.ts`、`providers/anthropic/history.ts` 三处均在请求副本上将不支持的图片块替换为文本占位符（连续相同占位符合并），音频/视频维持既有硬失败。 |
 
@@ -48,7 +48,7 @@
 - `packages/core/src/agent/context/assemble.ts`：在 `prepareContext` 中接入历史图片回放并输出观测统计（`historical_images_replayed`、`historical_images_omitted_budget`、`historical_images_unavailable`）。
 - `packages/core/src/agent/providers/anthropic/history.ts`、`openai/driver.ts`、`openai/responses.ts`：不支持视觉时降级为文本占位符。
 - `packages/core/src/agent/providers/openai/history.ts`：`prepareOpenAiCache` 支持 R3（稳定前缀内确定性历史图片不截断缓存锚点）。
-- `apps/desktop/src/main/agent/runtime/runner.ts`：复用既有 `imageReferences.readImage` 接入 `replayImages`，`fittedImages` 缓存上限升至 20。
+- `apps/desktop/src/main/modules/agent/run/runner.ts`：复用既有 `imageReferences.readImage` 接入 `replayImages`，`fittedImages` 缓存上限升至 20。
 - `packages/core` 单元/集成测试 + 真实模型多轮与 A/B 缓存对比测试。
 
 ### 非目标
@@ -98,7 +98,7 @@ export interface HistoryImageReplayPort {
 
 - [x] `LLM35-001` 新增 `packages/core/src/agent/context/history/image-replay.ts`，统一 `MAX_IMAGES_PER_REQUEST = 20`、`resolveMaxImagesPerRequest`（含 Mistral 官方主机上限 `8`）、`replayHistoricalImages` 与 `limitRequestImages`；验收：预算分配与超限剔除单测通过（`image-replay.test.ts` 8/8）。
 - [x] `LLM35-002` 在 `ports.ts` / `index.ts` 定义 `HistoryImageReplayPort` 与 `PreparationPorts.replayImages`，并在 `context/assemble.ts` 按当前轮优先、历史从新到旧回放图片及清理已回放项的冗余占位文本；验收：历史图片进入请求且超预算/不可用时留下显式占位符与观测计数。
-- [x] `LLM35-003` 抽出共享缩放读取器 `packages/core/src/agent/attachments/fitted-image-reader.ts`，桌面端 `apps/desktop/src/main/agent/runtime/runner.ts` 接入 `replayImages` 并将 `fittedImages` 缓存上限提升至 `MAX_IMAGES_PER_REQUEST`；验收：`apps/desktop` `tsc --noEmit` 通过。
+- [x] `LLM35-003` 抽出共享缩放读取器 `packages/core/src/agent/attachments/fitted-image-reader.ts`，桌面端 `apps/desktop/src/main/modules/agent/run/runner.ts` 接入 `replayImages` 并将 `fittedImages` 缓存上限提升至 `MAX_IMAGES_PER_REQUEST`；验收：`apps/desktop` `tsc --noEmit` 通过。
 - [x] `LLM35-004` Web Host 新增 `apps/web-host/src/modules/agent/context/history-images.ts` 并在 `apps/web-host/src/startup/agent.ts` 接入 `replayImages`；验收：`apps/web-host/tests/agent/context/history-images.test.ts` 存在并待在合并前确认通过。
 - [x] `LLM35-005` `providers/anthropic/history.ts`、`providers/openai/driver.ts`、`providers/openai/responses.ts` 在目标模型不支持视觉时将图片块降级为占位文本（连续相同占位符合并），音视频保持硬失败；验收：`openai-responses.test.ts`（53/53）、`openai.test.ts`（66/66）、`runtime.test.ts`（85/85）通过。
 - [x] `LLM35-006` `providers/openai/history.ts` 的 `prepareOpenAiCache` 支持 `options.cacheHistoricalImages`（默认 `true`），稳定前缀内的确定性历史回放图片不再截断缓存锚点；验收：单测通过且保留 `false` 分支供 A/B 对照。

@@ -6,7 +6,7 @@ import { distribute } from './webhost.ts'
 test('全量与安装包覆盖所有模块，未知变更和无基线时保守全跑', () => {
   for (const mode of ['full','package']) assert.deepEqual(plan(mode,['docs/a']).jobs,targets)
   assert.ok(plan('package',['docs/a']).installers)
-  for (const files of [[],['new-area/a'],['pnpm-lock.yaml'],['apps/desktop/native/new']]) {
+  for (const files of [[],['new-area/a'],['pnpm-lock.yaml'],['apps/desktop/native/new'],['apps/desktop/src/main/platform/updater/index.ts']]) {
     assert.deepEqual(plan('quick',files).jobs,targets)
     for (const mode of ['full', 'quick']) assert.equal(plan(mode,files).installers, false)
   }

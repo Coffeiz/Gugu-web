@@ -4,6 +4,12 @@
 
 认证和用户资料能力已拆到独立包：`@gugu/auth` 提供认证业务、远程认证客户端及契约，`@gugu/users` 提供用户资料、头像等共享能力。Web Host 与 Desktop Host 按需装配这些包；Core 继续接收可信身份，处理各业务自身的归属和授权规则。
 
+## 宿主接入
+
+优先使用 [package.json](package.json) 已声明的领域入口。宿主专用组合接口由 [src/host](src/host/) 集中导出，通过 `@gugu/core/host/<领域>` 引用。新增入口时同时验证构建产物、类型声明和两端消费者，运行 `corepack pnpm check:shared-ts` 检查依赖边界。
+
+[运行调度](src/agent/run/dispatch-worker.ts) 只在结算成功后通知维护。两端使用[会话历史维护](src/agent/sessions/retention.ts) 在事务内复核归属、执行身份和待处理消息。定期补扫使用同一资格判定，维护失败不重放模型或工具。
+
 ## Core 与各端 Host 的职责边界
 
 Core 按业务域承载可跨端复用的领域规则、数据契约和完整业务用例；Web、桌面等 Host 建立可信身份，装配存储与平台能力，并将各自协议转换为 Core 调用。共享用例应覆盖事务、归属、并发、Undo 和提交后事件等属于该业务的完整行为，不能只共享模型或校验函数，再由各端分别实现规则。
