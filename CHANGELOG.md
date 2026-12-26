@@ -2,45 +2,71 @@
 
 [Gugu v1.x.x](CHANGELOG-v1.md) · [Gugu v0.x.x](CHANGELOG-v0.md)
 
-The first entry covers the first 2.0 prerelease, `v2.0.0-beta.2`. It is still a prerelease; the stable 2.0 has not been released.
+Gugu 2.0 is in beta.
 
-首篇记录 2.0 的第一个测试版 `v2.0.0-beta.2`。正式版尚未发布。
+咕咕 2.0 仍在测试中。
 
 ## [Unreleased]
 
-## [2.0.0-beta.3] - 2026-12-23
+## [2.0.0-beta.3] - 2026-12-26
 
 ### What's New
 
 #### New Features
 
-- Agent can delete files, folders and projects after confirmation; deleted desktop projects can be restored from the undo history together with their calendar events and project directory.
+- Ask Gugu to delete files, folders or projects after you review and confirm the selection.
+- [Desktop] Undo a project deletion to restore its folder and calendar events together.
+- Run long Shell commands in the background. Keep chatting while you follow their output and review the results.
+- Browse your sent messages with ↑ and ↓. Press Alt + Enter or ⌘ + Enter to steer the current task, interrupting only the foreground Shell command.
+- [Web Host] Connect Gmail or Outlook with account authorization.
+- Ask Gugu to find mail and confirm changes before archiving messages or moving them to the trash.
+- Reference existing notes on the canvas and jump back to the original.
+- Connect OpenCode as a model provider.
 
 #### Improvements
 
-- Share one master key derivation across the Web Host and SaaS Server so any passphrase works.
+- Double-click a chat title to rename it. Switch between pinned messages and background tasks without losing your place.
+- [Web Host] Use a passphrase or an encoded key to protect model credentials. Check the [upgrade notes](https://github.com/Coffeiz/gugu-workspace/blob/v2.0.0-beta.3/docs/ops/deploy.md) if your key starts or ends with whitespace.
+- Revisit earlier images in a conversation and keep chatting when you switch to a text-only model.
+- Global search, @ mentions and canvas search now group and sort results consistently.
 
 #### Fixes
 
-- [Desktop] Show readable errors when listing or sending mail fails, with a retry action for mailbox-list failures, instead of an empty list or a raw transport error.
-- [Desktop] Mail titles containing non-ASCII characters can now be searched by keyword.
+- [Desktop] Find mail by Chinese subject lines and retry failed inbox loads.
+- [Desktop] Fix mailbox connections on networks that use a DNS proxy.
 - Improve the Gugu floating button icon contrast in dark mode.
+- Prevent duplicate notifications after reconnecting.
+- Keep selected table cells visible across dark and light rows in Markdown notes.
+- Fix occasional freezes when placing files on the canvas and stale search results in large chat histories.
 
 ### 更新内容
 
 #### 新功能
 
-- Agent 确认后可删除文件、文件夹与项目；桌面端删除的项目可在撤销记录中恢复，并一并还原关联日程与项目目录。
+- 可以让咕咕删除文件、文件夹和项目，核对清单并确认后再执行。
+- [Desktop] 撤销项目删除时，一并恢复项目目录和关联日程。
+- 耗时的 Shell 命令可以放到后台运行，聊天时也能随时查看进度和结果。
+- 用 ↑ 和 ↓ 找回之前发过的消息。按 Alt + Enter 或 ⌘ + Enter 引导当前任务，只打断前台 Shell 命令。
+- [Web Host] 支持通过账号授权连接 Gmail 和 Outlook。
+- 可以让咕咕查找邮件，确认后再归档或移到垃圾箱。
+- 在画布上引用已有笔记，点击即可回到原文。
+- 模型提供商新增 OpenCode。
 
 #### 改进
 
-- 统一 Web Host 与 SaaS Server 的主密钥派生规则，任意口令均可使用。
+- 双击会话标题即可改名。切换置顶消息和后台任务时保留阅读位置。
+- [Web Host] 支持用口令或编码密钥保护模型凭据。原密钥首尾含空白时，请先查看[升级说明](https://github.com/Coffeiz/gugu-workspace/blob/v2.0.0-beta.3/docs/ops/deploy.md)。
+- 支持在对话中回看之前的图片，切换到纯文本模型后也能继续聊天。
+- 全局搜索、@ 引用和画布搜索采用一致的结果分组和排序。
 
 #### 修复
 
-- [Desktop] 邮件读取或发送失败时显示可读错误（邮件列表失败提供重试入口），不再只给空列表或原始传输错误。
-- [Desktop] 支持按关键词搜索含非 ASCII 字符的邮件标题。
+- [Desktop] 修复中文邮件标题搜不到的问题，收件箱加载失败后可以直接重试。
+- [Desktop] 修复部分代理环境下无法连接邮箱的问题。
 - 改善咕咕球在暗色模式下的图标辨识度。
+- 修复重新连接后通知重复弹出的问题。
+- 修复 Markdown 表格深色行看不清选区的问题，跨行拖选时高亮保持连贯。
+- 修复拖入文件时画布偶发卡住，以及会话记录较多时检索结果未及时更新的问题。
 
 ## [2.0.0-beta.2] - 2026-12-21
 
