@@ -1,3 +1,6 @@
+import { formatToolResult } from '../../../src/agent/providers/tool-result-format.js'
+import { applyMindLineEdits, replaceUniqueMindText } from '../../../src/mind/note-content.js'
+import { createAgentMindReader } from '../../../src/mind/note-read.js'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -51,9 +54,12 @@ it('笔记 Markdown 引用必须归属当前 owner，创建和行编辑一次提
       const id = (created.value as { note: { node_id: number; captured_at: string } }).note.node_id
       expect(new Date((created.value as { note: { captured_at: string } }).note.captured_at).toISOString()).toBe('2026-11-17T04:00:00.000Z')
       expect(await dispatch('create', 'note_create', input)).toMatchObject({ successful: true, mutated: false, value: created.value })
+      const reader = createAgentMindReader(core.db, 'sqlite', async () => null)
+      const detail = await reader.get(ownerId, id)
+      expect(formatToolResult('note_get', JSON.stringify(detail), false)).toContain(`L1:# 标题\nL2:\nL3:[[project:${project.id}|引用项目]]`)
       const edit = (expected: string) => ({ node_id: id, captured_at: '2026-11-17T04:00:00.123456Z', line_edits: [{ target_lines: '1', content: '# 新标题', expected }] })
       expect(await dispatch('stale', 'note_update', edit('过时'))).toMatchObject({
-        successful: false, mutated: false, value: { error: expect.stringMatching(/target_lines 1-1.*expected 不一致.*numbered_content/) },
+        successful: false, mutated: false, value: { error: expect.stringMatching(/target_lines 1-1.*expected 不一致.*node\.content/) },
       })
       expect(await dispatch('foreign-update', 'note_update', edit('# 标题'), outsider)).toMatchObject({ successful: false })
       expect(await dispatch('update', 'note_update', edit('# 标题'))).toMatchObject({
@@ -119,4 +125,23 @@ it('笔记 Markdown 引用必须归属当前 owner，创建和行编辑一次提
       expect(await dispatch('revoked', 'note_update', { node_id: id, append_markdown: '无权写入' })).toMatchObject({ successful: false })
     } finally { await core.close() }
   } finally { await rm(folder, { recursive: true, force: true }) }
+})
+
+it.each(['\r\n', '\n', '\r', '\u2028'])('按原始行号修改时保留缩进、空行和行尾分隔符 %j', ending => {
+  const text = ['# 标题', '', '  原文', '下一行', '末行'].join(ending)
+  const edits = [{ target_lines: '3-4', expected: '  原文\n下一行', content: '  新文' }]
+  expect(applyMindLineEdits(text, edits)).toBe(['# 标题', '', '  新文', '末行'].join(ending))
+  expect(() => applyMindLineEdits(text, [{ ...edits[0]!, expected: 'L3:  原文\nL4:下一行' }])).toThrow(/expected/)
+})
+
+it('从唯一的行号视图提取原文，跨换行替换和按行修改都保留正文自带的行号', () => {
+  const content_md = '# 标题\r\n\r\n  L3:原文\r\n第二行\u2028末行'
+  const wire = formatToolResult('note_get', JSON.stringify({ node: { content_md, version: 4 } }), false)
+  const find = wire.split('\n').filter(line => /^L[34]:/u.test(line)).map(line => line.replace(/^L\d+:/u, '')).join('\n')
+  expect(find).toBe('  L3:原文\n第二行')
+  const result = '# 标题\r\n\r\n改写\u2028末行'
+  expect(replaceUniqueMindText(content_md, find, '改写', true)).toBe(result)
+  expect(applyMindLineEdits(content_md, [{ target_lines: '3-4', expected: find, content: '改写' }])).toBe(result)
+  expect(() => replaceUniqueMindText('甲\r\n乙\n甲\n乙', '甲\n乙', '丙', true)).toThrow(/匹配多处/)
+  expect(() => replaceUniqueMindText('甲\r\n乙', '甲\n乙', '丙')).toThrow(/未找到/)
 })

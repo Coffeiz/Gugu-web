@@ -1,3 +1,4 @@
+import { numberedContent, physicalLines } from '../../../shared/physical-lines.js'
 import type { ResolvedObjectPath } from '../../sessions/reference-context.js'
 import { fileReferenceIdPattern } from '../../../contracts/file-reference.js'
 import { z } from 'zod'
@@ -296,7 +297,7 @@ function failure(error: string): ToolResult {
 
 /** 分行时保留原始物理换行和绝对行号。 */
 function selectLines(text: string, target: string) {
-  const lines = text.match(/[^\n\r\v\f\x1c-\x1e\x85\u2028\u2029]*(?:\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]|$)/gu)?.filter(line => line !== '') ?? []
+  const lines = physicalLines(text)
   const all = strip(target).toLowerCase() === 'all'
   if (!lines.length && all) return { content: text, numbered_content: '', line_range: { start: 0, end: 0 } }
   const parts = target.split(/[-,]/u).map(strip)
@@ -306,7 +307,7 @@ function selectLines(text: string, target: string) {
   const end = all ? lines.length : Number(asciiDecimalDigits(parts[1] ?? parts[0]!))
   if (start < 1 || end < start || end > lines.length) return { error: `target_lines 超出范围，当前正文共有 ${lines.length} 行` }
   const selected = lines.slice(start - 1, end)
-  return { content: all ? text : selected.join(''), numbered_content: selected.map((line, index) => `${start + index}: ${line.replace(/[\r\n]+$/u, '')}`).join('\n'), line_range: { start, end } }
+  return { content: all ? text : selected.join(''), numbered_content: numberedContent(selected, start), line_range: { start, end } }
 }
 
 /** 只开放 owner 解析后的文件库与聊天附件文本，以及受限 PDF/Office 提取；不接收任意宿主路径、媒体或 URL。 */
