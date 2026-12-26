@@ -19,7 +19,7 @@ Gugu 2.0 is in beta.
 - Run long Shell commands in the background. Check progress, read logs or stop a task without leaving the chat.
 - Browse your sent messages with ↑ and ↓. Press Alt + Enter or ⌘ + Enter to steer the current task, interrupting only the foreground Shell command.
 - [Web Host] Connect Gmail or Outlook with account authorization.
-- Ask Gugu to find and read mail. Confirm before archiving, moving messages to the trash or changing their read status.
+- Ask Gugu to find and read mail. Listing or searching mail may mark results as read without asking. Gugu asks before archiving, moving mail to the trash or explicitly marking it read or unread.
 - [Desktop] Manage update email subscriptions for your signed-in account in notification settings.
 - Reference existing notes on the canvas and jump back to the original.
 - Connect OpenCode as a model provider and use web search on supported models.
@@ -68,7 +68,7 @@ Gugu 2.0 is in beta.
 - 耗时的 Shell 命令可以放到后台运行。在聊天中就能查看进度、翻阅日志或停止任务。
 - 用 ↑ 和 ↓ 找回之前发过的消息。按 Alt + Enter 或 ⌘ + Enter 引导当前任务，只打断前台 Shell 命令。
 - [Web Host] 支持通过账号授权连接 Gmail 和 Outlook。
-- 可以让咕咕查找邮件、阅读正文，确认后再归档、移到垃圾箱或切换已读状态。
+- 可以让咕咕查找邮件、阅读正文。列出或搜索邮件时，咕咕会尝试将结果标为已读，不另行询问。主动要求归档、移到垃圾箱或切换已读状态时，咕咕会先请你确认。
 - [Desktop] 登录后，可在通知设置中订阅或退订更新邮件。
 - 在画布上引用已有笔记，点击即可回到原文。
 - 模型提供商新增 OpenCode，支持的模型可使用联网搜索。

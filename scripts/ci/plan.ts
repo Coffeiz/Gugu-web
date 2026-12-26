@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, globSync, readFileSync } from 'node:fs'
 
 export const targets = ['quality','core','webhost','desktop','ui','runtime','e2e','loopscope','docker']
+const desktopArtifacts = new Map([['quick', 'none'], ['full', 'directory'], ['package', 'installers']])
 const hosts = ['core','webhost','desktop','e2e','docker']
 const roots: Record<string,string[]> = {
   'apps/ui': ['ui','desktop','e2e','docker'],
@@ -22,7 +23,8 @@ export function consumers() {
 }
 
 export function plan(mode: string, changes: string[], graph = consumers()) {
-  if (!['quick','full','package'].includes(mode)) throw Error('未知 CI 类型')
+  const desktopArtifact = desktopArtifacts.get(mode)
+  if (!desktopArtifact) throw Error('未知 CI 类型')
   const selected = new Set(['quality'])
   let runAll = mode !== 'quick' || !changes.length
   const seen = new Set<string>()
@@ -47,7 +49,6 @@ export function plan(mode: string, changes: string[], graph = consumers()) {
     }
   }
   const jobs = runAll ? targets : [...selected]
-  const desktopArtifact = mode === 'quick' ? 'none' : mode === 'full' ? 'directory' : 'installers'
   return { mode, jobs, desktopArtifact }
 }
 
