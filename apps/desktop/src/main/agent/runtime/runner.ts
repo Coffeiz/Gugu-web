@@ -9,6 +9,7 @@ import { cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isC
 import { desktopMediaTools } from '../media-tools.js'
 import { stageDesktopToolAudio } from '../media-transcription.js'
 import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media/video'
+import { createOrganizeMailTool } from '#core-source/agent/tools/email/organize.js'
 import { createUnpinMessageTool } from '#core-source/agent/tools/sessions/pins.js'
 import { createSessionPins } from '#core-source/agent/sessions/pins.js'
 import { imAskUserPolicy } from '#core-source/agent/interactions/prompt-description.js'
@@ -803,6 +804,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       signal.throwIfAborted()
       return rows.length === 1
     }
+    const mailConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'organize_mail')
     const unpinConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'unpin_message',
       async (_tx, _identity, _input) => '取消置顶这条消息，原消息会保留。')
     const confirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_scheduled_task')
@@ -919,7 +921,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       imageGeneration,
       publishClientsChanged: () => hostRequest('agent.clients.changed', {}),
       ...(sessionId !== null ? { sessionPins: createSessionPins(db, 'sqlite'), ...(interactive ? { unpinMessage: createUnpinMessageTool(db, 'sqlite', unpinConfirmation) } : {}) } : {}),
-      ...(listMail ? { listMail } : {}),
+      ...(listMail && !groupChat ? { listMail, organizeMail: createOrganizeMailTool(db, mailConfirmation, async (identity, params, signal) => {
+        if (!await authorize(identity) || (imSession && !await desktopPrivateImOwner(identity, signal)) || !await authorizeWrite(db, identity, signal))
+          throw new CoreError('not_found', '当前会话无权整理邮箱')
+        return await hostRequest('agent.email.organize', params, signal) as { version: string; subject: string }
+      }) } : {}),
       ...(sendEmail ? { sendEmail } : {}),
       ...(saveAttachment ? { saveAttachment } : {}),
       sendFile,
@@ -1219,6 +1225,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         if (Object.hasOwn(canvasConfirmations, name))
           return canvasConfirmations[name as keyof typeof canvasConfirmations].describe(tx, identity, request)
         if (name === 'generate_image') return imageConfirmation.describe(tx, identity, request)
+        if (name === 'organize_mail') return mailConfirmation.describe(tx, identity, request)
         if (name === 'send_email' && emailConfirmation) return emailConfirmation.describe(tx, identity, request)
         const handler = request.toolCall.name === 'shell' ? shellConfirmation
           : request.toolCall.name === 'delete_item' ? deleteItemConfirmation

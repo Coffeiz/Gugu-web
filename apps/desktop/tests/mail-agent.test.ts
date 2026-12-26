@@ -1,3 +1,5 @@
+import { createOrganizeMailTool } from '../../../packages/core/src/agent/tools/email/organize.js'
+import { createSqliteToolConfirmation } from '../../../packages/core/src/agent/interactions/sqlite-confirmation.js'
 import { consumeSqliteInteraction } from '../../../packages/core/src/agent/interactions/sqlite-consume.js'
 import { createHash } from 'node:crypto'
 import { sql } from 'kysely'
@@ -18,6 +20,55 @@ import { createDesktopMailService } from '../src/main/mail/index.js'
 describe('桌面 Agent 邮件宿主端口', () => {
   const directories: string[] = []
   afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))) })
+
+  it('整理邮件先确认，变更目标或重复消费不能触发第二次移动', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-confirm-'))
+    directories.push(directory)
+    const database = join(directory, 'core.db')
+    await initializeSqlite(database)
+    const { runtime, ownerId } = await openSqliteRuntime(database)
+    const db = runtime.db
+    const owner = ownerId.replaceAll('-', '')
+    const identity = { ownerId, sessionId: '1', runId: 'run-email' }
+    const reference = 'drop-synthetic-ref'
+    const account = '00000000-0000-4000-8000-000000000001'
+    const time = new Date().toISOString()
+    const deliveries: unknown[] = []
+    try {
+      await sql`INSERT INTO agent_sessions (id,user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
+        VALUES (1,${owner},'合成会话',0,'',0,${time},${time})`.execute(db)
+      await sql`INSERT INTO agent_messages (id,session_id,message_seq,role,content,references_json,created_at)
+        VALUES (1,1,1,'user','准备邮件',${JSON.stringify([{ type: 'file', id: reference }])},${time})`.execute(db)
+      await sql`INSERT INTO agent_run_admissions (user_id,session_id,run_id,user_message_id)
+        VALUES (${owner},1,${identity.runId},1)`.execute(db)
+      await sql`INSERT INTO agent_run_checkpoints (user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
+        VALUES (${owner},1,${identity.runId},1,0,'running','tools',X'00',X'00')`.execute(db)
+      const gate = createSqliteToolConfirmation(db, async () => true, 'organize_mail')
+      const tool = createOrganizeMailTool(db, gate, async (_, params) => {
+        if (params.version) deliveries.push(params)
+        return { version: 'a'.repeat(64), subject: '合成邮件' }
+      })
+      const call = { name: 'organize_mail', id: 'mail', input: { account, validity: '7', uid: 8, target: 'trash' } }
+      const signal = AbortSignal.timeout(10000)
+      const scope = { identity, roundId: 'round-email', signal, resolution: null, execute: async () => { throw new Error('不执行 Shell') } }
+      const result = await tool.execute(call.input, scope, call)
+      expect(result.kind).toBe('waiting')
+      if (result.kind !== 'waiting') return
+      await createSqliteInteractionActivator(db, { describe: gate.describe }).activate(identity, result.interaction, signal)
+      const { rows: [form] } = await sql<{ id: number; body: string }>`SELECT id,body FROM interaction_prompts`.execute(db)
+      expect(form?.body).toContain('移入垃圾箱')
+      const token = 'synthetic-mail-option'
+      const hash = createHash('sha256').update(token).digest('hex')
+      await sql`UPDATE interaction_actions SET token_hash=${hash} WHERE prompt_id=${form!.id} AND option_id='confirm'`.execute(db)
+      await sql`UPDATE agent_run_checkpoints SET status='waiting' WHERE run_id=${identity.runId}`.execute(db)
+      const { resolution } = await consumeSqliteInteraction(db, identity, form!.id, { token }, 'synthetic-move')
+      await tool.execute({ ...call.input, uid: 9 }, { ...scope, resolution }, call)
+      expect(deliveries).toHaveLength(0)
+      await tool.execute(call.input, { ...scope, resolution }, call)
+      await tool.execute(call.input, { ...scope, resolution }, call)
+      expect(deliveries).toHaveLength(1)
+    } finally { await runtime.close() }
+  })
 
   it.each(['im', 'send', 'draft', 'html'] as const)('桌面邮件确认与实际回复（%s）', async mode => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-confirm-'))
@@ -185,7 +236,7 @@ describe('桌面 Agent 邮件宿主端口', () => {
     expect(account).toMatchObject({ email: 'sender@example.test', version: expect.stringMatching(/^[a-f0-9]{64}$/u) })
     expect(account).not.toHaveProperty('password')
     await expect(service.listForAgent({ account: 'all', query: '合成', limit: 1 })).resolves.toEqual({
-      items: [{ account: account!.id, subject: '合成邮件', from: 'sender@example.test', from_name: '', date: '2026-01-02T00:00:00Z', seen: true, snippet: '合成正文' }],
+      accounts: [], items: [{ account: account!.id, validity: '1', uid: 1, subject: '合成邮件', from: 'sender@example.test', from_name: '', date: '2026-01-02T00:00:00Z', seen: true, snippet: '合成正文' }],
       unavailable_accounts: [], marked_read: 1, mark_read_failed: 0,
     })
     const read = { action: 'read', accountId: account!.id, mailbox: 'INBOX', validity: '1', uid: 1 }

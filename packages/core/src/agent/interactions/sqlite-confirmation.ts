@@ -22,7 +22,7 @@ import type { AgentPromptSpec } from './prompt-description.js'
 export function createSqliteToolConfirmation(
   db: Kysely<Database>,
   authorize: (db: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) => Promise<boolean>,
-  action: 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | keyof typeof canvasConfirmationLabels,
+  action: 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | keyof typeof canvasConfirmationLabels,
   describeTarget?: (tx: Transaction<Database>, identity: RunIdentity, input: unknown,
     snapshot: { targetsDigest: string; versionsDigest: string }) => Promise<string | Pick<AgentPromptSpec, 'body' | 'context'>>,
 ) {
@@ -180,6 +180,10 @@ export function createSqliteToolConfirmation(
         summary = await describeCalendarDeleteTargets({ db: tx, backend: 'sqlite' }, identity.ownerId, input, snapshot)
       } else if (action === 'delete_client') {
         summary = await describeClientDeleteTargets(services(tx, owner(identity), 'sqlite', nowUtc), input, snapshot)
+      } else if (action === 'organize_mail') {
+        const item = input as { target: 'trash' | 'archive' | 'read' | 'unread'; uid: number; account: string }
+        const label = { trash: '移入垃圾箱', archive: '归档', read: '标为已读', unread: '标为未读' }[item.target]
+        summary = `${label} · 邮箱 ${item.account} · 邮件 UID ${item.uid}`
       } else if (action === 'unpin_message') {
         if (!describeTarget) throw new CoreError('conflict', '置顶确认不可用')
         const description = await describeTarget(tx, identity, input, snapshot)

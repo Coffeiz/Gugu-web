@@ -1,3 +1,5 @@
+import { createCachedMailService } from '../src/cached-service.js'
+import { createMailReadCache } from '../src/read-cache.js'
 import { describe, expect, it, vi } from 'vitest'
 import { createMailService, type MailStore } from '../src/service.js'
 import { summarizeMailAccount, type MailAccount } from '../src/contracts.js'
@@ -26,7 +28,7 @@ function setup() {
   const transport = { verify: vi.fn(async () => {}), execute: vi.fn(async () => ({})) }
   const execute = createMailService(store, transport)
   async function connect() { return await execute('甲', { action: 'connect', account: fixture }) as { id: string } }
-  return { execute, connect, transport }
+  return { execute, connect, transport, store }
 }
 
 describe('个人邮箱命令', () => {
@@ -117,4 +119,27 @@ describe('个人邮箱命令', () => {
     await expect(execute('甲', command)).rejects.toMatchObject({ status: 409 })
     expect(transport.execute).toHaveBeenCalledTimes(1)
   })
+})
+
+it('整理邮件必须复核账户、邮件版本与取消状态，不能跨用户移动', async () => {
+  const { store, connect, transport } = setup()
+  const { id } = await connect()
+  const service = createCachedMailService(store, transport, createMailReadCache({ async read() { return null }, async write() {} }))
+  const request = { account: id, uid: 8, validity: '9', target: 'trash' }
+  transport.execute.mockResolvedValue({ subject: '样例', text: '仅限纯文本', html: '<p>不转发</p>' })
+  await expect(service.organizeForAgent('乙', request)).rejects.toThrow()
+  expect(transport.execute).not.toHaveBeenCalled()
+  const { version } = await service.organizeForAgent('甲', request)
+  expect(transport.execute).toHaveBeenCalledTimes(1)
+  await expect(service.organizeForAgent('甲', { ...request, version }, AbortSignal.abort())).rejects.toThrow()
+  transport.execute.mockResolvedValueOnce({ subject: '目标已经变化' })
+  await expect(service.organizeForAgent('甲', { ...request, version })).rejects.toThrow('邮件已变化')
+  expect(transport.execute).toHaveBeenCalledTimes(2)
+  await service.organizeForAgent('甲', { ...request, version })
+  expect(transport.execute).toHaveBeenLastCalledWith(expect.objectContaining({ id }), {
+    action: 'move', accountId: id, uid: 8, validity: '9', mailbox: 'INBOX', target: 'trash',
+  })
+  const result = await service.listForAgent('甲', { account: id, uid: 8, validity: '9' })
+  expect(result.items[0]).toMatchObject({ text: '仅限纯文本' })
+  expect(result.items[0]).not.toHaveProperty('html')
 })

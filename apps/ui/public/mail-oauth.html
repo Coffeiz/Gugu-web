@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>咕咕 · 邮箱授权</title>
+<p>请返回咕咕查看邮箱连接结果。</p>
+<script>
+  const params = new URLSearchParams(location.search)
+  history.replaceState(null, '', location.pathname)
+  const state = params.get('state')
+  if (/^[a-zA-Z0-9_-]{43}$/.test(state)) {
+    const channel = new BroadcastChannel('mail-oauth-' + state)
+    channel.postMessage(params.get('code'))
+    channel.close()
+    window.close()
+  }
+</script>
+</html>

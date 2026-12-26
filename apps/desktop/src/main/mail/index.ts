@@ -188,6 +188,9 @@ export function createDesktopMailService(
       return stored.map(account => ({ id: account.id, email: account.email, displayName: account.displayName, senderName: account.senderName,
         receiveOnly: account.receiveOnly === true, version: accountVersion(account, key) }))
     },
+    async organizeForAgent(input: Record<string, unknown>, signal?: AbortSignal) {
+      return cachedMail.organizeForAgent('desktop', input, signal)
+    },
     async listForAgent(input: Record<string, unknown>, signal?: AbortSignal) {
       try { return await cachedMail.listForAgent('desktop', input, signal) }
       catch (error) {

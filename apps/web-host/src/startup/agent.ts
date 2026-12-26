@@ -6,7 +6,7 @@ import { createMcpConfirmationPolicy } from '../modules/agent/tools/mcp/ports.js
 import { createImAudioProcessor, videoProcessorPorts, type ImVoiceInput } from '@gugu/gateway/media'
 import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
 import { createImVoiceSelection } from '../modules/im/gateway/media/config.js'
-import { createUnpinMessageTool } from '@gugu/core/tools'
+import { createOrganizeMailTool, createUnpinMessageTool } from '@gugu/core/tools'
 import { createSessionPins, createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
 import { createWebScheduledShellBinding } from '../modules/scheduled-tasks/run/shell.js'
 import { createWebMailRuntime } from '../modules/mail/runtime.js'
@@ -482,7 +482,7 @@ export async function createAgentServices(options: AgentDependencies) {
         authorize: authorization.authorize,
         authorizeInTransaction: authorization.authorizeInTransaction,
         async describe(_binding, snapshot) {
-          if (action === 'generate_image' || action === 'call_mcp_tool' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
+          if (action === 'generate_image' || action === 'call_mcp_tool' || action === 'organize_mail' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
             || action === 'session_send' || action === 'permanent_delete'
             || action === 'delete_item' || action === 'restore_item'
             || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell') {
@@ -801,6 +801,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const confirmation = (action: string) => canConfirm ? makeConfirmation(lease, action, imAuthorize) : undefined
       const { accessVersion, authorizeRunWrite } = ownerAuthorization(lease, imAuthorize)
       const calendarConfirmation = confirmation('delete_event')
+      const mailConfirmation = confirmation('organize_mail')
       const unpinConfirmation = confirmation('unpin_message')
       const delivery = createPostgresSessionDelivery({
         pool, db: core.db, dispatchSecret: config.secretKey, dispatchTtlSeconds: 604800,
@@ -845,6 +846,11 @@ export async function createAgentServices(options: AgentDependencies) {
         ...((web || privateIm) ? {
           sessionPins: createSessionPins(core.db, 'postgres'),
           ...(unpinConfirmation ? { unpinMessage: createUnpinMessageTool(core.db, 'postgres', unpinConfirmation) } : {}),
+          ...(mailConfirmation ? { organizeMail: createOrganizeMailTool(core.db, mailConfirmation, async (identity, params, signal) => {
+            if (identity.ownerId !== lease.identity.ownerId || !await core.db.transaction().execute(tx => authorizeRunWrite(tx, identity, signal)))
+              throw new Error('当前会话无权整理邮箱')
+            return createWebMailRuntime(env).organizeForAgent(lease.identity.ownerId, params, signal)
+          }) } : {}),
           listMail: createListMailTool(async (query, identity, signal) => {
             if (!await core.db.transaction().execute(tx => authorizeRunWrite(tx, identity, signal)))
               throw new Error('当前会话无权读取邮箱')

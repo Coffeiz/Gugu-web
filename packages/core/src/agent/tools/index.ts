@@ -103,4 +103,5 @@ export { createImSendFileTool, type ImSendFilePort, type ImSendFileInput } from 
 export { agentDownloadsLimit, saveAgentDownload } from './web/download-to-disk.js'
 export { createAgentWebEgress, openStreamedAgentGet } from './web/streamed-http-get.js'
 
+export { createOrganizeMailTool } from './email/organize.js'
 export { createListMailTool } from './email/list.js'

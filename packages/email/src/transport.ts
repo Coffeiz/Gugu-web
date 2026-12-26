@@ -246,8 +246,25 @@ export function createMailTransport(policy: MailTransportPolicy): MailTransport 
         }) : undefined
         const sender = await smtp(account)
         try {
-          const receipt = await sender.sendMail({ ...mailOptions(account, command.draft, policy.sanitizeHtml), inReplyTo })
-          return { messageId: receipt.messageId, partial: receipt.rejected.length > 0 }
+          const options = { ...mailOptions(account, command.draft, policy.sanitizeHtml), inReplyTo, date: new Date() }
+          const receipt = await sender.sendMail(options)
+          // SMTP 已接受，副本故障不能改变投递结果或触发重发。已知自动归档的服务商无需追加。
+          const managed = /^(?:imap\.gmail\.com|outlook\.office365\.com)$/i.test(account.imapHost)
+          const sentCopy = managed ? 'provider' : await imap(account, async client => {
+            const folder = (await folders(client)).find(row => row.specialUse === '\\Sent')
+            if (!folder || !/^<[^<>\s]{1,998}>$/.test(receipt.messageId)) return 'unknown'
+            const lock = await client.getMailboxLock(folder.path)
+            try {
+              const found = await client.search({ header: { 'message-id': receipt.messageId } }, { uid: true })
+              if (!Array.isArray(found)) return 'unknown'
+              if (found.length) return 'provider'
+              const builder = nodemailer.createTransport({ streamTransport: true, buffer: true })
+              const copy = await builder.sendMail({ ...options, messageId: receipt.messageId })
+              return Buffer.isBuffer(copy.message) && await client.append(folder.path, copy.message, ['\\Seen'])
+                ? 'saved' : 'unknown'
+            } finally { lock.release() }
+          }).catch(() => 'unknown')
+          return { messageId: receipt.messageId, partial: receipt.rejected.length > 0, sentCopy }
         } catch (error) {
           throw mapTransportError(error, '发送结果未确认，请核对已发送邮件后再决定是否重试')
         }

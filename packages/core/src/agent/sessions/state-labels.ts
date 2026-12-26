@@ -71,6 +71,7 @@ export const BUILTIN_AGENT_TOOL_STATE_LABELS: Readonly<Record<string, string>> =
   session_read: '读取会话消息',
   session_send: '发送咕咕消息',
   search_memory: '搜索记忆',
+  organize_mail: '整理邮件',
   list_mail: '查询邮件',
   send_email: '发送邮件',
   send_link_buttons: '发送链接按钮',

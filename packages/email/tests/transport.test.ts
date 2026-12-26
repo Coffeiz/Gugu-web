@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
     capabilities: new Map(), mailbox: { uidValidity: 7n, exists: 1 },
     usable: false, noop: vi.fn(), search: vi.fn(), fetchAll: vi.fn(),
     on: vi.fn(), once: vi.fn(), status: vi.fn(), mailboxOpen: vi.fn(), idle: vi.fn(), connect: vi.fn(), close: vi.fn(), list: vi.fn(),
-    getMailboxLock: vi.fn(), messageMove: vi.fn(), fetchOne: vi.fn(),
+    getMailboxLock: vi.fn(), messageMove: vi.fn(), append: vi.fn(), fetchOne: vi.fn(),
   },
   pinned: vi.fn(), sanitize: vi.fn(),
 }))
@@ -212,4 +212,21 @@ it('离开邮箱时只取消匹配的监听并释放连接', async () => {
     await transport.execute(account, { ...watchCommand, action: 'stopInboxWatch' })
     await ended
   } finally { mocks.imap.close.mockReset() }
+})
+
+it.each(['provider', 'saved', 'unknown'])('SMTP 成功后按 Message-ID 判断副本状态 %s，归档失败不重发', async state => {
+  const messageId = '<example@example.test>'
+  mocks.imap.list.mockResolvedValueOnce([{ path: 'Sent', name: 'Sent', specialUse: '\\Sent', flags: new Set() }])
+  mocks.imap.search.mockResolvedValueOnce(state === 'provider' ? [2] : [])
+  mocks.smtpSend.mockResolvedValueOnce({ messageId, rejected: [] })
+  if (state !== 'provider') mocks.smtpSend.mockResolvedValueOnce({ message: Buffer.from('合成副本') })
+  if (state === 'unknown') mocks.imap.append.mockRejectedValueOnce(new Error('模拟连接中断'))
+  else if (state === 'saved') mocks.imap.append.mockResolvedValueOnce({ uid: 1 })
+  const result = await makeTransport().execute(account, {
+    action: 'send', accountId: account.id, attemptId: account.id,
+    draft: { to: ['other@example.test'], cc: [], bcc: [], subject: '样例', text: '正文' },
+  })
+  expect(result).toMatchObject({ messageId, partial: false, sentCopy: state })
+  expect(mocks.imap.append).toHaveBeenCalledTimes(state === 'provider' ? 0 : 1)
+  expect(mocks.smtpOptions.mock.calls.filter(([options]) => !options.streamTransport)).toHaveLength(1)
 })

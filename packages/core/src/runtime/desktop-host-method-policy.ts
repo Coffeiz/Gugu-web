@@ -6,6 +6,7 @@ const desktopHostMethods = {
   'agent.cloud.authorize': 'worker',
   'agent.email.accounts': 'worker',
   'agent.email.attachments': 'worker',
+  'agent.email.organize': 'worker',
   'agent.email.list': 'worker',
   'agent.email.send': 'worker',
   'agent.files.acquireSkillLock': 'worker',

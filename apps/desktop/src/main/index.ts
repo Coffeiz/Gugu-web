@@ -613,6 +613,7 @@ else {
           return desktopMail.listAccounts()
         },
         'agent.email.list': (params, signal) => desktopMail.listForAgent(params, signal),
+        'agent.email.organize': (params, signal) => desktopMail.organizeForAgent(params, signal),
         'agent.email.attachments': (params, signal) => desktopMail.inspectAgentAttachments(params, signal),
         'agent.email.send': (params, signal) => {
           signal.throwIfAborted()

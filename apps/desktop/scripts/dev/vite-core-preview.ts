@@ -226,6 +226,7 @@ export function desktopCorePreview(desktopRoot: string) {
             'agent.search.similar_image_search.available': paidSearchRpc,
             'agent.email.accounts': params => Object.keys(params).length === 0 ? desktopMail.listAccounts() : unsupported(),
             'agent.email.list': (params, signal) => desktopMail.listForAgent(params, signal),
+            'agent.email.organize': (params, signal) => desktopMail.organizeForAgent(params, signal),
             'agent.email.attachments': (params, signal) => desktopMail.inspectAgentAttachments(params, signal),
             'agent.email.send': (params, signal) => desktopMail.sendForAgent(params, signal),
             'agent.files.workspaceList': params => Object.keys(params).length === 0 ? files.agentWorkspaceList() : unsupported(),
