@@ -1,8 +1,8 @@
 # PRD：历史图片装载与切模型降级
 
-> 状态：已完成（核心功能、双端接入、共享读取/水合缓存、真实模型多轮与 A/B 缓存对比及 PR #145 审查修复均已完成）
+> 状态：✅ 已完成（核心功能、双端接入、共享读取/水合缓存、真实模型多轮与 A/B 缓存对比及 PR #145 审查修复均已完成）
 > 创建：2026-12-25
-> 最近更新：2026-12-25
+> 最近更新：2026-12-26
 > 关联模块：`packages/core/src/agent/context/history/image-replay.ts`、`packages/core/src/agent/attachments/fitted-image-reader.ts`、`packages/core/src/agent/context/assemble.ts`、`packages/core/src/agent/providers/openai/history.ts`、`apps/desktop/src/main/agent/runtime/runner.ts`、`apps/web-host/src/modules/agent/context/history-images.ts`
 > 背景参考：[2026-12-25-历史图片装载与切模型降级方案.md](../development/2026-12-25-历史图片装载与切模型降级方案.md)
 
@@ -17,10 +17,11 @@
 | 单元/集成测试与类型构建验证 | ✅ 已完成 | `image-replay`（10/10）、`openai`、`openai-responses`、`runtime`、`history-images`（2/2）及 `check:shared-ts` 已通过 |
 | 真实模型多轮免工具问答与 A/B1/B2 缓存对比 | ✅ 已完成 | `MiniMax-M3.1-Flash`（Anthropic 端点）实测：A 组 0/2 答对且命中率 2.33%；B1 组 2/2 答对、94.16%；B2 组 2/2 答对、94.70%（`+92.37 pp` vs A，`+0.54 pp` vs B1） |
 | 方案提交与审查收尾（S5） | ✅ 已完成 | 已提交推送 `60c8a79fc`、`8900a7208`，CodeRabbit 审查有效项已修复并推送 |
+| 用户验收与回归复核 | ✅ 已完成 | 2026-12-26 用户确认测试通过。复跑 Core 图片回放 11/11、Web Host 历史图片 2/2 通过 |
 
 ## 1. 背景与目标
 
-当前用户在 Web / 桌面 / IM 发送图片后，仅**本轮请求**会内联 base64 图片块。下一轮起，历史消息里的图片只剩一行文本提示 `[历史图片附件：attach_id=…，名称=…]`，导致模型必须额外调用 `view_media`（无工具或无权限时只能猜测）。同时，从视觉模型切到纯文本模型时，`anthropic/history.ts`、`openai/driver.ts`、`openai/responses.ts` 会直接抛 `ProviderError('unsupported')` 导致整轮失败。
+改造前，用户在 Web / 桌面 / IM 发送图片后，仅**本轮请求**会内联 base64 图片块。下一轮起，历史消息里的图片只剩一行文本提示 `[历史图片附件：attach_id=…，名称=…]`，导致模型必须额外调用 `view_media`（无工具或无权限时只能猜测）。同时，从视觉模型切到纯文本模型时，`anthropic/history.ts`、`openai/driver.ts`、`openai/responses.ts` 会直接抛 `ProviderError('unsupported')` 导致整轮失败。
 
 **本 PRD 目标**：
 1. 在**不改变持久层 canonical（不向数据库写入媒体载荷）**的前提下，在请求投影前按 `attach_id` 回放历史图片，让支持视觉的模型无需调用工具即可直接回答历史图片问题。
@@ -99,11 +100,11 @@ export interface HistoryImageReplayPort {
 - [x] `LLM35-001` 新增 `packages/core/src/agent/context/history/image-replay.ts`，统一 `MAX_IMAGES_PER_REQUEST = 20`、`resolveMaxImagesPerRequest`（含 Mistral 官方主机上限 `8`）、`replayHistoricalImages` 与 `limitRequestImages`；验收：预算分配与超限剔除单测通过（`image-replay.test.ts` 8/8）。
 - [x] `LLM35-002` 在 `ports.ts` / `index.ts` 定义 `HistoryImageReplayPort` 与 `PreparationPorts.replayImages`，并在 `context/assemble.ts` 按当前轮优先、历史从新到旧回放图片及清理已回放项的冗余占位文本；验收：历史图片进入请求且超预算/不可用时留下显式占位符与观测计数。
 - [x] `LLM35-003` 抽出共享缩放读取器 `packages/core/src/agent/attachments/fitted-image-reader.ts`，桌面端 `apps/desktop/src/main/agent/runtime/runner.ts` 接入 `replayImages` 并将 `fittedImages` 缓存上限提升至 `MAX_IMAGES_PER_REQUEST`；验收：`apps/desktop` `tsc --noEmit` 通过。
-- [x] `LLM35-004` Web Host 新增 `apps/web-host/src/modules/agent/context/history-images.ts` 并在 `apps/web-host/src/startup/agent.ts` 接入 `replayImages`；验收：`apps/web-host/tests/agent/context/history-images.test.ts` 存在并待在合并前确认通过。
+- [x] `LLM35-004` Web Host 新增 `apps/web-host/src/modules/agent/context/history-images.ts` 并在 `apps/web-host/src/startup/agent.ts` 接入 `replayImages`；验收：`apps/web-host/tests/agent/context/history-images.test.ts` 已通过（2/2）。
 - [x] `LLM35-005` `providers/anthropic/history.ts`、`providers/openai/driver.ts`、`providers/openai/responses.ts` 在目标模型不支持视觉时将图片块降级为占位文本（连续相同占位符合并），音视频保持硬失败；验收：`openai-responses.test.ts`（53/53）、`openai.test.ts`（66/66）、`runtime.test.ts`（85/85）通过。
 - [x] `LLM35-006` `providers/openai/history.ts` 的 `prepareOpenAiCache` 支持 `options.cacheHistoricalImages`（默认 `true`），稳定前缀内的确定性历史回放图片不再截断缓存锚点；验收：单测通过且保留 `false` 分支供 A/B 对照。
 
 ### Phase 2：实测与收尾
 
-- [ ] `LLM35-007` 使用真实视觉模型执行多轮免工具问答（第 1 轮发图、第 2/3 轮直接追问）及 A/B1/B2 三组 `usage.cache_read_tokens` 缓存命中率对照，并将实测数据补录至关联设计文档 §13；验收：B2 相比 A 无明显缓存塌陷且优于 B1。
-- [ ] `LLM35-008` 整理工作区内 LLM-35 全部代码/测试/文档改动并处理 PR Review 反馈（含 `content_json` 为空时的附件回放与 checkpoint `assertDurableCanonical` 回归核对），确认后提交推送并更新本 PRD 状态为 `[已完成]`；验收：相关单测、类型检查与 `check:shared-ts` 全部通过且工作区干净。
+- [x] `LLM35-007` 使用真实视觉模型执行多轮免工具问答（第 1 轮发图、第 2/3 轮直接追问）及 A/B1/B2 三组 `usage.cache_read_tokens` 缓存命中率对照，并将实测数据补录至关联设计文档 §13；验收：B2 相比 A 无明显缓存塌陷且优于 B1。实测提升 0.54 个百分点，用户确认通过。
+- [x] `LLM35-008` 整理工作区内 LLM-35 全部代码/测试/文档改动并处理 PR Review 反馈（含 `content_json` 为空时的附件回放与 checkpoint `assertDurableCanonical` 回归核对），确认后提交推送并更新本 PRD 状态为 `[已完成]`；验收：相关单测、类型检查与 `check:shared-ts` 全部通过且工作区干净。
