@@ -80,7 +80,8 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     await pool.query("INSERT INTO agent_messages(id,session_id,role,content,message_seq) VALUES (9,1,'user','持久合成问题',1)")
     const identity = { ownerId: owner, sessionId: '1', runId: 'run' }, accessVersion = 'a'.repeat(64)
     await withPostgresTransaction(pool, async client => { assert.equal(await lockAgentRunSession(client, identity), true); await enqueueAgentRunLocked(client, 'synthetic-key', identity, { userMessageId: 9, locale: 'zh-CN', origin: null, accessVersion, v: 2, source: 'web' }, 60) })
-    const dispatch = createPostgresAgentDispatch(pool, 'synthetic-key', 1000)
+    // 重启场景通过 SQL 主动使租约过期，正常执行沿用生产租期，覆盖首次续期间隔。
+    const dispatch = createPostgresAgentDispatch(pool, 'synthetic-key')
     let available = false, wrongModel = false, releases = 0, calls = 0, ragQueries = 0, providerBindings = 0
     let changedPrefix = false
     let providerAssertion: unknown
