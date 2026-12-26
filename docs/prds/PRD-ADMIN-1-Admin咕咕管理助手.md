@@ -2,11 +2,13 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：待评估，工具目录和权限边界已形成首版方案
+> 状态：🔲 待评估。管理后台已有独立布局和配置页，尚无独立助手会话和只读管理工具。
 > 创建：2026-08-31
-> 最近更新：2026-08-31
-> 关联模块：`frontend/src/components/common/gugu-chat/`、`frontend/src/views/Admin/`、`backend/app/api/v1/admin_*.py`、`backend/agent/tools/`
+> 最近更新：2026-12-26
+> 关联模块：`apps/ui/src/web/layouts/AdminLayout.vue`、`apps/ui/src/web/views/Admin/`、`apps/web-host/src/modules/admin/`、`packages/core/src/agent/tools/`
 > 背景参考：`agentskills/design/references/admin-design.md`、`docs/prds/README.md`
+
+首版从 [Admin 布局](../../apps/ui/src/web/layouts/AdminLayout.vue) 核对入口。即使复用聊天界面，仍需独立验证管理员身份、数据脱敏和审计。[AGENT-11](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 的桌面智能体不能提供管理端授权。
 
 ## 0. 实际状态
 
@@ -110,10 +112,10 @@ Admin 入口优先复用 `GuguChatFab`、聊天窗口、消息行和工具状态
 
 建议新增 Admin 专属容器和编排层：
 
-- `frontend/src/components/admin-gugu/AdminGuguFab.vue`：Admin 入口和主题外壳。
-- `frontend/src/components/admin-gugu/AdminGuguPanel.vue`：Admin 会话面板、确认卡片和结果卡片。
-- `frontend/src/components/admin-gugu/composables/useAdminGuguChat.ts`：Admin 会话、工具状态和确认流程。
-- `frontend/src/services/adminGugu.ts`：Admin 助手 API 请求封装。
+- `apps/ui/src/web/components/admin-gugu/AdminGuguFab.vue`：Admin 入口和主题外壳。
+- `apps/ui/src/web/components/admin-gugu/AdminGuguPanel.vue`：Admin 会话面板、确认卡片和结果卡片。
+- `apps/ui/src/web/components/admin-gugu/composables/useAdminGuguChat.ts`：Admin 会话、工具状态和确认流程。
+- `apps/ui/src/web/services/adminGugu.ts`：Admin 助手 API 请求封装。
 
 Admin 页面入口只负责挂载和布局，不在 `Admin` 页面 `index.vue` 内堆叠对话、工具和确认业务。视觉上使用 Admin 暗玻璃设计规范；复用前台样式时只复用结构性组件和通用 token，不把前台浅色 surface 直接带入 Admin。
 

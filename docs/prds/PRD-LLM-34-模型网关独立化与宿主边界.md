@@ -6,6 +6,8 @@
 > 所属层：共享模型接入、Core、Desktop、WebHost、共享 UI
 > 现行实现见[模型网关 README](../../packages/model-gateway/README.md)。本文 §6 跟踪实施进度。
 
+[网关入口](../../packages/model-gateway/src/index.ts) 仍从 Core 引入传输实现，并导出[用量收集器](../../packages/model-gateway/src/usage.ts)。[网络测试](../../packages/model-gateway/tests/network.test.ts)覆盖传输行为。模型选择、转发和宿主装配仍按第 6 节逐项验收，不能据包名判定拆分完成。
+
 ## 0. 实际状态与版本决策
 
 | 事项 | 2.0 决策 | 进度 |

@@ -2,10 +2,10 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：待实施
+> 状态：🟡 已接入浏览器通知和设备开关。一次性定位待设计，站内通知补弹与去重仍待验收。
 > 创建：2026-10-19
-> 最近更新：2026-10-19
-> 关联模块：`backend/agent/tools/`、`frontend/src/stores/live.ts`、`frontend/src/stores/ui.ts`、`frontend/src/components/common/profile/ProfilePreferencesPane.vue`
+> 最近更新：2026-12-26
+> 关联模块：`apps/ui/src/shared/stores/ui.ts`、`apps/ui/src/shared/utils/chatReplySound.ts`、`packages/core/src/agent/tools/`
 > 背景参考：[Geolocation API](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation_API)、[Notifications API](https://developer.mozilla.org/en-US/docs/Web/API/Notifications_API)、[Push API](https://developer.mozilla.org/en-US/docs/Web/API/Push_API)
 
 ## 0. 实际状态
@@ -13,12 +13,12 @@
 | 能力 | 结果 | 状态 | 说明 |
 |---|---|---|---|
 | 当前位置工具 | 当前无浏览器定位工具 | 🔲 待评估 | 浏览器权限和 Agent 工具执行位于不同运行端，需建立一次性请求/响应通道。 |
-| 站内通知 | 已有通知中心、通知气泡及 SSE 实时通知 | ✅ 已完成 | `live.ts` 接收实时通知并交给 `ui` store。 |
-| 操作系统通知 | 当前无系统通知展示 | 🔲 待评估 | 首版仅在页面存活且收到实时站内通知时展示，不包含页面关闭后的 Web Push。 |
+| 站内通知 | 已接入实时通知与登录补弹 | ✅ 已完成 | [通知状态](../../apps/ui/src/shared/stores/ui.ts) 分别处理实时事件和最近一条气泡。 |
+| 浏览器通知 | 可申请权限、后台展示、点击聚焦 | 🟡 部分完成 | 登录补弹也调用 `rememberInboxNotice`。聊天按 Run 去重，站内通知仍需单独验证同 ID 重放。 |
 
 ## 1. 背景与目标
 
-咕咕目前运行在浏览器中，浏览器可以在用户授权后提供一次性设备定位，也可以把站内新通知转为操作系统通知。用户希望把这些能力作为统一的“浏览器能力”逐步提供给 Agent 和 Web 应用。
+咕咕的 Web 端运行在浏览器中，浏览器可以在用户授权后提供一次性设备定位，也可以把站内新通知转为操作系统通知。用户希望把这些能力作为统一的“浏览器能力”逐步提供给 Agent 和 Web 应用。
 
 本 PRD 首版只包含：
 
@@ -81,23 +81,12 @@ Geolocation API 要求安全上下文，并受浏览器权限和 Permissions Pol
 
 实时新通知识别应在现有通知事件进入 `pushNotification` 的路径上完成，并区分实时事件与 `fetchNotifications`、`checkLoginBubble` 等历史/补弹路径。去重键优先使用通知 ID；无 ID 的瞬时通知不得跨刷新持久化去重标记。页面可见性切换和权限状态变化时应重新校验是否展示，通知调用失败不得影响通知中心和 SSE 消费。
 
-当前通知中心在 `ProfilePreferencesPane.vue` 已有“通知”设置分区，系统通知开关放在该区，复用现有 ToggleSwitch、i18n 和偏好交互规范。首版不需要数据库迁移、服务端推送基础设施或新的通知投递 API。
+[通知设置](../../apps/ui/src/shared/components/common/profile/ProfileNotificationsPane.vue) 已将聊天和站内提醒合为设备开关。浏览器走 Notification API，桌面走宿主桥。通知中心、登录补弹和窗口聚焦分别验证。
 
-### 3.3 文件与目标目录
+### 3.3 实施边界
 
-```text
-backend/agent/tools/browser.py                                      【条件新增】当前位置工具及其 Agent 工具契约；仅在请求/响应桥接方案评审通过后实现
-backend/agent/loop/                                                  【条件修改】如现有工具生命周期不能等待前端回执，仅修改最小必要的事件往返边界
-frontend/src/services/browserCapabilities.ts                        【新增】封装定位 API、能力检测、超时与错误归一化
-frontend/src/services/systemNotifications.ts                         【新增】浏览器权限读取、权限请求及通知展示
-frontend/src/stores/ui.ts                                            【修改】在实时新通知进入既有状态路径时委派系统通知
-frontend/src/components/common/profile/ProfilePreferencesPane.vue   【修改】增加设备本地系统通知开关
-frontend/src/i18n/locales/{zh-CN,en-US,ja-JP}.ts                     【修改】补齐一致的设置、权限和失败文案
-backend/tests/                                                       【条件新增】覆盖定位桥接的归属、取消、超时与非持久化行为
-frontend/src/services/*.test.ts                                      【条件新增】覆盖权限状态、实时去重、前台抑制与历史通知不触发
-```
-
-`backend/agent/loop/` 是有条件的风险边界，不预先假设必须改造主循环；Phase 0 先证明可复用既有事件/工具生命周期。不得把浏览器能力实现成后端伪定位、全局轮询或额外心跳。通知前端测试应验证用户可观察行为，避免只断言具体源码结构。
+- 共享工具和交互协议负责定位请求归属、确认、失效与取消。Web 页面只在用户同意后调用定位 API，禁止服务端推测位置或全局轮询。
+- 通知复用 [设备权限和展示](../../apps/ui/src/shared/utils/chatReplySound.ts) 与现有通知状态。回归从 [权限设置](../../apps/ui/tests/profile/ProfileNotificationsPane.test.ts) 和 [聊天提醒](../../apps/ui/tests/chat/composables/chatReplySound.test.ts) 扩展，区分站内事件 ID 和聊天 Run ID。
 
 ## 4. 验证与上线
 
@@ -128,5 +117,5 @@ frontend/src/services/*.test.ts                                      【条件�
 ### Phase 1：用户可见能力
 
 - [ ] `BRW-002` 实现一次性当前位置工具；验收：只按需请求，经过 Gugu 确认和浏览器权限，成功返回最小坐标字段；失败、拒绝和不安全上下文可理解，坐标不进入日志、数据库、持久存储或其他会话。
-- [ ] `BRW-003` 增加设备本地系统通知偏好，并把新实时站内通知展示到系统通知；验收：只有权限获准且页面在后台时展示，重复事件最多一次，历史拉取/补弹/前台不重复通知；点击按可信应用内目标跳转，现有站内通知行为不变。
+- [ ] `BRW-003` 保留现有设备偏好，隔离实时通知与登录补弹，补齐站内通知重放测试；验收：只有权限获准且页面在后台时展示，重复事件最多一次，历史拉取/补弹/前台不重复通知；点击按可信应用内目标跳转，现有站内通知行为不变。
 - [ ] `BRW-004` 补齐三种语言文案和前后端回归测试；验收：所有新增文案在 `zh-CN`、`en-US`、`ja-JP` 齐全，覆盖权限分支、账号切换、通知去重和原通知路径回归，测试通过。

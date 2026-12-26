@@ -1,8 +1,11 @@
 # PRD-CALENDAR-1：外部日历同步
 
-> 状态：当前工作区已接入 Web 和桌面 Google 只读同步及侧栏展示，待真实账户验收。
+> 状态：🟡 Google 与 ICS 只读同步已有共享实现，macOS 已有 EventKit 桥。真实来源、重启恢复与原生日程写回仍待验收或实施。
 > 创建：2026-12-01
+> 最近更新：2026-12-26
 > 范围：Google Calendar（Web、Windows、macOS）、Apple EventKit（macOS 桌面）。滴答清单国区纳入后续接入评估。
+
+读入路径见 [Google 和 ICS](../../packages/core/src/calendar/sync/providers/) 及 [桌面系统日历桥](../../apps/desktop/src/main/calendar-sync/eventkit/)。读入外部镜像与把本地修改写回提供商分开验收。
 
 ## 1. 背景与目标
 
