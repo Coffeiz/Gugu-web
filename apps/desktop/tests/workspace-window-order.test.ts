@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import type { BrowserWindow } from 'electron'
 import { expect, it } from 'vitest'
-import { createWorkspaceWindowOrder } from '../src/main/workspace-window-order.js'
+import { createWorkspaceWindowOrder } from '../src/main/platform/workspace-window-order.js'
 
 it.each([false, true])('主窗口恢复时保留原有前后顺序，主窗口在前：%s', async mainWasFront => {
   const raised: string[] = []

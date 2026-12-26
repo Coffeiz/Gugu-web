@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
-import {NodeProviderTransport} from '../../../../packages/core/src/agent/providers/transport/node.js'
+import {NodeProviderTransport} from '@gugu/core/providers/node'
 import {createMcpSafeFetch} from '@gugu/core/mcp/safe-fetch'
 
 test('MCP 请求经过固定目标传输，拒绝跳转并可取消响应流',async()=>{

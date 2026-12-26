@@ -8,7 +8,7 @@ import { expect, it, vi } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { DesktopError } from '../src/main/core-host.js'
 import { createAgentChatSseDecoder } from '@gugu/core/agent/chat-sse'
-import { createPreviewWorkspaceChanges } from '../src/main/agent/preview-workspace-changes.js'
+import { createPreviewWorkspaceChanges } from '../src/main/modules/agent/preview-workspace-changes.js'
 import { startDesktopPreviewAgent } from '../src/main/preview-agent.js'
 import { closeHttpServer } from './support/http-server.js'
 

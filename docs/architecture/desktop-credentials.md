@@ -2,7 +2,7 @@
 
 ## 统一加密实现
 
-桌面端所有本地敏感配置与信封加密（模型配置、辅助模型、远程账号会话与资料、邮箱账号、IM 机器人 Token、IM 收件信封、流式投影与附件密封等）统一使用 `apps/desktop/src/main/auth/store.ts` 导出的：
+桌面端所有本地敏感配置与信封加密（模型配置、辅助模型、远程账号会话与资料、邮箱账号、IM 机器人 Token、IM 收件信封、流式投影与附件密封等）统一使用 `apps/desktop/src/main/modules/auth/store.ts` 导出的：
 
 - `createLocalDesktopEncryption(directory)`：基于数据目录 `.credential-key`（32 字节随机主密钥，文件权限 `0o600`，并发安全原子创建）的 **AES-256-GCM** 加密，密文前缀为 `GUGU_ENC_V1:`。
 - `createEncryptedDesktopStore(directory, filename, encryption, parse, { onUnreadable })`：使用同一主密钥并把 `filename` 作为 GCM AAD，防止不同配置文件密文互换；第 5 个参数 `onUnreadable` 为**必填、无默认值**，在编译期强制区分两类存储语义。

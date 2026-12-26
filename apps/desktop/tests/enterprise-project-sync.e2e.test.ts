@@ -6,19 +6,19 @@ import { fileURLToPath } from 'node:url'
 import { createRemoteAuthClient } from '@gugu/auth/client'
 import { expect, it, vi } from 'vitest'
 import { CoreHost } from '../src/main/core-host.js'
-import { createDesktopPreferenceSync } from '../src/main/auth/preference-sync.js'
-import { createDesktopProjectSync } from '../src/main/auth/project-sync.js'
-import { createRemoteNotificationHandlers } from '../src/main/auth/notifications.js'
+import { createDesktopPreferenceSync } from '../src/main/modules/auth/preference-sync.js'
+import { createDesktopProjectSync } from '../src/main/modules/auth/project-sync.js'
+import { createRemoteNotificationHandlers } from '../src/main/modules/auth/notifications.js'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
-import { createTaskNoticeSync } from '../src/main/auth/task-notice-sync.js'
-import { createDesktopSyncEvents } from '../src/main/auth/sync-events.js'
+import { createTaskNoticeSync } from '../src/main/modules/auth/task-notice-sync.js'
+import { createDesktopSyncEvents } from '../src/main/modules/auth/sync-events.js'
 
 const origin = process.env.GUGU_ENTERPRISE_SYNC_TEST_ORIGIN
 const isolated = origin && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) &&
   new URL(process.env.GUGU_WEBUI_DATABASE_URL ?? 'postgres://localhost').searchParams.get('host')?.startsWith('/tmp/gugu-enterprise-db.')
 it.skipIf(!isolated)('WebHost 与桌面同步项目、工作区和任务通知', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-enterprise-sync-'))
-  const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
   const desktop = await CoreHost.launch(process.execPath, entry, join(root, 'core.db'))
   const connected = vi.fn()
   const changed = vi.fn()

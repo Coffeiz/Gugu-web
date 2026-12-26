@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it } from 'vitest'
 import { CoreHost } from '../src/main/core-host.js'
-import { createDesktopWorkspaces } from '../src/main/auth/workspaces.js'
+import { createDesktopWorkspaces } from '../src/main/modules/auth/workspaces.js'
 
 async function fixture(run: (root: string, files: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'gugu-account-workspaces-'))
@@ -97,7 +97,7 @@ it('退出 A 时可提前启动本地 Core，本地与 B 都无法看到 A 的�
   const a = await manager.resolve(accountA), b = await manager.resolve(accountB)
   const account = JSON.stringify([server, accountA.accountId])
   let pending: unknown
-  const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
   async function run(workspace: typeof a, expected: string[], create?: string, beforeClose?: () => Promise<void>) {
     const core = await CoreHost.launch(process.execPath, entry, workspace.database, undefined, undefined,
       files, undefined, undefined, undefined, undefined, workspace.uid, workspace === local)

@@ -62,10 +62,24 @@ flowchart TD
 
 ## 跨会话投递的事务边界
 
-[共享工具](../../packages/core/src/agent/tools/sessions/directory.ts)校验输入，[会话读取器](../../packages/core/src/agent/sessions/session-tools.ts)限定归属。Web 在[同一事务](../../apps/web-host/src/modules/agent/tools/session-delivery.ts)写入消息、登记运行、入队并保存回执，提交后通知。桌面先[落库](../../apps/desktop/src/main/agent/runtime/session-delivery.ts)，再由[本地调度](../../apps/desktop/src/main/agent/runtime/session-runs.ts)检查目标空闲状态并启动运行。恢复时先检查回执和目标运行。
+[共享工具](../../packages/core/src/agent/tools/sessions/directory.ts)校验输入，[会话读取器](../../packages/core/src/agent/sessions/session-tools.ts)限定归属。Web 在[同一事务](../../apps/web-host/src/modules/agent/tools/session-delivery.ts)写入消息、登记运行、入队并保存回执，提交后通知。桌面先[落库](../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts)，再由[本地调度](../../apps/desktop/src/main/modules/agent/run/session-runs.ts)检查目标空闲状态并启动运行。恢复时先检查回执和目标运行。
 
 ## 源码入口
 
 核对聊天用例与宿主注入的端口。
 
 [`chat-service.ts`](../../packages/core/src/agent/chat-service.ts) → [`runtime.ts`](../../packages/core/src/agent/runtime.ts) → [`run/tool-ports.ts`](../../packages/core/src/agent/run/tool-ports.ts)
+
+## 从入口追踪运行与维护
+
+| 入口 | 可信身份和提交点 | 结束与恢复 |
+| --- | --- | --- |
+| Web 普通聊天 | 已认证账号与租约，事务提交检查点和消息 | 调度器确认结算后触发维护，未结算交给租约恢复 |
+| 桌面聊天 | 本机当前账号与 SQLite 准入记录 | 会话执行器结束后复核数据库，账号关闭等待在途任务 |
+| 交互恢复 | 绑定运行的交互回执，事务校验并消费一次 | 继续已有检查点，未知写入保留待核对状态 |
+| IM | 可信平台与机器人绑定，收件箱及发送回执 | 渠道维护负责引用链与重复投递保护 |
+| 定时任务 | 任务所属账号与执行租约，提交执行记录 | 两端共用任务查询，投递由各自渠道确认 |
+| 子 Agent | 父运行委托与子会话身份，提交子运行结果 | 父会话唤醒由持久状态驱动 |
+| 跨会话投递 | 同一账号的目标会话，事务写入消息及待处理状态 | 按目标会话唤醒，不重复写入 |
+
+[调度执行器](../../packages/core/src/agent/run/dispatch-worker.ts)通过端口接收执行与恢复能力。[历史维护](../../packages/core/src/agent/sessions/retention.ts)在事务内复核账号、来源、空闲、待处理消息和摘要窗口。维护异常不改变已提交的回答。补扫沿用相同规则。记忆提取与历史裁剪独立，检索共用[六类关系数据源](../../packages/core/src/agent/rag/host-sources.ts)，记忆和知识的存储由宿主注入。

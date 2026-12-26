@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
-import type {createUserBotUpdater,UserBotPatch} from '../../../../../packages/core/src/im/user-bot-update.js'
-import {UserBotUpdateError} from '../../../../../packages/core/src/im/user-bot-update.js'
+import type {createUserBotUpdater,UserBotPatch} from '@gugu/core/im/user-bot-update'
+import {UserBotUpdateError} from '@gugu/core/im/user-bot-update'
 import {registerUserBotUpdateRoute} from '../../../src/modules/im/routes.js'
 test('Bot PUT HTTP协议保持bool/null/整数路径，拒绝数组和错误DTO并忽略owner伪造',async()=>{
  const app=Fastify(),calls:{owner:string;id:number;input:UserBotPatch}[]=[]

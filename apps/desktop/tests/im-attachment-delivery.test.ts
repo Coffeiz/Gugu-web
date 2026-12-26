@@ -2,9 +2,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { createDesktopImAttachmentSender } from '../src/main/im/gateway/delivery/attachments.js'
-import { desktopImEventKey } from '../src/main/im/gateway/inbound/inbox.js'
-import { writeDesktopAgentAttachment } from '../src/main/agent/attachments.js'
+import { createDesktopImAttachmentSender } from '../src/main/modules/im/gateway/delivery/attachments.js'
+import { desktopImEventKey } from '../src/main/modules/im/gateway/inbound/inbox.js'
+import { writeDesktopAgentAttachment } from '../src/main/modules/agent/attachments.js'
 
 it('QQ 链接按钮只发往已验证的原会话，权限收回后不出站', async () => {
   const connection = { platform: 'qq', ownerId: 'desktop', botId: 'bot' } as const

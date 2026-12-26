@@ -1,9 +1,9 @@
 import { qqPrivateReply } from '../../../packages/gateway/tests/fixtures/qq-private-reply.js'
-import type { createDesktopImDispatch } from '../src/main/im/gateway/delivery/dispatch.js'
+import type { createDesktopImDispatch } from '../src/main/modules/im/gateway/delivery/dispatch.js'
 import { qqPrivateMessage } from '../../../packages/gateway/tests/fixtures/qq-private-message.js'
 import { expect, it, vi } from 'vitest'
 import type { QqConnectionPorts } from '@gugu/gateway/qq'
-import { createDesktopQqGateway } from '../src/main/im/gateway/platforms/qq/index.js'
+import { createDesktopQqGateway } from '../src/main/modules/im/gateway/platforms/qq/index.js'
 
 it('QQ 绑定消息只用于认证，随后只登记绑定用户的私聊', async () => {
   const bot = { appId: 'app', appSecret: 'synthetic-secret', userId: null as string | null, privateStreamingEnabled: false, groupChatEnabled: false, groupMessageFormat: 'compat' as 'compat' | 'markdown', groupReplyMode: 'reply_mentions' as 'reply_mentions' | 'reply_all' | 'record_only', privateMessageFormat: 'markdown' as 'compat' | 'markdown', enabled: true, revision: '1', bindingEventId: null as string | null }
@@ -147,7 +147,7 @@ it('桌面 QQ 引用与表情配对按连接隔离，并在重开后保留', asy
   const { mkdtemp, rm } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
-  const { createDesktopQqReferences } = await import('../src/main/im/gateway/platforms/qq/references.js')
+  const { createDesktopQqReferences } = await import('../src/main/modules/im/gateway/platforms/qq/references.js')
   const directory = await mkdtemp(join(tmpdir(), 'gugu-qq-reference-'))
   const signal = new AbortController().signal
   const scope = { platform: 'qq', ownerId: 'desktop', botId: 'bot', chatType: 'c2c', chatId: null, platformUserId: 'user' } as const
@@ -197,7 +197,7 @@ it.each([
   { revoke: false, owner: false }, { revoke: false, owner: true }, { revoke: true, owner: true },
 ])('桌面 QQ 恢复原群收件时复核绑定（解密撤权 $revoke，发言者为 owner $owner）', async ({ revoke, owner }) => {
   const { createHash } = await import('node:crypto')
-  const { desktopImEventKey } = await import('../src/main/im/gateway/inbound/inbox.js')
+  const { desktopImEventKey } = await import('../src/main/modules/im/gateway/inbound/inbox.js')
   const bot = { appId: 'bot', appSecret: 'synthetic', enabled: true, revision: '1', userId: 'owner',
     bindingEventId: null, privateMessageFormat: 'markdown' as const, privateStreamingEnabled: true, groupChatEnabled: true, groupHistorySearchEnabled: true, groupWebToolsEnabled: false, groupProviderSearchEnabled: false, groupReplyMode: 'reply_mentions' as 'reply_mentions' | 'record_only' }
   const event = { version: 1, kind: 'message.received', eventId: 'message', text: '测试群收件', quotedText: null, botMentioned: true,
@@ -278,8 +278,8 @@ it.each([
   const { mkdtemp, rm } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
-  const { createDesktopQqReferences } = await import('../src/main/im/gateway/platforms/qq/references.js')
-  const { writeDesktopAgentAttachment } = await import('../src/main/agent/attachments.js')
+  const { createDesktopQqReferences } = await import('../src/main/modules/im/gateway/platforms/qq/references.js')
+  const { writeDesktopAgentAttachment } = await import('../src/main/modules/agent/attachments.js')
   const directory = await mkdtemp(join(tmpdir(), 'gugu-qq-voice-'))
   const encryption = {
     async isAsyncEncryptionAvailable() { return true },

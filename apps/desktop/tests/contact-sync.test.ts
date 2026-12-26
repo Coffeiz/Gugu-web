@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { CoreHost } from '../src/main/core-host.js'
-import { createDesktopProjectSync } from '../src/main/auth/project-sync.js'
+import { createDesktopProjectSync } from '../src/main/modules/auth/project-sync.js'
 
 it.each(['managed', 'self-hosted'] as const)('%s 桌面联系人双向同步，回执不会产生重复上传', async provider => {
   const root = await mkdtemp(join(tmpdir(), 'contact-sync-'))
-  const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
   const desktop = await CoreHost.launch(process.execPath, entry, join(root, 'core.db'))
   try {
     const session = {

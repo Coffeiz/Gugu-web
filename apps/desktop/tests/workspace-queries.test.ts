@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { sql } from '../../../packages/core/node_modules/kysely/dist/index.js'
 import { createAgentWorkspaceQueries } from '@gugu/core/workspaces'
-import { initializeSqlite, openSqliteRuntime } from '../../../packages/core/src/data/sqlite.js'
-import { createDesktopAgentSession, manageDesktopSessionWorkspace } from '../../../packages/core/src/agent/sessions/desktop.js'
-import { createDesktopWorkspaceReadPort } from '../src/main/agent/workspace-queries.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
+import { createDesktopAgentSession, manageDesktopSessionWorkspace } from '@gugu/core/host/sessions'
+import { createDesktopWorkspaceReadPort } from '../src/main/modules/agent/workspace-queries.js'
 
 const owner = '4f006172-79c5-4c28-9697-d8e65c7fe667'
 const directories = [

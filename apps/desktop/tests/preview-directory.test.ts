@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { createDesktopPreviewEncryption, desktopPreviewDataDirectory } from '../src/main/preview-directory.js'
+import { createDesktopPreviewEncryption, desktopPreviewDataDirectory } from '../src/main/platform/preview-directory.js'
 
 it('预览复用检出目录的原库，存在旧默认端口库时也保留其数据', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gugu-preview-test-'))

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import test from 'node:test'
-import {NodeProviderTransport} from '../../../../packages/core/src/agent/providers/transport/node.js'
+import {NodeProviderTransport} from '@gugu/core/providers/node'
 import {createMcpHttpClient} from '@gugu/core/mcp/sdk-client'
 import {createMcpSafeFetch} from '@gugu/core/mcp/safe-fetch'
 

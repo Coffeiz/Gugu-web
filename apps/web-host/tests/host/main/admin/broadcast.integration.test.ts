@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
 import {Pool} from 'pg'
-import {tablesSql} from '../../../../../../packages/core/src/data/schema.js'
+import {tablesSql} from '@gugu/core/data'
 import {startServer} from '../../../../src/main.js'
 import {signedUserToken} from '../../../helpers/auth.js'
 const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL,redis=process.env.GUGU_WEBUI_TEST_REDIS_URL

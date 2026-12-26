@@ -9,11 +9,11 @@ import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { CoreHost } from '../src/main/core-host.js'
 import { DESKTOP_CHANNELS, type DesktopAgentChatEvent } from '@gugu/core/desktop'
-import { createDesktopAgentModelService, createDesktopAgentModelStore } from '../src/main/agent/model.js'
-import { auxiliaryModelHandlers, createDesktopEmbeddingResolver } from '../src/main/agent/auxiliary-model.js'
-import { agentModelHandlers, agentSessionHandlers } from '../src/main/agent/ipc.js'
-import { desktopFiles } from '../src/main/files/ipc.js'
-import { desktopAgentToolPolicy } from '../src/main/agent/tool-policy.js'
+import { createDesktopAgentModelService, createDesktopAgentModelStore } from '../src/main/modules/agent/model.js'
+import { auxiliaryModelHandlers, createDesktopEmbeddingResolver } from '../src/main/modules/agent/auxiliary-model.js'
+import { agentModelHandlers, agentSessionHandlers } from '../src/main/modules/agent/ipc.js'
+import { desktopFiles } from '../src/main/modules/files/ipc.js'
+import { desktopAgentToolPolicy } from '../src/main/modules/agent/tools/tool-policy.js'
 
 const desktopAgentRuntimeModule = fileURLToPath(new URL('../.tools/agent/runtime.mjs', import.meta.url))
 const launchCoreHost = (node: string, entry: string, database: string) =>
@@ -31,7 +31,7 @@ it('桌面聊天选择模型只更新指定会话', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-session-model-'))
   let host: CoreHost | undefined
   try {
-    const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
+    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
     host = await launchCoreHost(process.execPath, entry, join(directory, 'core.db'))
     const listForChat = vi.fn(async () => ({
       defaultId: 'model-default', items: [{ id: 'model-a' }, { id: 'model-b' }],
@@ -390,7 +390,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       ...preset, provider: 'minimax', apiFormat: 'anthropic', baseUrl: 'https://api.minimax.cn/anthropic', apiKey: '',
     } })).rejects.toMatchObject({ message: '请填写此接口的 API Key' })
     const model = createDesktopAgentModelService(createDesktopAgentModelStore(directory, encryption))
-    const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
+    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
     runtime = await launchCoreHost(process.execPath, entry, join(directory, 'chat.db'))
     const sessionHandler = (host: CoreHost) => {
       const skillFiles = desktopFiles(join(directory, host.ownerId!))
@@ -998,7 +998,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     expect(await request({ action: 'get' })).toEqual(deniedModel)
 
     // 使用当前本地加密格式写入旧版单模型结构，验证升级与并发保存路径。
-    const { createEncryptedDesktopStore } = await import('../src/main/auth/store.js')
+    const { createEncryptedDesktopStore } = await import('../src/main/modules/auth/store.js')
     await createEncryptedDesktopStore<Record<string, unknown>>(directory, 'agent-model', encryption, value => value as Record<string, unknown>, { onUnreadable: 'throw' })
       .write({ ...deniedModel, apiKey: preset.apiKey })
     const legacyCiphertext = await readFile(join(directory, 'agent-model'))

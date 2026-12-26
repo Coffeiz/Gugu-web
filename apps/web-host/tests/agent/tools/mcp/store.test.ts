@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {Pool} from 'pg'
 import {createPostgresRuntime} from '@gugu/core/data'
-import {createMcpSnapshotStore} from '../../../../../../packages/core/src/mcp/snapshot-store.js'
+import {createMcpSnapshotStore} from '@gugu/core/mcp/snapshot-store'
 const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const owner='00000000-0000-4000-8000-000000000061',other='00000000-0000-4000-8000-000000000062'
 test('MCP声明快照按owner持久化并拒绝过期配置写入',{skip:!url&&'需要隔离 PostgreSQL'},async()=>{

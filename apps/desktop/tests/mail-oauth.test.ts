@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { summarizeMailAccount } from '@gugu/email/contracts'
-import { createDesktopMailOAuth } from '../src/main/mail/oauth.js'
+import { createDesktopMailOAuth } from '../src/main/modules/mail/oauth.js'
 
 it.each(['outlook', 'gmail'] as const)('桌面邮箱以 PKCE 连接 %s，回调检查 state 并隐藏令牌', async provider => {
   let challenge: string | null = null

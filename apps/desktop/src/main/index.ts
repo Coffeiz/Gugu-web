@@ -1,69 +1,69 @@
 import { startProviderList } from '@gugu/core/providers/providerlist'
 import { createDesktopHostRpcDispatcher, type DesktopHostRpcHandlers } from '@gugu/core/desktop/host-rpc'
-import { desktopMediaTools, desktopMediaToolsDirectory } from './agent/media-tools.js'
-import { transcribeDesktopToolAudio } from './agent/media-transcription.js'
+import { desktopMediaTools, desktopMediaToolsDirectory } from './modules/agent/media-tools.js'
+import { transcribeDesktopToolAudio } from './modules/agent/media-transcription.js'
 import { nativeTheme } from 'electron'
 import { desktopPlatform } from './platform/index.js'
 import { checkMacLocalNetworkPermission, openMacPrivacyPane, startMacAppBundleDrag } from './platform/macos/privacy-permissions.js'
 import { publishCliConnection, publishCliLanguage, registerMacCli } from './cli-install.js'
 import { desktopCliSettings, startDesktopCli, type DesktopCliCommand } from './desktop-cli.js'
-import { desktopTrashTarget } from '../../../../packages/core/src/runtime/desktop-shell-trash.js'
+import { desktopTrashTarget } from '@gugu/core/host/storage'
 import { applicationMenuChannels, desktopMenuLocale, type ApplicationMenuCommand } from '@gugu/desktop-contracts'
-import { buildApplicationMenu, buildStatusMenu } from './application-menu.js'
-import { createNativeFileDialogs } from './native-file-dialogs.js'
+import { buildApplicationMenu, buildStatusMenu } from './platform/application-menu.js'
+import { createNativeFileDialogs } from './platform/native-file-dialogs.js'
 import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
-import { createGatewayPowerPolicy } from './im/gateway-power.js'
-import { createDesktopGroupDisabledNotice } from './im/gateway/group-disabled-notice.js'
-import { createDesktopImAttachmentSender } from './im/gateway/delivery/attachments.js'
-import { createDesktopImCallback } from './im/gateway/interactions/callback.js'
-import { consumeDesktopImText } from './im/gateway/interactions/text.js'
-import { createDesktopQqReferences } from './im/gateway/platforms/qq/references.js'
-import { createDesktopQqGateway } from './im/gateway/platforms/qq/index.js'
-import { createDesktopFeishuGateway } from './im/gateway/platforms/feishu/index.js'
-import { createDesktopCloudImage } from './agent/cloud/image.js'
-import { createDesktopCloudVoice } from './agent/cloud/voice.js'
-import { createDesktopRecordingTranscriber } from './agent/voice-recording.js'
-import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWechatReach } from './im/gateway/platforms/wechat/index.js'
+import { createGatewayPowerPolicy } from './modules/im/gateway-power.js'
+import { createDesktopGroupDisabledNotice } from './modules/im/gateway/group-disabled-notice.js'
+import { createDesktopImAttachmentSender } from './modules/im/gateway/delivery/attachments.js'
+import { createDesktopImCallback } from './modules/im/gateway/interactions/callback.js'
+import { consumeDesktopImText } from './modules/im/gateway/interactions/text.js'
+import { createDesktopQqReferences } from './modules/im/gateway/platforms/qq/references.js'
+import { createDesktopQqGateway } from './modules/im/gateway/platforms/qq/index.js'
+import { createDesktopFeishuGateway } from './modules/im/gateway/platforms/feishu/index.js'
+import { createDesktopCloudImage } from './modules/agent/cloud/image.js'
+import { createDesktopCloudVoice } from './modules/agent/cloud/voice.js'
+import { createDesktopRecordingTranscriber } from './modules/agent/voice-recording.js'
+import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWechatReach } from './modules/im/gateway/platforms/wechat/index.js'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
-import { createDesktopQqPairing } from './im/connect/platforms/qq/index.js'
-import { createDesktopFeishuPairing } from './im/connect/platforms/feishu/index.js'
-import { createDesktopWechatPairing } from './im/connect/platforms/wechat/index.js'
+import { createDesktopQqPairing } from './modules/im/connect/platforms/qq/index.js'
+import { createDesktopFeishuPairing } from './modules/im/connect/platforms/feishu/index.js'
+import { createDesktopWechatPairing } from './modules/im/connect/platforms/wechat/index.js'
 import { openStreamedAgentGet } from '@gugu/core/tools'
-import { createDesktopImDispatch } from './im/gateway/delivery/dispatch.js'
-import { createPreviewWorkspaceChanges } from './agent/preview-workspace-changes.js'
+import { createDesktopImDispatch } from './modules/im/gateway/delivery/dispatch.js'
+import { createPreviewWorkspaceChanges } from './modules/agent/preview-workspace-changes.js'
 import { startDesktopPreviewAgent } from './preview-agent.js'
 import { bindRemoteSession, createRemoteAuthClient } from '@gugu/auth/client'
 import { createRemoteByokClient } from '@gugu/core/byok/client'
-import { createDesktopEgress } from './network/egress.js'
-import { createDesktopImInbox } from './im/gateway/inbound/inbox.js'
-import { createDesktopImPendingAskStore } from './im/gateway/inbound/pending-asks.js'
-import { createDesktopTelegramGateway } from './im/gateway/platforms/telegram/index.js'
-import { telegramHandlers, pairingHandlers } from './im/ipc.js'
-import { desktopTerminalHandlers } from './terminal/ipc.js'
-import { encodeWorkspaceFileReferenceId } from './files/service.js'
-import { desktopFiles } from './files/ipc.js'
-import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImageGenerationResolver, createDesktopImVoiceTranscriber } from './agent/auxiliary-model.js'
-import { createDesktopWebByokModels } from './agent/web-byok-models.js'
+import { createDesktopEgress } from './adapters/network/egress.js'
+import { createDesktopImInbox } from './modules/im/gateway/inbound/inbox.js'
+import { createDesktopImPendingAskStore } from './modules/im/gateway/inbound/pending-asks.js'
+import { createDesktopTelegramGateway } from './modules/im/gateway/platforms/telegram/index.js'
+import { telegramHandlers, pairingHandlers } from './modules/im/ipc.js'
+import { desktopTerminalHandlers } from './modules/terminals/ipc.js'
+import { encodeWorkspaceFileReferenceId } from './modules/files/service.js'
+import { desktopFiles } from './modules/files/ipc.js'
+import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImageGenerationResolver, createDesktopImVoiceTranscriber } from './modules/agent/auxiliary-model.js'
+import { createDesktopWebByokModels } from './modules/agent/web-byok-models.js'
 import { isDesktopByokModelId } from '@gugu/core/desktop/model-transport'
-import { createDesktopCloudModels } from './agent/cloud/models.js'
-import { agentModelHandlers, agentSessionHandlers } from './agent/ipc.js'
-import { desktopAgentAttachmentHandlers, readDesktopAgentAttachment, removeDesktopAgentAttachmentFiles } from './agent/attachments.js'
-import { createDesktopAgentModelService, createDesktopAgentModelStore } from './agent/model.js'
-import { desktopAgentToolPolicy } from './agent/tool-policy.js'
-import { resourceHandlers } from './mcp/ipc.js'
-import { createDesktopClawHubInstaller, createDesktopFileSkillCreator } from './mcp/clawhub-install.js'
+import { createDesktopCloudModels } from './modules/agent/cloud/models.js'
+import { agentModelHandlers, agentSessionHandlers } from './modules/agent/ipc.js'
+import { desktopAgentAttachmentHandlers, readDesktopAgentAttachment, removeDesktopAgentAttachmentFiles } from './modules/agent/attachments.js'
+import { createDesktopAgentModelService, createDesktopAgentModelStore } from './modules/agent/model.js'
+import { desktopAgentToolPolicy } from './modules/agent/tools/tool-policy.js'
+import { resourceHandlers } from './modules/mcp/ipc.js'
+import { createDesktopClawHubInstaller, createDesktopFileSkillCreator } from './modules/mcp/clawhub-install.js'
 import { listUserSkillBundles } from '@gugu/core/skills'
-import { bindDesktopScheduledIm } from './scheduled-tasks/im.js'
-import { scheduleHandlers } from './scheduled-tasks/ipc.js'
-import { deliverLocalReminder, startLocalReminders } from './scheduled-tasks/reminders.js'
+import { bindDesktopScheduledIm } from './modules/scheduled-tasks/im.js'
+import { scheduleHandlers } from './modules/scheduled-tasks/ipc.js'
+import { deliverLocalReminder, startLocalReminders } from './modules/scheduled-tasks/reminders.js'
 import { DESKTOP_CHANNELS, DESKTOP_PROJECTS_UNDO_CONTEXT, type DesktopAppearancePreferences, type DesktopProjectDetails } from '@gugu/core/desktop'
 import { allowsDesktopRequest, type ChatEvent } from './chat-runtime.js'
-import { registerChatFabWindow } from './chat-fab-window.js'
-import { registerPreviewWindows } from './preview-windows.js'
-import { registerProjectWindows } from './project-windows.js'
-import { createWorkspaceWindowOrder } from './workspace-window-order.js'
-import { createDroppedFileReferences } from './files/dropped-references.js'
+import { registerChatFabWindow } from './platform/chat-fab-window.js'
+import { registerPreviewWindows } from './platform/preview-windows.js'
+import { registerProjectWindows } from './platform/project-windows.js'
+import { createWorkspaceWindowOrder } from './platform/workspace-window-order.js'
+import { createDroppedFileReferences } from './modules/files/dropped-references.js'
 import { desktopLogHandlers } from './log/read.js'
 import { createDesktopRuntimeLog, desktopLogSinks } from './log/index.js'
 import {
@@ -91,32 +91,32 @@ import {
   desktopReply,
   DesktopError,
 } from './core-host.js'
-import { createWorkspaceScope } from './workspace/scope.js'
-import { createLocalWorkspaceSync } from './auth/local-seed.js'
-import { workspaceHandlers } from './workspace/ipc.js'
-import { createDesktopCalendarSync } from './calendar-sync/google-oauth.js'
+import { createWorkspaceScope } from './modules/workspaces/scope.js'
+import { createLocalWorkspaceSync } from './modules/auth/local-seed.js'
+import { workspaceHandlers } from './modules/workspaces/ipc.js'
+import { createDesktopCalendarSync } from './modules/calendar/sync/google-oauth.js'
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
-import { createDesktopPaidSearchHost } from './agent/paid-search-host.js'
-import { createDesktopMailService } from './mail/index.js'
-import { createDesktopMailAttachmentResolver } from './mail/attachments.js'
-import { registerDesktopIpc } from './ipc/register.js'
-import { createRemoteFeedbackHandlers } from './auth/feedback.js'
-import { createRemoteNotificationCache, createRemoteNotificationHandlers } from './auth/notifications.js'
-import { createDesktopPreferenceSync } from './auth/preference-sync.js'
-import { createDesktopSyncEvents } from './auth/sync-events.js'
-import { createDesktopTrack } from './auth/track.js'
-import { createDesktopMemorySync, createDesktopMemorySyncStore } from './auth/memory-sync.js'
-import { createLocalDesktopEncryption, createRemoteSessionStore, isDesktopCredentialDecryptError } from './auth/store.js'
-import { createDesktopWorkspaces, sameDesktopWorkspaceAccount } from './auth/workspaces.js'
+import { createDesktopPaidSearchHost } from './modules/agent/paid-search-host.js'
+import { createDesktopMailService } from './modules/mail/index.js'
+import { createDesktopMailAttachmentResolver } from './modules/mail/attachments.js'
+import { registerDesktopIpc } from './adapters/ipc/register.js'
+import { createRemoteFeedbackHandlers } from './modules/auth/feedback.js'
+import { createRemoteNotificationCache, createRemoteNotificationHandlers } from './modules/auth/notifications.js'
+import { createDesktopPreferenceSync } from './modules/auth/preference-sync.js'
+import { createDesktopSyncEvents } from './modules/auth/sync-events.js'
+import { createDesktopTrack } from './modules/auth/track.js'
+import { createDesktopMemorySync, createDesktopMemorySyncStore } from './modules/auth/memory-sync.js'
+import { createLocalDesktopEncryption, createRemoteSessionStore, isDesktopCredentialDecryptError } from './modules/auth/store.js'
+import { createDesktopWorkspaces, sameDesktopWorkspaceAccount } from './modules/auth/workspaces.js'
 import type { RemoteSession } from '@gugu/auth/contracts'
 
 
-import { createDesktopProjectSync, createProjectSyncSchedule } from './auth/project-sync.js'
-import { createTaskNoticeSync } from './auth/task-notice-sync.js'
-import { startDesktopPresence } from './auth/presence.js'
-import { createRemoteAccountHandlers } from './auth/session.js'
-import { getDesktopDeviceId } from './auth/device-id.js'
-import { DesktopLifecycle } from './lifecycle.js'
+import { createDesktopProjectSync, createProjectSyncSchedule } from './modules/auth/project-sync.js'
+import { createTaskNoticeSync } from './modules/auth/task-notice-sync.js'
+import { startDesktopPresence } from './modules/auth/presence.js'
+import { createRemoteAccountHandlers } from './modules/auth/session.js'
+import { getDesktopDeviceId } from './modules/auth/device-id.js'
+import { DesktopLifecycle } from './startup/lifecycle.js'
 import {
   createMainWindowSizeStore,
   secureWindow,
@@ -125,13 +125,13 @@ import {
   windowOptions,
   uiResourcePath,
   DESKTOP_UI_URL,
-} from './windows.js'
+} from './platform/windows.js'
 import { desktopUpdateChannels, type DesktopUpdateStatus } from '@gugu/desktop-contracts'
 import { scheduleChecks } from '@gugu/updater'
-import { desktopReleases } from './updater/releases.js'
-import { createDesktopUpdater } from './updater/index.js'
-import { developmentUpdate } from './updater/development.js'
-import { createElectronUpdateBackend } from './updater/electron.js'
+import { desktopReleases } from './platform/updater/releases.js'
+import { createDesktopUpdater } from './platform/updater/index.js'
+import { developmentUpdate } from './platform/updater/development.js'
+import { createElectronUpdateBackend } from './platform/updater/electron.js'
 import { sandboxDiagnostics } from '../sandbox/diagnostics.js'
 
 app.setName('咕咕')
@@ -274,8 +274,8 @@ else {
       const runtime = devNode
         ? {
           node: devNode,
-          entry: resolve(app.getAppPath(), '../../packages/core/dist/runtime/transport/stdio.js'),
-          workerEntry: resolve(app.getAppPath(), '../../packages/core/dist/runtime/worker.js'),
+          entry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/core/desktop/stdio'),
+          workerEntry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/core/desktop/worker'),
           agentRuntimeModule: resolve(app.getAppPath(), '.tools/agent/runtime.mjs'),
           manifest: undefined,
         }
@@ -498,7 +498,7 @@ else {
       }
       const imVoice = { transcribe: transcribeImVoice, report: (error: unknown) => report('gateway.degraded', { code: 'im_voice_failed', error }) }
       const groupDisabledNotice = createDesktopGroupDisabledNotice(dataDirectory)
-      const consumeGroupText: import('./im/gateway/interactions/text.js').DesktopImTextConsumer =
+      const consumeGroupText: import('./modules/im/gateway/interactions/text.js').DesktopImTextConsumer =
         (...args) => consumeDesktopImText(host, agentModel, ...args)
       const gateway = telegram = createDesktopTelegramGateway(dataDirectory, localEncryption,
         undefined, resolveModelProxy, admitIm, dispatchIm, callbackIm, imVoice, host, pendingImAsks, groupDisabledNotice, consumeGroupText)
@@ -1105,7 +1105,7 @@ else {
           installDialogOpen = false
         }
       }
-      const handlers: import('./ipc/types.js').IpcHandlers = {
+      const handlers: import('./adapters/ipc/types.js').IpcHandlers = {
         [desktopUpdateChannels.command]: async command => {
           if (command === 'check') await (updateSchedule?.run() ?? updater.check())
           else if (command === 'download') await updater.download()

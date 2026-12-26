@@ -2,7 +2,7 @@ import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { DesktopError } from '../core-host.js'
-import type { IpcHandlers } from '../ipc/types.js'
+import type { IpcHandlers } from '../adapters/ipc/types.js'
 
 const files = { regular: 'gugu.log', diagnostic: 'gugu-diag.log' } as const
 const maxBytes = 96 * 1024

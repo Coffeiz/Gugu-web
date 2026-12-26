@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
-import { desktopTerminalHandlers } from '../src/main/terminal/ipc'
+import { desktopTerminalHandlers } from '../src/main/modules/terminals/ipc'
 
 it('桌面终端使用可信个人目录，渲染端无法指定路径或额外参数', async () => {
   const request = vi.fn(async () => ({ output: '', exited: false }))

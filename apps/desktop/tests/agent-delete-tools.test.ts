@@ -2,16 +2,16 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { initializeSqlite, openSqliteRuntime } from '../../../packages/core/src/data/sqlite.js'
-import { createKyselyProjectCreateRuntime } from '../../../packages/core/src/projects/create-store.js'
-import { createProjectCreator } from '../../../packages/core/src/projects/project-create.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
+import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
+import { createProjectCreator } from '@gugu/core/project-create'
 
 describe('桌面删除工具与 Web 共用同一份契约', () => {
   const cleanups: Array<() => Promise<void>> = []
   afterEach(async () => { await Promise.all(cleanups.splice(0).map(cleanup => cleanup())) })
 
   it('批量 delete_item 先整体核对目标再一次性移入废纸篓', async () => {
-    const { createDesktopFileTools } = await import('../src/main/agent/runtime/file-tools.js')
+    const { createDesktopFileTools } = await import('../src/main/modules/agent/tools/file-tools.js')
     const calls: Array<{ method: string; params: Record<string, unknown> }> = []
     const { deleteItem } = await createDesktopFileTools({
       db: {} as Parameters<typeof createDesktopFileTools>[0]['db'],
@@ -46,7 +46,7 @@ describe('桌面删除工具与 Web 共用同一份契约', () => {
   })
 
   it('批量 delete_item 遇到缺失目标时一项不删', async () => {
-    const { createDesktopFileTools } = await import('../src/main/agent/runtime/file-tools.js')
+    const { createDesktopFileTools } = await import('../src/main/modules/agent/tools/file-tools.js')
     const applied: string[] = []
     const { deleteItem } = await createDesktopFileTools({
       db: {} as Parameters<typeof createDesktopFileTools>[0]['db'],
@@ -89,20 +89,20 @@ describe('桌面删除工具与 Web 共用同一份契约', () => {
     }))
     const created = await create(ownerId, { name: '示例项目', start_date: '2026-01-01', deadline: '2026-02-01' } as never)
     const projectId = created.project.id
-    const { createDesktopAgentSession } = await import('../../../packages/core/src/agent/sessions/desktop.js')
-    const { createSqliteAgentAdmission } = await import('../../../packages/core/src/agent/run/sqlite-admission.js')
+    const { createDesktopAgentSession } = await import('@gugu/core/host/sessions')
+    const { createSqliteAgentAdmission } = await import('@gugu/core/host/run')
     const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
     const { identity } = await createSqliteAgentAdmission(runtime.db).prepare(ownerId, {
       session_id: session.id, message: '删除项目',
     })
-    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('../../../packages/core/src/agent/run/sqlite-store.js')
-    const { loadSqliteAgentRunSecret } = await import('../../../packages/core/src/agent/run/sqlite-secret.js')
+    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('@gugu/core/agent')
+    const { loadSqliteAgentRunSecret } = await import('@gugu/core/agent')
     const secret = await loadSqliteAgentRunSecret(runtime.db, path)
     const lease = await createSqliteAgentRunLeasePort(runtime.db).acquire(identity)
     if (!lease) throw new Error('未获得运行租约')
     await createSqliteAgentRunStore(runtime.db, secret, { async writeHistory() {} }).create(
       { identity, version: 0, sequence: 0, status: 'running', phase: 'provider', context: null } as never, lease, [])
-    const { createDesktopProjectDeleteTool } = await import('../src/main/agent/runtime/project-tools.js')
+    const { createDesktopProjectDeleteTool } = await import('../src/main/modules/agent/tools/project-tools.js')
     const calls: Array<{ method: string; params: Record<string, unknown> }> = []
     const tool = createDesktopProjectDeleteTool({
       core: runtime, db: runtime.db, interactive: true,
@@ -138,13 +138,13 @@ describe('桌面删除工具与 Web 共用同一份契约', () => {
     }))
     const created = await create(ownerId, { name: '待删项目', start_date: '2026-01-01', deadline: '2026-02-01' } as never)
     const projectId = created.project.id
-    const { createDesktopAgentSession } = await import('../../../packages/core/src/agent/sessions/desktop.js')
-    const { createSqliteAgentAdmission } = await import('../../../packages/core/src/agent/run/sqlite-admission.js')
-    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('../../../packages/core/src/agent/run/sqlite-store.js')
-    const { loadSqliteAgentRunSecret } = await import('../../../packages/core/src/agent/run/sqlite-secret.js')
-    const { createSqliteToolConfirmation } = await import('../../../packages/core/src/agent/interactions/sqlite-confirmation.js')
-    const { createSqliteInteractionActivator } = await import('../../../packages/core/src/agent/interactions/sqlite-activate.js')
-    const { consumeSqliteInteraction } = await import('../../../packages/core/src/agent/interactions/sqlite-consume.js')
+    const { createDesktopAgentSession } = await import('@gugu/core/host/sessions')
+    const { createSqliteAgentAdmission } = await import('@gugu/core/host/run')
+    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('@gugu/core/agent')
+    const { loadSqliteAgentRunSecret } = await import('@gugu/core/agent')
+    const { createSqliteToolConfirmation } = await import('@gugu/core/host/sessions')
+    const { createSqliteInteractionActivator } = await import('@gugu/core/host/sessions')
+    const { consumeSqliteInteraction } = await import('@gugu/core/host/sessions')
     const { sql } = await import('kysely')
     const { createHash } = await import('node:crypto')
     const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
@@ -160,7 +160,7 @@ describe('桌面删除工具与 Web 共用同一份契约', () => {
     await sql`UPDATE agent_run_checkpoints SET status='running', phase='tools'
       WHERE user_id=${ownerId.replaceAll('-', '')} AND session_id=${identity.sessionId} AND run_id=${identity.runId}`.execute(runtime.db)
     const deleted: number[] = []
-    const { createDesktopProjectDeleteTool } = await import('../src/main/agent/runtime/project-tools.js')
+    const { createDesktopProjectDeleteTool } = await import('../src/main/modules/agent/tools/project-tools.js')
     const tool = createDesktopProjectDeleteTool({
       core: runtime, db: runtime.db, interactive: true,
       authorizeWrite: async () => true,
@@ -209,12 +209,12 @@ describe('桌面删除工具与 Web 共用同一份契约', () => {
     await initializeSqlite(path)
     const { runtime, ownerId } = await openSqliteRuntime(path)
     cleanups.push(async () => { await runtime.close(); await rm(directory, { recursive: true, force: true }) })
-    const { createDesktopAgentSession } = await import('../../../packages/core/src/agent/sessions/desktop.js')
-    const { createSqliteAgentAdmission } = await import('../../../packages/core/src/agent/run/sqlite-admission.js')
-    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('../../../packages/core/src/agent/run/sqlite-store.js')
-    const { loadSqliteAgentRunSecret } = await import('../../../packages/core/src/agent/run/sqlite-secret.js')
-    const { createSqliteToolConfirmation } = await import('../../../packages/core/src/agent/interactions/sqlite-confirmation.js')
-    const { createSqliteInteractionActivator } = await import('../../../packages/core/src/agent/interactions/sqlite-activate.js')
+    const { createDesktopAgentSession } = await import('@gugu/core/host/sessions')
+    const { createSqliteAgentAdmission } = await import('@gugu/core/host/run')
+    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('@gugu/core/agent')
+    const { loadSqliteAgentRunSecret } = await import('@gugu/core/agent')
+    const { createSqliteToolConfirmation } = await import('@gugu/core/host/sessions')
+    const { createSqliteInteractionActivator } = await import('@gugu/core/host/sessions')
     const { sql } = await import('kysely')
     const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成长路径会话'))
     const { identity } = await createSqliteAgentAdmission(runtime.db).prepare(ownerId, {
@@ -265,12 +265,12 @@ describe('桌面删除工具与 Web 共用同一份契约', () => {
       const created = await create(ownerId, { name, start_date: '2026-01-01', deadline: '2026-02-01' } as never)
       projectIds.push(created.project.id)
     }
-    const { createDesktopAgentSession } = await import('../../../packages/core/src/agent/sessions/desktop.js')
-    const { createSqliteAgentAdmission } = await import('../../../packages/core/src/agent/run/sqlite-admission.js')
-    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('../../../packages/core/src/agent/run/sqlite-store.js')
-    const { loadSqliteAgentRunSecret } = await import('../../../packages/core/src/agent/run/sqlite-secret.js')
-    const { createSqliteToolConfirmation } = await import('../../../packages/core/src/agent/interactions/sqlite-confirmation.js')
-    const { createSqliteInteractionActivator } = await import('../../../packages/core/src/agent/interactions/sqlite-activate.js')
+    const { createDesktopAgentSession } = await import('@gugu/core/host/sessions')
+    const { createSqliteAgentAdmission } = await import('@gugu/core/host/run')
+    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('@gugu/core/agent')
+    const { loadSqliteAgentRunSecret } = await import('@gugu/core/agent')
+    const { createSqliteToolConfirmation } = await import('@gugu/core/host/sessions')
+    const { createSqliteInteractionActivator } = await import('@gugu/core/host/sessions')
     const { sql } = await import('kysely')
     const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成长项目批量会话'))
     const { identity } = await createSqliteAgentAdmission(runtime.db).prepare(ownerId, {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createSafeEgressProbe, SafeEgressProbeError } from '../../../../../packages/core/src/preferences/safe-egress-probe.js'
+import { createSafeEgressProbe, SafeEgressProbeError } from '@gugu/core/preferences/safe-egress-probe'
 
 test('安全出站试测使用固定目标并保留 DNS、安全错误和 HTTP 状态', async () => {
   const seen: string[] = []

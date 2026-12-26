@@ -3,7 +3,7 @@ import test from 'node:test'
 import {join} from 'node:path'
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {createLlmPresetMutations} from '../../../../../../packages/core/src/agent/config/llm-preset-mutations.js'
+import {createLlmPresetMutations} from '@gugu/core/agent/config/llm-preset-mutations'
 import {createLlmStrategyFileMutator} from '../../../../src/modules/admin/llm-strategy.js'
 
 test('新建/更新完整配置完整写入，密钥保留、目标变更、联网策略、token约束及独立保存',async()=>{

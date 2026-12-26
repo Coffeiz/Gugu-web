@@ -92,14 +92,14 @@ vi.mock('electron', () => ({
   },
 }))
 
-vi.mock('../src/main/windows.js', async importOriginal => ({
-  ...await importOriginal<typeof import('../src/main/windows.js')>(),
+vi.mock('../src/main/platform/windows.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/main/platform/windows.js')>(),
   secureWindow: vi.fn(),
 }))
 
-const { registerChatFabWindow } = await import('../src/main/chat-fab-window.js')
+const { registerChatFabWindow } = await import('../src/main/platform/chat-fab-window.js')
 const openExternalLink = vi.fn()
-const { createChatFabGeometryStore, secureWindow } = await import('../src/main/windows.js')
+const { createChatFabGeometryStore, secureWindow } = await import('../src/main/platform/windows.js')
 import { chatFabChannels as channels } from '../src/chat-fab-channels.js'
 
 const uiUrl = 'gugu-desktop://app/desktop.html'

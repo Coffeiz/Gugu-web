@@ -1,8 +1,8 @@
 import { telegramPrivateInteraction } from '../../../packages/gateway/tests/fixtures/telegram-private-interaction.js'
 import { qqPrivateInteraction } from '../../../packages/gateway/tests/fixtures/qq-private-interaction.js'
 import { expect, it, vi } from 'vitest'
-import { createDesktopImCallback } from '../src/main/im/gateway/interactions/callback.js'
-import type { IpcHost } from '../src/main/ipc/types.js'
+import { createDesktopImCallback } from '../src/main/modules/im/gateway/interactions/callback.js'
+import type { IpcHost } from '../src/main/adapters/ipc/types.js'
 
 it('仅将匹配已投递提示和绑定用户的 Telegram 回调提交给原运行', async () => {
   const connection = { platform: 'telegram', ownerId: 'desktop', botId: '1' } as const

@@ -46,7 +46,7 @@ Web UI 在 `apps/ui/src/web/` 接入 HTTP、SSE 与鉴权，Desktop 在 `apps/ui
 
 ## 聊天、任务与消息
 
-- [共享运行时](../../packages/core/src/agent/README.md)定义上下文、模型协议、工具调用、交互与取消。Web 在 `modules/agent/run/` 装配调度、检查点、事件和恢复，Desktop 在 `apps/desktop/src/main/agent/` 对接本机运行环境。
+- [共享运行时](../../packages/core/src/agent/README.md)定义上下文、模型协议、工具调用、交互与取消。Web 在 `modules/agent/run/` 装配调度、检查点、事件和恢复，Desktop 在 `apps/desktop/src/main/modules/agent/` 对接本机运行环境。
 - IM 的协议适配放在 `packages/gateway/`，Web 的生产接线在 `modules/im/gateway/`。只在一个消费实例启用 `IM__RUNTIME_OWNER=node`，并保留数据库归属锁。禁用时不启动消费。
 - 定时任务由调度、领取、执行和投递组成。领取者须持续持有租约，发送前再次校验任务状态。群聊、私聊、普通成员和主人各有独立的身份校验。工具发现和实际调用都要核对权限。
 - 需要调用 Shell 时区分 Web 隔离执行与桌面设备授权。安装器按宿主能力叠加沙盒配置，默认断网，必须单独检查就绪状态，容器与原生 Linux 的要求见 [Bubblewrap 说明](../../apps/web-host/deploy/bubblewrap/README.md)。

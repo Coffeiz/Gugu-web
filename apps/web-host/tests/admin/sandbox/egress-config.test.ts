@@ -24,7 +24,7 @@ test('安全出站配置按默认、环境嵌套与override优先级读取且不
 })
 
 test('读取保持历史配置中的无凭据路径和查询，不执行出站连接', async () => {
-  const { publicSafeEgressSettings } = await import('../../../../../packages/core/src/preferences/safe-egress.js')
+  const { publicSafeEgressSettings } = await import('@gugu/core/preferences/safe-egress')
   const proxy_url = 'http://proxy.example.test:8080/status?mode=legacy#health'
   assert.deepEqual(publicSafeEgressSettings({ enabled: false, proxy_url, proxy_auth_secret: '' }), { enabled: false, proxy_url, has_auth: false })
 })

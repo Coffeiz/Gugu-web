@@ -1,0 +1,6 @@
+export { desktopAgentPreference } from '../preferences/desktop-agent.js'
+export { createDesktopAppearanceService } from '../preferences/desktop-appearance.js'
+export { createKyselyPreferenceDocumentStore } from '../preferences/document-store.js'
+export { readPreferenceDocument } from '../preferences/general.js'
+export { isThemePalette, normalizeThemePalette } from '../preferences/palette.js'
+export { createLocalPreferenceTextFiles } from '../preferences/text-files.js'

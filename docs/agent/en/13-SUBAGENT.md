@@ -100,4 +100,4 @@ The app shows delegation activity and separate reports. IM delivers the main age
 - [Background waits](../../../packages/core/src/agent/subagent/background-wait.ts)
 - [Retention checks](../../../packages/core/src/agent/subagent/retention.ts)
 - [Web Host integration](../../../apps/web-host/src/startup/agent.ts)
-- [Desktop scheduling](../../../apps/desktop/src/main/agent/runtime/subagent-runtime.ts)
+- [Desktop scheduling](../../../apps/desktop/src/main/modules/agent/run/subagent-runtime.ts)

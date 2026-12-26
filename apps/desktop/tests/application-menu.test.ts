@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { desktopMenuLabel, windowsMenuIds } from '@gugu/desktop-contracts'
-import { buildApplicationMenu, buildStatusMenu } from '../src/main/application-menu.js'
+import { buildApplicationMenu, buildStatusMenu } from '../src/main/platform/application-menu.js'
 
 vi.mock('electron', () => ({ app: { quit: vi.fn() }, BrowserWindow: class {}, dialog: {}, shell: {} }))
-vi.mock('../src/main/windows.js', () => ({ dispatchWindowEdit: vi.fn() }))
+vi.mock('../src/main/platform/windows.js', () => ({ dispatchWindowEdit: vi.fn() }))
 
 describe('桌面应用菜单本地化', () => {
   it.each([

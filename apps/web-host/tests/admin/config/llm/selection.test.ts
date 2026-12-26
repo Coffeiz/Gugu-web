@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createLlmPresetSelection } from '../../../../../../packages/core/src/agent/config/llm-preset-selection.js'
+import { createLlmPresetSelection } from '@gugu/core/agent/config/llm-preset-selection'
 
 test('旧激活项优先排列，管理员可移除任意预设，不再维护全局激活字段',async()=>{
  const items=[{id:'a'},{id:'b'},{id:'c'}]

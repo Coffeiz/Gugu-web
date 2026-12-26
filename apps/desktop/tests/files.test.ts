@@ -1,12 +1,12 @@
-import { prepareDesktopOwnerFiles } from '../../../packages/core/src/runtime/desktop-owner-files.js'
-import { stageSkillPackage } from '../../../packages/core/src/agent/skills/package-stage.js'
-import { createUserSkillBundle, listUserSkillBundles } from '../../../packages/core/src/agent/skills/bundle-store.js'
-import { createDesktopClawHubInstaller, createDesktopFileSkillCreator } from '../src/main/mcp/clawhub-install.js'
-import { skillPackageDigest } from '../../../packages/core/src/agent/skills/package-digest.js'
-import { resourceHandlers } from '../src/main/mcp/ipc.js'
-import type { IpcHost } from '../src/main/ipc/types.js'
-import { createProjectWorkspaceBindingTool } from '../../../packages/core/src/agent/tools/workspaces/index.js'
-import { createToolRegistry } from '../../../packages/core/src/agent/tools/registry.js'
+import { prepareDesktopOwnerFiles } from '@gugu/core/host/storage'
+import { stageSkillPackage } from '@gugu/core/skills'
+import { createUserSkillBundle, listUserSkillBundles } from '@gugu/core/skills'
+import { createDesktopClawHubInstaller, createDesktopFileSkillCreator } from '../src/main/modules/mcp/clawhub-install.js'
+import { skillPackageDigest } from '@gugu/core/skills'
+import { resourceHandlers } from '../src/main/modules/mcp/ipc.js'
+import type { IpcHost } from '../src/main/adapters/ipc/types.js'
+import { createProjectWorkspaceBindingTool } from '@gugu/core/host/tools'
+import { createToolRegistry } from '@gugu/core/tools'
 import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
 import { createHash } from 'node:crypto'
 import { lstat, mkdtemp, mkdir, readFile, readdir, realpath, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises'
@@ -15,13 +15,13 @@ import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
-import { bindDesktopImageGeneration } from '../src/main/agent/runtime/image-generation.js'
-import { desktopFiles } from '../src/main/files/ipc'
-import { resolveDesktopChatReferences } from '../../../packages/core/src/agent/sessions/desktop-references.js'
-import { decodeFileReferenceId } from '../../../packages/core/src/contracts/file-reference.js'
-import { readDroppedFileExcerpt } from '../../../packages/core/src/runtime/desktop-file-excerpt.js'
-import { createDesktopAppearanceService } from '../../../packages/core/src/preferences/desktop-appearance.js'
-import { desktopHostAuthorization } from '../../../packages/core/src/runtime/desktop-shell.js'
+import { bindDesktopImageGeneration } from '../src/main/modules/agent/tools/image-generation.js'
+import { desktopFiles } from '../src/main/modules/files/ipc'
+import { resolveDesktopChatReferences } from '@gugu/core/host/sessions'
+import { decodeFileReferenceId } from '@gugu/core/file-reference'
+import { readDroppedFileExcerpt } from '@gugu/core/host/storage'
+import { createDesktopAppearanceService } from '@gugu/core/host/preferences'
+import { desktopHostAuthorization } from '@gugu/core/host/storage'
 
 let directory: string
 let files: ReturnType<typeof desktopFiles>
@@ -148,9 +148,9 @@ it('Agent 已提交技能操作可登记到桌面文件历史并去重', async (
 })
 
 it('桌面 Agent 技能收据提交后进入文件撤销栈', async () => {
-  const { initializeSqlite, openSqliteRuntime } = await import('../../../packages/core/src/data/sqlite.js')
-  const { createDurableFileSkillManagementPort } = await import('../../../packages/core/src/agent/tools/skill-management/file-port.js')
-  const { createDesktopAgentSkillMutationAdapter } = await import('../src/main/agent/runtime/skill-storage.js')
+  const { initializeSqlite, openSqliteRuntime } = await import('@gugu/core/data')
+  const { createDurableFileSkillManagementPort } = await import('@gugu/core/tools')
+  const { createDesktopAgentSkillMutationAdapter } = await import('../src/main/modules/agent/tools/skill-storage.js')
   const database = join(directory, 'core.db')
   await initializeSqlite(database)
   const { runtime, ownerId } = await openSqliteRuntime(database)
@@ -191,10 +191,10 @@ it('桌面 Agent 技能收据提交后进入文件撤销栈', async () => {
 })
 
 it('桌面 Agent 删除技能同步文件历史，撤销重做保留附属文件', async () => {
-  const { initializeSqlite, openSqliteRuntime } = await import('../../../packages/core/src/data/sqlite.js')
-  const { createDurableFileSkillDeletePort } = await import('../../../packages/core/src/agent/tools/skill-management/file-delete-port.js')
-  const { readFileSkillDeleteTarget } = await import('../../../packages/core/src/agent/tools/skill-management/file-delete-target.js')
-  const { createDesktopAgentSkillDeleteStorage } = await import('../src/main/agent/runtime/skill-storage.js')
+  const { initializeSqlite, openSqliteRuntime } = await import('@gugu/core/data')
+  const { createDurableFileSkillDeletePort } = await import('@gugu/core/tools')
+  const { readFileSkillDeleteTarget } = await import('@gugu/core/tools')
+  const { createDesktopAgentSkillDeleteStorage } = await import('../src/main/modules/agent/tools/skill-storage.js')
   const database = join(directory, 'core.db')
   await initializeSqlite(database)
   const { runtime, ownerId } = await openSqliteRuntime(database)
@@ -1385,7 +1385,7 @@ it('迁移安装目录和旧文件根中的 Agent 数据，保留冲突与其他
 })
 
 it('交互搜索跨批次返回所有文件，引用能解析，取消后不能继续拉取', async () => {
-  const { workspaceHandlers } = await import('../src/main/workspace/ipc.js')
+  const { workspaceHandlers } = await import('../src/main/modules/workspaces/ipc.js')
   const root = await files.personalRoot()
   await Promise.all(Array.from({ length: 135 }, (_, index) => writeFile(join(root, '样例-' + index + '.md'), '')))
   const search = workspaceHandlers({ async request() { throw new Error('不得调用业务查询') } },

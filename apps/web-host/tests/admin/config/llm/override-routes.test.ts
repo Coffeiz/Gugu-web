@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
 import {registerLlmCapabilityOverrideRoute} from '../../../../src/modules/admin/llm-probe.js'
-import {createLlmCapabilityOverrideSetter} from '../../../../../../packages/core/src/agent/config/llm-capability-overrides.js'
-import {LlmStrategyConfigurationError} from '../../../../../../packages/core/src/agent/config/llm-strategy.js'
+import {createLlmCapabilityOverrideSetter} from '@gugu/core/agent/config/llm-capability-overrides'
+import {LlmStrategyConfigurationError} from '@gugu/core/agent/config/llm-strategy'
 import {installHttpErrorHandler} from '../../../../src/http/errors.js'
 
 test('能力覆盖请求的字典转换和错误优先级一致，权限先于副作用',async()=>{

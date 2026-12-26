@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { createDesktopQqPairing } from '../src/main/im/connect/platforms/qq/index.js'
+import { createDesktopQqPairing } from '../src/main/modules/im/connect/platforms/qq/index.js'
 
 it('QQ 扫码替换旧任务，保存凭据后无需等待网关重连即可返回成功', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-qq-'))

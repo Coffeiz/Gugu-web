@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -5,8 +6,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
-import { agentSessionHandlers } from '../src/main/agent/ipc.js'
-import { createDesktopAgentModelService, createDesktopAgentModelStore } from '../src/main/agent/model.js'
+import { agentSessionHandlers } from '../src/main/modules/agent/ipc.js'
+import { createDesktopAgentModelService, createDesktopAgentModelStore } from '../src/main/modules/agent/model.js'
 import { CoreHost } from '../src/main/core-host.js'
 
 it('确认新增 HTTP MCP 后展示独立的密码字段并保存测试凭据', async () => {
@@ -38,7 +39,7 @@ it('确认新增 HTTP MCP 后展示独立的密码字段并保存测试凭据', 
     })
     const model = createDesktopAgentModelService(store)
     await model.save({ baseUrl: `http://127.0.0.1:${port}/v1`, model: 'test-model', apiKey: 'synthetic-model-key' })
-    host = await CoreHost.launch(process.execPath, resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js'),
+    host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')),
       join(directory, 'core.db'), undefined, 15_000, undefined, undefined, resolve(import.meta.dirname, '../.tools/agent/runtime.mjs'))
     host.setHostRequestHandler(async ({ method }) => {
       if (method === 'agent.log.append') return { recorded: true }

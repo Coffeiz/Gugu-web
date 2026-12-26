@@ -131,8 +131,8 @@ if (process.platform === 'darwin') {
     '-I', resolve(dirname(process.execPath), '../include/node'),
     resolve(root, 'native/macos/notification-permission.mm'), '-o', resolve(nativeDir, 'notification-permission.node')],
   { stdio: 'inherit' })
-  const calendarSource = resolve(root, 'src/main/calendar-sync/eventkit/CalendarBridge.swift')
-  const calendarPlist = resolve(root, 'src/main/calendar-sync/eventkit/Info.plist')
+  const calendarSource = resolve(root, 'src/main/modules/calendar/sync/eventkit/CalendarBridge.swift')
+  const calendarPlist = resolve(root, 'src/main/modules/calendar/sync/eventkit/Info.plist')
   const calendarBinary = resolve(nativeDir, 'calendar-bridge')
   execFileSync('xcrun', ['swiftc', '-parse-as-library', '-target', 'arm64-apple-macosx13.5',
     '-Xlinker', '-sectcreate', '-Xlinker', '__TEXT', '-Xlinker', '__info_plist', '-Xlinker', calendarPlist,
