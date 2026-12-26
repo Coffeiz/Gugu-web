@@ -221,27 +221,39 @@ export function createDesktopRunContextLoader(options: {
         input: { ...loaded.input, systemPrompt: contextState.systemPrompt, fixedPrefix: [...loaded.input.fixedPrefix, ...reminders] } }
     }
     const turn = await sessionSource.currentTurn(identity, signal)
-    const { memory, revision } = await readSqliteAgentMemory(db, ownerId, turn.currentUser?.rawText ?? '', signal, embedding, memoryFiles, resolveProxy)
+    // 并行读取彼此独立的上下文段（记忆、概览、偏好、IM 渠道与邮箱提示），缩短首轮准备耗时。
+    const [memoryResult, overviewData, stylePreferences, imChannels, mailPrompt] = await Promise.all([
+      readSqliteAgentMemory(db, ownerId, turn.currentUser?.rawText ?? '', signal, embedding, memoryFiles, resolveProxy),
+      readSqliteAgentOverviewData(db, identity, contextState.timezone, signal),
+      readSqliteAgentStylePreferences(db, identity, signal, preferenceFiles),
+      selection.contextPolicy.loadOwnerContext
+        ? (async () => {
+          if (!await authorizeContext(identity)) throw new CoreError('conflict', '当前运行无权读取 IM 渠道')
+          return readImChannels(signal)
+        })()
+        : Promise.resolve(undefined),
+      loadMailPrompt(identity, signal),
+    ])
+    const { memory, revision } = memoryResult
     recordMemoryRevision(revision)
     contextState.ownerMemory = memory
     contextState.memoryRevision = revision
-    contextState.overviewData = await readSqliteAgentOverviewData(db, identity, contextState.timezone, signal)
-    contextState.stylePreferences = await readSqliteAgentStylePreferences(db, identity, signal, preferenceFiles)
-    if (selection.contextPolicy.loadOwnerContext) {
-      if (!await authorizeContext(identity)) throw new CoreError('conflict', '当前运行无权读取 IM 渠道')
-      contextState.imChannels = await readImChannels(signal)
-    }
-    const mailPrompt = await loadMailPrompt(identity, signal)
+    contextState.overviewData = overviewData
+    contextState.stylePreferences = stylePreferences
+    if (imChannels !== undefined) contextState.imChannels = imChannels
     contextState.contextRevision = Number.parseInt(digest([revision, mailPrompt, contextState.overviewData, contextState.filesOverview, contextState.stylePreferences, contextState.imChannels, contextState.timezone]).slice(0, 12), 16)
-    const loaded = await source.load(identity, signal)
     const directoryId = selection.workspaceBinding?.directory_id
-    if (typeof directoryId === 'string') {
-      const instructions = await hostRequest('agent.files.workspaceInstructions', { directoryId }, signal)
-      signal?.throwIfAborted()
-      if (typeof instructions === 'string')
-        loaded.input.systemPrompt = appendWorkspaceAgentInstructions(loaded.input.systemPrompt ?? '', instructions)
-    }
-    const tools = await configuredTools(identity)
+    const [loaded, instructions, tools, reminders] = await Promise.all([
+      source.load(identity, signal),
+      typeof directoryId === 'string'
+        ? hostRequest('agent.files.workspaceInstructions', { directoryId }, signal)
+        : Promise.resolve(undefined),
+      configuredTools(identity),
+      readRequestReminders(identity, signal),
+    ])
+    signal?.throwIfAborted()
+    if (typeof instructions === 'string')
+      loaded.input.systemPrompt = appendWorkspaceAgentInstructions(loaded.input.systemPrompt ?? '', instructions)
     const toolNames = tools.map(tool => tool.name)
     if (canDelegate && toolNames.includes('agent_message')) {
       loaded.input.systemPrompt = assembleSubagentCatalog(loaded.input.systemPrompt, builtinSubagentCatalog)
@@ -250,7 +262,7 @@ export function createDesktopRunContextLoader(options: {
       ? mcpServiceReminder(await readMcpServices(identity.ownerId)) : ''
     const { capabilities, visible } = projectToolCatalog(preferences, tools, mcpReminder)
     return { ...loaded, capabilities, input: {
-      ...loaded.input, fixedPrefix: [...loaded.input.fixedPrefix, ...await readRequestReminders(identity, signal)],
+      ...loaded.input, fixedPrefix: [...loaded.input.fixedPrefix, ...reminders],
       ...(capabilities.toolReminder ? { toolReminder: capabilities.toolReminder } : {}),
       latestToolSchemas: visible.map(tool => ({
         type: 'tool-schema' as const, tool_name: tool.name, schema_digest: digest(tool.schema), schema: tool.schema,

@@ -1256,7 +1256,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       readMcpServices: owner => mcpRuntime.services(owner), digest,
       async loadMailPrompt(identity, signal) {
         availableMailPrompt = interactive && await authorize(identity) && (!imSession || await desktopPrivateImOwner(identity, signal))
-          ? await loadAvailableMail(signal ? AbortSignal.any([signal, AbortSignal.timeout(5_000)]) : AbortSignal.timeout(5_000)).catch(() => '')
+          ? await loadAvailableMail(signal ? AbortSignal.any([signal, AbortSignal.timeout(1_500)]) : AbortSignal.timeout(1_500)).catch(() => '')
           : ''
         signal?.throwIfAborted()
         return availableMailPrompt

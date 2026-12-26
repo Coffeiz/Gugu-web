@@ -35,6 +35,7 @@ type SnapshotTiming = (stage: 'snapshot_sql_ms' | 'snapshot_projection_ms' | 'sn
  | 'snapshot_cache_hit_copy_ms' | 'snapshot_cache_store_copy_ms', duration: number) => void
 type RagIndexSnapshot = { revision: string | null; documents: RagDocument[]; watermark: RagIndexCursor | null }
 const recentSqliteOwnerSnapshots = new WeakMap<Kysely<any>, { owner: string; generation: string; snapshot: RagIndexSnapshot }>()
+const refreshingSqliteOwnerSnapshots = new WeakMap<Kysely<any>, Set<string>>()
 
 /** 读取旧版可重建索引；授权由可信 Host 提供，调用方必须按 scope 再过滤。 */
 export function createSqlRagPersistentIndexReader(db:Kysely<any>,backend:'postgres'|'sqlite', options: { cacheSqliteOwner?: boolean } = {}) {
@@ -94,7 +95,7 @@ export function createSqlRagPersistentIndexReader(db:Kysely<any>,backend:'postgr
  return {
   snapshot: (rawOwner:string,signal?:AbortSignal) => readSnapshot(rawOwner,signal),
   /** scope 必须来自 Host 已验证的授权快照，不能使用模型参数。 */
-  async snapshotForScope(rawOwner:string,scope:RagSearchScope,signal?:AbortSignal,timing?:SnapshotTiming){
+  async snapshotForScope(rawOwner:string,scope:RagSearchScope,signal?:AbortSignal,timing?:SnapshotTiming,readOptions?:{staleWhileRevalidate?:boolean}){
    if(!scope || !['owner','group','member','project'].includes(scope.scope_type||''))throw new Error('RAG 授权范围无效')
    if(['group','member'].includes(scope.scope_type!)&&(!scope.scope_id||!scope.platform||!scope.bot_id||!scope.group_id))throw new Error('RAG 授权范围不完整')
    if(scope.scope_type==='project'&&!scope.scope_id)throw new Error('RAG 授权范围不完整')
@@ -115,6 +116,33 @@ export function createSqlRagPersistentIndexReader(db:Kysely<any>,backend:'postgr
     const cached = recentSqliteOwnerSnapshots.get(db)
     const generation = await readGeneration()
     if (cached?.owner === owner && cached.generation === generation) {
+     const started=performance.now()
+     const snapshot=structuredClone(cached.snapshot)
+     timing?.('snapshot_cache_hit_copy_ms',performance.now()-started)
+     return snapshot
+    }
+    if (readOptions?.staleWhileRevalidate && cached?.owner === owner) {
+     // 自动召回允许先用上一代缓存快照避免热路径全表扫描阻塞，同时后台去重刷新供下轮使用。
+     let inflight = refreshingSqliteOwnerSnapshots.get(db)
+     if (!inflight) {
+      inflight = new Set()
+      refreshingSqliteOwnerSnapshots.set(db, inflight)
+     }
+     if (!inflight.has(owner)) {
+      inflight.add(owner)
+      void (async () => {
+       try {
+        const before = (await sql<{ generation: string }>`SELECT CAST(generation AS TEXT) AS generation
+          FROM rag_snapshot_generations WHERE owner_user_id=${owner}`.execute(db)).rows[0]?.generation ?? '0'
+        const fresh = await readSnapshot(rawOwner, undefined, scopeFilter)
+        const after = (await sql<{ generation: string }>`SELECT CAST(generation AS TEXT) AS generation
+          FROM rag_snapshot_generations WHERE owner_user_id=${owner}`.execute(db)).rows[0]?.generation ?? '0'
+        if (fresh.documents.length <= 50_000 && before === after)
+         recentSqliteOwnerSnapshots.set(db, { owner, generation: after, snapshot: structuredClone(fresh) })
+       } catch { /* 后台预热失败不影响当前轮次，下轮自动重试。 */ }
+       finally { inflight!.delete(owner) }
+      })()
+     }
      const started=performance.now()
      const snapshot=structuredClone(cached.snapshot)
      timing?.('snapshot_cache_hit_copy_ms',performance.now()-started)
