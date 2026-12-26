@@ -1,3 +1,4 @@
+import { catalogDefault } from '@gugu/model-gateway/catalog'
 import { chatReasoningOptions } from '@gugu/model-gateway/providers'
 import { preferredPreset } from './preference.js'
 import type { Pool } from 'pg'
@@ -39,7 +40,7 @@ export function createModelCatalog(pool: Pool, path: string, env: NodeJS.Process
     async list(owner: string, kind: Capability) {
       const {items, defaultId: initial} = read(kind)
       const preferred = await preferredPreset(pool,owner,kind)
-      const defaultId = items.find(item => item.id === (preferred ? 'preset:' + preferred : initial))?.id ?? null
+      const defaultId = catalogDefault(items, preferred ? 'preset:' + preferred : initial)
       return { items, defaultId }
     },
     async select(owner: string, kind: Capability, id: string) {

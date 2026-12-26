@@ -1,4 +1,4 @@
-import { combineAccountModels, hostModelCatalog } from '@gugu/core/byok/contracts'
+import { combineAccountModels, hostModelCatalog } from '@gugu/model-gateway/catalog'
 import { createHash } from 'node:crypto'
 import { bindRemoteSession } from '@gugu/auth/client'
 import type { RemoteSession } from '@gugu/auth/contracts'

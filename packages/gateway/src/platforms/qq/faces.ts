@@ -1,4 +1,4 @@
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import type { ParsedQqMessage } from './message.js'
 
 type Value = Record<string, unknown>

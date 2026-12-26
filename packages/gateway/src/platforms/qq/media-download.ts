@@ -1,8 +1,8 @@
 import type { QqMediaRequirement } from './message.js'
 import { imImageFormat, imMediaFilename } from '../../runtime/media-format.js'
 import { gatewayRequest } from '../../runtime/latency.js'
-import type { ProviderTransport } from '@gugu/core/providers'
-import { resolvePinnedTarget, type AddressResolver } from '@gugu/core/providers/node'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
+import { resolvePinnedTarget, type AddressResolver } from '@gugu/model-gateway/node'
 
 export type QqQuotedMediaFailure = 'qq_media_address' | 'qq_media_download' | 'qq_media_size' | 'qq_media_stage' | 'qq_quote_unavailable'
 

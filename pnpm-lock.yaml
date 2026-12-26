@@ -1078,6 +1078,9 @@ importers:
       '@gugu/core':
         specifier: workspace:*
         version: link:../core
+      '@gugu/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
       '@gugu/search':
         specifier: workspace:*
         version: link:../search

@@ -1,8 +1,8 @@
 import { createImMediaBudget } from '../../runtime/media-budget.js'
 import { gatewayRequest } from '../../runtime/latency.js'
 import type { WechatMediaRequirement } from './message.js'
-import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers'
-import { ProviderError } from '@gugu/core/providers'
+import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/model-gateway/providers'
+import { ProviderError } from '@gugu/model-gateway/providers'
 import type { createILinkClient } from './client.js'
 import { aesEcbPaddedSize, aeskeyToB64, aeskeyToHex, decryptInboundAesEcb, encryptForUpload, genFilekeyHex, md5Hex } from './media-crypto.js'
 
@@ -60,7 +60,7 @@ export function createWechatMedia(options: {
   async function network(): Promise<ProviderTransport> {
     if (closed) return invalid('configure')
     if (!transport) {
-      opening ??= import('@gugu/core/providers/node').then(({ NodeProviderTransport }) => new NodeProviderTransport())
+      opening ??= import('@gugu/model-gateway/node').then(({ NodeProviderTransport }) => new NodeProviderTransport())
       transport = await opening
     }
     if (closed) return invalid('configure')

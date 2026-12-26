@@ -1,3 +1,4 @@
+import type { HostModelCatalog } from '@gugu/model-gateway/catalog'
 import { z } from 'zod'
 
 export const byokCapability = z.enum(['llm', 'embedding', 'speech_to_text', 'deep_research', 'similar_image_search', 'image_generation'])
@@ -96,25 +97,4 @@ export function isMiniMaxAnthropicEndpointMigration(
   return before !== null && after !== null && before !== after
 }
 
-export const hostModelCatalog = z.object({
-  defaultId: z.string().nullable(),
-  items: z.array(z.object({
-    id: z.string().regex(/^preset:[A-Za-z0-9_-]{1,128}$/),
-    provider: z.string(), model: z.string(),
-    reasoningEfforts: z.array(z.string()).optional(),
-  })),
-})
-export type HostModelCatalog = z.infer<typeof hostModelCatalog>
-export type HostModelCapability = 'llm' | 'speech_to_text' | 'image_generation'
-export function combineAccountModels(host: HostModelCatalog, personal: Array<{
-  id: number; model: string; provider: string; enabled: boolean; has_value: boolean; reasoningEfforts?: string[]
-}>) {
-  const available = personal.filter(item => item.has_value)
-  const current = available.find(item => item.enabled)
-  return {
-    defaultId: current ? String(current.id) : host.defaultId,
-    items: [...host.items, ...available.map(item => ({
-      id: String(item.id), model: item.model || item.provider, provider: item.provider, reasoningEfforts: item.reasoningEfforts,
-    }))],
-  }
-}
+export { hostModelCatalog, combineAccountModels, type HostModelCatalog, type HostModelCapability } from '@gugu/model-gateway/catalog'

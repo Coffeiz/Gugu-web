@@ -1,5 +1,5 @@
 import type { createDesktopWebByokModels } from './web-byok-models.js'
-import { resolveModelSelection } from '@gugu/core/agent/config'
+import { resolveModelSelection } from '@gugu/model-gateway/selection'
 import { createDesktopRunModelTransport, isCloudModelId, isDesktopByokModelId } from '@gugu/core/desktop/model-transport'
 import type { createDesktopCloudModels } from './cloud/models.js'
 import { stableJson } from '@gugu/core/agent'

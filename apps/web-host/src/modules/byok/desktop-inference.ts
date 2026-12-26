@@ -10,7 +10,7 @@ import { resolveByokLlmAsync } from '../agent/llm/byok.js'
 import { readPostgresLlmCredentialSnapshot, type ByokCredential } from './store.js'
 import { ByokDisabled } from '@gugu/core/agent/config'
 import type { createDesktopPlatformModel } from './desktop-platform-model.js'
-import { createRelayUsage } from '@gugu/model-gateway'
+import { observeRelayBody } from '@gugu/model-gateway'
 import { recordDesktopPlatformUsage } from './desktop-platform-usage.js'
 import { withPostgresTransaction } from '../../adapters/database/postgres-transaction.js'
 
@@ -111,31 +111,24 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
         const response = await relayModelRequest(selected, transport, owner, ref, wire, signal, Boolean(platform))
         const clean = response.body
         const source = { model: metadata.model, provider: metadata.provider }
-        async function* trackedBody() {
-          const parser = createRelayUsage(metadata.api_format, response.headers['content-type']?.split(';')[0]?.trim() ?? '')
-          let length = 0
-          try {
-            for await (const chunk of clean) {
-              length += chunk.byteLength
-              parser.push(chunk)
-              yield chunk
-            }
-          } finally {
-            const usage = parser.finish()
+        const responseBody = platform ? observeRelayBody(clean, {
+          signal, protocol: metadata.api_format, mediaType: response.headers['content-type']?.split(';')[0]?.trim() ?? '',
+          async report(report) {
+            const { usage, bytes: length } = report
             if (usage.input !== null && usage.output !== null) await recordDesktopPlatformUsage(pool, owner, source, {
               ...usage, input: usage.input, output: usage.output, contextInput: usage.input + usage.cacheRead + usage.cacheWrite,
-            })
+            }, false, report)
             else if (length > 0) {
               // 上游未报用量时对已执行的请求计入估算，与实际报告值分开统计。
               await recordDesktopPlatformUsage(pool, owner, source, {
                 input: usage.input ?? Math.min(metadata.context_tokens, Math.ceil(Buffer.byteLength(JSON.stringify(wire)) / 3)),
                 output: usage.output ?? Math.min(metadata.max_tokens, Math.ceil(length / 3)),
-                cacheRead: usage?.cacheRead ?? 0, cacheWrite: usage?.cacheWrite ?? 0, contextInput: null,
-              }, true)
+                cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, contextInput: null,
+              }, true, report)
             }
-          }
-        }
-        return { response: { ...response, body: platform ? trackedBody() : clean }, close }
+          },
+        }) : clean
+        return { response: { ...response, body: responseBody }, close }
       } catch (error) {
         await close()
         throw error

@@ -31,10 +31,10 @@ flowchart TD
 | --- | --- | --- |
 | Desktop | 解析会话绑定、账号偏好与本机选择，决定走哪个宿主 | [model.ts](../../apps/desktop/src/main/agent/model.ts) |
 | WebHost | 校验账号归属，解析管理员预设或个人凭据，提供模型单次输出上限 | [desktop-inference.ts](../../apps/web-host/src/modules/byok/desktop-inference.ts) |
-| Model Gateway | 生成传输选项、约束模型请求体、适配响应流 | [请求校验与转发](src/relay.ts)、[绑定选择](src/selection.ts)、[用量解析](src/usage.ts) |
+| Model Gateway | 生成传输选项、约束模型请求体、适配响应流 | [请求校验与转发](src/relay.ts)、[账号目录](src/catalog.ts)、[绑定选择](src/selection.ts)、[用量解析](src/usage.ts) |
 | 网关驱动 | 实现厂商协议、地址校验、DNS 解析、代理隧道和 HTTP 连接 | [协议注册表](src/providers/registry.ts)、[Node 传输](src/providers/transport/node.ts) |
 
-共享包可以要求上游返回用量。WebHost 保存[用量统计](../../apps/web-host/src/modules/byok/desktop-platform-usage.ts)，不按账号累计用量拒绝请求或缩减输出。客户端断开时取消上游请求。
+共享包可以要求上游返回用量。WebHost 保存[用量统计](../../apps/web-host/src/modules/byok/desktop-platform-usage.ts)，不按账号累计用量拒绝请求或缩减输出。客户端断开时取消上游请求。WebHost 通过[迁移 0084](../database/src/migrations/0084_relay_usage.ts)增加调用 ID 和终态报告。同一账号的同一次转发只入库一次。
 
 ## 公开接口
 
@@ -55,7 +55,7 @@ flowchart TD
 | 所有请求 | 最终的 `model` 取自宿主解析后的上游配置。 |
 | `responses` | 强制 `store: false`。 |
 | `openai` 且 `stream === true` | 合并已有的对象型 `stream_options`，强制 `include_usage: true`。 |
-| 未传协议 | 只覆盖模型名。WebHost 桌面个人凭据转发使用此路径。 |
+| 未传协议 | 仅覆盖模型名。WebHost 个人配置和管理员预设都显式传入协议。 |
 
 例如，客户端提交的是展示用的模型别名，宿主已将其解析为实际模型。以下示例展示请求体变化，无需网络访问。
 
@@ -88,7 +88,7 @@ const body = modelPayload(
 
 ### 流式响应与异常
 
-`gatewayRequest` 接受字符串或 URL 对象，方法限定为 GET 和 POST。传入请求体时需要先序列化为字符串。它向下传递 `AbortSignal`，按消费者读取速度拉取字节。宿主负责解析 SSE 事件、处理结束标志和统计用量。
+`gatewayRequest` 接受字符串或 URL 对象，方法限定为 GET 和 POST。传入请求体时需要先序列化为字符串。它向下传递 `AbortSignal`，按消费者读取速度拉取字节。桌面转发用 `observeRelayBody` 按需读取 SSE、NDJSON 或 JSON，每次消费结束只报告一次。宿主负责保存用量。`details` 中缺报的计量项为 null，推理令牌不再叠加到输出令牌中。
 
 - 收到 3xx 时取消上游并抛出协议错误，不跟随重定向。4xx 和 5xx 保留为 HTTP 响应，宿主负责脱敏和错误映射。
 - 204、205 返回空响应。网关已处理解压，适配器移除原始编码与长度头。

@@ -1,7 +1,7 @@
 import { Agent } from 'node:https'
 import type { LookupFunction } from 'node:net'
 import WebSocket, { type ClientOptions, type RawData } from 'ws'
-import { openProxyTunnel, resolvePinnedTarget, type AddressResolver, type ProxyEndpoint } from '@gugu/core/providers/node'
+import { openProxyTunnel, resolvePinnedTarget, type AddressResolver, type ProxyEndpoint } from '@gugu/model-gateway/node'
 import type { QqSocket } from './connection.js'
 import { createProxyTunnelAgent } from '../../network/proxy-agent.js'
 

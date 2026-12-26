@@ -20,6 +20,7 @@ const baseline = definePostgresMigration({
   downstreamTriggers: installedPublicSyncTriggers,
   downstreamStages: [
     renameStage,
+    { revision: '0084_relay_usage', addedFields: ['agent_usage.relay_call_id', 'agent_usage.relay_report'] },
     { revision: '0081_workspace_lifecycle', removedFields: ['workspaces.enabled'] },
     { revision: '0052_contact_address', addedFields: ['clients.address'] },
     { revision: '0054_im_group_disabled_notices', addedFields: ['user_bots.group_disabled_epoch'] },

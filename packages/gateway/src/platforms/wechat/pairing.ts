@@ -1,6 +1,6 @@
 import type {GatewayPairingStore} from '../../ports.js'
 import {dataContext} from '@gugu/core/contracts'
-import type {ProviderTransport} from '@gugu/core/providers'
+import type {ProviderTransport} from '@gugu/model-gateway/providers'
 
 export class WechatConnectionError extends Error {
  override name='WechatConnectionError'

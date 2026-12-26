@@ -176,7 +176,6 @@
     "./skills/bundled": "./dist/agent/skills/bundled.js",
     "./providers": "./dist/agent/providers/index.js",
     "./providers/media-probe": "./dist/agent/providers/media-probe.js",
-    "./providers/providerlist": "./dist/agent/providers/providerlist/update.js",
     "./providers/node": "./dist/agent/providers/transport/node.js",
     "./agent/citation-site": "./dist/agent/tools/citation-site.js",
     "./ipc": "./dist/runtime/transport/ipc.js",

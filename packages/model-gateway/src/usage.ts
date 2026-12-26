@@ -12,6 +12,12 @@ function count(...values: unknown[]): number | undefined {
 
 /** 保留分帧计数，结算时再规范化，避免后续输出帧覆盖缓存字段。 */
 export function createUsageCollector(format: string) {
+  let reasoningTokens: number | undefined
+  let images: number | undefined
+  let audioSeconds: number | undefined
+  let videoSeconds: number | undefined
+  const seconds = (value: unknown, previous: number | undefined) =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : previous
   let input: number | undefined
   let output: number | undefined
   let read: number | undefined
@@ -20,6 +26,11 @@ export function createUsageCollector(format: string) {
     observe(payload: unknown) {
       const event = asObject(payload)
       const usage = asObject(event.usage ?? asObject(event.message).usage ?? asObject(event.response).usage)
+      reasoningTokens = count(asObject(usage.output_tokens_details).reasoning_tokens,
+        asObject(usage.completion_tokens_details).reasoning_tokens, usage.reasoning_tokens, reasoningTokens)
+      images = count(usage.images, images)
+      audioSeconds = seconds(usage.audio_seconds, audioSeconds)
+      videoSeconds = seconds(usage.video_seconds, videoSeconds)
       input = count(format === 'ollama' ? event.prompt_eval_count : undefined, usage.input_tokens, usage.prompt_tokens, input)
       output = count(format === 'ollama' ? event.eval_count : undefined, usage.output_tokens, usage.completion_tokens, output)
       read = count(usage.cache_read_input_tokens, usage.prompt_cache_hit_tokens,
@@ -29,6 +40,11 @@ export function createUsageCollector(format: string) {
       const short = count(creation.ephemeral_5m_input_tokens), long = count(creation.ephemeral_1h_input_tokens)
       write = count(usage.cache_creation_input_tokens, usage.prompt_cache_creation_tokens, usage.cache_write_tokens,
         short !== undefined || long !== undefined ? (short ?? 0) + (long ?? 0) : undefined, write)
+    },
+    details() {
+      return { reasoningTokens: reasoningTokens ?? null, images: images ?? null,
+        audioSeconds: audioSeconds ?? null, videoSeconds: videoSeconds ?? null,
+        cacheRead: read ?? null, cacheWrite: write ?? null }
     },
     values() {
       const fresh = format === 'anthropic' || input === undefined ? input : Math.max(0, input - (read ?? 0) - (write ?? 0))
@@ -88,6 +104,7 @@ export function createRelayUsage(protocol: ProviderProtocol, mediaType: string) 
     overflow = false
   }
   return {
+    details: usage.details,
     push(chunk: Uint8Array) {
       if (finished) return
       if (sse) return sse(chunk)
@@ -108,5 +125,43 @@ export function createRelayUsage(protocol: ProviderProtocol, mediaType: string) 
       const [input, output, cacheRead, cacheWrite] = usage.values()
       return { input, output, cacheRead: cacheRead ?? 0, cacheWrite: cacheWrite ?? 0 }
     },
+  }
+}
+
+export interface RelayReport {
+  readonly callId: string
+  readonly status: 'completed' | 'cancelled' | 'timeout' | 'failed' | 'unknown'
+  readonly bytes: number
+  readonly details: ReturnType<ReturnType<typeof createRelayUsage>['details']>
+  readonly usage: ReturnType<ReturnType<typeof createRelayUsage>['finish']>
+}
+
+/** 单次消费的响应流。下游提前退出只结算已读取的数据，不继续排空上游。 */
+export async function* observeRelayBody(source: AsyncIterable<Uint8Array>, options: {
+  protocol: ProviderProtocol
+  mediaType: string
+  signal: AbortSignal
+  report(result: RelayReport): Promise<void>
+  reportFailed?(): void
+}) {
+  const callId = crypto.randomUUID()
+  const parser = createRelayUsage(options.protocol, options.mediaType)
+  let status: RelayReport['status'] = 'unknown'
+  let bytes = 0
+  try {
+    for await (const chunk of source) {
+      options.signal.throwIfAborted()
+      parser.push(chunk)
+      bytes += chunk.byteLength
+      yield chunk
+    }
+    status = 'completed'
+  } catch (error) {
+    status = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'failed'
+    throw error
+  } finally {
+    if (options.signal.aborted) status = options.signal.reason?.name === 'TimeoutError' ? 'timeout' : 'cancelled'
+    try { await options.report({ callId, status, bytes, usage: parser.finish(), details: parser.details() }) }
+    catch { options.reportFailed?.() }
   }
 }

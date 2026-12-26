@@ -19,6 +19,7 @@
     "./media-probe": "./dist/providers/media-probe.js",
     "./providerlist": "./dist/providers/providerlist/update.js",
     "./image-generation": "./dist/providers/minimax/image-generation.js",
+    "./catalog": "./dist/catalog.js",
     "./selection": "./dist/selection.js",
     "./desktop-inference": "./dist/desktop-inference.js",
     "./relay": "./dist/relay.js"

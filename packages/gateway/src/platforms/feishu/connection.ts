@@ -1,7 +1,7 @@
 import type { Agent } from 'node:https';
 import { EventDispatcher, LoggerLevel, WSClient } from '@larksuiteoapi/node-sdk';
 import type { HttpInstance, HttpRequestOptions, Logger } from '@larksuiteoapi/node-sdk';
-import type { ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers';
+import type { ProviderHttpResponse, ProviderTransport } from '@gugu/model-gateway/providers';
 import type { GatewayConnection } from '../../index.js';
 import { GatewayConnectionCleanupError } from '../../index.js';
 
@@ -115,7 +115,7 @@ export async function createFeishuConnection(options: FeishuConnectionOptions): 
     try {
       if (input.method?.toLowerCase() !== 'post' || input.url !== 'https://open.feishu.cn/callback/ws/endpoint' || !object(input.data) || input.data.AppID !== options.appId || input.data.AppSecret !== options.appSecret) throw safeError();
       signal.throwIfAborted();
-      if (!transport) { opening ??= import('@gugu/core/providers/node').then(({ NodeProviderTransport }) => new NodeProviderTransport()); transport = await opening; }
+      if (!transport) { opening ??= import('@gugu/model-gateway/node').then(({ NodeProviderTransport }) => new NodeProviderTransport()); transport = await opening; }
       response = await transport.request({ url: 'https://open.feishu.cn/callback/ws/endpoint', method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' }, body: Buffer.from(JSON.stringify({ AppID: options.appId, AppSecret: options.appSecret })), timeoutMs: 15_000 }, signal);
       if (response.status < 200 || response.status >= 300) throw safeError();
       const chunks: Uint8Array[] = []; let size = 0;

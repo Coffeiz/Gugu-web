@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { ProviderError, VendorMediaError, transcribeCompatibleAsr, transcribeMiniMax,
-  type AsrDependencies, type ProviderConfig, type ProviderTransport } from '@gugu/core/providers'
+  type AsrDependencies, type ProviderConfig, type ProviderTransport } from '@gugu/model-gateway/providers'
 import { createImAudioProcessor, ImAudioCleanupError } from './audio.js'
 
 export interface ImVoiceInput { bytes: Uint8Array; mime: string; ext: string }

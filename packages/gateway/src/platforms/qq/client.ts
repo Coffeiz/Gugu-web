@@ -1,6 +1,6 @@
 import { gatewayRequest } from '../../runtime/latency.js'
-import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers';
-import type { ProxyEndpoint } from '@gugu/core/providers/node';
+import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/model-gateway/providers';
+import type { ProxyEndpoint } from '@gugu/model-gateway/node';
 
 type Method = ProviderHttpRequest['method'];
 type Operation = 'auth' | 'gateway' | 'message' | 'stream' | 'media' | 'interaction' | 'close';
@@ -45,7 +45,7 @@ export function createQqClient(options: { appId: string; appSecret: string; sand
     combined.addEventListener('abort', cancel, { once: true });
     try {
       combined.throwIfAborted();
-      if (!transport) { opening ??= import('@gugu/core/providers/node').then(({ NodeProviderTransport }) => new NodeProviderTransport({ trustEnvironment: false })); transport = await opening; }
+      if (!transport) { opening ??= import('@gugu/model-gateway/node').then(({ NodeProviderTransport }) => new NodeProviderTransport({ trustEnvironment: false })); transport = await opening; }
       if(authorize&&!await authorize())throw new QqApiError(op,403)
       response = await transport.request(gatewayRequest('qq', { url, method, headers: { 'content-type': 'application/json', ...(auth ? { Authorization: `QQBot ${auth}` } : {}) }, ...(body ? { body: Buffer.from(JSON.stringify(body)) } : {}), timeoutMs }), combined);
       combined.throwIfAborted();
@@ -110,7 +110,7 @@ export function createQqClient(options: { appId: string; appSecret: string; sand
       if (typeof result.url !== 'string') throw new QqApiError('gateway');
       const endpoint = new URL(result.url);
       if (endpoint.protocol !== 'wss:' || !['api.sgroup.qq.com', 'sandbox.api.sgroup.qq.com'].includes(endpoint.hostname) || endpoint.port && endpoint.port !== '443' || !['/websocket', '/websocket/'].includes(endpoint.pathname) || endpoint.search || endpoint.hash || endpoint.username || endpoint.password) throw new QqApiError('gateway');
-      const { resolvePinnedTarget } = await import('@gugu/core/providers/node');
+      const { resolvePinnedTarget } = await import('@gugu/model-gateway/node');
       const requestSignal = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
       // 目标校验必须与真实传输同源：走代理时代理解析才是权威解析方，本地 Fake IP 不是非法目标。
       const proxy = options.resolveProxy ? await options.resolveProxy(new URL(`https://${endpoint.host}`), requestSignal) : undefined;

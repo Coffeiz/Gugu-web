@@ -30,11 +30,11 @@
 
 | 入口 | 已核对行为 | 后续处理 |
 | --- | --- | --- |
-| [共享包入口](../../packages/model-gateway/src/index.ts)与[依赖声明](../../packages/model-gateway/package.json) | 已导出网络选项、传输构造、请求体锁定及响应适配。网关不再依赖 Core | 保留可用入口，迁移底层实现 |
-| [共享模型选择](../../packages/model-gateway/src/selection.ts) | 新运行以 undefined 读取当前选择，已绑定的 null 表示宿主模型 | 迁移时保留三态，禁止用空值合并重新选模 |
+| [共享包入口](../../packages/model-gateway/src/index.ts)与[依赖声明](../../packages/model-gateway/package.json) | 已导出网络选项、传输构造、请求体锁定及响应适配。网关不再依赖 Core | 已反转依赖，构建检查禁止重新依赖 Core |
+| [共享模型选择](../../packages/model-gateway/src/selection.ts) | 新运行以 undefined 读取当前选择，已绑定的 null 表示宿主模型 | 保留三态，禁止用空值合并重新选模 |
 | [桌面模型](../../apps/desktop/src/main/agent/model.ts)与[远端模型](../../apps/desktop/src/main/agent/web-byok-models.ts) | 桌面组合本机存储、设备偏好和远端目录 | 共享选择算法，保留本机存储和连接管理 |
-| [WebHost 推理](../../apps/web-host/src/modules/byok/desktop-inference.ts)与[请求约束](../../packages/model-gateway/src/relay.ts) | 宿主绑定账号和预设，校验协议字段，限制单次输出 | 保留授权与预设解析，抽取协议规则 |
-| [转发路由](../../apps/web-host/src/modules/byok/desktop-inference-routes.ts)与[用量解析](../../packages/model-gateway/src/usage.ts) | 当前共用取消路径，平台响应结束时记录统计 | 迁出解析与取消语义，事务留在宿主 |
+| [WebHost 推理](../../apps/web-host/src/modules/byok/desktop-inference.ts)与[请求约束](../../packages/model-gateway/src/relay.ts) | 宿主绑定账号和预设，校验协议字段，限制单次输出 | 宿主保留授权与预设解析，协议规则由网关执行 |
+| [转发路由](../../apps/web-host/src/modules/byok/desktop-inference-routes.ts)与[用量解析](../../packages/model-gateway/src/usage.ts) | 当前共用取消路径，平台响应结束时记录统计 | 网关处理分帧与终态，事务留在宿主 |
 
 原桌面平台调用在发送前查询 6 小时和周窗口，持有账号锁，用剩余额度裁剪输出，断开后继续读取以完成计量。本轮已删除这些行为。旧环境变量或配置值即使存在也不恢复限制。上游返回的 429 仍按真实错误传递。
 
@@ -204,15 +204,20 @@ sequenceDiagram
 2026-12-26 核对：网关独立构建。个人配置与管理员预设共用协议字段校验、输出上限、密钥回显拦截和上游用量解析。[转发测试](../../packages/model-gateway/tests/relay.test.ts)覆盖分包、重复帧、零值与旧绑定。宿主保留凭据归属、数据库事务和运行时装配。
 
 - [x] MG-00 清理 WebHost 桌面平台推理额度窗口、用户用量准入、剩余量裁剪、额度锁与断流后继续计量。保留统计和上游错误。
-- [ ] MG-01 固化公开契约、错误分类、宿主端口与依赖检查，盘点各入口实际消费者。
-- [ ] MG-02 统一目录、来源引用、默认偏好、会话绑定与恢复，接入共享选择器。
+- [x] MG-01 固化公开契约、错误分类、宿主端口与依赖检查，盘点各入口实际消费者。
+- [x] MG-02 统一目录、来源引用、默认偏好、会话绑定与恢复，接入共享选择器。
 - [x] MG-03 统一请求字段、协议转发、流式取消、超时与脱敏映射。
-- [ ] MG-04 统一测试、目录查询和媒体传输，接入管理端、用户端、主会话及 IM。
-- [ ] MG-05 统一用量事件、缺失值、部分结果与终态幂等，保留宿主存储。
+- [x] MG-04 统一测试、目录查询和媒体传输，接入管理端、用户端、主会话及 IM。
+- [x] MG-05 统一用量事件、缺失值、部分结果与终态幂等，保留宿主存储。
 - [x] MG-06 迁移 Provider 与 Node 传输，完成依赖反转并验证各端构建。
 - [ ] MG-07 移除重复实现、临时导出和失效文档，更新现行架构说明，执行完整验收。
 
-旧 Core 子路径仅用于仍有调用方的导出和 Agent 会话编排。退出条件包括迁完剩余调用方、隔离数据库验收和各端打包验证。
+### 验收记录
+
+- [目录](../../packages/model-gateway/src/catalog.ts)按来源合并模型。多个默认项冲突时不擅自选择。桌面模型选择、恢复、远端目录和辅助模型已做回归。
+- [网关](../../packages/model-gateway/src/providers/)承担驱动、探测和媒体传输。Core 保留运行上下文、工具输出和观察事件。WebHost、桌面与 IM 使用共享协议实现。
+- [迁移 0084](../../packages/database/src/migrations/0084_relay_usage.ts)在 PostgreSQL 按账号和调用 ID 去重。已在隔离库核验重复迁移、并发重复写入、断流和估算来源。更新 WebHost 前需执行迁移。
+- MG-07 仍需在下游调用方切换后移除 Core 的 Node 传输、媒体探测和生图转导出。已验证共享包、Web UI 构建、WebHost 类型检查及桌面运行时构建。完整镜像、桌面安装包和真实上游跨端联调尚未验收。
 
 ## 7. 验收矩阵
 

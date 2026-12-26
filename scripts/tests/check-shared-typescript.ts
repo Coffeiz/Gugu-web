@@ -36,6 +36,11 @@ for (const name of readdirSync(packages)) {
   if (!existsSync(manifest)) continue
   count++
   const pkg = JSON.parse(readFileSync(manifest, 'utf8'))
+  if (name === 'model-gateway') {
+    for (const deps of [pkg.dependencies, pkg.devDependencies, pkg.peerDependencies, pkg.optionalDependencies]) {
+      if (deps && '@gugu/core' in deps) failures.add('model-gateway 不得反向依赖 Core')
+    }
+  }
   checkTarget(name, [pkg.exports, pkg.main, pkg.module, pkg.bin])
   for (const dir of ['', 'src']) {
     const path = new URL(dir ? dir + '/' : './', root)
