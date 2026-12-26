@@ -457,6 +457,10 @@ it('拒绝越界、重复及无入口的 ClawHub 压缩包', async () => {
     { 'SKILL.md': skill, '../outside': strToU8('不允许') },
     { 'SKILL.md': skill, 'nested/file': strToU8('内容'), 'nested': strToU8('冲突') },
     { 'SKILL.md': skill, 'readme': strToU8('a'), 'README': strToU8('b') },
+    { 'SKILL.md': skill, 'assets/café': skill, 'assets/cafe\u0301': skill },
+    { 'SKILL.md': skill, 'assets/test:stream': skill },
+    { 'SKILL.md': skill, 'assets/con.txt': skill },
+    { 'SKILL.md': skill, 'assets/demo.': skill },
     { 'references/test': strToU8('缺少入口') },
   ]
   for (const contents of archives) await expect(readClawHubArchive(zipSync(contents), new AbortController().signal)).rejects.toThrow()

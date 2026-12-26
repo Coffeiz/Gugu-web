@@ -2,7 +2,7 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：🟡 已能从 ClawHub 安装技能包。通用 Git 导入、受审命令执行与依赖隔离仍待评估。
+> 状态：🟡 ClawHub 搜索、预览、安装和文件回滚已有回归覆盖。通用 Git 导入、受审命令执行与依赖隔离仍待评估。
 > 创建：2026-09-16
 > 最近更新：2026-12-26
 > 所属层：Agent / Skill Registry / Sandbox Runtime
@@ -212,7 +212,7 @@ filesystem_policy: sandbox-only
 - 仓库中的一个或多个标准 `SKILL.md`；
 - 可选的受控 runtime manifest。
 
-后续可增加 ClawHub、其他 Skill Registry 和本地压缩包，但必须复用同一个导入服务，不能各自直接写 Skill 表。
+[ClawHub 下载](../../packages/core/src/agent/skills/clawhub-download.ts)已接入双端暂存与发布。压缩包会检查路径越界、符号链接、大小、跨平台保留文件名和规范化后重名。导入不授予执行命令的权限。后续导入源必须复用同一个导入服务。
 
 ### 7.2 Manifest
 
@@ -405,7 +405,7 @@ packages/core/tests/、宿主测试                    【新增】导入、授�
 
 - 版本更新和回滚；
 - 依赖变更重新确认；
-- ClawHub/压缩包等导入源；
+- 其他注册表和本地压缩包导入源；
 - 管理页面展示依赖、风险和运行状态；
 - 运行时审计和诊断报表。
 

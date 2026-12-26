@@ -22,6 +22,8 @@ export async function readClawHubArchive(bytes: Uint8Array, signal: AbortSignal)
   catch { return invalid() }
   if (archive.files.length > maxFiles) invalid()
   const files = new Map<string, Uint8Array>()
+  // macOS 可能合并规范等价的文件名，Windows 还会解释流名与保留设备名。
+  const canonical = (path: string) => path.normalize('NFC').toLowerCase()
   const paths = new Set<string>()
   let total = 0
   for (const entry of archive.files) {
@@ -30,13 +32,14 @@ export async function readClawHubArchive(bytes: Uint8Array, signal: AbortSignal)
     const directory = path.endsWith('/')
     const parts = (directory ? path.slice(0, -1) : path).split('/')
     const mode = (entry.externalFileAttributes >>> 16) & 0xf000
-    if (!path || path.length > 1024 || path.includes('\\') || parts.some(part => !part || part === '.' || part === '..' || part.includes('\0'))
-      || parts[0]?.includes(':') || paths.has(path.toLowerCase()) || (entry.flags & 1)
+    if (!path || path.length > 1024 || path.includes('\\') || parts.some(part => !part || part === '.' || part === '..' || /[:\p{Cc}]|[. ]$/u.test(part)
+      || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))
+      || paths.has(canonical(path)) || (entry.flags & 1)
       || (mode !== 0 && mode !== (directory ? 0x4000 : 0x8000)) || ![0, 8].includes(entry.compressionMethod)
       || !Number.isSafeInteger(entry.compressedSize) || entry.compressedSize < 0
       || !Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize < 0
       || entry.uncompressedSize > maxExpandedBytes || entry.uncompressedSize > entry.compressedSize * 500) invalid()
-    paths.add(path.toLowerCase())
+    paths.add(canonical(path))
     if (directory) continue
     total += entry.uncompressedSize
     if (total > maxExpandedBytes) invalid()
@@ -68,7 +71,7 @@ export async function readClawHubArchive(bytes: Uint8Array, signal: AbortSignal)
   }
   const source = files.get(SKILL_ENTRY_FILE)
   if (!source) invalid()
-  const fileNames = new Set([...files.keys()].map(path => path.toLowerCase()))
+  const fileNames = new Set([...files.keys()].map(canonical))
   for (const path of fileNames) if (paths.has(`${path}/`)) invalid()
   for (const path of fileNames) {
     const parts = path.split('/')
@@ -91,7 +94,10 @@ export function createClawHubDownload(transport: ProviderTransport) {
     url.searchParams.set('slug', slug!)
     url.searchParams.set('ownerHandle', owner!)
     const response = await safeFetch(url, { signal })
-    if (!response.ok) throw new CoreError('storage_error', '技能下载失败')
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw new CoreError('storage_error', '技能下载失败')
+    }
     if (!(response.headers.get('content-type') ?? '').toLowerCase().includes('zip')) {
       await response.body?.cancel()
       throw new CoreError('invalid_request', '技能来源未提供可下载的压缩包')
