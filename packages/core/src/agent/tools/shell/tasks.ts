@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import { sampleShell, shellActivity } from '@gugu/sandbox/activity'
@@ -5,11 +6,11 @@ import type { Database } from '../../../data/schema.js'
 import type { RunIdentity, ToolResult } from '../../models.js'
 import { createAgentRunCodec } from '../../run/codec.js'
 import { createAgentInbox } from '../../subagent/inbox.js'
-import { ShellLog, readLog } from './log.js'
+import { ShellLog, logText, pageLog } from './log.js'
 import { ShellWatchdog, quietSeconds } from './watchdog.js'
 import { z } from 'zod'
 
-export const taskQuery = z
+const querySchema = (limit: number) => z
   .object({
     action: z.enum(['list', 'status', 'logs', 'cancel']),
     task_id: z
@@ -18,10 +19,12 @@ export const taskQuery = z
       .optional(),
     stream: z.enum(['stdout', 'stderr', 'both']).optional(),
     offset: z.number().int().nonnegative().optional(),
-    tail_chars: z.number().int().min(1).max(20000).optional(),
+    tail_chars: z.number().int().min(1).max(limit).optional(),
   })
   .strict()
   .refine((q) => (q.action === 'list' ? !q.task_id : !!q.task_id))
+export const taskQuery = querySchema(20000)
+export const taskViewQuery = querySchema(256 * 1024)
 type Db = Kysely<Database>
 type Session = Pick<RunIdentity, 'ownerId' | 'sessionId'>
 type Row = {
@@ -64,6 +67,8 @@ const failure = (error: string): ToolResult => ({
 
 export class BackgroundShell {
   private live = new Map<string, Live>()
+  // 只保留最近一次分页的已脱敏文本，每页仍从数据库验证任务归属和存在性。
+  private page?: { key: string; text: string; timer: NodeJS.Timeout }
   private codec
   private inbox
   private timer?: NodeJS.Timeout
@@ -72,6 +77,7 @@ export class BackgroundShell {
     private db: Db,
     secret: string,
     private wake: (who: RunIdentity) => void | Promise<void>,
+    private engine: 'sqlite' | 'postgres' = 'sqlite',
   ) {
     this.codec = createAgentRunCodec(secret)
     this.inbox = createAgentInbox(db, secret)
@@ -103,11 +109,12 @@ export class BackgroundShell {
   async close() {
     this.closing = true
     clearInterval(this.timer)
+    clearTimeout(this.page?.timer)
+    this.page = undefined
     for (const task of this.live.values()) task.stop('interrupted')
     await Promise.allSettled([...this.live.values()].map((task) => task.done))
   }
-  private async finish(who: RunIdentity, id: string, status: End, exit: number | null, cutoff?: number) {
-    const now = Date.now()
+  private async finish(who: RunIdentity, id: string, status: End, exit: number | null, cutoff?: number, now = Date.now()) {
     const task = this.live.get(id)
     const reason =
       status === 'stalled'
@@ -159,6 +166,11 @@ export class BackgroundShell {
         : '后台 Shell'
     const now = Date.now()
     const inserted = await this.db.transaction().execute(async (tx) => {
+      // 与会话删除共用行锁。SQLite 通过同一写事务串行，快照失效时不能启动命令。
+      const user = this.engine === 'postgres' ? who.ownerId : who.ownerId.replaceAll('-', '')
+      const session = await sql`SELECT id FROM agent_sessions WHERE user_id=${user} AND id=${Number(who.sessionId)}
+        ${this.engine === 'postgres' ? sql`FOR UPDATE` : sql``}`.execute(tx)
+      if (!session.rows.length) return null
       // 每个用户仅有三个活动槽位，唯一约束也阻止同一调用重复拉起。
       for (let attempt = 0; attempt < 3; attempt++) {
         const { rows } = await sql`INSERT INTO agent_background_tasks
@@ -173,6 +185,7 @@ export class BackgroundShell {
       }
       return false
     })
+    if (inserted === null) return failure('会话已删除或不可用')
     if (!inserted) return failure('后台任务已提交或并发已达上限')
     const controller = new AbortController()
     let reason: End | undefined
@@ -211,7 +224,7 @@ export class BackgroundShell {
     }
     let checking = false
     const heartbeat = setInterval(async () => {
-      if (checking || reason) return
+      if (checking || (reason && !settled)) return
       checking = true
       try {
         const { rows } =
@@ -271,16 +284,25 @@ export class BackgroundShell {
       } finally {
         settled = true
         clearTimeout(sampling)
-        clearInterval(heartbeat)
         clearTimeout(timer)
       }
       await started
-      await this.finish(who, id, reason ?? status, exit)
-    })()
-      .catch(() => {
-        /* 未提交的终态由心跳对账恢复，绝不重放命令。 */
-      })
-      .finally(() => this.live.delete(id))
+      // 保留观察到的退出结果和日志，仅重试原子落库，不重放命令。提交后的通知失败也不会重复入箱。
+      const outcome = reason ?? status
+      const finishedAt = Date.now()
+      for (let backoff = 100; ; backoff = Math.min(backoff * 2, 2000)) {
+        try {
+          await this.finish(who, id, outcome, exit, undefined, finishedAt)
+          break
+        } catch {
+          if (this.closing) throw new Error('后台任务终态未能提交')
+          await delay(backoff)
+        }
+      }
+    })().finally(() => {
+      clearInterval(heartbeat)
+      this.live.delete(id)
+    })
     return {
       kind: 'completed',
       successful: true,
@@ -296,10 +318,12 @@ export class BackgroundShell {
     }
   }
   async query(who: Session, raw: unknown) {
-    const input = taskQuery.parse(raw)
+    const input = taskViewQuery.parse(raw)
+    const key = JSON.stringify([who.ownerId, who.sessionId, input.task_id, input.stream ?? 'both'])
+    const cached = input.action === 'logs' && this.page?.key === key ? this.page : undefined
     const { rows } =
       await sql<Row>`SELECT id,run_id,tool_call_id,description,status,started_at,last_output_at,finished_at,
-      max_runtime_seconds,termination_reason,exit_code,signal,truncated ${input.action === 'logs' ? sql`,log_ref` : sql``}
+      max_runtime_seconds,termination_reason,exit_code,signal,truncated ${input.action === 'logs' && !cached ? sql`,log_ref` : sql``}
       FROM agent_background_tasks WHERE ${where(who)} ${input.task_id ? sql`AND id=${input.task_id}` : sql``}
       ORDER BY CASE WHEN ${active} THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 51 OFFSET ${input.action === 'list' ? input.offset ?? 0 : 0}`.execute(this.db)
     const items = rows.map((r) => {
@@ -334,6 +358,7 @@ export class BackgroundShell {
       return this.status(who, row.id)
     }
     if (input.action !== 'logs') return items[0]!
+    if (cached) return { ...items[0], ...pageLog(cached.text, input) }
     const data = row.log_ref ? Buffer.from(row.log_ref, 'base64') : null
     const snapshot =
       task?.log.snapshot() ??
@@ -345,7 +370,13 @@ export class BackgroundShell {
             data.subarray(12),
           )
         : null)
-    return { ...items[0], ...readLog(snapshot?.rows ?? [], input) }
+    const text = logText(snapshot?.rows ?? [], input)
+    const page = pageLog(text, input)
+    if (data && page.has_more && !this.closing) {
+      clearTimeout(this.page?.timer)
+      this.page = { key, text, timer: setTimeout(() => { this.page = undefined }, 30000).unref() }
+    }
+    return { ...items[0], ...page }
   }
   private async status(who: Session, id: string): Promise<unknown> {
     return this.query(who, { action: 'status', task_id: id })

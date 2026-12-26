@@ -1,4 +1,4 @@
-import { BackgroundShell, manageBackground, taskQuery } from '@gugu/core/agent'
+import { BackgroundShell, manageBackground, taskViewQuery } from '@gugu/core/agent'
 import type { AgentObservationPort, AgentProviderAuxiliaryPorts, CanonicalRunContext, Json, RunIdentity } from '@gugu/core/agent'
 import {
   agentPromptPreferenceFields, buildAgentStaticPrompt, canonicalAgentToolName, contextAccessScopeHash,
@@ -1488,7 +1488,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   return {
     memoryHistory: createDesktopNativeMemoryHistory(core, ownerId),
     async backgroundTask(sessionId: number, raw: unknown) {
-      const query = taskQuery.safeParse(raw)
+      const query = taskViewQuery.safeParse(raw)
       if (!query.success) throw new CoreError('invalid_request','后台任务参数无效')
       const manager = tasks(await loadSqliteAgentRunSecret(db,databasePath))
       return manager.query({ownerId,sessionId:String(sessionId)},query.data)

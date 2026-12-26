@@ -72,6 +72,8 @@ it('独立控制器、会话隔离、取消与加密完成回执', async () => {
       return { kind: 'completed' as const, successful: true, mutated: false, value: {} }
     }
     expect(tasks.hasLiveTasks()).toBe(false)
+    expect(await tasks.launch({ ...who, sessionId: '999' }, 'missing', {}, 'sandbox', run)).toMatchObject({ successful: false })
+    expect(tasks.hasLiveTasks()).toBe(false)
     const first = await tasks.launch(who, 'call', {}, 'sandbox', run)
     expect(tasks.hasLiveTasks()).toBe(true)
     expect(first).toMatchObject({ successful: true })
@@ -91,7 +93,17 @@ it('独立控制器、会话隔离、取消与加密完成回执', async () => {
     }, { id: 'stop', name: 'background_task', input })
     expect(pending.kind).toBe('waiting')
     expect(await tasks.query(who, { action: 'status', task_id: id })).toMatchObject({ status: 'running' })
-    expect(await tasks.query(who, { action: 'cancel', task_id: id })).toMatchObject({ status: 'cancelled' })
+    // 暂时拒绝终态写入，恢复后仍须交付真实取消结果和日志，不得重跑。
+    await sql`CREATE TRIGGER deny_finish BEFORE UPDATE ON agent_background_tasks
+      WHEN NEW.status='cancelled' BEGIN SELECT RAISE(ABORT,'synthetic'); END`.execute(db)
+    const cancelling = tasks.query(who, { action: 'cancel', task_id: id })
+    await sleep(160)
+    expect(tasks.hasLiveTasks()).toBe(true)
+    await sql`DROP TRIGGER deny_finish`.execute(db)
+    expect(await cancelling).toMatchObject({ status: 'cancelled' })
+    expect(await tasks.query(who, { action: 'logs', task_id: id, offset: 0, tail_chars: 2 })).toMatchObject({ content: 'pr', has_more: true })
+    expect(await tasks.query({ ...who, ownerId: 'other' }, { action: 'logs', task_id: id, offset: 2 })).toHaveProperty('error')
+    expect(await tasks.query(who, { action: 'logs', task_id: id, offset: 2 })).toMatchObject({ content: 'obe', has_more: false })
     expect(await tasks.query(who, { action: 'logs', task_id: id })).toMatchObject({ content: 'probe' })
     expect(tasks.hasLiveTasks()).toBe(false)
     expect(notifications).toBe(1)

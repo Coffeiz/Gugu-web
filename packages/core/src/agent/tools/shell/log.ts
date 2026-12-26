@@ -34,7 +34,8 @@ export class ShellLog {
     this.bytes += Buffer.byteLength(text)
     while (this.bytes > 10 * 1024 * 1024 || this.rows.length - this.head > 32768) {
       this.truncated = true
-      this.bytes -= Buffer.byteLength(this.rows[this.head++]![1])
+      this.bytes -= Buffer.byteLength(this.rows[this.head]![1])
+      delete this.rows[this.head++]
     }
     if (this.head > 4096) {
       this.rows = this.rows.slice(this.head)
@@ -45,7 +46,7 @@ export class ShellLog {
     return { rows: this.rows.slice(this.head), progress: this.progress }
   }
 }
-export function readLog(rows: Entry[], input: { stream?: Stream | 'both'; offset?: number; tail_chars?: number }) {
+export function logText(rows: Entry[], input: { stream?: Stream | 'both' }) {
   const selected = (stream: Stream) =>
     clean(
       rows
@@ -53,8 +54,12 @@ export function readLog(rows: Entry[], input: { stream?: Stream | 'both'; offset
         .map(([, text]) => text)
         .join(''),
     )
-  const text =
-    !input.stream || input.stream === 'both' ? clean(rows.map(([, text]) => text).join('')) : selected(input.stream)
+  return !input.stream || input.stream === 'both' ? clean(rows.map(([, text]) => text).join('')) : selected(input.stream)
+}
+export function readLog(rows: Entry[], input: { stream?: Stream | 'both'; offset?: number; tail_chars?: number }) {
+  return pageLog(logText(rows, input), input)
+}
+export function pageLog(text: string, input: { offset?: number; tail_chars?: number }) {
   const length = input.tail_chars ?? 4000
   const start = Math.min(text.length, input.offset ?? Math.max(0, text.length - length))
   const content = text.slice(start, start + length)

@@ -1039,7 +1039,7 @@ export async function createAgentServices(options: AgentDependencies) {
       wakeImSubagentParent?.()
       await subagentNotifications.publish(agentDispatchReadyChannel, '1')
     }
-    background = new BackgroundShell(core.db,config.secretKey,notifySubagent)
+    background = new BackgroundShell(core.db, config.secretKey, notifySubagent, 'postgres')
     const childStore = createPostgresAgentRunStore<CanonicalRunContext>(pool, config.secretKey, {
       async writeHistory() { throw new Error('子运行用量需在当前绑定的事务中写入') },
     })

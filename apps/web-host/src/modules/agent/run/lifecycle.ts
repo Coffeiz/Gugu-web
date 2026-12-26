@@ -123,7 +123,7 @@ export function createWebAgentRunLifecycle(options: {
       async scanReady(signal) {
         if (!backgroundWaitDb || !backgroundInbox || signal.aborted) return
         await flushBackgroundWaits(backgroundWaitDb, null, Date.now(), backgroundInbox.enqueueBackgroundWait)
-        for (const candidate of await readBackgroundWakeCandidates(backgroundWaitDb, null)) {
+        for (const candidate of await readBackgroundWakeCandidates(backgroundWaitDb, null, undefined, 'postgres')) {
           if (signal.aborted) break
           try { await enqueueWake(candidate) } catch { options.diagnose('scan_failed') }
         }

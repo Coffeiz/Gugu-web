@@ -125,9 +125,10 @@ export async function readNextBackgroundWaitDeadline(db: Kysely<Database>, owner
 }
 
 /** 待交付的回执和超时后到达的正文都可唤醒空闲会话。 */
-export async function readBackgroundWakeCandidates(db: Kysely<Database>, ownerId: string | null, sessionId?: string) {
+export async function readBackgroundWakeCandidates(db: Kysely<Database>, ownerId: string | null, sessionId?: string, engine: 'sqlite' | 'postgres' = 'sqlite') {
   const { rows } = await sql<{ owner_id: string; session_id: string; run_id: string }>`
-    SELECT DISTINCT w.owner_id,w.parent_session_id AS session_id,w.waiting_run_id AS run_id
+    WITH candidates AS (
+    SELECT w.owner_id,w.parent_session_id AS session_id,w.waiting_run_id AS run_id
     FROM agent_subagent_background_waits w
     WHERE w.resolution IS NOT NULL
       ${ownerId === null ? sql`` : sql`AND w.owner_id=${ownerId}`}
@@ -150,7 +151,16 @@ export async function readBackgroundWakeCandidates(db: Kysely<Database>, ownerId
     WHERE 1=1
       ${ownerId === null ? sql`` : sql`AND t.user_id=${ownerId}`}
       ${sessionId === undefined ? sql`` : sql`AND t.session_id=${sessionId}`}
-    ORDER BY session_id,run_id LIMIT 64
+    )
+    SELECT c.owner_id,c.session_id,min(c.run_id) AS run_id FROM candidates c
+    JOIN agent_sessions s ON CAST(s.id AS text)=c.session_id
+      AND replace(CAST(s.user_id AS text),'-','')=replace(c.owner_id,'-','')
+    ${engine === 'postgres' ? sql`WHERE s.source='web' AND NOT EXISTS (
+      SELECT 1 FROM agent_run_dispatch d WHERE d.user_id=s.user_id AND d.session_id=s.id
+        AND d.state IN ('queued','selected'))` : sql``}
+    GROUP BY c.owner_id,c.session_id,s.execution_state,s.active_run_id
+    ORDER BY CASE WHEN s.execution_state='idle' AND s.active_run_id IS NULL THEN 0 ELSE 1 END,
+      c.session_id,c.owner_id LIMIT 64
   `.execute(db)
   return rows.map(row => ({ ownerId: row.owner_id, sessionId: row.session_id, runId: row.run_id }))
 }

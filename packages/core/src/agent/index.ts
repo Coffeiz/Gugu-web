@@ -115,5 +115,5 @@ export { registerBackgroundWait, claimBackgroundWait, readReadyBackgroundWaits, 
 export { backgroundWaitAnchorKind, writeBackgroundWakeAnchor } from './subagent/wake-anchor.js'
 
 export { markSubagentExecutionRunning } from './subagent/delivery-store.js'
-export { BackgroundShell, taskQuery } from './tools/shell/tasks.js'
+export { BackgroundShell, taskQuery, taskViewQuery } from './tools/shell/tasks.js'
 export { manageBackground } from './tools/shell/manage.js'

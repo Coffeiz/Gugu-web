@@ -437,8 +437,10 @@ export function createDesktopSubagentWake(options: {
   const subagentWakes = new Map<string, Promise<void>>()
   let backgroundTimer: ReturnType<typeof setTimeout> | undefined
   let backgroundScan = Promise.resolve()
+  let pendingScans = 0
   function scanBackgroundWaits() {
     if (signal.aborted) return backgroundScan
+    pendingScans++
     backgroundScan = backgroundScan.catch(() => {}).then(async () => {
       if (signal.aborted) return
       clearTimeout(backgroundTimer)
@@ -463,7 +465,7 @@ export function createDesktopSubagentWake(options: {
           backgroundTimer.unref()
         }
       }
-    })
+    }).finally(() => { pendingScans-- })
     return backgroundScan
   }
   const deadlineTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -558,7 +560,7 @@ export function createDesktopSubagentWake(options: {
   return {
     scheduleSubagentWake, scheduleSubagentDeadline, scanBackgroundWaits,
     // 回执已提交但父运行仍在重建时，也不能置换宿主。
-    hasPendingWake: () => subagentWakes.size > 0,
+    hasPendingWake: () => pendingScans > 0 || subagentWakes.size > 0,
     async drain() { await Promise.allSettled([backgroundScan, ...subagentWakes.values()]) },
   }
 }

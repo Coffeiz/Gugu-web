@@ -1,4 +1,4 @@
-import { taskQuery, type BackgroundShell } from '@gugu/core/agent'
+import { taskViewQuery, type BackgroundShell } from '@gugu/core/agent'
 import { modelChoice } from '../../byok/model-catalog.js'
 import { agentChatClientMessageIdSchema, agentChatLocaleSchema, agentChatRunIdSchema } from '@gugu/core/contracts'
 import { selectionSnapshotSchema } from '@gugu/core/agent'
@@ -110,7 +110,7 @@ export function registerAgentChatRoutes(app: FastifyInstance, options: AgentChat
   if (background) app.post<{ Params: { session_id: string } }>(
     '/api/v1/agent/sessions/:session_id/background-task', { preHandler: options.requireUser }, async (request,reply) => {
       const id = parseRequestInteger(request.params.session_id)
-      const query = taskQuery.safeParse(request.body)
+      const query = taskViewQuery.safeParse(request.body)
       if (!id || id < 1 || !query.success) return reply.code(422).send({detail:'后台任务参数无效'})
       const result = await background.query({ownerId:options.userIdFromRequest(request),sessionId:String(id)},query.data)
       return reply.header('Cache-Control','no-store').send(result)
