@@ -43,11 +43,6 @@ html[data-theme='dark'][data-family] .cal-toolbar .period-btn:hover {
 }
 /* 暗色 today-btn 不再单独覆盖：通用规则用的 --surface-page / --action-secondary-* / --highlight-soft
    都随主题取值，暗色不需要第二套。 */
-html[data-theme='dark'][data-family] .cal-sidebar .calendar-entry:hover {
-  background: var(--surface-soft-hover);
-  border-color: var(--input-border-hover);
-  color: var(--content-primary);
-}
 
 /* Every SegmentedControl gets the same selected-state contrast. Caller --pill-bg still wins. */
 html[data-theme][data-family] .seg-control .seg-pill {
