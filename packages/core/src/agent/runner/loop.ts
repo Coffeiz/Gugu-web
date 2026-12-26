@@ -238,6 +238,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         if (!lease) throw new AgentRunError('invalid_state', '运行尚未建立')
         await ports.leases.assert(identity, lease)
       },
+      steerPending,
       skipBeforeDispatch: async call => await steerPending() ? stoppedResult(call, 'deferred') : null,
     })
     async function rejectPendingOverflow() {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isShellSteeringInterrupt } from '../../run/cancellation.js'
 import { MAX_SHELL_DESCRIPTION_LENGTH, shellOperationDescription } from '../../shell-activity.js'
 import type { ToolCall, ToolResult } from '../../models.js'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
@@ -77,6 +78,15 @@ function defineShell<Input>(schema: z.ZodType<Input>, execute: ShellPort<Input>,
     requiresInteraction: true,
     confirmationReplay: true,
     validate: input => validated.safeParse(input),
-    execute: (input, scope, call) => execute(validated.parse(input), scope, call),
+    async execute(input, scope, call) {
+      try {
+        return await execute(validated.parse(input), scope, call)
+      } catch (error) {
+        // 注册层将写工具异常视为结果未知。这里只确认宿主明确回报的引导中断。
+        if (!isShellSteeringInterrupt(scope.signal, error)) throw error
+        return { kind: 'completed', successful: false, mutated: true, executed: true,
+          value: { status: 'cancelled', summary: '已按引导中断前台命令，继续前请核对已产生的更改。' } }
+      }
+    },
   }
 }

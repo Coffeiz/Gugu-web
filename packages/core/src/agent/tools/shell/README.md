@@ -36,6 +36,8 @@ Windows 本机 Shell 使用 PowerShell，隔离 Shell 使用 CMD。传入绝对 
 
 ## 后台执行
 
+主会话接收引导消息后，运行器只向本次前台 Shell 发送取消信号，等待宿主清理进程，再在同一次运行中读入引导。已执行的命令可能留下文件等副作用，继续前应核对结果。引导不会取消后台任务或子智能体。
+
 在已开放后台能力的主会话中，长任务传 `background: true`，例如 `{"command":"python3 build.py","background":true,"description":"生成项目报告","max_runtime_seconds":1200}`。授权与同步执行共用。拿到 `task_id` 只表示已受理。桌面端和 Web Host 在同一用户的所有会话间共享三个并发槽位，超限直接拒绝。普通同步命令仍用 `timeout`。
 
 | 想做什么 | 调用 |
