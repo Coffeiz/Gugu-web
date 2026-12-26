@@ -3,6 +3,7 @@
  * 组件最终 paint contract 和迁移期 adoption 规则，保持既有顺序以避免视觉行为变化。 */
 @import '../theme-adoption.css';
 @import '../component-theme-refinements.css';
+@import './cell-overlay.css';
 @import './calendar.css';
 @import './toolbars.css';
 @import './files.css';

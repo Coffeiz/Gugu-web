@@ -1,3 +1,13 @@
+/* 表格只定义基础表面，交互由 cell-overlay.css 叠加。编辑态的表头与正文同在 tbody。 */
+:where(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .clawhub-markdown, .privacy-body.md-content) th {
+  background-color: var(--surface-soft);
+  font-weight: 600;
+}
+:where(.md-view, .tv-md, .md-preview, .clawhub-markdown, .privacy-body.md-content) tbody tr:nth-child(even) td,
+.ne-body .ProseMirror tbody tr:nth-child(odd):not(:first-child) td {
+  background-color: var(--surface-soft-hover);
+}
+
 /* Markdown 行内代码由各渲染容器共享。 */
 :is(.md-view, .tv-md, .privacy-body.md-content, .md-preview, .ne-body .ProseMirror) code:not(pre code) {
   font-family: var(--font-mono, var(--font-family-mono));

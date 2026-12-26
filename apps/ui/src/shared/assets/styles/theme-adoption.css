@@ -170,15 +170,10 @@ html[data-theme][data-family] .cal-page .weekday-hdr,
 html[data-theme][data-family] .cal-page .wv-allday-tag,
 html[data-theme][data-family] .cal-page .wv-hour span { color: var(--content-secondary); }
 html[data-theme][data-family] .cal-page .cell-num { color: var(--content-primary); }
-html[data-theme][data-family] .cal-page .month-cell::before,
-html[data-theme][data-family] .cal-page .wv-dhead::after,
 html[data-theme][data-family] .cal-page .wv-ad-hover { background: var(--action-soft); }
-html[data-theme][data-family] .cal-page .month-cell.is-today { background: var(--calendar-today-cell-bg); }
 html[data-theme][data-family] .cal-page .wv-aco.today { background: var(--color-accent-faint); }
-html[data-theme][data-family] .cal-page .wv-dhead.selected::before,
 html[data-theme][data-family] .cal-page .wv-ad-sel,
 html[data-theme][data-family] .cal-page .wv-selected { background: var(--calendar-selected-cell-bg); }
-html[data-theme][data-family] .cal-page .month-cell.is-weekend,
 html[data-theme][data-family] .cal-page .wv-aco.weekend { background: var(--status-danger-bg); }
 html[data-theme][data-family] .cal-page .weekday-hdr.weekend { color: var(--status-danger); }
 html[data-theme][data-family] .cal-page .month-cell.is-today .cell-num {

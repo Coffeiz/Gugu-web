@@ -1,6 +1,16 @@
 /* 日历共享组件样式：Dashboard CalendarPanel 与日历页侧栏共用。
  * 这些规则不依赖 Teleport；真正脱离页面树的菜单和更多浮层仍归 bridges/calendar.css。 */
 
+/* 月视图按命中日期悬停，周视图表头使用原生悬停。 */
+:is(.month-cell, .wv-dhead) {
+  --cell-hover-overlay: var(--calendar-cell-hover-bg);
+  --cell-selected-overlay: var(--calendar-selected-cell-bg);
+}
+.month-cell.is-weekend, .wv-dhead.weekend {
+  --cell-hover-overlay: var(--calendar-weekend-hover-bg);
+  --cell-selected-overlay: var(--calendar-weekend-selected-bg);
+}
+
 /* 近期节点胶囊 */
 .cap-capsule {
   flex: 1; min-width: 0;

@@ -385,7 +385,6 @@ onMounted(() => { load(); loadSecurity() })
   border-bottom: 1px solid var(--panel-divider);
 }
 .log-table tbody tr:last-child td { border-bottom: none; }
-.log-table tbody tr:hover td { background: rgba(255,255,255,0.03); }
 
 .col-time { color: rgba(255,255,255,0.35); white-space: nowrap; font-size: 12px; }
 .col-user { color: rgba(255,255,255,0.8); font-weight: 500; }

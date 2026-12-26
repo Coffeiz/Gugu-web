@@ -17,12 +17,9 @@
 
 .lt-row {
   border-bottom: 1px solid var(--panel-divider);
-  transition: background 0.12s;
 }
 .lt-row:last-child { border-bottom: none; }
 .lt-row.has-tb { cursor: pointer; }
-.lt-row.has-tb:hover { background: rgba(255,255,255,0.03); }
-.lt-row.expanded { background: rgba(255,255,255,0.04); }
 
 .lt-main {
   display: grid;

@@ -389,7 +389,7 @@ async function install(skill: ClawHubSkill) {
   background: var(--panel-bg); font-family: var(--font-mono, var(--font-family-mono)); white-space: pre;
 }
 .clawhub-markdown :deep(table) { display: block; border-collapse: collapse; }
-.clawhub-markdown :deep(:is(th, td)) { padding: .35em .6em; border: 1px solid var(--border-strong); }
+.clawhub-markdown :deep(:is(th, td)) { padding: .35em .6em; border: 1px solid var(--border-document-table); }
 .clawhub-markdown :deep(a) { text-decoration: underline; }
 @container (max-width: 620px) {
   .clawhub-detail-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }

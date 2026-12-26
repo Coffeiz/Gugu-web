@@ -221,6 +221,5 @@ header { justify-content: space-between; }
 .usage-content :deep(tbody th) { font-weight: 400; color: var(--content-primary); }
 tbody tr, tbody button { cursor: pointer; }
 tbody button { padding: 0; border: 0; background: none; font: inherit; color: inherit; }
-tbody tr:hover, .date-nav button:enabled:hover, .filter:hover { background: var(--surface-glass-hover); }
-tbody tr.selected { background: var(--action-soft-hover); }
+.date-nav button:enabled:hover, .filter:hover { background: var(--surface-glass-hover); }
 </style>
