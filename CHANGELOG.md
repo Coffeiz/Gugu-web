@@ -15,24 +15,38 @@ Gugu 2.0 is in beta.
 #### New Features
 
 - Ask Gugu to delete files, folders or projects after you review and confirm the selection.
-- [Desktop] Undo a project deletion to restore its folder and calendar events together.
-- Set a time limit for long Shell commands and run them in the background. Keep chatting while you check progress and results.
+- [Desktop] Undo or redo a project deletion from the board. Undo restores the project folder and calendar events together.
+- Run long Shell commands in the background. Check progress, read logs or stop a task without leaving the chat.
 - Browse your sent messages with ↑ and ↓. Press Alt + Enter or ⌘ + Enter to steer the current task, interrupting only the foreground Shell command.
 - [Web Host] Connect Gmail or Outlook with account authorization.
-- Ask Gugu to find mail and confirm changes before archiving messages or moving them to the trash.
+- Ask Gugu to find and read mail. Confirm before archiving, moving messages to the trash or changing their read status.
+- [Desktop] Manage update email subscriptions for your signed-in account in notification settings.
 - Reference existing notes on the canvas and jump back to the original.
-- Connect OpenCode as a model provider.
+- Connect OpenCode as a model provider and use web search on supported models.
+- [Desktop] Right-click a local file in chat to open its containing folder.
 
 #### Improvements
 
+- Use a single time limit for a Shell command. Foreground commands can run for up to 30 minutes and background tasks for up to 2 hours.
 - Double-click a chat title to rename it. Switch between pinned messages and background tasks without losing your place.
+- Watch the live waveform while recording a voice message.
+- When older chat history is trimmed, pinned messages stay available and unused attachments are cleaned up.
 - [Web Host] Use a passphrase or an encoded key to protect model credentials. Check the [upgrade notes](https://github.com/Coffeiz/gugu-workspace/blob/v2.0.0-beta.3/docs/ops/deploy_en.md) if your key starts or ends with whitespace.
 - Keep chatting on text-only models. A notice explains when switching models may share earlier images.
 - Global search, @ mentions and canvas search now group and sort results consistently.
 - [Desktop] Before upgrading, finish pending IM replies and [back up your data](https://github.com/Coffeiz/gugu-workspace/blob/v2.0.0-beta.3/apps/desktop/README.md). Some accounts may need to reconnect.
+- Gugu can read long notes and files in sections and use line numbers to pinpoint edits.
+- [Desktop] Check macOS privacy permissions in settings. Connection errors now distinguish blocked local network access from an unreachable server.
+- [Desktop] Copy all displayed logs at once when troubleshooting.
+- Calendar cells and tables keep their original colors under hover and selection highlights.
+- Gugu now groups tool results by field and leaves out internal details so it has less to read in long tasks.
+- Desktop and Web Host now use the same connection rules for chat, transcription and image generation.
 
 #### Fixes
 
+- When several actions need approval, Gugu now asks in order and clears the pending state after a refusal.
+- [Desktop] Fix stalled IM conversations after a message with an attachment but no text.
+- [Desktop] Subagents can use the connected server’s models with the same authorization as the main chat.
 - [Desktop] Find mail by Chinese subject lines and retry failed inbox loads.
 - [Desktop] Fix mailbox connections on networks that use a DNS proxy.
 - Improve the Gugu floating button icon contrast in dark mode.
@@ -40,30 +54,48 @@ Gugu 2.0 is in beta.
 - [Web Host] Fix an upgrade error after restoring a PostgreSQL backup with `pg_restore`.
 - Keep selected table cells visible across dark and light rows in Markdown notes.
 - Fix occasional freezes when placing files on the canvas and stale search results in large chat histories.
+- Gugu skips built-in skills when none of their tools are available in the current environment.
+- Follow links to projects, calendar events and canvases from notes, including read-only previews.
+- [Desktop] Files dropped onto the canvas now respect your preview window preference. The preview no longer flashes white in dark mode.
+- [Desktop] If an old sign-in session cannot be decrypted, Gugu backs it up and returns to the sign-in screen.
 
 ### 更新内容
 
 #### 新功能
 
 - 可以让咕咕删除文件、文件夹和项目，核对清单并确认后再执行。
-- [Desktop] 撤销项目删除时，一并恢复项目目录和关联日程。
-- 耗时的 Shell 命令可以设定时限、放到后台运行，聊天时也能随时查看进度和结果。
+- [Desktop] 在项目看板用快捷键撤销或重做删除。撤销时一并恢复项目目录和关联日程。
+- 耗时的 Shell 命令可以放到后台运行。在聊天中就能查看进度、翻阅日志或停止任务。
 - 用 ↑ 和 ↓ 找回之前发过的消息。按 Alt + Enter 或 ⌘ + Enter 引导当前任务，只打断前台 Shell 命令。
 - [Web Host] 支持通过账号授权连接 Gmail 和 Outlook。
-- 可以让咕咕查找邮件，确认后再归档或移到垃圾箱。
+- 可以让咕咕查找邮件、阅读正文，确认后再归档、移到垃圾箱或切换已读状态。
+- [Desktop] 登录后，可在通知设置中订阅或退订更新邮件。
 - 在画布上引用已有笔记，点击即可回到原文。
-- 模型提供商新增 OpenCode。
+- 模型提供商新增 OpenCode，支持的模型可使用联网搜索。
+- [Desktop] 在聊天中右键点击本机文件，可打开所在文件夹。
 
 #### 改进
 
+- Shell 命令只需设置一个超时时间。前台最长运行 30 分钟，后台最长 2 小时。
 - 双击会话标题即可改名。切换置顶消息和后台任务时保留阅读位置。
+- 录制语音消息时，可以通过实时波形查看收音情况。
+- 清理较早的聊天记录时，保留置顶消息，并回收不再引用的附件。
 - [Web Host] 支持用口令或编码密钥保护模型凭据。原密钥首尾含空白时，请先查看[升级说明](https://github.com/Coffeiz/gugu-workspace/blob/v2.0.0-beta.3/docs/ops/deploy.md)。
 - 切换到纯文本模型后可继续聊天。切换模型可能发送历史图片时会显示提示。
 - 全局搜索、@ 引用和画布搜索采用一致的结果分组和排序。
 - [Desktop] 升级前请处理待回复的 IM 消息并[备份数据](https://github.com/Coffeiz/gugu-workspace/blob/v2.0.0-beta.3/apps/desktop/README.md)，部分账号可能需要重新连接。
+- 咕咕可以分段读取长笔记和文件，按行号定位需要修改的内容。
+- [Desktop] 在设置中查看 macOS 隐私权限。连接失败时可区分本地网络权限受限和服务器无法访问。
+- [Desktop] 排查问题时，可以一键复制当前显示的全部日志。
+- 日历和表格在悬停或选中时保留原来的底色，更容易辨认日期和行列。
+- 咕咕按字段读取工具结果，省去内部记录信息，减少长任务占用的对话空间。
+- 桌面端和 Web Host 统一了对话、语音转写和生图的模型连接规则。
 
 #### 修复
 
+- 同一轮有多项操作需要确认时，咕咕会依次询问。拒绝后不再残留等待确认的提示。
+- [Desktop] 修复聊天软件收到只有附件的消息后，后续消息可能无法处理的问题。
+- [Desktop] 修复主会话可用的服务器模型在子智能体中可能无法调用的问题。
 - [Desktop] 修复中文邮件标题搜不到的问题，收件箱加载失败后可以直接重试。
 - [Desktop] 修复部分代理环境下无法连接邮箱的问题。
 - 改善咕咕球在暗色模式下的图标辨识度。
@@ -71,6 +103,10 @@ Gugu 2.0 is in beta.
 - [Web Host] 修复用 `pg_restore` 恢复 PostgreSQL 备份后，升级可能被误拒的问题。
 - 修复 Markdown 表格深色行看不清选区的问题，跨行拖选时高亮保持连贯。
 - 修复拖入文件时画布偶发卡住，以及会话记录较多时检索结果未及时更新的问题。
+- 修复当前环境缺少所需工具时，咕咕仍可能选用对应内置技能的问题。
+- 修复笔记里的项目、日程和画布链接在编辑或只读预览时无法跳转的问题。
+- [Desktop] 拖到画布的文件会按偏好打开预览，深色模式下独立预览窗口顶部不再闪白。
+- [Desktop] 旧登录会话无法解密时，咕咕会先备份，再返回登录页。
 
 ## [2.0.0-beta.2] - 2026-12-21
 

@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
-      installers: ${{ steps.plan.outputs.installers }}
+      desktop_artifact: ${{ steps.plan.outputs.desktop_artifact }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,13 +66,8 @@ jobs:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'desktop')
     uses: ./.github/workflows/ci-desktop.yml
-
-  desktop_smoke:
-    needs: plan
-    if: contains(fromJSON(needs.plan.outputs.jobs), 'desktop_smoke')
-    uses: ./.github/workflows/ci-desktop-smoke.yml
     with:
-      installers: ${{ needs.plan.outputs.installers == 'true' }}
+      artifact: ${{ needs.plan.outputs.desktop_artifact }}
 
   ui:
     needs: plan
@@ -101,7 +96,7 @@ jobs:
 
   summary:
     name: ${{ inputs.mode == 'quick' && '快速检查' || '完整验收' }}
-    needs: [plan, quality, core, webhost, desktop, desktop_smoke, ui, runtime, e2e, loopscope, docker]
+    needs: [plan, quality, core, webhost, desktop, ui, runtime, e2e, loopscope, docker]
     if: always()
     runs-on: ubuntu-latest
     steps:
