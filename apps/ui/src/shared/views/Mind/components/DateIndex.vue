@@ -134,6 +134,7 @@ function onDown(event: PointerEvent) {
   }
   const onUp = (upEvent: PointerEvent) => {
     if (upEvent.pointerId !== pointerId) return
+    motion.move(upEvent.clientX, DRAG_RATIO)
     finish(fraction === null ? null : Math.round(fraction))
   }
   const onCancel = (cancelEvent: PointerEvent) => {

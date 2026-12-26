@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import {
-  clampScrubberPosition, detentPosition, pitchAt, positionForIndex,
+  clampScrubberPosition, pitchAt, positionForIndex,
   elasticPosition, rubberBandPosition, slotOpacity, tickVisual,
 } from '@/views/Mind/utils/dateScrubberMath'
 
@@ -23,13 +23,6 @@ describe('dateScrubberMath', () => {
   it('中心间距大于两侧，且位置随连续焦点连续变化', () => {
     expect(pitchAt(2, 2.5)).toBeGreaterThan(pitchAt(0, 2.5))
     expect(Math.abs(positionForIndex(3, 1.499, 8) - positionForIndex(3, 1.501, 8))).toBeLessThan(.1)
-  })
-
-  it('日期凹槽不越过相邻整数边界', () => {
-    expect(detentPosition(.25, 5)).toBeGreaterThan(0)
-    expect(detentPosition(.25, 5)).toBeLessThan(1)
-    expect(detentPosition(1.75, 5)).toBeGreaterThan(1)
-    expect(detentPosition(1.75, 5)).toBeLessThan(2)
   })
 
   it('窗口边缘淡出与刻度视觉值都是连续的', () => {

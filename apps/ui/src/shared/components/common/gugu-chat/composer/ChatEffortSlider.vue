@@ -27,9 +27,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { springStep } from '@/utils/scrubberMotion'
+import { useScrubberSnap } from '@/composables/useScrubberSnap'
+import { nearestTick, tickPreview } from '@/utils/scrubberMotion'
 import type { ThinkingOption } from '@/utils/llmThinkingOptions'
 
 const props = defineProps<{ efforts: ThinkingOption[] }>()
@@ -37,29 +38,9 @@ const effortIndex = defineModel<number>({ required: true })
 const { t } = useI18n()
 const track = ref<HTMLElement>()
 const pending = ref<number | null>(null)
-const preview = computed(() => pending.value ?? effortIndex.value)
-const position = ref(effortIndex.value)
-let frame = 0
+const preview = computed(() => pending.value === null ? effortIndex.value : nearestTick(pending.value, props.efforts.length))
+const { position, animate } = useScrubberSnap(effortIndex.value)
 let drag: { id: number; left: number; width: number } | undefined
-
-function settle(target: number) {
-  if (frame) cancelAnimationFrame(frame)
-  frame = 0
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !window.requestAnimationFrame) {
-    position.value = target
-    return
-  }
-  let velocity = 0
-  let previous = performance.now()
-  function tick(now: number) {
-    const step = springStep(position.value, velocity, target, now - previous)
-    previous = now
-    velocity = step.velocity
-    position.value = step.moving ? step.position : target
-    frame = step.moving ? requestAnimationFrame(tick) : 0
-  }
-  frame = requestAnimationFrame(tick)
-}
 
 function start(event: PointerEvent) {
   if (event.button !== 0 || drag) return
@@ -75,7 +56,7 @@ function move(event: PointerEvent) {
   if (!drag || drag.id !== event.pointerId) return
   const last = props.efforts.length - 1
   const raw = (event.clientX - drag.left) * last / drag.width
-  pending.value = Math.max(0, Math.min(last, Math.round(raw)))
+  pending.value = raw
 }
 function finish(event: PointerEvent) {
   if (!drag || drag.id !== event.pointerId) return
@@ -90,8 +71,10 @@ function cancel(event: PointerEvent) {
   drag = undefined
   pending.value = null
 }
-watch(preview, settle)
-onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame) })
+watch(
+  () => pending.value === null ? effortIndex.value : tickPreview(pending.value, props.efforts.length),
+  value => animate(value),
+)
 </script>
 
 <style scoped>

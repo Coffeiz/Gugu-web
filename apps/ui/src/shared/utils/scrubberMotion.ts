@@ -1,10 +1,13 @@
-/** 刻度附近减速，在相邻刻度的中点保持连续。 */
-export function magneticPosition(banded: number, last: number) {
-  const lower = Math.floor(banded)
-  if (lower >= last) return banded
-  const progress = banded - lower
-  const detent = progress * progress * progress * (progress * (progress * 6 - 15) + 10)
-  return lower + detent
+/** 只按指针位置选择最近的可用刻度，不叠加松手速度。 */
+export function nearestTick(raw: number, count: number) {
+  return Math.max(0, Math.min(count - 1, Math.round(raw)))
+}
+
+/** 中点前允许偏离中心最多 0.1 格，跨过中点后由弹簧拉向下一格。 */
+export function tickPreview(raw: number, count: number) {
+  const bounded = Math.max(0, Math.min(count - 1, raw))
+  const tick = nearestTick(bounded, count)
+  return tick + (bounded - tick) * 0.2
 }
 
 /** 日期滑条和推理强度使用相同的阻尼和停止阈值。 */
