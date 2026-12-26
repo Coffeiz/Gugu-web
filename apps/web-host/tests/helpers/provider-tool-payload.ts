@@ -25,6 +25,18 @@ export function providerToolPayload(message: { tool_call_id?: string; content?: 
   assert.match(content, result.successful
     ? /^\[tool_result\].* · success/u
     : /^\[tool_result\].* · (error|unknown|partial|cancelled)/u)
+  if (result.successful && /^(?:canvas-|tasks$)/u.test(message.tool_call_id ?? '')) {
+    const value = result.modelValue === undefined ? envelope.payload : result.modelValue
+    const rows = Array.isArray(value) ? value : [value]
+    const fields = new Set(content.split('\n').map(line => line.trim()))
+    assert.ok(content.includes('\n'))
+    for (const row of rows) {
+      for (const [key, value] of Object.entries(row)) {
+        if (['id', 'workspace_id', 'filesystem_authorized', 'canvas_id', 'deleted_node_id', 'deleted_relation_id', 'can_restore', 'atomic', 'deleted'].includes(key))
+          assert.ok(fields.has(`[${key}]${value}`), `模型回执缺少字段 ${key}`)
+      }
+    }
+  }
   if (verifyLabels && Array.isArray(envelope.payload)) {
     for (const row of envelope.payload) {
       const label = row.name ?? row.title

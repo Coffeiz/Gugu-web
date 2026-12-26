@@ -67,6 +67,12 @@ it('画布便签增量更新正文/摘要/版本，空标题默认值和BOM保�
  expect(await send('canvas_update_note',{updates:[{node_id:1,title:'要回滚'},{node_id:4,title:'非法'}]},'rollback')).toMatchObject({successful:false})
  expect(await rows('mind_nodes')).toEqual(nodes)
 })
+it('画布便签支持从行号视图复制多行选区并保留选区外换行', async () => {
+ await sql`UPDATE mind_nodes SET content_md=${'甲\r\n乙\r\n丙'} WHERE id=1`.execute(core.db)
+ expect(await send('canvas_update_note', { node_id: 1, expected_version: 1, find_replace: { find: '甲\n乙', replace: '新段' } }))
+   .toMatchObject({ successful: true, mutated: true })
+ expect((await rows('mind_nodes'))[0]).toMatchObject({ content_md: '新段\r\n丙', version: 2 })
+})
 it('画布选区替换需要当前版本与唯一原文', async () => {
  const edit = { node_id: 1, expected_version: 1, find_replace: { find: '原正文', replace: '新片段' } }
  expect(await send('canvas_update_note', { ...edit, expected_version: 0 }, 'stale-selection'))

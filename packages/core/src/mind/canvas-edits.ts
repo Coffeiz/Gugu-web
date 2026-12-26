@@ -129,7 +129,7 @@ async function updateNotes(ctx:EditContext,intent:Extract<CanvasEditIntent,{acti
     let content = edit.content
     if (edit.find_replace) {
       try {
-        content = replaceUniqueMindText(before.content_md ?? '', edit.find_replace.find, edit.find_replace.replace)
+        content = replaceUniqueMindText(before.content_md ?? '', edit.find_replace.find, edit.find_replace.replace, true)
       } catch (error) {
         if (error instanceof MindNoteContentError) throw new MindCanvasNoteMutationError(error.message, 422)
         throw error
