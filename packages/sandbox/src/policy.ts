@@ -1,4 +1,3 @@
-import { shellActivity } from './activity.js'
 import { ExecutionError } from './contracts.js'
 import type {
   ExecutionCapabilities,
@@ -45,7 +44,7 @@ export function executionPolicy(
     request.timeoutMs < 1 ||
     !Number.isSafeInteger(grant.timeoutMs) ||
     grant.timeoutMs < request.timeoutMs ||
-    grant.timeoutMs > (shellActivity.getStore() ? 7_200_000 : 1_800_000) ||
+    grant.timeoutMs > (grant.backgroundShell === true ? 7_200_000 : 1_800_000) ||
     !Number.isSafeInteger(grant.maxOutputBytes) ||
     grant.maxOutputBytes < 1 ||
     grant.maxOutputBytes > 1_048_576

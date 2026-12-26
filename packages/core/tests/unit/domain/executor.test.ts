@@ -39,6 +39,15 @@ function fixture() {
   return { request, grant, capabilities }
 }
 describe('执行策略、能力隔离与原生回收', () => {
+  it('只有宿主授权的后台命令能延长至两小时，请求不能自行提额', () => {
+    const { request, grant, capabilities } = fixture()
+    const long = { ...request, timeoutMs: 7_200_000, backgroundShell: true }
+    const ordinary = { ...grant, timeoutMs: long.timeoutMs }
+    expect(() => executionPolicy(long, ordinary, capabilities)).toThrow('执行时间')
+    const extended = { ...ordinary, backgroundShell: true }
+    expect(executionPolicy(long, extended, capabilities).timeoutMs).toBe(long.timeoutMs)
+    expect(() => executionPolicy(long, { ...extended, timeoutMs: long.timeoutMs + 1 }, capabilities)).toThrow('执行时间')
+  })
   it('授权绑定命令与请求，破坏性执行必须确认，策略快照不随原对象变化', () => {
     const { request, grant, capabilities } = fixture()
     expect(() =>

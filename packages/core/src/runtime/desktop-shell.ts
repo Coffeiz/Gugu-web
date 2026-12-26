@@ -9,6 +9,7 @@ import { desktopTrashTarget, parseDesktopTrashCommand } from './desktop-shell-tr
 import { executeDesktopHostShell } from './desktop-host-shell.js'
 import type { Database } from '../data/schema.js'
 import type { Kysely } from 'kysely'
+import { shellActivity } from '@gugu/sandbox/activity'
 import { Executor } from '@gugu/sandbox/executor'
 import { desktopShellPlatform } from '@gugu/sandbox/desktop'
 import { ExecutionError } from '@gugu/sandbox/contracts'
@@ -259,6 +260,7 @@ async function executeDesktopSandboxShell(input: Pick<DesktopShellInput, 'comman
   try {
     const result = await new Executor([backend]).execute(request, {
       requestId: request.id, backend: backend.id, command: request.command, cwd,
+      backgroundShell: Boolean(shellActivity.getStore()),
       confirmed: options.confirmed,
       readonlyPaths: writable ? [] : [root], readwritePaths: writable ? [root] : [], environment: {},
       timeoutMs: request.timeoutMs, maxOutputBytes: input.max_output_chars * 4,

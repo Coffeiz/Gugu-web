@@ -383,6 +383,14 @@
     "keyBehavior": "Mind RAG 持久新鲜度；便签更新在同事务入队，Worker 读取已提交主数据并替换持久投影；无变化不入队，事务回滚撤销队列副作用，owner 任务彼此隔离",
     "ci": "core-node"
   },
+  "packages/core/tests/runtime/background-shell.test.ts": {
+    "domain": "runtime",
+    "layer": "L1",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/tools/shell/tasks.ts；packages/core/src/agent/tools/shell/watchdog.ts；packages/core/src/agent/subagent/background-wait.ts",
+    "keyBehavior": "验证后台命令限额、活动采样、日志处理、取消和重启对账，确保显式等待仅在原会话唤醒一次",
+    "ci": "core-node"
+  },
   "packages/core/tests/runtime/compat1713.test.ts": {
     "domain": "runtime",
     "layer": "L2",

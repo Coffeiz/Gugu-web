@@ -7,6 +7,8 @@ export interface ExecutionRequest {
 }
 // 仅由可信 Host 建立，不从模型、Renderer 或请求体构造授权。
 export interface ExecutionGrant {
+  /** 仅可信宿主在已登记的后台任务上下文中授予延长运行时限。 */
+  readonly backgroundShell?: boolean
   requestId: string
   backend: string
   command: string
