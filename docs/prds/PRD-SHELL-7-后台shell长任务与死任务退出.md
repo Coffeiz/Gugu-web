@@ -42,8 +42,8 @@
 
 1. **扩展现有 `shell` 工具**
    - 新增可选字段：`background?: boolean`（默认 `false`）
-   - 新增可选字段：`idle_timeout_seconds?: number`（仅 `background: true` 生效，默认 `600`，允许范围 `60–3600`）
-   - 新增可选字段：`max_runtime_seconds?: number`（仅 `background: true` 生效，默认 `3600`，上限 `7200`）
+   - 新增可选字段：`max_runtime_seconds?: number`（仅 `background: true` 生效，正整数秒，默认 `3600`，上限 `7200`，超出范围拒绝调用）
+   - `idle_timeout_seconds` 由 Core 统一确定，仅在任务记录中保存。工具输入不接受该字段，启动回执也不返回它。
    - 同步模式（`background: false`）保持现有行为不变（默认 `180s`，上限 `1800s`）。
    - 后台模式立即返回：
      ```ts
@@ -51,9 +51,8 @@
        task_id: string,
        status: 'queued' | 'running',
        description: string,      // 来自 shell 的简短操作目的，不含敏感路径/命令原文
-       started_at: string,       // ISO 时间
+       started_at: string | null, // 拉起成功时的 ISO 时间，排队时为空
        max_runtime_seconds: number,
-       idle_timeout_seconds: number,
      }
      ```
 
@@ -73,7 +72,7 @@ stateDiagram-v2
   running --> succeeded: exit_code === 0
   running --> failed: exit_code !== 0
   running --> timed_out: 达到 max_runtime_seconds
-  running --> stalled: 达到 idle_timeout_seconds 无新输出且判定卡死
+  running --> stalled: 静默达到阈值且连续采样确认无活动
   running --> cancelled: 用户或 Agent 主动终止
   running --> interrupted: 宿主/应用重启后进程已不存在
 ```
@@ -99,10 +98,21 @@ stateDiagram-v2
 | 层级 | 触发条件 | 动作与终态 | 默认阈值 |
 |---|---|---|---|
 | **1. 非交互保护** | 拉起子进程时默认关闭 `stdin`（`stdio: ['ignore', 'pipe', 'pipe']`）并注入非交互环境标记（如 `CI=1` 视场景可选） | 避免脚本卡在 `y/n` 提示、密码输入或分页器 | 始终开启 |
-| **2. 静默无输出检测（Stall Watchdog）** | `running` 期间连续 `idle_timeout_seconds` 没有任何 stdout/stderr 新字节 | 若支持采样进程组 CPU/子进程状态且明显无活跃进展，判定卡死并终止进程组；若无法采样（降级模式）直接按 `stalled` 终止并在摘要提示原因 | 默认 `600s`（10 分钟） |
+| **2. 静默与进程活跃度检测** | 连续 `idle_timeout_seconds` 未收到 stdout 或 stderr 新字节 | 启动整组采样，连续确认无活动才回收进程组并记为 `stalled`。采样不可靠时保持 `running` | 静默阈值 `600s`（10 分钟） |
 | **3. 硬运行上限（Hard Wall-Clock Cap）** | 总运行时长达到 `max_runtime_seconds` | 强制终止整组进程，终态记为 `timed_out` | 默认 `3600s`（60 分钟），最大 `7200s` |
 | **4. 宿主心跳与重启对账** | 宿主周期性（如每 `30s`）核对内存中进程表与数据库 `running` 行；宿主启动时扫描遗留 `queued`/`running` | 进程已消失但库里仍为 `running` → 标记 `interrupted`（不自动重跑） | 周期 `30s` + 启动即扫 |
-| **5. 强制回收整组进程（Graceful → Force）** | 任意取消、超时、卡死退出 | 先向**进程组**（`detached: true` 的 `-pid`）发送 `SIGTERM`；宽限 `5s` 后仍存活则发 `SIGKILL`；最后兜底关闭日志句柄并落终态 | 宽限 `5s` |
+| **5. 强制回收整组进程（Graceful → Force）** | 任意取消、超时、卡死退出 | 先请求整组退出，宽限 `5s` 后仍存活则强制回收。宿主使用平台原生进程组或作业对象执行；最后兜底关闭日志句柄并落终态 | 宽限 `5s` |
+
+### 第一期双端共享的判定规则
+
+Web Host 和桌面端都调用 `packages/core` 的同一份判定函数。Core 管理计时、采样间隔、连续次数、终态及原因。宿主通过 `packages/sandbox` 提供受管进程组的采样与回收能力，返回进程身份、子进程变化、累计 CPU 时间、I/O 字节计数及采样是否完整。两端不得自行改阈值或根据单次静默直接终止任务。
+
+1. **总时长**从进程组成功启动时算起，排队时间不计入。每次判定先检查硬上限，到达即触发 `timed_out`（`max_runtime`），无需等待采样。新输出、进程活动和查询均不能延长时限。
+2. **静默时长**从最近一次收到 stdout 或 stderr 字节算起，从未输出时从启动算起。新字节立即清除采样基线和连续无活动计数，即使日志已截断也一样。查询状态、读取日志和宿主心跳不影响计时。
+3. **连续采样**。静默满 600 秒时建立基线，此后每 30 秒比较一次整组数据。任一成员 CPU 时间或 I/O 字节增加、子进程启动或退出，都清零无活动计数并继续观察。仅当连续 3 个完整区间均无活动，且终止前复核仍在运行、没有新输出或活动，才触发 `stalled`（`idle_timeout`）。
+4. **采样不可用**。进程身份不明、缺少必要指标、计数回退或采样失败时，清除基线和连续计数，保持 `running` 并在摘要中提示采样受限。恢复后重新建立基线。硬上限和用户取消始终生效。
+
+例如，任务从启动起无输出且整组无活动，最早在第 11 分 30 秒判为停滞。若第 11 分钟收到新输出，下一次静默检查从第 21 分钟开始。若总时限仅 5 分钟，则在第 5 分钟按硬上限终止。
 
 ### 额外防呆
 - **取消/退出幂等**：同一任务并发触发 `cancel` + `timed_out` 时，以先进入终态的 CAS 更新为准。
@@ -133,7 +143,7 @@ stateDiagram-v2
 ### 5.2 消息流内联卡片（参考 `GuguChatSubagentStatus.vue`）
 - 在 `shell(background: true)` 的工具行/气泡位置，展示轻量的后台任务卡片：
   - 初始态：图标 + 操作目的 + 「已转入后台运行」+「查看日志」
-  - 终态（任务完成后原地更新）：图标 + 状态徽章（已完成 / 失败 / 超时 / 无输出中止 / 已取消 / 已中断）+ 耗时 + 退出码 + 简短摘要 +「查看日志」
+  - 终态（任务完成后原地更新）：图标 + 状态徽章（已完成 / 失败 / 超时 / 停滞中止 / 已取消 / 已中断）+ 耗时 + 退出码 + 简短摘要 +「查看日志」
 - 状态与上方任务条保持同源响应式数据，不重复轮询。
 
 ### 5.3 任务日志查看（抽屉 / 弹层）
@@ -147,13 +157,13 @@ stateDiagram-v2
 - 取消确认路径不得发送终止请求。
 
 ### 5.5 异常与空态提示
-- 终态异常（如 `stalled` / `timed_out` / `interrupted`）使用统一的柔和语义色提示条（`var(--status-danger)` / `var(--status-warning)`），明确告知终止原因（例如「连续 10 分钟无新输出，已自动停止」）并提供「查看日志」入口，不显示裸红字。
+- 终态异常（如 `stalled` / `timed_out` / `interrupted`）使用统一的柔和语义色提示条（`var(--status-danger)` / `var(--status-warning)`），明确告知终止原因（例如「长时间无输出，多次检测未发现进程活动，已自动停止」）并提供「查看日志」入口，不显示裸红字。
 
 ---
 
 ## 6. 数据契约与持久化
 
-新增表 `agent_background_tasks`（SQLite 与 PostgreSQL 共享 Schema 契约）：
+第一期计划按[双库迁移规范](../../packages/database/README.md)在桌面 SQLite 和 Web Host PostgreSQL 新增 `agent_background_tasks`。创建任务时将两个实际生效的秒数写入该任务行，后续策略调整仅影响新任务。两列保存策略快照，运行中的计时、采样基线和连续计数保留在内存中。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -172,9 +182,9 @@ stateDiagram-v2
 | `log_ref` | `text` | 受限任务目录内的相对日志标识（不返回宿主机绝对路径） |
 | `log_bytes` | `integer` | 当前日志字节数 |
 | `truncated` | `boolean` | 日志是否已截断 |
-| `max_runtime_seconds` | `integer` | 硬上限 |
-| `idle_timeout_seconds` | `integer` | 静默上限 |
-| `started_at` | `timestamp` | 启动时间 |
+| `max_runtime_seconds` | `integer NOT NULL` | 总时长上限，取经校验的工具参数或默认值 3600 秒 |
+| `idle_timeout_seconds` | `integer NOT NULL` | Core 内部静默采样阈值，第一期为 600 秒 |
+| `started_at` | `timestamp null` | 进程组成功启动时间，未启动时为空 |
 | `last_output_at` | `timestamp null` | 最近一次收到输出的时间 |
 | `finished_at` | `timestamp null` | 进入终态的时间 |
 | `inbox_delivered` | `boolean` | 完成事件是否已投递 `agent_inbox` |
@@ -197,8 +207,12 @@ stateDiagram-v2
    - 合法/非法状态迁移、终态不可逆、CAS 并发竞争（`cancel` 与 `timed_out` 同时触发）。
    - `owner` 隔离与跨用户访问拒绝。
    - `inbox_delivered` 幂等补投。
-2. **死任务退出测试（`packages/sandbox` / `apps/desktop`）**
-   - 模拟静默挂起脚本（`sleep` 不输出）→ 到达 `idle_timeout_seconds` 自动杀整组并记为 `stalled`。
+   - 校验工具不接受静默阈值，最大时长覆盖默认值、7200 秒边界与越界拒绝。SQLite 和 PostgreSQL 回读的策略快照一致。
+2. **第一期双端超时与进程回收测试（Core、Sandbox、Web Host、桌面端）**
+   - 用可控时钟和同一组采样序列驱动两端，断言判定时刻、终态、原因一致。两端分别实测进程组采样与回收。
+   - 全程静默且可确认无活动时，600 秒仍运行，690 秒触发 `stalled`。查询状态与读取日志不推迟判定。
+   - 仅子进程计算或写文件、子进程更替时清零计数。新输出重置静默计时，日志截断后仍生效。
+   - 采样中断后不得沿用旧计数。持续无法采样时仅静默不触发终止，仍可取消，到硬上限触发 `timed_out`。硬上限和停滞条件同时满足时优先判为 `timed_out`。
    - 模拟持续输出但死循环脚本 → 到达 `max_runtime_seconds` 自动杀整组并记为 `timed_out`。
    - 模拟子进程再拉起孙进程 → `cancel` 后整组均被回收，无孤儿进程。
    - 模拟宿主重启时库中遗留 `running` 且 PID 不存在 → 启动对账标记 `interrupted` 并补投完成事件。
@@ -218,11 +232,10 @@ stateDiagram-v2
   - `agent_background_tasks` 表迁移与 Core 存储端口。
   - `shell(background: true)` + `background_task(list/status/logs/cancel)`。
   - 非交互 stdin、Stall Watchdog、Hard Cap、进程组回收、重启对账、`agent_inbox` 唤醒。
-  - 桌面端与 Web Host 宿主适配器。
+  - Core 统一执行静默与活跃度判定。桌面端和 Web Host 接入进程组 CPU、I/O 和子进程采样，完成采样受限及双端一致性回归后验收。
 - **第二期（GuguChat 前端完整体验）**
   - 输入框上方后台任务条（支持单/多任务折叠）。
   - 消息流内联状态卡片（与 `GuguChatSubagentStatus` 视觉对齐）。
   - 日志查看抽屉 + `ConfirmDialog` 停止确认 + i18n（zh-CN / en / ja）。
 - **第三期（可选增强）**
   - 基于输出正则的简单阶段进度提示（如构建百分比/步骤名）。
-  - CPU/子进程活跃度辅助判断，减少「编译静默期」的误判 `stalled`。
