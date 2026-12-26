@@ -1,4 +1,6 @@
+import { sessionIndexTarget } from './session-index-target.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
+import type { Database } from '../../data/schema.js'
 import { dataContext } from '../../contracts/index.js'
 import { createSqlRagPersistentIndexWriter } from './persistent-writer.js'
 import type { RagDocument } from './contracts.js'
@@ -107,6 +109,35 @@ export async function enqueueAgentRagRebuildInTransaction(db:Kysely<any>,backend
  const owner=backend==='sqlite'?normalized.replaceAll('-',''):normalized
  if(!REBUILDABLE_AGENT_RAG_SOURCES.has(sourceType))throw new Error('RAG 索引来源无效')
  await enqueueAgentRagRebuildTx(db,owner,sourceType)
+}
+
+/** 普通回复只重建发生变化的会话。首次建库和已排队的完整重建必须覆盖所有会话。 */
+export async function enqueueSqliteSessionIndex(tx: Transaction<Database>, rawOwner: string, sessionId: number, previousBaseline: number) {
+ const owner = dataContext(rawOwner).ownerId.replaceAll('-', '')
+ if (!Number.isSafeInteger(sessionId) || sessionId <= 0) throw new Error('会话标识无效')
+ const { rows } = await sql<{ status: string; pending_source_ids: string | null; source_id: string }>
+  `SELECT status,pending_source_ids,source_id FROM rag_index_jobs
+   WHERE user_id=${owner} AND source_type='conversation'`.execute(tx)
+ const current = rows[0]
+ const pending = new Set(ids(current?.pending_source_ids))
+ if (current && current.status !== 'ready' && !pending.size && current.source_id) pending.add(current.source_id)
+ if (!current || (current.status !== 'ready' && !pending.size)) {
+  await enqueueAgentRagRebuildTx(tx, owner, 'conversation')
+  return
+ }
+ if (!Number.isSafeInteger(previousBaseline) || previousBaseline < 0) throw new Error('会话索引水位无效')
+ let baseline = previousBaseline
+ for (const item of pending) {
+  const target = sessionIndexTarget(item)
+  if (target?.sessionId !== String(sessionId)) continue
+  baseline = Math.min(baseline, target.baseline)
+  pending.delete(item)
+ }
+ pending.add(`${sessionId}:session:${baseline}`)
+ await sql`UPDATE rag_index_jobs SET source_id='',pending_source_ids=${JSON.stringify([...pending])},
+   operation='refresh',status='queued',generation=generation+1,next_attempt_at=CURRENT_TIMESTAMP,
+   lease_until=NULL,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP
+   WHERE user_id=${owner} AND source_type='conversation'`.execute(tx)
 }
 
 async function enqueueAgentRagRebuildTx(db:Kysely<any>,owner:string,sourceType:string):Promise<void> {

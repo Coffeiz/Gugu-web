@@ -1,3 +1,4 @@
+import { sessionIndexTarget } from './session-index-target.js'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
 import { buildSourceDocuments } from './index-builder.js'
@@ -26,9 +27,10 @@ export function createSessionRagSource(db:Kysely<any>,backend:'postgres'|'sqlite
  return async(rawOwner,sourceId,signal)=>{
   signal?.throwIfAborted()
   const owner=dataContext(rawOwner).ownerId,ownerKey=backend==='sqlite'?owner.replaceAll('-',''):owner
-  if(sourceId!==null&&!/^(?:[1-9]\d*|[1-9]\d*:summary)$/u.test(sourceId))throw new Error('RAG 对话来源标识无效')
+  const sessionTarget = backend === 'sqlite' ? sessionIndexTarget(sourceId) : undefined
+  if(sourceId!==null&&!sessionTarget&&!/^(?:[1-9]\d*|[1-9]\d*:summary)$/u.test(sourceId))throw new Error('RAG 对话来源标识无效')
   const summaryId=sourceId?.endsWith(':summary')?sourceId:null
-  const singleSession=summaryId?summaryId.slice(0,-8):null
+  const singleSession=sessionTarget?.sessionId ?? (summaryId?summaryId.slice(0,-8):null)
   const numericId=singleSession??(sourceId===null?null:sourceId)
   if(numericId!==null&&!Number.isSafeInteger(Number(numericId)))throw new Error('RAG 对话来源标识无效')
   let sessions:SessionRow[]
@@ -45,7 +47,11 @@ export function createSessionRagSource(db:Kysely<any>,backend:'postgres'|'sqlite
   if(!sessions.length)return []
   signal?.throwIfAborted()
   const ids=sessions.map(session=>Number(session.id))
-  const rows=await sql<MessageRow>`SELECT id,session_id,message_seq,history_anchor_seq,role,content,${timestamp(backend,'created_at')} AS created_at,${timestamp(backend,'sent_at')} AS sent_at FROM agent_messages WHERE session_id IN (${sql.join(ids)}) ORDER BY session_id ASC,COALESCE(history_anchor_seq,message_seq),CASE WHEN history_anchor_seq IS NOT NULL THEN 0 ELSE 1 END,message_seq`.execute(db)
+  const baseline = singleSession === null ? 0 : Number(sessions[0]!.baseline_message_seq ?? 0)
+  // 锚点指向先写入的用户消息，序号上界可直接利用会话序号索引。
+  const filter = sessionTarget ? sql`AND message_seq>${baseline} AND role IN ('user','assistant')
+    AND COALESCE(NULLIF(history_anchor_seq,0),message_seq)>${baseline}` : sql``
+  const rows=await sql<MessageRow>`SELECT id,session_id,message_seq,history_anchor_seq,role,content,${timestamp(backend,'created_at')} AS created_at,${timestamp(backend,'sent_at')} AS sent_at FROM agent_messages WHERE session_id IN (${sql.join(ids)}) ${filter} ORDER BY session_id ASC,COALESCE(history_anchor_seq,message_seq),CASE WHEN history_anchor_seq IS NOT NULL THEN 0 ELSE 1 END,message_seq`.execute(db)
   signal?.throwIfAborted()
   const bySession=new Map<string,MessageRow[]>()
   for(const row of rows.rows){const key=String(row.session_id),list=bySession.get(key)||[];list.push(row);bySession.set(key,list)}
@@ -54,12 +60,12 @@ export function createSessionRagSource(db:Kysely<any>,backend:'postgres'|'sqlite
    // 群会话缺少可信 chat_id 时无法形成可授权 scope，绝不能降级为 owner 内容。
    if(session.chat_type==='group'&&!session.chat_id)continue
    const sid=String(session.id),scope=sessionScope(session)
-   if((sourceId===null||summaryId!==null)&&(session.summary||'').trim())records.push({id:`${sid}:summary`,kind:'summary' as const,session_id:sid,title:session.title||'',summary:session.summary||'',session_source:session.source||'',session_updated_at:iso(session.updated_at),version_parts:[sid,iso(session.updated_at),session.summary||''],updated_at:iso(session.updated_at),scope})
+   if((sourceId===null||singleSession!==null)&&(session.summary||'').trim())records.push({id:`${sid}:summary`,kind:'summary' as const,session_id:sid,title:session.title||'',summary:session.summary||'',session_source:session.source||'',session_updated_at:iso(session.updated_at),version_parts:[sid,iso(session.updated_at),session.summary||''],updated_at:iso(session.updated_at),scope})
    const baseline=Number(session.baseline_message_seq||0)
    const eligible=(bySession.get(sid)||[]).filter(row=>Number(row.history_anchor_seq||row.message_seq)>baseline&&(row.role==='user'||row.role==='assistant')&&String(row.content||'').trim())
    for(let i=0;i<eligible.length;i++){
     const row=eligible[i]!,id=String(row.id)
-    if(summaryId!==null||sourceId!==null&&sourceId!==id)continue
+    if(summaryId!==null||!sessionTarget&&sourceId!==null&&sourceId!==id)continue
     const before=i?contextLine(eligible[i-1]!):'',after=i+1<eligible.length?contextLine(eligible[i+1]!):''
     records.push({id,kind:'message' as const,session_id:sid,role:row.role,content:row.content||'',title:session.title||'',session_source:session.source||'',session_updated_at:iso(session.updated_at),context_before:before,context_after:after,version_parts:[id,iso(row.created_at),row.content||'',before,after],updated_at:iso(row.sent_at)||iso(row.created_at),scope})
    }
