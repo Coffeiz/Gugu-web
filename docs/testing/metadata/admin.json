@@ -146,7 +146,7 @@
   "apps/web-host/tests/admin/config/llm/preview.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/providers/registry.ts",
+    "owner": "packages/model-gateway/src/providers/registry.ts",
     "productionEntry": "apps/web-host/src/app.ts 管理员认证 → Core Provider能力快照",
     "keyBehavior": "管理员认证、Ollama native能力预览、DTO限制与额外密钥不回显",
     "ci": "web-host"

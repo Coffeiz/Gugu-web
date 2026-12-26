@@ -1035,7 +1035,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/tools；@gugu/core/agent；packages/core/src/agent/providers/openai/history.ts",
+    "productionEntry": "@gugu/core/tools；@gugu/core/agent；packages/model-gateway/src/providers/openai/history.ts",
     "keyBehavior": "view_media 将原始 ${extension} 送给 Provider，检查点只保存 Run 引用；跨 Run 只恢复同一会话中仍获授权且字节一致的图片附件；view_media 从已固定的会话挂载读取，拒绝符号链接及范围外路径",
     "ci": "web-host"
   },
@@ -2067,7 +2067,7 @@
     "domain": "mcp",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "packages/core/src/mcp/server-config.ts；packages/core/src/agent/providers/transport/network.ts",
+    "productionEntry": "packages/core/src/mcp/server-config.ts；packages/model-gateway/src/providers/transport/network.ts",
     "keyBehavior": "MCP 凭据槽位校验与写入前的 Header 安全边界；MCP server 配置沿用名称、endpoint 和通用字段边界",
     "ci": "web-host"
   },
@@ -3021,6 +3021,14 @@
     "owner": "apps/web-host",
     "productionEntry": "apps/web-host/tests/helpers/postgres-pool.ts",
     "keyBehavior": "建库测试清理阶段只忽略管理员终止类连接错误，正常阶段与清理阶段的其余错误都会让用例失败",
+    "ci": "web-host"
+  },
+  "apps/web-host/tests/mail/oauth.test.ts": {
+    "domain": "mail",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/mail/oauth.ts",
+    "keyBehavior": "授权回调与账号绑定、拒绝状态重放",
     "ci": "web-host"
   }
 }

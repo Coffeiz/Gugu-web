@@ -130,7 +130,7 @@
   "apps/web-host/tests/byok/credential-test-preview.test.ts": {
     "domain": "byok",
     "layer": "L2",
-    "owner": "packages/core/src/byok/credential-test-preview.ts + packages/core/src/agent/providers/deep-research.ts + similar-image.ts + asr.ts",
+    "owner": "packages/core/src/byok/credential-test-preview.ts + packages/model-gateway/src/providers/deep-research.ts + similar-image.ts + asr.ts",
     "productionEntry": "apps/web-host/src/main.ts + pinned Node Provider transport",
     "keyBehavior": "草稿试呼路由鉴权、整数字符串credential_id/dimensions DTO兼容、LLM本地请求、无鉴权Embedding向量、DashScope/MiniMax原生ASR、Tavily深度研究和百度相似图探测及安全错误映射",
     "ci": "web-host"

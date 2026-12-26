@@ -3,7 +3,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/agent/attachments/desktop-store.ts；packages/core/src/agent/providers/openai/history.ts",
+    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/agent/attachments/desktop-store.ts；packages/model-gateway/src/providers/openai/history.ts",
     "keyBehavior": "本机附件暂存后随消息原子认领、历史可重读且重复消息不会重复消费；录音转写可单独发送并随附件进入会话历史和模型上下文；仅图片可发送，其他无文字附件被拒绝后仍可继续编辑草稿",
     "ci": "core-node"
   },
@@ -131,7 +131,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/agent/providers/errors.ts；packages/core/src/memory/im-maintenance-preview.ts",
+    "productionEntry": "packages/model-gateway/src/providers/errors.ts；packages/core/src/memory/im-maintenance-preview.ts",
     "keyBehavior": "preview splits only on provider context overflow and keeps all source messages in the revision；preview reports oversized and non-overflow provider failures without an applyable plan；single-message overflow retries once without existing memory and blocks destructive fields",
     "ci": "core-node"
   },
@@ -163,7 +163,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/agent/providers/transport/desktop.ts；packages/core/src/agent/providers/transport/network.ts",
+    "productionEntry": "packages/model-gateway/src/providers/transport/desktop.ts；packages/model-gateway/src/providers/transport/network.ts",
     "keyBehavior": "桌面 DNS；默认 DNS 返回 Fake IP 时，固定连接目标为本地 DNS 返回的真实地址；正常解析保留系统结果，私网地址可交给允许局域网的宿主处理",
     "ci": "core-node"
   },
