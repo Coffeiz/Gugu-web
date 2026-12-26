@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname,relative,resolve,sep } from 'node:path'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { expect,it } from 'vitest'
@@ -7,6 +8,9 @@ import { expect,it } from 'vitest'
 it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装载平台、驱动或SDK', () => {
   const source = fileURLToPath(new URL('../../../src', import.meta.url))
   const sandbox = resolve(source, '../../sandbox/src')
+  const models = resolve(source, '../../model-gateway/src')
+  const modelDist = resolve(models, '../dist')
+  const load = createRequire(import.meta.url)
   const visited = new Set<string>()
   const inspect = (file: string) => {
     if (visited.has(file)) return
@@ -25,6 +29,15 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
     walk(parsed)
     for (const dependency of dependencies) {
       if (dependency === 'zod') continue
+      if (dependency.startsWith('@gugu/model-gateway/')) {
+        // 按包导出定位源码，继续追踪传输层及第三方运行时依赖。
+        const resolved = load.resolve(dependency)
+        expect(resolved.startsWith(modelDist + sep), dependency).toBe(true)
+        const entry = relative(modelDist, resolved)
+        expect(entry).toMatch(/\.js$/)
+        inspect(resolve(models, entry.replace(/\.js$/, '.ts')))
+        continue
+      }
       if (dependency.startsWith('@gugu/sandbox/')) {
         const entry = dependency.slice('@gugu/sandbox/'.length)
         expect(['contracts', 'executor', 'policy']).toContain(entry)
@@ -33,7 +46,7 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
       }
       expect(dependency, relative(source, file)).toMatch(/^\./)
       const target = resolve(dirname(file), dependency.replace(/\.js$/, '.ts'))
-      const within = file.startsWith(sandbox + sep) ? sandbox : source
+      const within = [sandbox, models].find(root => file.startsWith(root + sep)) ?? source
       expect(relative(within, target).startsWith('..')).toBe(false)
       if (within === sandbox)
         expect(relative(sandbox, target).replaceAll('\\', '/')).not.toMatch(/^(linux|mxc|macos|windows)\//)
