@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createApp, h, nextTick, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
+import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
 import GuguChatWindow from '@/components/common/gugu-chat/window/GuguChatWindow.vue'
 import type { SessionPin } from '@gugu/core/agent-sessions'
 
@@ -12,7 +13,7 @@ vi.mock('@/components/common/gugu-chat/composer/GuguChatComposer.vue', () => ({ 
 vi.mock('@/components/common/gugu-chat/messages/GuguChatMessageList.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/common/content/MarkdownView.vue', () => ({ default: { render: () => null } }))
 
-it('关闭置顶弹层后恢复上次停留的位置', async () => {
+it('置顶和后台任务入口常驻，切换面板时恢复置顶滚动位置', async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -46,10 +47,14 @@ it('关闭置顶弹层后恢复上次停留的位置', async () => {
       onDragEnter: noop, onDragOver: noop, onDragLeave: noop, onDrop: noop,
     }),
   })
+  app.provide(backgroundRequest, async () => ({ items: [
+    { task_id: 'bg_test', status: 'running', description: '合成任务', elapsed_ms: 0 },
+  ] }))
   app.mount(host)
   try {
-    await vi.waitFor(() => expect(host.querySelector('.chat-pins-toggle')).not.toBeNull())
-    const toggle = host.querySelector<HTMLButtonElement>('.chat-pins-toggle')!
+    const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+    await vi.waitFor(() => expect(button('chatUi.pins')).not.toBeNull())
+    const toggle = button('chatUi.pins')!
     toggle.click()
     await nextTick()
     const list = host.querySelector<HTMLElement>('.chat-pin-list')!
@@ -62,6 +67,17 @@ it('关闭置顶弹层后恢复上次停留的位置', async () => {
     const reopened = host.querySelector<HTMLElement>('.chat-pin-list')
     expect(reopened).not.toBe(list)
     expect(reopened?.scrollTop).toBe(120)
+    const tasks = button('bg.title')
+    expect(tasks).toBeTruthy()
+    tasks!.click()
+    await nextTick()
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(tasks!.getAttribute('aria-expanded')).toBe('true')
+    toggle.click()
+    await nextTick()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(button('bg.title')).toBe(tasks)
+    expect(tasks!.getAttribute('aria-expanded')).toBe('false')
   } finally {
     app.unmount()
     host.remove()

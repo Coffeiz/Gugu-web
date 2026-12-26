@@ -62,7 +62,7 @@
       </div>
 
       <div class="chat-pin-float">
-      <BackgroundTasks v-if="sessionId && !previewOnly && !pinsOpen" :key="sessionId" :session-id="sessionId"
+      <BackgroundTasks v-if="sessionId && !previewOnly" :pins-open="pinsOpen" @open="hidePinsPanel" :key="sessionId" :session-id="sessionId"
         :confirm-stop="description => chatConfirm.confirm({title:t('bg.stop'),message:t('bg.confirm',{description}),confirmText:t('bg.stop'),tone:'danger'})" />
       <div v-if="pinAccess && sessionId && pins.length && !previewOnly"
         @keydown.esc="closePinsPanel($event)">
@@ -392,11 +392,15 @@ function savePinScrollPosition() {
   if (pinsOpen.value && pinList.value) pinScrollTop.value = pinList.value.scrollTop
 }
 
+function hidePinsPanel() {
+  savePinScrollPosition()
+  pinsOpen.value = false
+}
+
 function closePinsPanel(event?: KeyboardEvent) {
   if (!pinsOpen.value) return
   event?.stopPropagation()
-  savePinScrollPosition()
-  pinsOpen.value = false
+  hidePinsPanel()
   pinTrigger.value?.focus()
 }
 

@@ -60,12 +60,16 @@ import { showAppSuccess, showAppError } from '@/composables/core/useAppToast'
 import { active, duration, shellTasks, type Task } from './background'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import ShellOutput from './ShellOutput.vue'
-const props = defineProps<{ sessionId: number; confirmStop: (description: string) => Promise<boolean> }>()
+const props = defineProps<{ sessionId: number; pinsOpen?: boolean; confirmStop: (description: string) => Promise<boolean> }>()
 const { t } = useI18n()
 const { elapsed, items, refresh, request } = inject(shellTasks)!
 const busy = ref('')
 const selected = ref('')
+const emit = defineEmits<{ open: [] }>()
 const open = ref(false)
+watch(() => props.pinsOpen, shown => {
+  if (shown) open.value = false
+})
 const host = ref<HTMLElement>()
 const trigger = ref<HTMLButtonElement>()
 const running = computed(() => items.value.filter(active))
@@ -80,6 +84,7 @@ watch(running, (rows) => {
 })
 watch(open, (shown, _, cleanup) => {
   if (!shown) return
+  emit('open')
   function outside(event: PointerEvent) {
     if (!busy.value && !host.value?.contains(event.target as Node)) open.value = false
   }
