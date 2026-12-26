@@ -28,6 +28,7 @@ export function createWebAgentRunLifecycle(options: {
   pool: Pick<Pool, 'query' | 'connect'>
   secretKey: string
   db?: Kysely<Database>
+  background?: Pick<import('@gugu/core/agent').BackgroundShell, 'startRecovery'>
   subagents?: Pick<ReturnType<typeof import('@gugu/core/agent').createSubagentService>, 'cancelChildren'>
   observation?: AgentObservationPort
   runAgent?: SerialWorker
@@ -161,6 +162,7 @@ export function createWebAgentRunLifecycle(options: {
     if (!schema?.ready) return
     await migrateWebSubagentStartups(db, options.secretKey)
     await deliveries.repairTerminalDeliveries(eventStore)
+    await options.background?.startRecovery()
     await lifecycle.start()
   } }
 }

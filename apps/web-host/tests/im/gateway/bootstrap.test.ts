@@ -196,7 +196,7 @@ for (const {platform,privateStreaming=false,chart=false,flip=false,plainFlip=fal
         assert.deepEqual([...schema.matchAll(/^  \[\d+\](.+)$/gmu)].map(match => match[1]), schemaProbeNames)
       }
       else {
-        assert.deepEqual([...schema.matchAll(/^ +\[name\](.+)$/gmu)].map(match => match[1]), ['manage_mcp_servers'])
+        assert.deepEqual([...schema.matchAll(/^    \[name\](.+)$/gmu)].map(match => match[1]), ['manage_mcp_servers'])
         assert.ok(schema.includes('[schema_in_context]true'))
         const forwarded = requests.filter(body => body.stream).flatMap(body =>
           body.messages as { role: string; tool_call_id?: string; content?: unknown }[]).find(message =>

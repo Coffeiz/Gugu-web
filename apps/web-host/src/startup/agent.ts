@@ -1040,7 +1040,6 @@ export async function createAgentServices(options: AgentDependencies) {
       await subagentNotifications.publish(agentDispatchReadyChannel, '1')
     }
     background = new BackgroundShell(core.db,config.secretKey,notifySubagent)
-    await background.startRecovery()
     const childStore = createPostgresAgentRunStore<CanonicalRunContext>(pool, config.secretKey, {
       async writeHistory() { throw new Error('子运行用量需在当前绑定的事务中写入') },
     })
@@ -1245,6 +1244,7 @@ export async function createAgentServices(options: AgentDependencies) {
     })
     const interactionProjection = createPostgresInteractionProjection(pool, config.secretKey)
     agentRunLifecycle = createWebAgentRunLifecycle({
+      background,
       pool, db: core.db, subagents, secretKey: config.secretKey, storageRoot: config.storageLocalPath, redisUrl: agentRedisUrl, dispatchTtlSeconds: 7 * 24 * 60 * 60,
       observation: loopScopeTrace?.observation, runAgent: options.runAgent,
       accessVersion: providerBinding.accessVersion,
