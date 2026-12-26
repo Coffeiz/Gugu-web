@@ -26,9 +26,10 @@ Gugu 2.0 is in beta.
 #### Improvements
 
 - Double-click a chat title to rename it. Switch between pinned messages and background tasks without losing your place.
-- [Web Host] Use a passphrase or an encoded key to protect model credentials. Check the [upgrade notes](https://github.com/Coffeiz/gugu-workspace/blob/v2.0.0-beta.3/docs/ops/deploy.md) if your key starts or ends with whitespace.
-- Revisit earlier images in a conversation and keep chatting when you switch to a text-only model.
+- [Web Host] Use a passphrase or an encoded key to protect model credentials. Check the [upgrade notes](https://github.com/Coffeiz/gugu-workspace/blob/v2.0.0-beta.3/docs/ops/deploy_en.md) if your key starts or ends with whitespace.
+- Keep chatting on text-only models. A notice explains when switching models may share earlier images.
 - Global search, @ mentions and canvas search now group and sort results consistently.
+- [Desktop] Before upgrading, finish pending IM replies and [back up your data](https://github.com/Coffeiz/gugu-workspace/blob/v2.0.0-beta.3/apps/desktop/README.md). Some accounts may need to reconnect.
 
 #### Fixes
 
@@ -56,8 +57,9 @@ Gugu 2.0 is in beta.
 
 - 双击会话标题即可改名。切换置顶消息和后台任务时保留阅读位置。
 - [Web Host] 支持用口令或编码密钥保护模型凭据。原密钥首尾含空白时，请先查看[升级说明](https://github.com/Coffeiz/gugu-workspace/blob/v2.0.0-beta.3/docs/ops/deploy.md)。
-- 支持在对话中回看之前的图片，切换到纯文本模型后也能继续聊天。
+- 切换到纯文本模型后可继续聊天。切换模型可能发送历史图片时会显示提示。
 - 全局搜索、@ 引用和画布搜索采用一致的结果分组和排序。
+- [Desktop] 升级前请处理待回复的 IM 消息并[备份数据](https://github.com/Coffeiz/gugu-workspace/blob/v2.0.0-beta.3/apps/desktop/README.md)，部分账号可能需要重新连接。
 
 #### 修复
 

@@ -97,6 +97,35 @@ it('后台运行时发送区可以中断，同时保留草稿的发送入口', (
   }
 })
 
+it('已有会话在切换模型前提示历史图片可能随下一条消息发送，空白会话不提示', async () => {
+  const state = reactive({ sessionId: null as number | null })
+  const select = vi.fn()
+  const { app, host } = mountComposer({
+    selectionKey: 'test:images',
+    list: async () => ({ defaultId: 'a', items: [{ id: 'a', model: 'A' }, { id: 'b', model: 'B' }] }),
+    read: async () => null,
+    select,
+  }, [], state)
+  const hint = i18n.global.t('chatComposer.historyImagesHint')
+  try {
+    for (const sessionId of [null, 42]) {
+      state.sessionId = sessionId
+      await nextTick()
+      const button = () => host.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.global.t('chatComposer.model')}"]`)
+      await vi.waitFor(() => expect(button()?.disabled).toBe(false))
+      button()!.click()
+      await vi.waitFor(() => expect(document.querySelectorAll('.chat-composer-option')).toHaveLength(2))
+      expect(document.body.textContent?.includes(hint)).toBe(sessionId !== null)
+      button()!.click()
+      await vi.waitFor(() => expect(document.querySelectorAll('.chat-composer-option')).toHaveLength(0))
+    }
+    expect(select).not.toHaveBeenCalled()
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
 it('切换会话恢复各自模型，未选择的会话使用全局默认', async () => {
   const state = reactive({ sessionId: 10 })
   let resolveSessionModel!: (id: string) => void

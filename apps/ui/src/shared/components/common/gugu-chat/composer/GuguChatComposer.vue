@@ -124,6 +124,9 @@
             <span class="chat-composer-label" :title="selectedModelLabel(label)">{{ expanded ? selectedModelLabel(label) : compactModelLabel || label }}</span>
           </template>
           <template #options="{ select }">
+            <div v-if="sessionId != null && catalogModels.length > 1" class="chat-model-section chat-model-history-hint">
+              {{ t('chatComposer.historyImagesHint') }}
+            </div>
             <template v-for="(group, index) in modelGroups" :key="group.key">
               <div class="chat-model-section chat-model-group-title" :class="{ 'chat-model-group-title--divided': index > 0 }">{{ group.title }}</div>
               <button v-for="model in group.options" :key="model.value" type="button" class="popup-menu-item chat-composer-option"

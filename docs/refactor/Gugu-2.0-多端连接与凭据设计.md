@@ -8,7 +8,7 @@ Desktop 已可登录自部署 Web Host，并在本机加密保存远程会话。
 flowchart LR
     subgraph A["Desktop A"]
         direction TB
-        AgentA["本机咕咕"] --> KeyA["系统安全存储"]
+        AgentA["本机咕咕"] --> KeyA["本机加密存储"]
     end
     subgraph H["当前连接的 Web Host 或官方 SaaS"]
         direction TB
@@ -17,7 +17,7 @@ flowchart LR
     end
     subgraph B["Desktop B"]
         direction TB
-        AgentB["本机咕咕"] --> KeyB["系统安全存储"]
+        AgentB["本机咕咕"] --> KeyB["本机加密存储"]
     end
     AgentA <-->|"认证长连接 · 消息和回复"| Relay
     AgentB <-->|"认证长连接 · 消息和回复"| Relay
@@ -47,14 +47,14 @@ flowchart LR
 
 **共享授权**由用户选择将本机 Key 授权给指定 Web Host 或官方 SaaS，并确认目标账号、Provider、地址和适用能力。目标宿主加密保存一份可独立撤销和轮换的凭据，用户可将其设为账号默认。同一账号的设备在该宿主执行时可共用此默认。云端任务按授权决定能否在发起设备离线后继续。
 
-本机 Key 保存在系统安全存储，SQLite 保存普通配置和引用。设备页管理会话和本机覆盖，模型与凭据页按执行位置管理配置。普通配置在同一服务器和账号内同步，写入时校验版本，离线缓存恢复后先核对身份和版本。跨服务器导入参数时，在目标环境重新绑定凭据。
+本机 Key 保存在本机加密存储，SQLite 保存普通配置和引用。设备页管理会话和本机覆盖，模型与凭据页按执行位置管理配置。普通配置在同一服务器和账号内同步，写入时校验版本，离线缓存恢复后先核对身份和版本。跨服务器导入参数时，在目标环境重新绑定凭据。
 
 ## 实现归属
 
 | 位置 | 职责 |
 | --- | --- |
 | Core | 远程登录与设备会话、跨端消息与回执契约、BYOK 客户端及配置解析 |
-| Desktop | 会话存储、设备长连接、本机 Agent 和安全存储接入 |
+| Desktop | 会话存储、设备长连接、本机 Agent 和本机加密存储接入 |
 | Web Host / SaaS | 会话鉴权、在线协调、消息投递、凭据管理。SaaS 接入租户鉴权和云端存储 |
 | `packages/database/` | 设备会话、版本化凭据、默认绑定及 Agent 和设备覆盖的迁移 |
 

@@ -12,7 +12,7 @@
 | `src/service.ts` | 使用可信 owner 查找账号，验证后保存，聚合收件箱、处理分页及发送去重 |
 | `src/transport.ts` | IMAP 文件夹和消息读写、SMTP 验证与投递、MIME 解析与组装 |
 | `apps/web-host/src/modules/mail/` | 受认证的 HTTP 入口、按 owner 隔离并加密的账户文件、发送回执 |
-| `apps/desktop/src/main/modules/mail/` | 桌面 IPC、系统安全存储、串行账户写入及咕咕邮件发送适配 |
+| `apps/desktop/src/main/modules/mail/` | 桌面 IPC、本机加密存储、串行账户写入及咕咕邮件发送适配 |
 | `apps/ui/src/shared/views/Mail/` | Web 与桌面共用账户栏、添加弹窗、收件列表、阅读和写信 |
 
 数据流为 UI → Web Host HTTP 或桌面 IPC → 邮箱服务 → 宿主存储与协议适配器。包本身无数据库、Electron、Fastify 或 Core 依赖。前端仅导入 `@gugu/email/contracts`，不加载 Node 邮件协议代码。

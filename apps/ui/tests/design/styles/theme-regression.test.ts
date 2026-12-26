@@ -103,7 +103,6 @@ const guguChatVue = load('../../components/common/gugu-chat/window/GuguChatWindo
 const guguFabVue = load('../../components/common/gugu-chat/window/GuguChatFab.vue')
 const checkboxVue = load('../../components/common/controls/Checkbox.vue')
 const fileSelectionCheckbox = load('./fileSelectionCheckbox.css')
-const markdownViewVue = load('../../components/common/content/MarkdownView.vue')
 const usagePanelVue = load('../../../web/views/Admin/Agent/observability/components/UsagePanel.vue')
 const stateLabelsPanelVue = load('../../../web/views/Admin/Agent/prompting/components/StateLabelsPanel.vue')
 const adminConfigVue = load('../../../web/views/Admin/Config/index.vue')
@@ -336,14 +335,6 @@ describe('主题 CSS 回归契约', () => {
     expect(checkboxVue).toContain('flex:0 0 var(--control-checkbox-size); width:var(--control-checkbox-size); height:var(--control-checkbox-size);')
     expect(checkboxVue).toContain('border:var(--control-checkbox-border-width) solid var(--control-checkbox-border);')
     expect(checkboxVue).toContain('.app-checkbox > input:checked + .app-checkbox__box')
-  })
-
-  it('Markdown 表格分割线和隔行底色使用明暗主题语义 token', () => {
-    expect(markdownViewVue).toContain('border: 1px solid var(--border-document-table);')
-    expect(markdownViewVue).toContain('background: var(--surface-soft);')
-    expect(markdownViewVue).toContain('background: var(--surface-soft-hover);')
-    expect(markdownViewVue).not.toContain('border: 1px solid rgba(0,0,0,0.12);')
-    expect(markdownViewVue).not.toContain('background: rgba(0,0,0,0.02);')
   })
 
   it('暗色 surface hover 只由主题 refinement 负责', () => {

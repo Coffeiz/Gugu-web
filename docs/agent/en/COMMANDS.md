@@ -13,6 +13,8 @@ Use `/help` in the current session to see available commands and `/<command> hel
 
 Steering interrupts the foreground shell command and lets the run continue with your new instructions. Background tasks and subagents keep running. Completed actions are not rolled back.
 
+After you switch models, the next request may include earlier images from this conversation. Start a new conversation to keep those images out of its context.
+
 ## Checking command availability
 
 ```mermaid

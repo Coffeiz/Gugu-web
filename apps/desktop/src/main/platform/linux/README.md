@@ -13,7 +13,7 @@
 ```text
 apps/ui (共享 UI) + packages/core (共享 Core / SQLite / Agent 工具)
   └── apps/desktop 主进程
-        ├── 凭据存储：复用现有 safeStorage 策略（gnome_libsecret / kwallet，拒绝 basic_text）
+        ├── 凭据存储：复用桌面端的本机凭据加密和恢复策略
         ├── 沙盒执行：复用 packages/sandbox/src/linux/bubblewrap（不复用 macOS MXC）
         └── platform/linux：本目录负责 Linux 桌面专属适配
 ```
@@ -42,8 +42,8 @@ apps/ui (共享 UI) + packages/core (共享 Core / SQLite / Agent 工具)
    - 启动或执行沙盒命令前应进行显式自检；不可用时给出可读原因与配置指引，不得静默降级为无隔离执行。
 2. **Wayland 与 X11 差异**：
    - 全局快捷键、咕咕球浮窗（置顶 / 透明 / 拖拽）、剪贴板与系统托盘在 Wayland 与 X11 下行为存在差异，需在验收阶段分别标注支持矩阵。
-3. **无密钥环桌面环境**：
-   - 极简窗口管理器或未启动 GNOME Keyring / KWallet 的环境下，现有安全策略会拒绝明文落盘；界面需明确提示用户启用系统密钥环。
+3. **数据目录权限与备份**
+   - 检查 `.credential-key` 的文件权限和不可读时的提示。完整备份可能同时包含密钥和密文，需加密并限制访问。
 
 ---
 
