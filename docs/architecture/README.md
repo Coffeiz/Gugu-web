@@ -173,3 +173,7 @@ LoopScope 独立采集和查看 Run trace。开发 trace 与普通运行日志�
 | `platform/` | 无对应模块 | 窗口、菜单与更新器 |
 
 共有领域使用同名目录，如 `workspaces`、`terminals`、`scheduled-tasks`。公共规则优先进入 Core，平台能力通过端口注入。新增领域须在[边界检查](../../scripts/tests/host-boundaries.ts)登记。双端日志对照测试只允许加载指定的两个 Web 诊断适配器。
+
+## 待实施的模块化设计
+
+[ARCH-8 · 功能包与页面扩展](../prds/PRD-ARCH-8-功能模块化与页面扩展架构.md) 定义一次选入、分端构建的装配方式。[AGENT-11 · 桌面智能体](../prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 是首个试点，计划将现有适配包迁为 `@gugu/external-agents`。

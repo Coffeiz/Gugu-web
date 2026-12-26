@@ -2,7 +2,7 @@
 
 [Index](00-INDEX.md) · [简体中文](../12-GROUP-AUTO-REPLY-ALGORITHM.md)
 
-> This overview explains when Gugu starts an Agent Run and when it replies. For detailed rules, see [PRD-IM-17: Group Attention Gate](../../prds/%5B已完成%5DPRD-IM-17-群聊注意力门控.md) and [PRD-IM-16: Group Reply Selection Gate](../../prds/%5B已完成%5DPRD-IM-16-群聊自动回复选择门.md). The attention vocabulary and sentence rules are currently optimized mainly for Chinese.
+> This overview explains when Gugu starts an Agent Run and when it replies. For detailed rules, see [PRD-IM-17: Group Attention Gate](../../prds/completed/%5B已完成%5DPRD-IM-17-群聊注意力门控.md) and [PRD-IM-16: Group Reply Selection Gate](../../prds/completed/%5B已完成%5DPRD-IM-16-群聊自动回复选择门.md). The attention vocabulary and sentence rules are currently optimized mainly for Chinese.
 
 ## Two decisions
 

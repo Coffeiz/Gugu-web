@@ -6,14 +6,14 @@
 
 ## 1. 目标与交付边界
 
-本计划分三次交付。先分离源码依赖和业务契约，再统一 Worker 进程入口，最后评审云端存储和 SaaS 调度。各阶段分别验收，可以停在已验收的形态继续运行。
+以 [HOST-1](../prds/completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) 合并后的目录为起点。先分离源码依赖，再切换执行进程。每一步均可独立停止。需求、桌面智能体和外部驱动验收见 [AGENT-11](../prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md)。
 
 | 决策 | 首期交付 | 后续评审 |
 | --- | --- | --- |
 | 业务操作 | Core 拥有领域规则、权限校验、业务事务和操作收据 | 按真实调用需求扩展业务契约 |
-| Agent 执行 | Agent 拥有 Run、上下文、工具调度、交互状态和恢复 | 外部 Agent 接入另立计划 |
-| Worker | Desktop 与 WebHost 共用入口、协议和运行时 | SaaS 容器及 Worker Manager 独立评审 |
-| 持久化 | Desktop 沿用 SQLite，WebHost 沿用 PostgreSQL | 每用户 SQLite、独立卷及数据迁移须单独批准 |
+| Agent 执行 | Agent 拥有 Run、上下文、工具调度、交互状态和恢复 | 桌面外部会话见第 5 节 |
+| Worker | 两端共用入口与协议 | 独立扩容按实测评估 |
+| 持久化 | Desktop 保留 SQLite，WebHost 保留 PostgreSQL | 按端口归属调整访问路径 |
 | 部署 | 保留现行 Desktop 与 WebHost 部署形态，Worker 随宿主交付 | 独立发布和跨节点调度须有运维收益 |
 | 对外接口 | 保留现行聊天、IM、任务、文件及设置入口 | GUI 与外部 API 的调整另行评审 |
 
@@ -41,7 +41,7 @@ flowchart LR
 | Memory、RAG、附件元数据和文件字节 | 按现有生命周期与资源归属划分 | 阶段 0 逐项登记删除、授权、备份和引用关系后确定迁移范围 |
 | 平台工具与沙箱 | 平台适配层 | 复用现有授权、审计及资源边界 |
 
-源码按职责形成 Core 业务实现、共享业务契约、Agent Runtime、Worker 入口和宿主适配。先收敛公共入口，再按实际依赖图决定独立包数量。业务契约只导出请求、响应、错误、版本和可被两端验证的 schema。Agent Runtime 依赖业务契约及端口，Core 通过领域服务实现契约。宿主组装传输和存储适配器。SQLite 可以共用同一物理文件，各模块通过各自端口访问；迁移仍由现有迁移机制串行执行。
+首期新增 `@gugu/business-contracts` 和 `@gugu/agent`。运行时、工具、协议、Worker 同包分入口。契约只包含可验证的数据结构、操作名、版本和错误，禁止加载宿主。现有适配包迁为 `@gugu/external-agents`，负责桌面智能体页面与外部原生会话，与内置执行循环分开。宿主装配存储，迁移仍由现有机制串行执行。
 
 ## 3. 迁移过程中的共同契约
 
@@ -113,24 +113,11 @@ flowchart LR
 
 **通过条件** · Desktop 与 WebHost 均完成发布验收。WebHost 继续使用 PostgreSQL，Desktop 继续使用 SQLite。独立的 Worker 与业务边界已经可以维护。
 
-### 阶段 4 · 独立评审云端 SQLite 与 SaaS 调度
+## 5. 桌面外部智能体接入
 
-在同一 Worker 实现上对比 PostgreSQL 与每用户 SQLite。使用相同负载验证空闲开销、启动速度、P95 延迟、并发写入、备份成本、节点迁移耗时和用户历史恢复。SaaS 环境另行验证卷挂载、节点调度、容器隔离和监控，明确 Worker Manager 的权限边界与责任人。
+按 [ARCH-8](../prds/PRD-ARCH-8-功能模块化与页面扩展架构.md) 将现有 `@gugu/agent-adapter` 更名并扩展为 `@gugu/external-agents`。先完成静态模块注册与独立构建，再接入驱动。页面和服务随同一包交付，宿主只选入一次。外部 CLI 的生命周期与内置 Worker 分开管理。第 8 节的内置 Agent 子入口规则仅适用于 `@gugu/agent`。
 
-只有明确收益及通过以下门槛后，才制定生产数据转换批次。
-
-- 记录可接受的数据丢失窗口（RPO）、恢复耗时（RTO）及按用户恢复能力。
-- 演练节点永久损坏、旧实例仍存活、卷重挂载失败、备份恢复和重复调度。
-- 对比 SQLite 卷方案与现行 PostgreSQL 方案的实际成本。结论允许继续保留 PostgreSQL。
-
-## 5. 仅在批准改动云端存储后使用的切换手册
-
-1. 在隔离环境用备份完整演练转换、校验和恢复。固定转换版本，输出仅含合成资源或聚合计数的验证报告。
-2. 按 owner 分批。阻止旧入口接单，处理活跃 Run 和待确认副作用，冻结写入，记录高水位，生成经过还原验证的备份。
-3. 转换到独立目标存储。除计数外，核对 owner 隔离、Session 与消息顺序、Run 终态、序号、Checkpoint、交互状态、工具收据、子 Agent 关联、Memory 以及附件的实际打开能力。为不可恢复的运行明确记录原因与用户提示。
-4. 启动目标 Worker，在冻结期完成只读验证并测试旧 Worker 写入被拒绝。核对通过后开放写入并记录切换时间及高水位。
-5. 开放写入前发现异常时，撤销目标所有权后恢复源端。开放写入后的回退须先冻结目标写入，保全新消息、确认、业务收据及附件，再用已演练的回灌流程恢复源端。无法可靠回灌时暂停回切，在目标存储修复并恢复服务。
-6. 观察期内保留旧数据及转换工具，持续验证备份可恢复。观察通过且完成退役审批后，再按清单清理旧 schema、队列状态和制品。
+外部会话单独验收。先用模拟进程验证消息、审批与断线语义，再接通 Codex App Server 和 Antigravity CLI。只有桌面入口注册此功能。关闭入口前停止新投递，处理审批、排空运行并释放子进程。保留会话映射供恢复，不删除第三方历史。外部进程失败不影响内置聊天。
 
 ## 6. 验收矩阵
 
@@ -149,83 +136,55 @@ flowchart LR
 
 ## 7. 仓库定位
 
-- [Desktop Core 子进程启动](../../apps/desktop/src/main/core-host.ts)
-- [WebHost Run 存储](../../apps/web-host/src/modules/agent/run/store.ts)
-- [WebHost Run 租约](../../apps/web-host/src/modules/agent/run/lease.ts)
-- [共享聊天收据](../../packages/core/src/agent/run/chat-receipt.ts)
-- [共享 SQLite Agent 运行时](../../packages/core/src/agent/run/sqlite-runtime.ts)
+目标目录依据 [HOST-1 第 3 节](../prds/completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md)。实施前记录实际合并提交并校对调用方。以下路径表示目标位置，不要求预建空目录。
 
 ## 8. 目标目录与迁移映射
-
-下图是完成阶段 3 后的目标布局。目录名用于明确归属。阶段 0 应把现有文件逐项填入迁移清单，以仓库当前路径为准。已有领域模块保留其内部布局。独立包使用严格 TypeScript、`src/` 源码和 `dist/` 导出，公开声明由构建生成。
 
 ```text
 apps/
 ├── desktop/src/main/
-│   ├── core-host.ts                       Core 子进程与业务服务入口
-│   ├── modules/agent/
-│   │   ├── launcher.ts                    共享 Worker 的桌面进程适配
-│   │   ├── ipc.ts                         Renderer 与 Worker 的边界
-│   │   ├── business-api.ts                本地业务契约传输和授权装配
-│   │   ├── events.ts                      续订及桌面 UI 事件转发
-│   │   └── storage/                       SQLite 端口装配
-│   ├── modules/auth/、modules/im/          身份与即时通信
-│   └── startup/lifecycle.ts               宿主生命周期
-└── web-host/src/
-    ├── modules/
-    │   ├── business/                      业务契约的内部入口与适配
-    │   ├── agent-api/                     聊天、会话、交互及流式事件入口
-    │   └── auth/、admin/                   现有账户及管理入口
-    ├── agent/
-    │   ├── launcher.ts                    共享 Worker 的 Node 进程适配
-    │   ├── registry.ts                    Worker 索引与分配
-    │   ├── lifecycle.ts                   健康检查、排空和异常恢复
-    │   └── storage/                       PostgreSQL 端口装配
-    └── workers/                           现有队列及后台消费者
-
+│   ├── startup/                 主进程与本机运行模块分别装配
+│   ├── modules/agent/           内置运行适配、SQLite 端口
+│   ├── modules/external-agents/ 授权、进程与存储端口注入
+│   ├── adapters/                IPC 与系统能力
+│   ├── workers/                 调度、排空、退出
+│   └── platform/                原生窗口与系统交互
+├── web-host/src/
+│   ├── startup/                 Fastify 与后台生命周期
+│   ├── modules/agent/           会话 API、Run 存储、租约与事件
+│   ├── adapters/                网络、缓存与存储适配
+│   └── workers/                 投递与后台消费
+└── ui/src/desktop/              消费生成的模块注册表
 packages/
-├── core/src/
-│   ├── domain/、application/、data/        业务规则、服务及数据端口
-│   └── projects/、tasks/、calendar/、notes/、canvas/、contacts/、
-│       workspaces/、files/、notifications/  各业务领域
-├── business-contracts/src/
-│   ├── operations/、schemas/              业务方法及请求响应校验
-│   ├── errors/、auth/                     错误、能力及确认契约
-│   └── index.ts
-├── agent-runtime/src/
-│   ├── engine/、runner/、context/、providers/
-│   ├── tools/、capabilities/、interactions/、security/
-│   ├── sessions/、run/、subagent/
-│   ├── skills/、memory/、reflection/、rag/、knowledge/
-│   ├── ports/                             存储、业务、宿主和 Provider 端口
-│   └── index.ts
-├── agent-tools/src/
-│   ├── business/、files/、email/、im/
-│   ├── search/、shell/、mcp/、registry/
-│   └── index.ts
-├── agent-protocol/src/
-│   ├── worker/、events/、codecs/
-│   └── index.ts
-├── agent-worker/src/
-│   ├── bootstrap/、lifecycle/、health/、recovery/
-│   ├── transport/                         共享 RPC 请求和事件适配
-│   └── entry.ts                           两端共用的一套 Worker 入口
-└── database/、auth/、sync/、gateway/、sandbox/、search/、scheduler/
-                                            现有基础能力，按仓库实际包布局复用
+├── business-contracts/src/      operations、schemas、auth、errors
+├── core/src/                    领域服务、事务、收据、runtime 装配
+├── agent/src/
+│   ├── runtime/                 Loop、Runner、上下文与恢复
+│   ├── tools/                   定义、注册、调度
+│   ├── protocol/                消息、版本、事件与编解码
+│   ├── worker/                  启动、排空、健康与传输
+│   ├── ports/                   业务、模型、存储、宿主能力
+│   ├── sessions/、interactions/、subagent/
+│   └── memory/、reflection/、rag/、skills/、security/
+├── module-sdk/src/              最小模块声明与宿主能力接口
+├── external-agents/src/
+│   ├── manifest.ts              一份功能声明
+│   ├── shared/                  会话契约、消息与事件
+│   ├── ui/                      页面、交互与翻译
+│   └── server/                  外部驱动、投递与恢复
+├── model-gateway/src/           模型传输和供应商适配
+└── database/src/migrations/     统一迁移
 ```
 
-原提案中的 `agent-storage-sqlite` 作为未来有独立复用需求时的提取目标。首期可在现有数据库包中维护迁移，在宿主适配层装配端口。该包如独立，目录覆盖 repositories、checkpoints、events、memory 和 transactions，数据库 schema 及版本仍由统一迁移机制管理。原 `agent-hosts/{desktop,webhost,saas}` 代表宿主适配边界，Desktop 与 WebHost 适配先放各自应用；出现实际共享调用方后再提取公共包。SaaS 适配及 Worker Manager 的落点由阶段 4 确定。
-
-| 当前入口或实现 | 目标归属 | 阶段 |
+| HOST-1 后的职责 | 迁移结果 | 验收 |
 | --- | --- | --- |
-| `packages/core/src/agent/runner`、Run Loop、Context 与恢复逻辑 | Agent Runtime，保持现有算法和检查点语义 | 1 |
-| Core 与 Host 内直接查库的业务工具 | Agent Tools 调 Business API，Core 应用服务执行业务 | 1 |
-| Desktop SQLite Agent Run 适配、WebHost Run Store 及租约 | 现有存储实现经 Agent 端口装配，保留两种数据库 | 1–2 |
-| Desktop `core-host.ts` 与 `packages/core/src/runtime/worker.ts` | 按职责划分 Core 数据服务与 Agent Worker，保留受控本地进程通信 | 2 |
-| WebHost `src/startup/workers.ts` 与 `src/workers/` | 保留投递和后台消费职责，Run 执行与恢复调用共享 Agent Worker | 2 |
-| IM Gateway、定时任务、UI 会话 API | 现有入口经统一运行协议通向同一 Agent Runtime | 2–3 |
+| Core 内置 Agent 与两端 modules/agent 的共用决策 | 移入 agent，宿主保留装配和存储实现 | 同组输入产生相同工具决策和事件 |
+| 业务工具直接读取领域数据 | tools 调用 business-contracts 定义的端口，Core 执行 | 禁止访问 Core 内部仓库及业务表 |
+| Core 的 Provider 传输与错误 | 迁入 model-gateway，按调用方移除反向引用 | 独立构建，无 Core 传递依赖 |
+| 两端启动与调度 | startup 注入端口，workers 监督同一 worker 入口 | 只有一个有效执行代次 |
+| 桌面运行模块 | 保留 host/agent/runtime.mjs 装配契约 | 安装目录无源码仍能冷启动与恢复 |
 
-依赖验收应验证 `Core → Business Contracts ← Agent Tools`，Worker 依赖 Runtime 与 Protocol，Host 依赖公共入口并注入具体适配。Agent 禁止导入 Core Repository、Core 数据表和业务实现。Core 禁止依赖 Agent Runtime 或 Agent Storage。协议包可以引用公开契约类型，避免通过运行实现间接加载 Host。验收同时覆盖 TS 声明、开发监听、测试入口、Web 镜像和桌面打包。
+根入口只提供内置运行时。通过 `./tools`、`./protocol`、`./worker` 分别导出编译产物与生成声明。协议入口不能经根入口加载运行依赖。工具只依赖端口，Worker 组合工具与运行时。禁止通过源码别名绕过导出。阶段 0 核查 Gateway、Scheduler 和 CLI 的间接依赖。
 
 ## 9. Worker 接口与部署细则
 
@@ -260,15 +219,9 @@ Envelope 包含 `protocolVersion`、`type`、`requestId`、`ownerId`、可选 `s
 
 单连接设置排队和输出上限。断连时请求可能已经提交，调用者按请求 ID 查状态。慢消费者可断开并从持久化游标恢复。大附件通过授权引用、受控文件读取或对象存储传输。运行协议承载元信息。
 
-### 9.3 三端部署与原提案备选
+### 9.3 两端部署
 
-| 平台 | 阶段 3 目标 | 阶段 4 备选 |
-| --- | --- | --- |
-| Desktop | Electron 负责 UI 和生命周期，本地 Core 处理业务，共享 Node Worker 处理 Agent。IPC 桥仅暴露批准的方法。Core 与 Agent 默认继续共用 SQLite 文件 | 如果写锁竞争影响前台，在隔离环境验证拆成业务库与 Agent 库，再制定转换和关联引用方案 |
-| WebHost | Fastify 负责鉴权、HTTP 和流式转发，宿主管理共享 Worker，PostgreSQL 持久化 Run，现有队列承担投递 | 按用户目录和负载评估每用户 Node Worker 与 SQLite。需额外验证备份、运维和资源上限 |
-| SaaS | 复用 Runtime、Protocol 和业务契约。部署改动独立立项 | Worker Manager 调度用户容器和持久卷；用户可绑定节点以减少搬迁。控制面独占容器管理权限，业务 API 和普通 Worker 无 Docker Socket |
-
-普通 Node 子进程共用宿主权限和内核。Shell、Computer Use 与用户代码继续经过现有授权和独立沙箱边界。WebHost Registry 记录实例、owner 路由、健康、接单和排空状态。IM、定时任务、活跃工具与长期 Run 算作活跃，空闲回收需检查这些来源。SaaS 备选使用持久卷保存运行状态，附件、图像及产物存储独立，容器按最小权限部署。固定节点需要配套接管、卷所有权、恢复和旧代次写入阻断。
+Desktop 先沿用本机 Core 进程，验证独立执行后由宿主启动 Agent Worker。WebHost 在现有容器内管理 Worker，保留现有 PostgreSQL 租约与队列。两端排空均计入 IM、定时任务、活跃工具与等待中的 Run。Node 子进程不提供权限隔离，Shell 和用户代码仍需经过授权与沙箱。
 
 ## 10. 工具与数据迁移清单
 
@@ -281,18 +234,3 @@ Envelope 包含 `protocolVersion`、`type`、`requestId`、`ownerId`、可选 `s
 | 未完成运行、检查点、交互与子 Agent | 按历史 phase 分组恢复，检查确认有效期、父子关系、去重和加密状态可读性 |
 | 技能、Memory、反思、RAG、知识相关记录 | 验证 owner、可见性、目录和索引来源，确认重建数据的范围及耗时 |
 | 图片、附件和生成文件 | 核对授权与引用目标，抽样验证旧消息中的实际读取及打开 |
-
-如阶段 4 批准一次性数据转换，转换器要支持按 owner 重试、报告已转换进度和失败原因。校验记录持久化前排除正文、路径中的个人信息和凭据。原提案的“不保留长期兼容层、完成后删除转换工具与旧 schema”是退役目标，按第 5 节在验收和保留期完成后处理。
-
-## 11. 原提案到本计划的对照
-
-| 原提案主题 | 落点 |
-| --- | --- |
-| Core、Agent、Host 独立职责，复用而非重写 Harness | 第 1、2、8 节 |
-| 独立包、依赖方向、类型导出、运行时和工具目录 | 第 8、10 节 |
-| 数据所有权、Desktop 共用 SQLite、不同平台数据库 | 第 2、4、9、10 节 |
-| 共享 Worker 配置、启动器、生命周期和事件恢复 | 第 3、9 节 |
-| Desktop IPC、WebHost/SaaS 内部 HTTP、身份、确认 | 第 3、4、9 节 |
-| WebHost Node 子进程、SaaS 容器和每用户 SQLite | 第 4、9 节，SaaS 与云端存储留待决策 |
-| 九步实施、数据转换、旧架构退役 | 第 4、5、10 节，改为分阶段验收 |
-| 并发、fencing、断线、工具幂等、性能和回滚 | 第 3、4、5、6 节 |

@@ -3,7 +3,7 @@
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
 > 日期：2026-09-13
-> 关联：[PRD-RAG-9](../prds/%5B已完成%5DPRD-RAG-9-增量索引重建与来源级同步.md)、[实施报告](../reports/2026-09-13-IMPLEMENT-PRD-RAG-9-Phase5收敛验收.md)
+> 关联：[PRD-RAG-9](../prds/completed/%5B已完成%5DPRD-RAG-9-增量索引重建与来源级同步.md)、[实施报告](../reports/2026-09-13-IMPLEMENT-PRD-RAG-9-Phase5收敛验收.md)
 > 提交：`0f443278c`（Phase 5 实施）、`25b8efa19`（PRD 修订）、迁移 `20260914000001`
 
 ## 背景

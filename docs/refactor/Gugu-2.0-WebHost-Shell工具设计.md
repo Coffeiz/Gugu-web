@@ -75,7 +75,7 @@ Bubblewrap 在隔离根中映射 `/personal`、`/project`、`/workspace/<目录>
 
 ## 实现与验收记录
 
-Linux 运行根及一体化镜像的最新验收结果见[运行环境迁移 PRD](../prds/%5B已完成%5DPRD-SANDBOX-2-Linux沙盒运行环境迁移.md)。以下保留各阶段的测试范围。
+Linux 运行根及一体化镜像的最新验收结果见[运行环境迁移 PRD](../prds/completed/%5B已完成%5DPRD-SANDBOX-2-Linux沙盒运行环境迁移.md)。以下保留各阶段的测试范围。
 
 Linux 的 Agent Shell、网页单次命令、PTY、IM Harness 及 MCP stdio 统一由 `packages/sandbox/src/linux/bubblewrap/` 启动。三类进程共用 `resource-scope.ts`。Web Host 不装配桌面 MXC SDK。
 

@@ -39,7 +39,7 @@ optimistic 卡片挂载
 - Runtime 负责拖拽、landing、revealing 和视觉生命周期；业务卡片只负责注册对象、surface 以及反映真实的 pointer hover，不再根据 Runtime phase 重建 hover。
 - 删除探针和临时调试代码，不通过人为派发 `mouseenter`、重复 conceal 或额外 opacity 补丁掩盖竞态。
 
-对应方案与文件树见：[InteractionSync 本地交互同步层 PRD](../prds/%5B已完成%5DPRD-UI-7-本地交互与服务端同步一致性.md)。
+对应方案与文件树见：[InteractionSync 本地交互同步层 PRD](../prds/completed/%5B已完成%5DPRD-UI-7-本地交互与服务端同步一致性.md)。
 
 ## 验证结果
 

@@ -2,7 +2,7 @@ import type { RagDocument, RagRankCandidate } from "../contracts.js";
 import { tokenize } from "./bm25.js";
 import { rankingText } from "./document-text.js";
 
-// 当前生产评分：confidence-v4（docs/prds/PRD-TS-RAG-0.4.0-算法设计.md §6.6/§6.7）。
+// 当前生产评分：confidence-v4（docs/prds/completed/[已完成]PRD-TS-RAG-0.4.0-算法设计.md §6.6/§6.7）。
 // confidence-v1 保留为短期回滚开关（UnifiedRecallOptions.scoringVersion），
 // 不再参与默认排序；版本号只区分公式口径，不拆分文件。
 
