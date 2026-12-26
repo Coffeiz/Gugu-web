@@ -34,6 +34,7 @@ export interface ExecutionResult {
   stdout: string
   stderr: string
   exitCode: number
+  truncated?: boolean
   timedOut: boolean
 }
 export interface ExecutionBackend {

@@ -10,6 +10,20 @@ export interface ShellObserver {
 }
 // 仅由宿主在授权通过后建立，命令和环境变量均无法设置。
 export const shellActivity = new AsyncLocalStorage<ShellObserver>()
+// 观察回调不持有进程，失败时仍由原执行器负责计时、取消和回收。
+export function currentShellObserver(): ShellObserver | undefined {
+  const observer = shellActivity.getStore()
+  if (!observer) return undefined
+  return {
+    start(pid, unit) {
+      try { observer.start(pid, unit) } catch { /* 采样不可用不改变进程生命周期。 */ }
+    },
+    output(stream, chunk) {
+      try { observer.output(stream, chunk) } catch { /* 日志通知不影响原始输出。 */ }
+    },
+  }
+}
+
 export type Activity = Map<string, readonly bigint[]>
 const run = promisify(execFile)
 

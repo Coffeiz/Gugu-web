@@ -1,4 +1,4 @@
-import { shellActivity } from '../../activity.js'
+import { currentShellObserver } from '../../activity.js'
 export { builtinProxy, testProxyConnection } from './controlled-proxy.js'
 export { normalizeSandboxProxyUrl } from '../../proxy.js'
 export { containerIsolationChecks } from './resource-scope.js'
@@ -29,12 +29,12 @@ export function runContainerSystemCommand(command: string, cwd: string, limits: 
 
 async function runCommand(start: () => ReturnType<typeof spawnBubblewrap> | ReturnType<typeof spawnContainerSystemShell>,
   limits: BubblewrapCommandLimits, signal?: AbortSignal, onOutput?: (stream: 'stdout' | 'stderr', text: string) => void) {
-  if (!Number.isInteger(limits.timeoutMs) || limits.timeoutMs < 100 || limits.timeoutMs > (shellActivity.getStore() ? 7_200_000 : 1_800_000)
+  const observer = currentShellObserver()
+  if (!Number.isInteger(limits.timeoutMs) || limits.timeoutMs < 100 || limits.timeoutMs > (observer ? 7_200_000 : 1_800_000)
     || !Number.isInteger(limits.outputBytes) || limits.outputBytes < 1 || limits.outputBytes > 1_048_576)
     throw new Error('沙盒执行限额无效')
   signal?.throwIfAborted()
   const { child, terminate: stop } = await start()
-  const observer = shellActivity.getStore()
   observer?.start(child.pid)
   let timedOut = false
   let truncated = false

@@ -269,7 +269,7 @@ async function executeDesktopSandboxShell(input: Pick<DesktopShellInput, 'comman
     return { kind: 'completed', successful, executed: true, mutated: options.persistent && writable, value: {
       ok: successful, stdout: result.stdout.slice(0, input.max_output_chars),
       stderr: result.stderr.slice(0, input.max_output_chars), exit_code: result.exitCode,
-      timed_out: result.timedOut, cwd: options.displayCwd, scope: 'sandbox', network_access: 'none',
+      timed_out: result.timedOut, truncated: !!result.truncated || result.stdout.length > input.max_output_chars || result.stderr.length > input.max_output_chars, cwd: options.displayCwd, scope: 'sandbox', network_access: 'none',
       workspace_persistence: options.persistent ? '工作区内的写入可持久保存' : '临时目录，调用结束后清理',
     } }
   } catch (error) {

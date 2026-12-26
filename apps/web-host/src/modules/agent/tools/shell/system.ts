@@ -1,4 +1,4 @@
-import { shellActivity } from '@gugu/sandbox/activity'
+import { currentShellObserver } from '@gugu/sandbox/activity'
 import { runContainerSystemCommand } from '@gugu/sandbox/linux/command'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -32,7 +32,7 @@ export async function executeAgentSystemShell(input: {
   const runtime = `/run/user/${uid}`
   const env = { LANG: 'C', XDG_RUNTIME_DIR: runtime, DBUS_SESSION_BUS_ADDRESS: `unix:path=${runtime}/bus` }
 
-  const observer = shellActivity.getStore()
+  const observer = currentShellObserver()
   const child = spawn('/usr/bin/systemd-run', [
     '--user', '--quiet', '--pipe', '--wait', '--collect', '--expand-environment=no', '--unit', unit,
     '-p', 'KillMode=control-group', '-p', observer ? 'TimeoutStopSec=5s' : 'TimeoutStopSec=1s', '-p', 'TasksMax=64',

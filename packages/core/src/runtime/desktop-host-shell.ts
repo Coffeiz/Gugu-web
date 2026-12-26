@@ -1,4 +1,4 @@
-import { shellActivity } from '@gugu/sandbox/activity'
+import { currentShellObserver } from '@gugu/sandbox/activity'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
@@ -40,7 +40,7 @@ export async function executeDesktopHostShell(command: string, cwd: string, time
   signal.throwIfAborted()
   const windows = process.platform === 'win32'
   const systemRoot = process.env.SystemRoot ?? 'C:\\Windows'
-  const observer = shellActivity.getStore()
+  const observer = currentShellObserver()
   const invocation = windows
     ? observer ? guardedPowerShell(command) : windowsPowerShell(command)
     : { executable: '/bin/sh', args: observer ? ['-c', guardedShell, 'shell', command] : ['-c', command] }
