@@ -1,8 +1,8 @@
 # PRD-LLM-32：供应商敏感内容拦截与会话恢复
 
-> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
 
-> 状态：🔲 恢复方案待实施。已有 Run 身份和供应商结束原因记录，尚未形成拦截后恢复流程。
+> 状态：已归档。按产品决定停止推进，以下为历史设计，不代表已交付会话恢复。
 > 创建：2026-10-02
 > 最近更新：2026-12-26
 > 关联模块：`packages/core/src/agent/providers/errors.ts`、`packages/core/src/agent/run/`、`packages/core/src/agent/runner/`、`apps/ui/src/shared/components/common/gugu-chat/`
@@ -12,8 +12,8 @@
 
 | 能力 | 状态 | 说明 |
 | --- | --- | --- |
-| 识别拦截 | 🟡 部分完成 | [错误分类](../../packages/core/src/agent/providers/errors.ts)和[诊断字段](../../packages/core/src/agent/runner/provider-diagnostics.ts)已识别 `content_filter`，还需区分端点、输入和输出。 |
-| 追踪运行 | 🟡 部分完成 | [会话服务](../../packages/core/src/agent/chat-service.ts)已有运行身份。需核对双宿主在失败、恢复和重试下的消息关联，避免重复建立 Run 身份。 |
+| 识别拦截 | 🟡 部分完成 | [错误分类](../../../packages/core/src/agent/providers/errors.ts)和[诊断字段](../../../packages/core/src/agent/runner/provider-diagnostics.ts)已识别 `content_filter`，还需区分端点、输入和输出。 |
+| 追踪运行 | 🟡 部分完成 | [会话服务](../../../packages/core/src/agent/chat-service.ts)已有运行身份。需核对双宿主在失败、恢复和重试下的消息关联，避免重复建立 Run 身份。 |
 | 恢复会话 | 🔲 待实施 | 排除受影响轮次需同步核对历史、压缩摘要、附件与工具收据，并由用户确认恢复。诊断记录不能触发自动撤回。 |
 
 ### 0.1 核心判定边界

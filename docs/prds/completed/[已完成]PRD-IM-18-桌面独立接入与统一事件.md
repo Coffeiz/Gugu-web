@@ -1,17 +1,17 @@
 # PRD-IM-18：桌面独立接入与统一事件
 
-> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
 
-> 状态：代码迁移与跨端适配已完成，真实账号端到端验收待完成（包括已报告的桌面 QQ 入站链路问题）。四个平台已接入 Desktop 本机运行和 Web Host。共享 IR 与入站预检已迁入 Gateway。Desktop 与 WebUI 复用同一个 `ImConnectPane.vue`。QQ、飞书和 Telegram 的群聊设置行统一由 `GroupChatSettings.vue` 渲染；Web 与 Desktop 使用相同的字段顺序、控件和更新事件，共享回应方式、平台支持的参与度选项、记忆、群工具、消息格式及私聊流式传输设置。Telegram 桌面专用连接卡也复用该组件。三个可编辑群聊的平台设置均通过 `updateGroupSettings` 补丁写入；桌面 QQ、飞书的逐字段群设置 IPC 已移除，避免与 Telegram/Web Host 保留第二套写入路径。群工具状态投影、更新和授权统一使用 Core 的 `userBotGroupToolFlags`、`updateUserBotGroupTools`、`userBotGroupToolAllowed` 与 `userBotGroupFileToolsAllowed`；桌面 QQ、飞书和 Telegram 不再分别维护工具名映射或文件工具准入列表。Core 提供共用的平台默认群设置、群消息候选选择和工具分组读写规则，桌面飞书、Telegram 与 WebUI 对旧的部分工具授权配置保持同样显示。Core 桌面收件与群会话身份也已从 QQ 专用扩为飞书、QQ、Telegram 通用。QQ 保留平台特有的消息格式；QQ、飞书与 Telegram 共用「私聊流式传输」设置并默认开启，Web 与 Desktop 使用同一设置入口和命名，关闭后按普通消息投递；新建配置默认开启，迁移既有飞书与 Telegram 配置为开启。微信 iLink 是个人私聊机器人，不支持群聊或可编辑消息流，因此不展示群设置和流式开关。平台能力差异只影响不支持的选项，不另造一套双端设置布局或状态写入逻辑。Telegram 桌面端新接入默认关闭群聊，与 Web 默认值一致；设置变更在运行中的网关即时生效，待恢复收件校验不完整时会停止扫描。飞书与 Telegram 桌面端调用 Gateway 共享的 Core 群参与度算法，并从本机已有群会话历史读取短期上下文；平台已接受回复的消息 ID、触发注意力类型与既有 assistant 消息关联，在同一 SQLite 投递事务中校验来源发言人后持久化，不复制回复正文，可还原 Web 的成员活跃回复事实。历史超出覆盖上限或已接受投递缺少有效事实时标记上下文不完整。ASK 评分及延迟时序、唤醒顺序现由 Gateway 共用；Desktop 使用加密本机队列并在唤醒时重新核对绑定和群设置，复用原群历史消息启动运行，不重复写入用户消息。群主、群和成员记忆读取、撤权校验与反思写回由桌面通用群会话运行路径处理，覆盖飞书、QQ 和 Telegram，并复用 Core 记忆 reducer；没有额外的“允许普通群成员”准入开关，成员能力按统一的角色与群工具权限规则控制。真实 IM 端到端验收待完成。微信 iLink 故障日志现在只显示白名单操作名、HTTP 状态和平台返回码，不记录请求正文、凭据、URL 或响应正文，日志接口脱敏回归 14/14 通过。`group_attention_mode` 仅用于飞书和 Telegram 设置，不属于 QQ 设置项。群文件发送已接入共享 Gateway 媒体投递，仍待真实平台验收。完整平台能力及真实端到端验收继续进行。
+> 状态：✅ 已完成。微信、飞书、QQ 和 Telegram 的桌面独立接入与统一事件已通过用户验收。
 > 创建：2026-11-21
 > 最近更新：2026-12-26
-> 最近核验：桌面 QQ、飞书、Telegram 群工具授权与附件准入现在共用 Core 判定；Core IM 权限测试 15/15、桌面 QQ/飞书/Telegram/微信网关与配对专项 6 个文件 10/10、Web/Desktop 共享 IM 设置面板和 Telegram 桌面设置回归 3 个文件 29/29、桌面微信网关/配对回归 4 个文件 4/4 通过。Core、Desktop 与 WebUI 类型检查均通过。此前桌面 QQ 群工具读写已改用 Core 共享规则。桌面四平台连接、网关及 ASK 队列回归 11 个文件共 32/32 通过；Gateway IR/平台解析 7 个文件 59/59、Core IM/记忆 23 个文件 168/168 通过。Gateway 跨平台流式投递、四平台发送、共享媒体和入站专项在隔离 PostgreSQL 下 12 个文件共 133/133 通过，原先依赖数据库的跳过项已实际执行。Telegram Web Host 连接器的 SQLite 与 PostgreSQL 事务回归 14/14 通过；修复了 SQLite 写入 JSON 设置和布尔字段的方言差异，并补齐 PostgreSQL 测试表中与正式 schema 同步的群设置列。Core、Gateway、Desktop、WebUI 类型检查及 Web Host 生产构建类型检查通过；Web Host 四平台连接路由与默认设置非 PostgreSQL 专项 19/19 通过。此前 Web Host 私聊流式配置读取、HTTP 更新 DTO、临时 PostgreSQL 跨平台默认及持久化回归各 1/1 通过。桌面预览可见四个平台入口且无页面脚本错误；飞书与 Telegram 动态设置卡尚未用已配置账号做实页验收。旧 Bot parity 全量用例仍需专用 Python parity 环境，未运行。上述均为合成或隔离测试；扫码、绑定、真实消息往返和桌面重启恢复仍待真实账号验收。
+> 验收依据：用户已确认四平台 IM 测试正常。以下为实现过程和各平台原验收场景，其中待实测标注记录当时情况。未单独复测第三方相似图搜索或独立后台常驻。
 > 关联模块：`packages/gateway`、`packages/core/src/im`、`apps/desktop/src/main/im`、`apps/web-host/src/modules/im`
 > 背景参考：PRD-IM-2、PRD-IM-15
 
-[桌面网关测试](../../apps/desktop/tests/qq-gateway.test.ts)与[共享消息测试](../../packages/gateway/tests/qq-message.test.ts)覆盖合成事件。真实账号收发、重启恢复和双端设置仍按本文验收。新增的 QQ 表情缓存和合并转发调查由 [IM-19](PRD-IM-19-QQ入站表情与合并转发.md) 跟踪，不增加本次接入验收范围。
+[桌面网关测试](../../../apps/desktop/tests/qq-gateway.test.ts)与[共享消息测试](../../../packages/gateway/tests/qq-message.test.ts)覆盖合成事件。四平台由用户确认验收。新增的 QQ 表情缓存和合并转发调查由 [IM-19](../PRD-IM-19-QQ入站表情与合并转发.md) 跟踪，不增加本次接入验收范围。
 
-## 0. 实际状态
+## 0. 迁移过程记录（结项前）
 
 ### 单轮正文与实时投递
 
@@ -136,7 +136,7 @@ IM IR 首版包含 `message.received`、`interaction.received`、`reply.requeste
 
 待确认事项包括桌面休眠及退出期间是否需要独立后台常驻，以及各平台群聊、附件和流式回复的后续开放顺序。
 
-## 6. 唯一实施 TODO
+## 6. 原始验收矩阵（用户已确认通过）
 
 | 项目 | 代码与已验证范围 | 完成条件 |
 |---|---|---|
