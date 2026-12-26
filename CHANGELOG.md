@@ -16,7 +16,7 @@ Gugu 2.0 is in beta.
 
 - Ask Gugu to delete files, folders or projects after you review and confirm the selection.
 - [Desktop] Undo a project deletion to restore its folder and calendar events together.
-- Run long Shell commands in the background. Keep chatting while you follow their output and review the results.
+- Set a time limit for long Shell commands and run them in the background. Keep chatting while you check progress and results.
 - Browse your sent messages with ↑ and ↓. Press Alt + Enter or ⌘ + Enter to steer the current task, interrupting only the foreground Shell command.
 - [Web Host] Connect Gmail or Outlook with account authorization.
 - Ask Gugu to find mail and confirm changes before archiving messages or moving them to the trash.
@@ -47,7 +47,7 @@ Gugu 2.0 is in beta.
 
 - 可以让咕咕删除文件、文件夹和项目，核对清单并确认后再执行。
 - [Desktop] 撤销项目删除时，一并恢复项目目录和关联日程。
-- 耗时的 Shell 命令可以放到后台运行，聊天时也能随时查看进度和结果。
+- 耗时的 Shell 命令可以设定时限、放到后台运行，聊天时也能随时查看进度和结果。
 - 用 ↑ 和 ↓ 找回之前发过的消息。按 Alt + Enter 或 ⌘ + Enter 引导当前任务，只打断前台 Shell 命令。
 - [Web Host] 支持通过账号授权连接 Gmail 和 Outlook。
 - 可以让咕咕查找邮件，确认后再归档或移到垃圾箱。

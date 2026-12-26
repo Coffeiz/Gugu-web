@@ -74,9 +74,11 @@ it('独立控制器、会话隔离、取消与加密完成回执', async () => {
     expect(tasks.hasLiveTasks()).toBe(false)
     expect(await tasks.launch({ ...who, sessionId: '999' }, 'missing', {}, 'sandbox', run)).toMatchObject({ successful: false })
     expect(tasks.hasLiveTasks()).toBe(false)
+    expect(await tasks.launch(who, 'call', { timeout: 1.5 }, 'sandbox', run)).toMatchObject({ successful: false })
+    expect(tasks.hasLiveTasks()).toBe(false)
     const first = await tasks.launch(who, 'call', {}, 'sandbox', run)
     expect(tasks.hasLiveTasks()).toBe(true)
-    expect(first).toMatchObject({ successful: true })
+    expect(first).toMatchObject({ successful: true, value: { max_runtime_seconds: 3600 } })
     const id = first.kind === 'completed' && (first.value as { task_id: string }).task_id
     expect(await tasks.launch(who, 'call', {}, 'sandbox', run)).toMatchObject({ successful: false })
     expect(await tasks.query({ ...who, sessionId: '999' }, { action: 'cancel', task_id: id })).toHaveProperty('error')
@@ -162,9 +164,13 @@ it.skipIf(process.platform !== 'darwin')(
         async () => authorized ? access() : null,
       )
       expect(tool?.validate({ command: 'pwd', idle_timeout_seconds: 2 }).success).toBe(false)
-      expect(tool?.validate({ command: 'pwd', background: true, max_runtime_seconds: 7201 }).success).toBe(false)
+      // 同一参数按执行方式限制最长时限。
+      expect(tool?.validate({ command: 'pwd', background: true, timeout: 7201 }).success).toBe(false)
+      expect(tool?.validate({ command: 'pwd', background: true, timeout: 7200 }).success).toBe(true)
+      expect(tool?.validate({ command: 'pwd', timeout: 1801 }).success).toBe(false)
+      expect(tool?.validate({ command: 'pwd', timeout: 1800 }).success).toBe(true)
       for (const [index, command] of ['echo background-ok', 'sleep 4'].entries()) {
-        const input = { command, background: true, max_runtime_seconds: index ? 1 : 8 }
+        const input = { command, background: true, timeout: index ? 1 : 8 }
         const result = await tool!.execute(
           input,
           {
@@ -189,7 +195,7 @@ it.skipIf(process.platform !== 'darwin')(
           })
       }
       const submit = async (id: string) => {
-        const input = { command: 'sleep 2', background: true, max_runtime_seconds: 10 }
+        const input = { command: 'sleep 2', background: true, timeout: 10 }
         return tool!.execute(
           input,
           {

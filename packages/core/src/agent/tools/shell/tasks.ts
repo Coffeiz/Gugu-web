@@ -8,6 +8,7 @@ import { createAgentRunCodec } from '../../run/codec.js'
 import { createAgentInbox } from '../../subagent/inbox.js'
 import { ShellLog, logText, pageLog } from './log.js'
 import { ShellWatchdog, quietSeconds } from './watchdog.js'
+import { backgroundTimeout, validBackgroundTimeout } from './limits.js'
 import { z } from 'zod'
 
 const querySchema = (limit: number) => z
@@ -151,13 +152,14 @@ export class BackgroundShell {
   async launch(
     who: RunIdentity,
     call: string,
-    input: { description?: string | undefined; max_runtime_seconds?: number | undefined },
+    input: { description?: string | undefined; timeout?: number | undefined },
     scope: 'system' | 'sandbox',
     run: (signal: AbortSignal, seconds: number) => Promise<ToolResult>,
   ): Promise<ToolResult> {
     if (this.closing) return failure('宿主正在退出')
     const id = 'bg_' + randomUUID()
-    const seconds = input.max_runtime_seconds ?? 3600
+    const seconds = input.timeout ?? backgroundTimeout.default
+    if (!validBackgroundTimeout(seconds)) return failure('后台任务的运行时限无效')
     const description =
       input.description &&
       !/(?:password|secret|token|api ?key|bearer|密码|密钥)/iu.test(input.description) &&
