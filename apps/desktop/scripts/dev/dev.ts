@@ -21,8 +21,8 @@ const compiledPackages = ['updater', 'log', 'loopscope', 'charts', 'scheduler', 
 const hostOutputs = [
   resolve(desktop, 'dist/main/index.cjs'),
   resolve(desktop, 'dist/preload/index.cjs'),
-  resolve(desktop, '.tools/agent/runtime.mjs'),
 ]
+const agentOutput = resolve(desktop, '.tools/agent/runtime.mjs')
 
 if (!existsSync(viteCli) || !existsSync(electronCli) || !existsSync(tsc))
   throw new Error('桌面开发依赖未安装')
@@ -103,6 +103,7 @@ if (process.argv.includes('--open')) viteArgs.push('--open', previewPath)
 let vite
 let electron
 let runningHostFingerprint
+let runningAgentFingerprint
 let stopping = false
 let restarting = false
 let builder
@@ -212,6 +213,7 @@ electronEnv.NODE_OPTIONS = electronEnv.NODE_OPTIONS?.replace(/(?:^|\s)--use-bund
 
 function launchElectron() {
   runningHostFingerprint = hostFingerprint()
+  runningAgentFingerprint = agentFingerprint()
   electron = spawn(process.execPath, [electronCli, '.'], { cwd: desktop, stdio: 'inherit', env: electronEnv })
   electron.on('error', error => { console.error(error.message); stop(1) })
   electron.on('exit', code => {
@@ -256,6 +258,11 @@ function hostFingerprint() {
   const hash = createHash('sha256')
   for (const path of hostOutputs) hash.update(readFileSync(path))
   return hash.digest('hex')
+}
+
+// 开发模式下 Agent 模块由独立 Core 进程加载，无需退出 Electron 和销毁预览连接。
+function agentFingerprint() {
+  return createHash('sha256').update(readFileSync(agentOutput)).digest('hex')
 }
 
 function reloadRuntime(target) {
@@ -321,11 +328,14 @@ async function rebuild() {
       return
     }
     if (stopping) return
-    const restartHost = runningHostFingerprint !== hostFingerprint()
-    if (restartHost || level === 2) console.log('桌面构建完成，等待运行中的任务结束后重载')
+    const nextAgent = agentFingerprint()
+    const restartCore = level === 2 || runningAgentFingerprint !== nextAgent
+    const restartHost = runningHostFingerprint !== hostFingerprint() || (coreSea && restartCore)
+    if (restartHost || restartCore) console.log('桌面构建完成，等待运行中的任务结束后重载')
     if (restartHost) await restartElectron()
-    else if (level === 2) {
+    else if (restartCore) {
       await reloadRuntime('core')
+      runningAgentFingerprint = nextAgent
       console.log('桌面 Core 已自动重载')
     }
   } catch (error) {
