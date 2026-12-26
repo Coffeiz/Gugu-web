@@ -231,6 +231,14 @@
     "keyBehavior": "Redis 脚本按 owner 前缀列出兼容旧键并按精确键删除；隔离 RESP server 不代表真实 Redis 验收",
     "ci": "web-host"
   },
+  "apps/web-host/tests/agent/attachments/retention.postgres.test.ts": {
+    "domain": "agent-attachments",
+    "layer": "L2",
+    "owner": "apps/web-host/src/modules/agent/attachments/retention.ts",
+    "productionEntry": "createSessionHistoryMaintenance + createSessionAttachmentCleanup",
+    "keyBehavior": "附件与消息裁剪同事务登记，失败可重试并保护重新引用的文件",
+    "ci": "web-host"
+  },
   "apps/web-host/tests/agent/attachments/delete.postgres.test.ts": {
     "domain": "agent-attachments",
     "layer": "L2",
@@ -469,6 +477,14 @@
     "owner": "packages/core/src/agent/context",
     "productionEntry": "packages/core/src/agent/context/assemble.ts",
     "keyBehavior": "owner隔离、摘要水位和历史顺序、附件稳定引用、当前消息去重与动态上下文布局",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/run/shell-steering.test.ts": {
+    "domain": "agent-harness",
+    "layer": "L2",
+    "owner": "packages/core/src/agent/runner/tool-execution.ts",
+    "productionEntry": "packages/core/src/agent/runner/loop.ts",
+    "keyBehavior": "引导打断当前前台命令，进程清理后继续运行，后台任务和子智能体不受影响",
     "ci": "core-node"
   },
   "packages/core/tests/agent/run/engine.test.ts": {
@@ -1357,6 +1373,14 @@
     "owner": "packages/core/src/agent/rag/ttl-cache.ts",
     "productionEntry": "memory-loader document/vector cache",
     "keyBehavior": "冻结滑动 TTL、静默过期、Infinity TTL 与 LRU 驱逐，防止活跃 memory 索引被固定 TTL 提前淘汰",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/rag/snapshot-capacity.test.ts": {
+    "domain": "agent-rag",
+    "layer": "L2",
+    "owner": "packages/core/src/agent/rag/persistent-index.ts",
+    "productionEntry": "createSqlRagPersistentIndexReader",
+    "keyBehavior": "SQLite 索引超过缓存容量后，同步与后台刷新均淘汰旧快照，下一轮能读取新文档",
     "ci": "core-node"
   },
   "packages/core/tests/agent/rag/service-cache.test.ts": {

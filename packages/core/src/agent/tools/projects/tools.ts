@@ -15,7 +15,7 @@ import { PROJECT_COLOR_KEYS, projectColorKey } from '../../../projects/colors.js
 import type { RunIdentity, ToolCall, ToolResult } from '../../models.js'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
 import { resolveProject, type ProjectSelector } from './selector.js'
-import { PROJECT_DELETE_DESCRIPTION, projectDeleteInputSchema, projectDeleteParameters } from './delete-project.js'
+import { PROJECT_DELETE_DESCRIPTION, PROJECT_DELETE_TOOL_NAME, projectDeleteInputSchema, projectDeleteParameters } from './delete-project.js'
 import { length } from '../../../shared/values.js'
 import { redactToolError } from '../../core.js'
 import { enrichToolError } from '../input-errors.js'
@@ -388,7 +388,7 @@ function projectDeleteSnapshot(targets: Awaited<ReturnType<typeof readProjectTra
 /** 批量软删把文件、文件夹、日程、提醒与调用收据放进同一确认边界。 */
 export function createProjectDeleteTool(core: SqlDataRuntime, runtime: ProjectDeleteRuntime, confirmation: ProjectDeleteConfirmation): ToolDefinition {
   if (!core.receipts) throw new Error('项目删除收据未装配')
-  const name = 'delete_project'
+  const name = PROJECT_DELETE_TOOL_NAME
   const method = 'agent.project.delete'
   const absent = new Error('项目删除调用收据不存在')
   const fail = (value: string | { error: string }): ToolResult => ({

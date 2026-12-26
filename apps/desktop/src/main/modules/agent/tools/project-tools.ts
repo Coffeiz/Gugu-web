@@ -1,12 +1,11 @@
-import { dataContext } from '@gugu/core/contracts'
+import { dataContext, type ProjectRecord } from '@gugu/core/contracts'
 import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
 import {
-  describeProjectDeleteTargets, PROJECT_DELETE_DESCRIPTION, projectDeleteInputSchema, projectDeleteParameters,
+  describeProjectDeleteTargets, PROJECT_DELETE_DESCRIPTION, PROJECT_DELETE_TOOL_NAME,
+  projectDeleteInputSchema, projectDeleteParameters, resolveProject,
 } from '@gugu/core/host/tools'
-import { resolveProject } from '@gugu/core/host/tools'
 import type { ToolDefinition } from '@gugu/core/tools'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { ProjectRecord } from '@gugu/core/contracts'
 
 /**
  * 桌面端项目删除：与 Web Host 共用同一份工具契约（delete_project）。
@@ -20,7 +19,7 @@ export function createDesktopProjectDeleteTool(options: {
   hostRequest: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
   digest: (value: unknown) => string
 }): ToolDefinition {
-  const confirmation = createSqliteToolConfirmation(options.db, options.authorizeWrite, 'delete_project')
+  const confirmation = createSqliteToolConfirmation(options.db, options.authorizeWrite, PROJECT_DELETE_TOOL_NAME)
   const fail = (error: string) => ({ kind: 'completed' as const, successful: false, mutated: false, value: { error } })
 
   async function readProjects(identityOwnerId: string, ids: readonly number[], signal: AbortSignal) {
@@ -46,8 +45,8 @@ export function createDesktopProjectDeleteTool(options: {
   }
 
   return {
-    definition: { name: 'delete_project', schema: { type: 'function', function: {
-      name: 'delete_project', description: PROJECT_DELETE_DESCRIPTION, parameters: projectDeleteParameters(),
+    definition: { name: PROJECT_DELETE_TOOL_NAME, schema: { type: 'function', function: {
+      name: PROJECT_DELETE_TOOL_NAME, description: PROJECT_DELETE_DESCRIPTION, parameters: projectDeleteParameters(),
     } } },
     effect: 'write', destructive: true, requiresInteraction: true, confirmationReplay: true,
     validate(input) {
