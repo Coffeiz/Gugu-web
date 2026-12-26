@@ -1,8 +1,8 @@
 /* 静态底色留给表头、斑马纹和周末。两个覆盖层位于底色与内容之间，不拦截拖选、链接或调整列宽。 */
 :where(
-  .cell-overlay, .lt-row.has-tb,
+  .cell-overlay, .lt-row,
   :is(.md-view, .md-preview, .tv-md, .ne-body .ProseMirror, .clawhub-markdown, .privacy-body.md-content,
-      .usage-content, .log-table, .ops-table, .cell-table) :is(th, td),
+      .cell-table-rows) :is(th, td),
   /* 大型只读工作表只为光标所在格绘制，避免为整张表建立层叠上下文。 */
   .xlsx-grid td:hover
 ) {
@@ -30,7 +30,9 @@
 }
 
 /* 按行交互的表格也由每个单元格绘制，避免行底色被 th/td 遮住。 */
-:where(.tv-md, .usage-content, .log-table, .ops-table, .cell-table--rows) tr:hover > :is(th, td)::after,
-:where(.usage-content, .cell-table--rows) tr:is(.selected, [aria-selected='true']) > :is(th, td)::before {
+.cell-table-rows tbody tr:hover > :is(th, td)::after {
+  opacity: 1;
+}
+.cell-table-rows tr:is(.selected, [aria-selected='true']) > :is(th, td)::before {
   opacity: 1;
 }

@@ -40,7 +40,7 @@
           <button v-if="activeModel" class="filter" @click="toggleModel(activeModel)">{{ t('adminUsageUi.clearFilter') }}</button>
         </header>
         <div class="table-scroll">
-          <table>
+          <table class="cell-table-rows">
             <thead><tr>
               <th v-for="key in ['modelName', 'calls', 'input', 'output', 'cacheRead']" :key="key" scope="col">{{ t('adminUsageUi.' + key) }}</th>
             </tr></thead>

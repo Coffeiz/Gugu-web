@@ -54,6 +54,11 @@ description: 产品设计规范摘要。Glassmorphism 视觉风格、色板系�
 2. 参考 references/ 中的完整设计文档了解具体页面规范
 3. 暗色模式通过 `html[data-theme='dark']` 选择器适配
 
+### 表格与网格的交互层
+
+- 表头、隔行纹理和周末颜色保留在单元格底层。选中与悬停复用 `components/cell-overlay.css`，只切换各自覆盖层的透明度，避免相互覆盖。
+- 新网格挂 `.cell-overlay`，按行反馈的表格挂 `.cell-table-rows`。变更后在亮暗主题中跨表头、普通行和条纹行拖选，同时检查取消、链接点击与减少动态效果。详见 [前端设计规范](references/frontend-design.md#表格与网格)。
+
 ### 玻璃主题的边框令牌陷阱（多次踩坑）
 
 `--border-hairline` / `--border-subtle` 等玻璃主题边框 token 在**亮色玻璃主题下接近纯白**

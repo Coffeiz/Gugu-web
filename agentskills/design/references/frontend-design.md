@@ -85,6 +85,13 @@ packages/
 - **阴影**：轻阴影 `0 4px 16px rgba(80,90,110,0.08)`，扁平化，不堆叠
 - **圆角**：玻璃表面（含桌面 L3）和内容卡片使用 `sm`（14px），常规控件使用 `xs`（10px），紧凑控件使用 `compact`（6px），桌面 L2 使用 `md`（20px）。
 
+### 表格与网格
+
+- **保留底色**。表头、隔行纹理、日期和数据颜色属于静态底层。交互样式统一由 `apps/ui/src/shared/assets/styles/components/cell-overlay.css` 提供。单元格用 `isolation: isolate` 把两个覆盖层放在底色与内容之间，保留表格边线、文字、光标和点击目标。
+- **分别显示选中与悬停**。`::before` 使用 `--cell-selected-overlay`，`::after` 使用 `--cell-hover-overlay`。两层均为半透明，关闭指针命中，只对透明度应用 `--hover-motion-micro`。移出时选区保持，开启减少动态效果时立即切换。
+- **接入方式**。Markdown 编辑器直接识别 `.selectedCell`。新网格给单元格加 `.cell-overlay`，用 `aria-selected` 或现有选中类表达状态。按行交互的表格用 `.cell-table-rows`，在行上标记选中，每个单元格独立绘制。大型只读工作表仅为命中格创建覆盖层。
+- **日历**。月视图需要跨事件条跟踪日期，用 `.cell-hover-managed` 配合 `.cell-hovered`。周末、框选范围和周视图表头通过令牌定制颜色、内缩和圆角，范围首尾仍由日期数字强调。跨小时的连续时间段沿用独立定位的区域层。
+
 ### 可选列表卡片
 
 - 笔记、终端、邮箱中间栏、联系人等点击后保持选中状态的列表行统一挂载 `.selectable-list-card`。共享样式负责底色、描边、悬停位移、阴影及焦点轮廓。组件负责内容布局和数据状态。

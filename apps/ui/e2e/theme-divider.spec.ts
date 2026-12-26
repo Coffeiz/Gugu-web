@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const palettes = ['mist', 'cafe', 'rose', 'sky', 'sage']
+const palettes = ['neutral', 'cafe', 'red', 'blue', 'green']
 
 test('所有浅色配色和材质下的分隔线与虚线边界都有可见对比', async ({ page }) => {
   await page.goto('/skills')
@@ -109,4 +109,47 @@ test('日历侧栏的组间分隔线跟随主题内容色，不受卡片描边�
   for (const { name, colors, expectedColor } of samples) {
     expect(colors, `${name} 日历侧栏三个分隔线颜色`).toEqual(Array(3).fill(expectedColor))
   }
+})
+
+test.describe('笔记表格', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+
+  test('跨表头、普通行与深色条纹拖选，悬停和选区各自保留，取消后恢复底色', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/e2e/fixtures/mind-table.html')
+    const cells = page.locator('.ne-body tr > :first-child')
+    await expect(cells).toHaveCount(4)
+    const backgrounds = () => cells.evaluateAll(nodes => nodes.map(cell => getComputedStyle(cell).backgroundColor))
+    const initial = await backgrounds()
+    expect(initial[1]).not.toBe(initial[2])
+    await cells.first().hover()
+    await page.mouse.down()
+    await cells.nth(2).hover()
+    await page.mouse.up()
+    await expect(page.locator('.selectedCell')).toHaveCount(3)
+    await expect.poll(backgrounds).toEqual(initial)
+    for (const theme of ['light', 'dark']) {
+      for (const palette of palettes) {
+        await page.evaluate(values => Object.assign(document.documentElement.dataset, values), { theme, palette })
+        const paint = await cells.evaluateAll(nodes => nodes.map(cell => {
+          const selection = getComputedStyle(cell, '::before')
+          const hover = getComputedStyle(cell, '::after')
+          return {
+            selected: selection.opacity,
+            hovered: hover.opacity,
+            tint: selection.backgroundColor,
+            hit: selection.pointerEvents,
+          }
+        }))
+        expect(paint.map(p => p.selected), theme + '/' + palette).toEqual(['1', '1', '1', '0'])
+        expect(paint.map(p => p.hovered)).toEqual(['0', '0', '1', '0'])
+        expect(new Set(paint.map(p => p.tint)).size).toBe(1)
+        expect(paint[0].tint).not.toBe('rgba(0, 0, 0, 0)')
+        expect(paint.every(p => p.hit === 'none')).toBe(true)
+      }
+    }
+    await cells.last().click()
+    await expect(page.locator('.selectedCell')).toHaveCount(0)
+    await expect.poll(() => cells.nth(2).evaluate(cell => getComputedStyle(cell, '::before').opacity)).toBe('0')
+  })
 })
