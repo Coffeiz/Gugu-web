@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { normalizeMcpServerName, validateMcpEndpoint, validateMcpCommon, normalizeMcpSlots, validateMcpCredentialValues } from '../../../../packages/core/src/mcp/server-config.js'
-import {isPublicAddress} from '../../../../packages/core/src/agent/providers/transport/network.js'
+import {isPublicAddress} from '@gugu/model-gateway/providers/transport/network'
 
 test('MCP 凭据槽位校验与写入前的 Header 安全边界', () => {
  const slots=normalizeMcpSlots([{id:'key',label:'密钥',target:'header',name:'Authorization',prefix:'Bearer '},{id:'tenant',target:'query',parameter_name:'tenant'}])

@@ -1,14 +1,14 @@
 import type { ContextReferenceCodec } from '../../ports.js'
 import type { Block, CanonicalMessage, HistoryIdentity, Json, PersistedHistoryRow } from '../../models.js'
 import type { HistoryImageReplayPort } from '../../ports.js'
-import type { ProviderConfig } from '../../providers/contracts.js'
+import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
 import { text_imageExtensions } from './ordering.js'
 
 /** 每请求允许携带的图片块总数上限，与 MiniMax Code 的 DEFAULT_MAX_IMAGES_PER_REQUEST 对齐。 */
 export const MAX_IMAGES_PER_REQUEST = 20
 
 /** 切到不支持视觉的模型时替换图片块的占位文本。 */
-export const MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER = '[图片未随本次请求发送：当前模型不支持图片输入。]'
+export { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '@gugu/model-gateway/projection'
 
 const MISTRAL_OFFICIAL_MAX_IMAGES = 8
 const ATTACH_ID_PATTERN = /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/u

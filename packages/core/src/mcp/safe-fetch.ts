@@ -1,4 +1,4 @@
-import type {ProviderTransport} from '../agent/providers/contracts.js'
+import type {ProviderTransport} from '@gugu/model-gateway/providers/contracts'
 
 /** 为 MCP SDK 复用固定 DNS 目标的传输，禁止任何重定向。 */
 export function createMcpSafeFetch(transport: ProviderTransport,options:{timeoutMs?:number;maxResponseBytes?:number}={}): typeof fetch {

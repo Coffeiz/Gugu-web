@@ -1,5 +1,5 @@
 import { DesktopError } from '../core-host.js'
-import type { ProxyEndpoint } from '@gugu/core/providers/node'
+import type { ProxyEndpoint } from '@gugu/model-gateway/node'
 
 /** 将 Electron 系统代理解析结果限制为共享 Node transport 接受的代理契约。 */
 export async function resolveDesktopSystemProxy(

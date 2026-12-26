@@ -1,9 +1,11 @@
+import { providerSelection, ProviderError, type ProviderTransport } from './providers/index.js'
+import { modelPayload } from './index.js'
 import { createHash } from 'node:crypto'
-import type { Json, JsonObject, ProviderProtocol } from '@gugu/core/providers'
+import type { Json, JsonObject, ProviderProtocol } from './providers/index.js'
 
 class InvalidPlatformRequest extends Error {
   readonly statusCode = 422
-  constructor() { super('服务器模型请求包含不支持的参数') }
+  constructor() { super('模型请求包含不支持的参数') }
 }
 
 const fields: Record<ProviderProtocol, string[]> = {
@@ -104,4 +106,43 @@ export function platformModelWire(protocol: ProviderProtocol, raw: JsonObject, o
   else body[key] = output
   body.stream = raw.stream === true
   return body
+}
+
+// 不向桌面转发上游意外回显的鉴权值，匹配跨响应块的内容。
+async function* rejectEchoedKey(body: AsyncIterable<Uint8Array>, key: string) {
+  if (!key) { yield* body; return }
+  const candidates = [Buffer.from(key), Buffer.from(JSON.stringify(key).slice(1, -1))]
+  let tail = Buffer.alloc(0)
+  for await (const chunk of body) {
+    const bytes = tail.length ? Buffer.concat([tail, chunk]) : Buffer.from(chunk)
+    if (candidates.some(value => bytes.includes(value))) throw new ProviderError('protocol', { requestStarted: true })
+    let end = bytes.length
+    for (const candidate of candidates) {
+      const start = Math.max(0, bytes.length - candidate.length + 1)
+      for (let i = start; i < end; i++) {
+        if (bytes[i] === candidate[0] && bytes.subarray(i).equals(candidate.subarray(0, bytes.length - i))) end = i
+      }
+    }
+    if (end) yield bytes.subarray(0, end)
+    tail = bytes.subarray(end)
+  }
+  if (tail.length) yield tail
+}
+
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
+export async function relayModelRequest(selected: ReturnType<typeof providerSelection>, transport: ProviderTransport,
+  owner: string, ref: string, wire: JsonObject, signal: AbortSignal, allowLocal: boolean) {
+  const { config } = selected
+  const outbound = selected.driver.buildRequest({
+    config, policy: selected.policy, signal,
+    scope: { ownerId: owner, sessionId: 'desktop-inference', runId: ref, round: 0, modelIdentity: ref, accessScopeHash: '' },
+    purpose: 'standalone', history: [{ role: 'user', content: '请求协议探针' }], system: '', tools: [],
+  }, { transport, digest }, wire.stream === true)
+  const response = await transport.request({
+    ...outbound, allowLocal: Boolean(allowLocal && outbound.allowLocal), timeoutMs: 120_000,
+    body: modelPayload(wire, config.model, selected.driver.protocol),
+  }, signal)
+  const clean = rejectEchoedKey(response.body, config.api_key ?? '')
+  return { ...response, body: clean }
 }

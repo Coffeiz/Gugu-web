@@ -1,7 +1,7 @@
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { createClawHubPreview, createClawHubSearchWithTransport, createClawHubTrendingWithTransport } from '@gugu/core/skills'
 import { createCitationSiteLookup } from '@gugu/core/agent/citation-site'
-import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/core/providers/node'
+import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/model-gateway/node'
 import { testMcp, type McpConfig } from './connection.js'
 import { DesktopError } from '../core-host.js'
 import type { IpcHandlers, IpcHost } from '../ipc/types.js'

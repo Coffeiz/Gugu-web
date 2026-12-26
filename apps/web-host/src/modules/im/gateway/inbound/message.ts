@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { strip } from '@gugu/core/shared/values'
-import type {VendorMediaSource} from '@gugu/core/providers'
+import type {VendorMediaSource} from '@gugu/model-gateway/providers'
 import type { Pool } from 'pg'
 import { openLocalFile } from '@gugu/fs/node'
 import { imageSize } from 'image-size'

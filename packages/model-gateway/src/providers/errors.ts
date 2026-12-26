@@ -1,5 +1,5 @@
 import type { ProviderProtocol } from './contracts.js'
-import { isContextOverflowError } from '../context/budget.js'
+import { isContextOverflowError } from '../overflow.js'
 import { minimaxErrorDetails } from './minimax/errors.js'
 
 export type ProviderErrorCode = 'cancelled' | 'timeout' | 'authentication' | 'rate_limit' | 'busy' | 'network' | 'input_rejected' | 'context_overflow' | 'unsupported' | 'protocol' | 'stream_incomplete' | 'upstream' | 'insufficient_credits' | 'minimax_balance_insufficient'

@@ -1,6 +1,6 @@
 import { repeatedInputHint } from '../tools/input-errors.js'
 import { waitInput } from '../tools/subagent/index.js'
-import { ProviderError, providerFailureFields } from '../providers/errors.js'
+import { ProviderError, providerFailureFields } from '@gugu/model-gateway/providers/errors'
 import { mergeUsage } from '../context/budget.js'
 import type { DisplayItem,DispatchOutcome,InteractionResolution,Lease,ProviderCursor,ReplyChoice,ReplyGateCall,RunCheckpoint,RunEvent,AgentRunner,RunIdentity,SanitizerCheckpoint,ToolCall,ToolPlan,ToolResult } from '../models.js'
 import { AgentRunError,isEarlyExit,RunStoreRejected,ToolResultCheckpointUnavailable } from '../models.js'

@@ -1,6 +1,6 @@
 import type { Session } from 'electron'
-import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/core/providers/node'
-import type { NodeProviderTransportOptions } from '@gugu/core/providers/node'
+import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/model-gateway/node'
+import type { NodeProviderTransportOptions } from '@gugu/model-gateway/node'
 import { directDesktopFetch } from '../network.js'
 import { resolveDesktopSystemProxy } from './system-proxy.js'
 

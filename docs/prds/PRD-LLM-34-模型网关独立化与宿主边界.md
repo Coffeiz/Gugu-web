@@ -1,12 +1,12 @@
 # 模型网关独立化与宿主边界 PRD
 
-> 状态：🚧 部分实施，目标架构待评审
+> 状态：🚧 已迁移驱动和转发，跨环境验收进行中
 > 创建：2026-12-21
 > 最近更新：2026-12-26
 > 所属层：共享模型接入、Core、Desktop、WebHost、共享 UI
 > 现行实现见[模型网关 README](../../packages/model-gateway/README.md)。本文 §6 跟踪实施进度。
 
-[网关入口](../../packages/model-gateway/src/index.ts) 仍从 Core 引入传输实现，并导出[用量收集器](../../packages/model-gateway/src/usage.ts)。[网络测试](../../packages/model-gateway/tests/network.test.ts)覆盖传输行为。模型选择、转发和宿主装配仍按第 6 节逐项验收，不能据包名判定拆分完成。
+[网关入口](../../packages/model-gateway/src/index.ts) 提供独立的 Node 传输，并导出[用量收集器](../../packages/model-gateway/src/usage.ts)。[网络测试](../../packages/model-gateway/tests/network.test.ts)覆盖传输行为。模型选择、转发和宿主装配仍按第 6 节逐项验收，不能据包名判定拆分完成。
 
 ## 0. 实际状态与版本决策
 
@@ -14,8 +14,8 @@
 | --- | --- | --- |
 | 单次调用 | 一个来源、一个明确的模型绑定、至多一份凭据。允许多个独立预设，不实现多 Key 池、分流、轮询或故障换 Key | 目标约束 |
 | 自部署 | WebHost 不计算用户模型额度，不按历史用量拒绝请求、排队或缩减输出，不提供额度配置 | 桌面转发路径已清理 |
-| 用量 | 保留可观测统计，区分上游报告、估算和未知。统计不参与下一次选择 | 已导出共享收集器，WebHost 转发仍单独解析 |
-| 独立包 | 现有网络选项、请求处理和字节流接口继续可用，最终消除网关对 Core 的依赖 | 待迁移 |
+| 用量 | 保留可观测统计，区分上游报告、估算和未知。统计不参与下一次选择 | WebHost 已使用共享收集器 |
+| 独立包 | 现有网络选项、请求处理和字节流接口继续可用，最终消除网关对 Core 的依赖 | 已迁移 |
 | 数据边界 | 本机、管理员预设和账号个人配置由用户明确选择。失败不能改变请求目的地 | 待统一验收 |
 
 范围仅覆盖模型调用。搜索次数、文件空间、鉴权防滥用、请求体大小、服务资源保护和厂商自身限制各有独立语义。不得将旧额度逻辑改名为资源保护继续执行。历史数据库列和用户配置原样保留，运行时不读取或更新旧额度值。
@@ -30,11 +30,11 @@
 
 | 入口 | 已核对行为 | 后续处理 |
 | --- | --- | --- |
-| [共享包入口](../../packages/model-gateway/src/index.ts)与[依赖声明](../../packages/model-gateway/package.json) | 已导出网络选项、传输构造、请求体锁定及响应适配。仍导入 Core Provider | 保留可用入口，迁移底层实现 |
-| [Core 模型选择](../../packages/core/src/agent/config/model-selection.ts) | 新运行以 undefined 读取当前选择，已绑定的 null 表示宿主模型 | 迁移时保留三态，禁止用空值合并重新选模 |
+| [共享包入口](../../packages/model-gateway/src/index.ts)与[依赖声明](../../packages/model-gateway/package.json) | 已导出网络选项、传输构造、请求体锁定及响应适配。网关不再依赖 Core | 保留可用入口，迁移底层实现 |
+| [共享模型选择](../../packages/model-gateway/src/selection.ts) | 新运行以 undefined 读取当前选择，已绑定的 null 表示宿主模型 | 迁移时保留三态，禁止用空值合并重新选模 |
 | [桌面模型](../../apps/desktop/src/main/agent/model.ts)与[远端模型](../../apps/desktop/src/main/agent/web-byok-models.ts) | 桌面组合本机存储、设备偏好和远端目录 | 共享选择算法，保留本机存储和连接管理 |
-| [WebHost 推理](../../apps/web-host/src/modules/byok/desktop-inference.ts)与[请求约束](../../apps/web-host/src/modules/byok/desktop-platform-wire.ts) | 宿主绑定账号和预设，校验协议字段，限制单次输出 | 保留授权与预设解析，抽取协议规则 |
-| [转发路由](../../apps/web-host/src/modules/byok/desktop-inference-routes.ts)与[用量解析](../../apps/web-host/src/modules/byok/desktop-platform-usage.ts) | 当前共用取消路径，平台响应结束时记录统计 | 迁出解析与取消语义，事务留在宿主 |
+| [WebHost 推理](../../apps/web-host/src/modules/byok/desktop-inference.ts)与[请求约束](../../packages/model-gateway/src/relay.ts) | 宿主绑定账号和预设，校验协议字段，限制单次输出 | 保留授权与预设解析，抽取协议规则 |
+| [转发路由](../../apps/web-host/src/modules/byok/desktop-inference-routes.ts)与[用量解析](../../packages/model-gateway/src/usage.ts) | 当前共用取消路径，平台响应结束时记录统计 | 迁出解析与取消语义，事务留在宿主 |
 
 原桌面平台调用在发送前查询 6 小时和周窗口，持有账号锁，用剩余额度裁剪输出，断开后继续读取以完成计量。本轮已删除这些行为。旧环境变量或配置值即使存在也不恢复限制。上游返回的 429 仍按真实错误传递。
 
@@ -201,18 +201,18 @@ sequenceDiagram
 
 ## 6. 唯一实施 TODO
 
-2026-12-26 核对：网关网络测试（3/3）覆盖网络限制、流式释放和模型锁定。MG-05 已有[共享用量收集器](../../packages/model-gateway/src/usage.ts)，但 [WebHost 转发](../../apps/web-host/src/modules/byok/desktop-platform-usage.ts) 仍自行解析流式用量。MG-06 的[网关入口](../../packages/model-gateway/src/index.ts) 仍从 Core 导入 Provider 错误类型与 Node 传输，未满足 A10。MG-01 至 MG-07 保留未勾选，待各项完整验收。
+2026-12-26 核对：网关独立构建。个人配置与管理员预设共用协议字段校验、输出上限、密钥回显拦截和上游用量解析。[转发测试](../../packages/model-gateway/tests/relay.test.ts)覆盖分包、重复帧、零值与旧绑定。宿主保留凭据归属、数据库事务和运行时装配。
 
 - [x] MG-00 清理 WebHost 桌面平台推理额度窗口、用户用量准入、剩余量裁剪、额度锁与断流后继续计量。保留统计和上游错误。
 - [ ] MG-01 固化公开契约、错误分类、宿主端口与依赖检查，盘点各入口实际消费者。
 - [ ] MG-02 统一目录、来源引用、默认偏好、会话绑定与恢复，接入共享选择器。
-- [ ] MG-03 统一请求字段、协议转发、流式取消、超时与脱敏映射。
+- [x] MG-03 统一请求字段、协议转发、流式取消、超时与脱敏映射。
 - [ ] MG-04 统一测试、目录查询和媒体传输，接入管理端、用户端、主会话及 IM。
 - [ ] MG-05 统一用量事件、缺失值、部分结果与终态幂等，保留宿主存储。
-- [ ] MG-06 迁移 Provider 与 Node 传输，完成依赖反转并验证各端构建。
+- [x] MG-06 迁移 Provider 与 Node 传输，完成依赖反转并验证各端构建。
 - [ ] MG-07 移除重复实现、临时导出和失效文档，更新现行架构说明，执行完整验收。
 
-MG-01 至 MG-05 在现有依赖方向下逐步提取纯规则，Core 在 MG-06 之前不反向导入网关。各阶段先运行对应包类型检查与行为测试，再迁移下一组消费者。
+旧 Core 子路径仅用于仍有调用方的导出和 Agent 会话编排。退出条件包括迁完剩余调用方、隔离数据库验收和各端打包验证。
 
 ## 7. 验收矩阵
 

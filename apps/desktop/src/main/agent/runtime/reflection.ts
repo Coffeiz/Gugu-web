@@ -1,4 +1,4 @@
-import type { ProviderConfig } from '#core-source/agent/providers/contracts.js'
+import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { dataContext } from '#core-source/contracts/index.js'

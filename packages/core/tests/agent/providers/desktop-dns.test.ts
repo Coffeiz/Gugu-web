@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createDesktopAddressResolver } from '../../../src/agent/providers/transport/desktop.js'
-import { resolvePinnedTarget, type ResolvedAddress } from '../../../src/agent/providers/transport/network.js'
+import { createDesktopAddressResolver } from '@gugu/model-gateway/providers/transport/desktop'
+import { resolvePinnedTarget, type ResolvedAddress } from '@gugu/model-gateway/providers/transport/network'
 
 const fake = [{ address: '198.18.0.10', family: 4 }, { address: '2001:2::1', family: 6 }] satisfies ResolvedAddress[]
 const normal = [{ address: '93.184.216.34', family: 4 }] satisfies ResolvedAddress[]

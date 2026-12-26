@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Pool } from 'pg'
-import { adapterFor, providerSelection, ProviderError, VendorMediaError, responsesDriver, type AsrDependencies, type ProviderConfig, type ProviderHttpRequest, type ProviderTransport } from '@gugu/core/providers'
+import { adapterFor, providerSelection, ProviderError, VendorMediaError, responsesDriver, type AsrDependencies, type ProviderConfig, type ProviderHttpRequest, type ProviderTransport } from '@gugu/model-gateway/providers'
 import { createImVoiceSelection } from '../../../../../src/modules/im/gateway/media/config.js'
 import { createImVoiceRuntime, createImVoiceTranscriber, ImVoiceRuntimeError } from '../../../../../src/modules/im/gateway/media/voice.js'
 import type { ImAudioInput } from '../../../../../src/modules/im/gateway/inbound/message.js'

@@ -1,6 +1,6 @@
 import { createImMediaBudget, rollbackImMedia, IM_MEDIA_MAX_FILES, IM_MEDIA_MAX_FILE_BYTES } from '@gugu/gateway'
-import type { ProviderTransport } from '@gugu/core/providers'
-import { NodeProviderTransport, type AddressResolver } from '@gugu/core/providers/node'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
+import { NodeProviderTransport, type AddressResolver } from '@gugu/model-gateway/node'
 import { readFeishuQuote, type ParsedFeishuMessage } from '@gugu/gateway/feishu'
 import { appendQqQuotedMediaNotices, formatQqInlineImages, type QqQuotedMediaFailure, processQqMedia, QqMediaIngressError, type ParsedQqMessage } from '@gugu/gateway/qq'
 import type { TelegramInboundPayload } from '@gugu/gateway/telegram'

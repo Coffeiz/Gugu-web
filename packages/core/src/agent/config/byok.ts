@@ -1,4 +1,4 @@
-import { chatReasoningOptions } from '../providers/registry.js'
+import { chatReasoningOptions } from '@gugu/model-gateway/providers/registry'
 import { dataContext } from '../../contracts/index.js'
 
 export interface ByokEnvelope { readonly encrypted_value: string; readonly nonce: string; readonly encrypted_data_key: string; readonly key_version: number }

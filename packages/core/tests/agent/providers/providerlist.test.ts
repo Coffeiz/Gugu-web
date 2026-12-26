@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { createProviderCapabilityPreview } from '../../../src/byok/capabilities-preview.js'
-import { chatReasoningOptions, providerCapabilityPreview, providerSelection, withChatReasoning } from '../../../src/agent/providers/registry.js'
-import { listProviderModels } from '../../../src/agent/providers/diagnostics.js'
-import { project } from '../../../src/agent/providers/providerlist/update.js'
+import { chatReasoningOptions, providerCapabilityPreview, providerSelection, withChatReasoning } from '@gugu/model-gateway/providers/registry'
+import { listProviderModels } from '@gugu/model-gateway/providers/diagnostics'
+import { project } from '@gugu/model-gateway/providers/providerlist/update'
 
 describe('ProviderList 供应项与模型能力', () => {
   it('手动获取 MiniMax 目录只返回厂商接口实际结果', async () => {

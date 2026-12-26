@@ -5,14 +5,14 @@
 > 状态：已归档。按产品决定停止推进，以下为历史设计，不代表已交付会话恢复。
 > 创建：2026-10-02
 > 最近更新：2026-12-26
-> 关联模块：`packages/core/src/agent/providers/errors.ts`、`packages/core/src/agent/run/`、`packages/core/src/agent/runner/`、`apps/ui/src/shared/components/common/gugu-chat/`
+> 关联模块：`packages/model-gateway/src/providers/errors.ts`、`packages/core/src/agent/run/`、`packages/core/src/agent/runner/`、`apps/ui/src/shared/components/common/gugu-chat/`
 > 背景参考：`docs/prds/completed/[已完成]PRD-LLM-29-统一Canonical消息区域与持久化增量.md`、MiniMax Speech-to-Text 错误码文档、MiniMax 文本模型错误码文档
 
 ## 0. 实际状态
 
 | 能力 | 状态 | 说明 |
 | --- | --- | --- |
-| 识别拦截 | 🟡 部分完成 | [错误分类](../../../packages/core/src/agent/providers/errors.ts)和[诊断字段](../../../packages/core/src/agent/runner/provider-diagnostics.ts)已识别 `content_filter`，还需区分端点、输入和输出。 |
+| 识别拦截 | 🟡 部分完成 | [错误分类](../../../packages/model-gateway/src/providers/errors.ts)和[诊断字段](../../../packages/core/src/agent/runner/provider-diagnostics.ts)已识别 `content_filter`，还需区分端点、输入和输出。 |
 | 追踪运行 | 🟡 部分完成 | [会话服务](../../../packages/core/src/agent/chat-service.ts)已有运行身份。需核对双宿主在失败、恢复和重试下的消息关联，避免重复建立 Run 身份。 |
 | 恢复会话 | 🔲 待实施 | 排除受影响轮次需同步核对历史、压缩摘要、附件与工具收据，并由用户确认恢复。诊断记录不能触发自动撤回。 |
 
@@ -98,7 +98,7 @@ Provider adapter 返回与普通错误分离的结构化安全标签：
 - MiniMax 文本输入/输出拦截分别以已确认的 1026/1027 错误码分类。
 - MiniMax HTTP 422 只在经验证的 Speech-to-Text 端点契约中分类为 `sensitive_media`；其他端点仅凭状态码不得分类。
 - Provider 未返回明确且可信的安全标签时，继续走普通 Provider 错误，不显示“敏感内容”结论，也不污染 Run。
-- `packages/core/src/agent/providers/errors.ts` 负责跨 Provider 的稳定错误展示契约；供应商码和端点知识留在对应 Provider adapter，不建立供应商专属码到通用层的硬编码表。
+- `packages/model-gateway/src/providers/errors.ts` 负责跨 Provider 的稳定错误展示契约；供应商码和端点知识留在对应 Provider adapter，不建立供应商专属码到通用层的硬编码表。
 - 错误响应正文只用于进程内解析；可见错误和日志遵守脱敏约束。
 
 ### FR-LLM32-02：稳定 Run 身份与状态

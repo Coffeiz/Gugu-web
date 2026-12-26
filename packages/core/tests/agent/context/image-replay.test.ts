@@ -10,10 +10,10 @@ import {
   withHistoryImageReferences,
 } from '../../../src/agent/context/history/image-replay.js'
 import type { CanonicalMessage, PersistedHistoryRow } from '../../../src/agent/models.js'
-import { projectAnthropicHistory } from '../../../src/agent/providers/anthropic/history.js'
-import { createPolicy } from '../../../src/agent/providers/base.js'
-import { prepareOpenAiCache } from '../../../src/agent/providers/openai/history.js'
-import { responsesContent } from '../../../src/agent/providers/openai/responses.js'
+import { projectAnthropicHistory } from '@gugu/model-gateway/providers/anthropic/history'
+import { createPolicy } from '@gugu/model-gateway/providers/base'
+import { prepareOpenAiCache } from '@gugu/model-gateway/providers/openai/history'
+import { responsesContent } from '@gugu/model-gateway/providers/openai/responses'
 
 const idFor = (index: number) => index.toString(16).padStart(32, '0')
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -147,7 +147,7 @@ describe('prepareOpenAiCache R3 历史图片缓存锚点', () => {
     explicitCache: () => true,
     singleHistoryCacheAnchor: () => true,
   })
-  const history: import('../../../src/agent/providers/contracts.js').JsonObject[] = [
+  const history: import('@gugu/model-gateway/providers/contracts').JsonObject[] = [
     { role: 'system', content: 'sys' },
     { role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }, { type: 'text', text: 'turn1' }] },
     { role: 'assistant', content: 'answer1' },

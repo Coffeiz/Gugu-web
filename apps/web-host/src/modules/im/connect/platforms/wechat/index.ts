@@ -1,6 +1,6 @@
 import {randomUUID,randomInt} from 'node:crypto'
 import type {FastifyInstance,FastifyReply,FastifyRequest,preHandlerHookHandler} from 'fastify'
-import {NodeProviderTransport} from '@gugu/core/providers/node'
+import {NodeProviderTransport} from '@gugu/model-gateway/node'
 import {sql,type Kysely} from 'kysely'
 import {createWechatPairing,WechatConnectionError,type WechatPairingOptions} from '@gugu/gateway/wechat'
 import {insertUserBot,invalidateOwnerImSnapshots} from '@gugu/core/im/user-bot-create'

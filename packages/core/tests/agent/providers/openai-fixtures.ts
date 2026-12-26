@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
 import type { ProviderEvent } from '../../../src/agent/models.js'
-import type { JsonObject, ProviderDriverDependencies, ProviderHttpRequest, ProviderInvocation, ProviderPolicy } from '../../../src/agent/providers/contracts.js'
-import { openaiPolicy } from '../../../src/agent/providers/openai/driver.js'
+import type { JsonObject, ProviderDriverDependencies, ProviderHttpRequest, ProviderInvocation, ProviderPolicy } from '@gugu/model-gateway/providers/contracts'
+import { openaiPolicy } from '@gugu/model-gateway/providers/openai/driver'
 
 export const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 export function invocation(overrides: Partial<ProviderInvocation> = {}): ProviderInvocation {

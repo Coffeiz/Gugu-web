@@ -2,9 +2,9 @@ import { readOwnedCredential, type OwnedCredential } from '../store.js'
 import type { Kysely } from 'kysely'
 import { dataContext } from '@gugu/core/contracts'
 import { canReuseByokKeyForDestination, BYOK_DESTINATION_MISMATCH_MESSAGE } from '@gugu/core/byok/policy'
-import type { ByokMediaDimension, ByokMediaProbeTarget, ByokMediaProbeResult } from '@gugu/core/providers/media-probe'
-export { createByokMediaCapabilityProbeRunner } from '@gugu/core/providers/media-probe'
-export type { ByokMediaDimension, ByokMediaProbeResult } from '@gugu/core/providers/media-probe'
+import type { ByokMediaDimension, ByokMediaProbeTarget, ByokMediaProbeResult } from '@gugu/model-gateway/media-probe'
+export { createByokMediaCapabilityProbeRunner } from '@gugu/model-gateway/media-probe'
+export type { ByokMediaDimension, ByokMediaProbeResult } from '@gugu/model-gateway/media-probe'
 
 export interface ByokMediaProbeInput {
   provider: string; api_format: string; base_url: string; model: string; api_key: string

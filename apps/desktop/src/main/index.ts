@@ -1,4 +1,4 @@
-import { startProviderList } from '@gugu/core/providers/providerlist'
+import { startProviderList } from '@gugu/model-gateway/providerlist'
 import { createDesktopHostRpcDispatcher, type DesktopHostRpcHandlers } from '@gugu/core/desktop/host-rpc'
 import { desktopMediaTools, desktopMediaToolsDirectory } from './agent/media-tools.js'
 import { transcribeDesktopToolAudio } from './agent/media-transcription.js'

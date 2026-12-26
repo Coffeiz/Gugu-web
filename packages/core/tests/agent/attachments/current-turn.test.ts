@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { formatAttachmentReferences } from '../../../src/agent/context/history/ordering.js'
 import { sanitizeMediaPayload } from '../../../src/agent/context/messages/media.js'
-import { renderOpenaiHistory } from '../../../src/agent/providers/openai/history.js'
-import { projectAnthropicHistory } from '../../../src/agent/providers/anthropic/history.js'
-import { adapterFor } from '../../../src/agent/providers/registry.js'
+import { renderOpenaiHistory } from '@gugu/model-gateway/providers/openai/history'
+import { projectAnthropicHistory } from '@gugu/model-gateway/providers/anthropic/history'
+import { adapterFor } from '@gugu/model-gateway/providers/registry'
 import { resolveCurrentTurnImages, resolveCurrentTurnTextAttachments } from '../../../src/agent/attachments/current-turn.js'
 
 const attachment = {

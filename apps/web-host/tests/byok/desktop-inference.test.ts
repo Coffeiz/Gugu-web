@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
-import { desktopByokInferenceRoot, desktopByokModelPath, desktopByokRefHeader } from '@gugu/core/byok/desktop-inference'
-import type { ProviderHttpRequest } from '@gugu/core/providers'
+import { desktopByokInferenceRoot, desktopByokModelPath, desktopByokRefHeader } from '@gugu/model-gateway/desktop-inference'
+import type { ProviderHttpRequest } from '@gugu/model-gateway/providers'
 import { createDesktopByokInference } from '../../src/modules/byok/desktop-inference.js'
 import { registerDesktopByokInference } from '../../src/modules/byok/desktop-inference-routes.js'
 
@@ -87,7 +87,7 @@ test('账号推理只把厂商密钥发送到绑定的上游，不跨 owner 或�
     assert.equal(requests[0]?.allowLocal, false)
     assert.equal(closes, 1)
     echo = true
-    const echoed = await inference.request('owner-a', ref, '/chat/completions', { stream: true }, new AbortController().signal)
+    const echoed = await inference.request('owner-a', ref, '/chat/completions', { messages: [], stream: true }, new AbortController().signal)
     try {
       let forwarded = ''
       await assert.rejects(async () => {

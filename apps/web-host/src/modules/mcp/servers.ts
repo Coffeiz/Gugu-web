@@ -2,7 +2,7 @@ import type {FastifyInstance,FastifyRequest,preHandlerHookHandler} from 'fastify
 import {CoreError} from '@gugu/core'
 import {z} from 'zod'
 import {mcpServerCreateBody,mcpServerWriteBody,normalizeMcpServerName,validateMcpCommon,validateMcpEndpoint,normalizeMcpSlots,validateMcpCredentialValues} from '@gugu/core/mcp/server-config'
-import {isPublicAddress} from '@gugu/core/providers/node'
+import {isPublicAddress} from '@gugu/model-gateway/node'
 import type {McpServerCreateInput} from '@gugu/core/mcp/server-create'
 
 const createBody = mcpServerCreateBody

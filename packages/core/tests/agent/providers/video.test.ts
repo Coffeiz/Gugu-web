@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {prepareProviderVideo} from '../../../src/agent/providers/video.js'
+import {prepareProviderVideo} from '@gugu/model-gateway/providers/video'
 import type {ProviderConfig,VendorMediaDependencies,VendorMediaSource} from '../../../src/agent/providers/index.js'
 const signal=new AbortController().signal
 const source:VendorMediaSource={name:'合成视频.mp4',mime:'video/mp4',size:3,bytes:new Uint8Array([1,2,3])}

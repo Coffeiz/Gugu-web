@@ -1,4 +1,4 @@
-import { ProviderError } from '../../providers/errors.js'
+import { ProviderError } from '@gugu/model-gateway/providers/errors'
 import { MediaFileSizeError, readMediaFile } from './media-file.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { imageSize } from 'image-size'
@@ -7,13 +7,13 @@ import { z } from 'zod'
 import type { HistoryIdentity, Json, MessageEntry, RunIdentity, ToolCall, ToolResult } from '../../models.js'
 import { stableJson } from '../../context/history/canonical-history.js'
 import type { ContextReferenceCodec } from '../../ports.js'
-import type { ProviderHttpResponse } from '../../providers/contracts.js'
+import type { ProviderHttpResponse } from '@gugu/model-gateway/providers/contracts'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
-import { prepareProviderVideo, supportsMiniMaxVideoUpload, VideoMediaError } from '../../providers/video.js'
-import { MIMO_AUDIO_NATIVE_EXTS } from '../../providers/mimo/media.js'
-import { adapterFor } from '../../providers/registry.js'
-import type { ProviderConfig } from '../../providers/contracts.js'
-import type { VendorMediaDependencies } from '../../providers/media.js'
+import { prepareProviderVideo, supportsMiniMaxVideoUpload, VideoMediaError } from '@gugu/model-gateway/providers/video'
+import { MIMO_AUDIO_NATIVE_EXTS } from '@gugu/model-gateway/providers/mimo/media'
+import { adapterFor } from '@gugu/model-gateway/providers/registry'
+import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
+import type { VendorMediaDependencies } from '@gugu/model-gateway/providers/media'
 
 const maxBytes = 4 * 1024 * 1024
 const maxMediaBytes = 90 * 1024 * 1024
@@ -254,7 +254,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
               ? { ownerId: identity.ownerId, sessionId: identity.sessionId,
                 source: 'attach_id' in input ? { attachId: input.attach_id } : { path: input.path } } : undefined) }] : [])],
         })
-        async function prepareVideo(config: ProviderConfig, source: import('../../providers/media.js').VendorMediaSource) {
+        async function prepareVideo(config: ProviderConfig, source: import('@gugu/model-gateway/providers/media').VendorMediaSource) {
           if (!options.video) return error('当前主模型未开启受支持的视频输入')
           const selected = { ...config, base_url: config.base_url?.trim() || adapterFor(config).baseUrl(config) }
           const block = await options.video(selected, deps => prepareProviderVideo(source, selected, {

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import test from 'node:test'
 import { Pool } from 'pg'
-import type { ProviderConfig } from '@gugu/core/providers'
+import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import { createFileModelSnapshotBoundary } from '../../src/modules/agent/llm/files.js'
 import { createAtomicAgentModelSnapshot } from '../../src/modules/agent/llm/snapshot.js'
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL

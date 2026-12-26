@@ -1,5 +1,5 @@
 import { classifyProviderError, ProviderError, throwIfCancelled } from '../errors.js'
-import { strip } from '../../../shared/values.js'
+import { strip } from '../../strip.js'
 import type { JsonObject, ProviderConfig } from '../contracts.js'
 import { requestJson } from '../http.js'
 import { normalizedApiKey } from '../diagnostics.js'

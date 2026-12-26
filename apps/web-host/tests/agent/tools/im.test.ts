@@ -6,7 +6,7 @@ import { Pool } from 'pg'
 import { createPostgresRuntime } from '@gugu/core/data'
 import { createToolRegistry } from '@gugu/core/tools'
 import { createRedisLeaseCommands, createRedisValueReader } from '../../../src/adapters/cache/redis-events.js'
-import type { ProviderHttpRequest } from '@gugu/core/providers'
+import type { ProviderHttpRequest } from '@gugu/model-gateway/providers'
 import { createWebAgentFeishuReaction, createWebAgentImOwnerSessions } from '../../../src/modules/agent/tools/im.js'
 import { createScheduledImPushHistory } from '../../../src/modules/scheduled-tasks/delivery/history.js'
 

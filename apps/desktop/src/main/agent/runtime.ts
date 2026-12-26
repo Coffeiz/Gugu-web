@@ -1,4 +1,4 @@
-import { followProviderList } from '#core-source/agent/providers/providerlist/update.js'
+import { followProviderList } from '@gugu/model-gateway/providers/providerlist/update'
 import { fileURLToPath } from 'node:url'
 import type { DesktopAgentRuntimeModule } from '#core-source/runtime/desktop-agent-port.js'
 import { CoreError } from '#core-source/contracts/index.js'

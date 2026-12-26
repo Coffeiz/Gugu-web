@@ -1,7 +1,7 @@
 import { readAgentPrompt, readAgentPromptSet } from '@gugu/core/agent/context/prompts'
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
-import { capabilitySnapshot } from '@gugu/core/providers'
+import { capabilitySnapshot } from '@gugu/model-gateway/providers'
 import { stableJson, DEFAULT_AGENT_COMPACTION_INSTRUCTION, type ContextLoadPolicy, type ContextSourceSelection, type RunIdentity } from '@gugu/core/agent'
 import { resolveHostEffectiveModelConfiguration } from './resolve.js'
 import { readConfigOverride } from '../../../adapters/config/config-override-file.js'

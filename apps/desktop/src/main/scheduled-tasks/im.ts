@@ -3,7 +3,7 @@ import { createFeishuBotApi } from '@gugu/core/im/feishu-bot-api'
 import { createILinkClient } from '@gugu/gateway/wechat'
 import { createTelegramAdapter } from '@gugu/gateway/telegram'
 import { createQqClient, createQqProactiveSender } from '@gugu/gateway/qq'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import { desktopScheduleImConnection, desktopScheduleImTarget, desktopSchedulePrivateBinding, type DesktopScheduleImPlatform, type DesktopScheduleImTarget } from '../../../../../packages/core/src/tasks/desktop-im.js'
 import { DesktopError } from '../core-host.js'
 

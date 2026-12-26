@@ -1,6 +1,6 @@
 import {reportedReflectionUsage} from './usage.js'
 import {stableJson,type Json} from '@gugu/core/agent'
-import {parseStructuredJson} from '@gugu/core/providers'
+import {parseStructuredJson} from '@gugu/model-gateway/providers'
 import {strip} from '@gugu/core/shared/values'
 import {prepareOwnerDailyCompactionBatch,ownerDailyDatesPreserved,buildOwnerDailyReferenceQuery,renderOwnerDailyEventReferences} from '@gugu/core/owner-daily-compaction'
 import {normalizeGroupEventMemory,deduplicateGroupEventMemory} from '@gugu/core/im-group-daily-compaction'

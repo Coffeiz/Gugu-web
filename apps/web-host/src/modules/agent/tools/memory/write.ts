@@ -8,7 +8,7 @@ import { embedRagQuery, enqueueAgentRagRebuildInTransaction, invalidateAgentMemo
 import { stableJson, type ToolResult } from '@gugu/core/agent'
 import { createUserPatternVectorRefresher } from '@gugu/core/byok/vector-rebuild'
 import type { Database, SqlDataRuntime } from '@gugu/core/data'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import type { MemoryRow, RememberInput, RememberMemoryPort } from '@gugu/core/tools'
 import { PROFILE_TYPES } from '@gugu/core/tools'
 import { openLocalFile, removeLocalTree, writeLocalFile } from '@gugu/fs/node'

@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { createWechatPairing } from '@gugu/gateway/wechat'
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 import { createEncryptedDesktopStore } from '../../../../auth/store.js'
 import { createDesktopPairingState } from '../../pending.js'
 import { DesktopError } from '../../../../core-host.js'

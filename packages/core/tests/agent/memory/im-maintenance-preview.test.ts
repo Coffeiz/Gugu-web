@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { ProviderError } from '../../../src/agent/providers/errors.js'
+import { ProviderError } from '@gugu/model-gateway/providers/errors'
 import { previewImMaintenanceScope } from '../../../src/memory/im-maintenance-preview.js'
 
 const scope = { owner_user_id: 'synthetic-owner', platform: 'qq', bot_id: 'synthetic-bot', scope_type: 'group' as const, scope_id: 'synthetic-group', first_message_id: 1, last_message_id: 2 }

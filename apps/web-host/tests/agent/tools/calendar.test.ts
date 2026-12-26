@@ -10,7 +10,7 @@ import { createAgentRuntime, createCanonicalSourceLoader, stableJson } from '@gu
 import type { AgentRunnerPorts, CanonicalContextPorts, CanonicalRunContext, RunCheckpoint, RunEvent } from '@gugu/core/agent'
 import { createConfirmationGate } from '@gugu/core/tools'
 import type { ConfirmationBinding, ConfirmationIntent, ConfirmationTargetSnapshot } from '@gugu/core/tools'
-import { ProviderStreamSanitizer, stripThinking } from '@gugu/core/providers'
+import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import { agentContextAccessScope } from '../../../src/modules/agent/llm/access.js'
 import { bindProviderSelection } from '../../../src/modules/agent/llm/bind.js'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'

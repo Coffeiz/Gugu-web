@@ -17,7 +17,7 @@ import { createAgentRuntime } from '@gugu/core/agent'
 import { agentContextAccessScope } from '../../../src/modules/agent/llm/access.js'
 import { bindProviderSelection } from '../../../src/modules/agent/llm/bind.js'
 import type { AgentRunnerPorts, CanonicalContextPorts, CanonicalRunContext, RunCheckpoint, RunEvent } from '@gugu/core/agent'
-import { ProviderStreamSanitizer, stripThinking } from '@gugu/core/providers'
+import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 type RuntimePorts = Omit<AgentRunnerPorts<CanonicalRunContext>, 'context' | 'execution' | 'reply' | 'provider'>

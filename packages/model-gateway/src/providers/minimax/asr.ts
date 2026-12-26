@@ -1,5 +1,5 @@
 import { observe, record } from '../values.js'
-import { strip } from '../../../shared/values.js'
+import { strip } from '../../strip.js'
 import { throwIfCancelled } from '../errors.js'
 import type { ProviderConfig } from '../contracts.js'
 import { ProviderError } from '../errors.js'

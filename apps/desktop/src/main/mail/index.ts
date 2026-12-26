@@ -7,7 +7,7 @@ import { mailCommand, mailOAuthCommand, mailStoredAccount, summarizeMailAccount,
 import { createCachedMailService } from '@gugu/email/cached-service'
 import { createMailService, MailError, type MailStore, type MailTransport } from '@gugu/email/service'
 import { createMailTransport, type MailTransportPolicy } from '@gugu/email/transport'
-import { createNodeProviderTransport, desktopTransportOptions, resolvePinnedTarget, type NodeProviderTransportOptions } from '@gugu/core/providers/node'
+import { createNodeProviderTransport, desktopTransportOptions, resolvePinnedTarget, type NodeProviderTransportOptions } from '@gugu/model-gateway/node'
 import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../auth/store.js'
 import { DesktopError } from '../core-host.js'
 import type { IpcHandlers } from '../ipc/types.js'

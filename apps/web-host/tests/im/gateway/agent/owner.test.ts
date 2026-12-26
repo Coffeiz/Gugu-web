@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {setTimeout as delay} from 'node:timers/promises'
 import {test} from 'node:test'
-import type {ProviderTransport} from '@gugu/core/providers'
+import type {ProviderTransport} from '@gugu/model-gateway/providers'
 import {createNodeImHostRuntime} from '../../../../src/modules/im/gateway/bootstrap.js'
 import {createRedisStreamCommands} from '../../../../src/adapters/cache/redis-stream-commands.js'
 import {createImOwnerSessions} from '../../../../src/modules/im/gateway/agent/owner.js'

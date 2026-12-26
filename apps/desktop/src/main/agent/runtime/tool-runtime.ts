@@ -6,7 +6,7 @@ import type { AgentSkillRuntimePorts } from '#core-source/agent/skills/runtime.j
 import type { McpToolLookup } from '#core-source/mcp/tool-directory.js'
 import type { createDesktopMcpCrypto } from '#core-source/mcp/desktop-crypto.js'
 import type { createOwnerToolRegistry } from '#core-source/agent/tools/owner.js'
-import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions } from '#core-source/agent/providers/transport/node.js'
+import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 import { createDesktopMcpAgentRuntime } from '#core-source/mcp/desktop-agent-runtime.js'
 import { createChatToolRegistry } from '#core-source/agent/scenes/chat/tools.js'
 import { createMcpAgentToolPorts, type AgentMcpToolPortsOptions } from '#core-source/mcp/agent-tools.js'

@@ -3,11 +3,11 @@ import { createHash,randomUUID } from 'node:crypto'
 
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
-import { completeStandaloneText } from '@gugu/core/providers'
+import { completeStandaloneText } from '@gugu/model-gateway/providers'
 
-import type { ProviderConfig,ProviderDriverDependencies,ProviderTransport } from '@gugu/core/providers'
+import type { ProviderConfig,ProviderDriverDependencies,ProviderTransport } from '@gugu/model-gateway/providers'
 
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 
 
 import { previewImMaintenanceScope } from '@gugu/core/im-memory-maintenance-preview'

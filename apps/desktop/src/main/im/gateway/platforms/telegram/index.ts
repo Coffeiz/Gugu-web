@@ -18,7 +18,7 @@ import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { createGatewaySupervisor, createImGroupAttentionGate, parseImReceivedMessage, readImReceivedMessage, type ImGroupAttentionHistory,
   type ImPendingAskResume, type ImPendingAskStore, type ImReceivedMessage } from '@gugu/gateway'
 import { handleTelegramBinding, createTelegramAdapter, createPersistentTelegramProjection, processTelegramAttachments, telegramAttachmentReference, TelegramApiError, verifyTelegramBotIdentity } from '@gugu/gateway/telegram'
-import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/core/providers/node'
+import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/model-gateway/node'
 import type { DesktopTelegramMessage, DesktopTelegramSnapshot } from '@gugu/core/desktop'
 import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../../../../auth/store.js'
 import { DesktopError } from '../../../../core-host.js'

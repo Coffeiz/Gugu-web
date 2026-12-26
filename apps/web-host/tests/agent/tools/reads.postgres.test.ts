@@ -22,7 +22,7 @@ import { mkdtemp, mkdir, rename, rm, writeFile, readFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { createPostgresProjectUpdateRuntime } from '../../../src/modules/projects/update.js'
-import { ProviderStreamSanitizer, stripThinking } from '@gugu/core/providers'
+import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import { createAgentMindReader, createSqlMindCanvasReader } from '@gugu/core/mind'
 import { tablesSql } from '../../../../../packages/core/src/data/schema.js'
 import { createAgentRuntime } from '@gugu/core/agent'

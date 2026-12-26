@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { createAgentWebEgress } from './streamed-http-get.js'
-import { ProviderError } from '../../providers/errors.js'
+import { ProviderError } from '@gugu/model-gateway/providers/errors'
 import type { HttpGetPort } from './tools.js'
 
 const HTTP_GET_MAX_BYTES = 2 * 1024 * 1024

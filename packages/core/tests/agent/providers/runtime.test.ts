@@ -7,22 +7,22 @@ import type { ContextSourcePorts, CanonicalContextPorts, AgentRunnerPorts } from
 import type { CanonicalRunContext, CanonicalMessage, Json, ProviderEvent } from '../../../src/agent/models.js'
 import { agentContextSnapshotPrefix, createWebAgentContextBuilder, contextAccessScopeHash, createCanonicalContextPort, createCanonicalRunner, createCanonicalSourceLoader, createCompactionSummarizer, isEarlyExit, MessageArea, stableJson } from '../../../src/agent/index.js'
 import { connectProviderHarness } from '../../../src/agent/providers/runtime.js'
-import { ProviderError, classifyProviderError, providerErrorMessage } from '../../../src/agent/providers/errors.js'
-import { openaiPolicy } from '../../../src/agent/providers/openai/driver.js'
-import { streamWithRetry } from '../../../src/agent/providers/retry.js'
-import { InProcessPrefixCoordinator, providerCacheSupported } from '../../../src/agent/providers/cache.js'
-import type { PrefixCoordinator } from '../../../src/agent/providers/cache.js'
-import { ProviderClientPool, providerConfigKey } from '../../../src/agent/providers/client-pool.js'
-import { ProviderStreamSanitizer, stripThinking } from '../../../src/agent/providers/sanitize.js'
+import { ProviderError, classifyProviderError, providerErrorMessage } from '@gugu/model-gateway/providers/errors'
+import { openaiPolicy } from '@gugu/model-gateway/providers/openai/driver'
+import { streamWithRetry } from '@gugu/model-gateway/providers/retry'
+import { InProcessPrefixCoordinator, providerCacheSupported } from '@gugu/model-gateway/providers/cache'
+import type { PrefixCoordinator } from '@gugu/model-gateway/providers/cache'
+import { ProviderClientPool, providerConfigKey } from '@gugu/model-gateway/providers/client-pool'
+import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers/sanitize'
 import { runContextBranch } from '../../../src/agent/memory/reflection.js'
-import type { JsonObject, ProviderHttpRequest, ProviderTransport } from '../../../src/agent/providers/contracts.js'
-import type { ProviderConfig, ProviderWire } from '../../../src/agent/providers/contracts.js'
-import type { ProviderProbeSink, ProviderRequestProbe } from '../../../src/agent/providers/cache-probe.js'
+import type { JsonObject, ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
+import type { ProviderConfig, ProviderWire } from '@gugu/model-gateway/providers/contracts'
+import type { ProviderProbeSink, ProviderRequestProbe } from '@gugu/model-gateway/providers/cache-probe'
 import type { AgentObservation, AgentObservationPort } from '../../../src/agent/observation.js'
-import { RequestProbe } from '../../../src/agent/providers/cache-probe.js'
-import { requestJson } from '../../../src/agent/providers/http.js'
-import { listProviderModels, normalizedApiKey, providerDiagnosticRequest } from '../../../src/agent/providers/diagnostics.js'
-import { providerSelection } from '../../../src/agent/providers/registry.js'
+import { RequestProbe } from '@gugu/model-gateway/providers/cache-probe'
+import { requestJson } from '@gugu/model-gateway/providers/http'
+import { listProviderModels, normalizedApiKey, providerDiagnosticRequest } from '@gugu/model-gateway/providers/diagnostics'
+import { providerSelection } from '@gugu/model-gateway/providers/registry'
 import { invocation } from './openai-fixtures.js'
 import { fixture, identity, collect, deferred } from '../run/fixtures.js'
 
@@ -429,7 +429,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     expect(probes.at(-1)!.cacheDiagnostics.stable_prefix_digest).toBeTruthy()
     expect(stableJson(result.state.context!.prepared.area.entries)).toContain('合成孤儿结果')
     const completion = vi.mocked(value.context.finalization.complete).mock.calls[0]![0]
-    expect((completion.projection as import('../../../src/agent/providers/contracts.js').ProviderProjection).wire.protectedPrefixRowCount).toBe(1)
+    expect((completion.projection as import('@gugu/model-gateway/providers/contracts').ProviderProjection).wire.protectedPrefixRowCount).toBe(1)
     await value.provider.close()
   })
   it.each(['openai', 'responses', 'anthropic', 'ollama'])('%s从实际Harness快照经生产转换器执行三次摘要HTTP，清参裁旧不丢原生wire或固定前缀', async protocol => {
@@ -440,7 +440,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     expect(result.state.status, stableJson(result.state)).toBe('completed')
     expect(value.fake.ports.tools.dispatch).toHaveBeenCalledTimes(1)
     const completion = vi.mocked(value.context.finalization.complete).mock.calls[0]![0]
-    const projection = completion.projection as import('../../../src/agent/providers/contracts.js').ProviderProjection, original = structuredClone(projection)
+    const projection = completion.projection as import('@gugu/model-gateway/providers/contracts').ProviderProjection, original = structuredClone(projection)
     const transforms = await value.provider.summaryProjection(identity, 'model-a')
     const diagnostic = vi.fn()
     const summary = createCompactionSummarizer<ProviderWire>({ ...identity, stableSystem: completion.requestSystemPrompt, tools: completion.requestTools, contextTokens: 10000, maxOutputTokens: 500, instruction: '归纳合成历史' }, { digest, nextId: () => 'summary', ...transforms, provider: value.provider.branchProvider('model-a'), pauseBeforeRetry: async () => undefined, diagnostic })
@@ -470,7 +470,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     expect((await collect(value.harness.start(identity))).state.status).toBe('completed')
     const completion = vi.mocked(value.context.finalization.complete).mock.calls[0]![0]
     const summary = createCompactionSummarizer<ProviderWire>({ ...identity, stableSystem: completion.requestSystemPrompt, tools: completion.requestTools, contextTokens: 10000, maxOutputTokens: 500, instruction: '归纳合成历史' }, { digest, nextId: () => 'summary', ...await value.provider.summaryProjection(identity, 'model-a'), provider: value.provider.branchProvider('model-a'), pauseBeforeRetry: async () => undefined, diagnostic: vi.fn() })
-    expect(await summary.summarize({ history: [], compressible: [], previousSummary: null, preserveLatestUser: true, projection: completion.projection as import('../../../src/agent/providers/contracts.js').ProviderProjection })).toBe('')
+    expect(await summary.summarize({ history: [], compressible: [], previousSummary: null, preserveLatestUser: true, projection: completion.projection as import('@gugu/model-gateway/providers/contracts').ProviderProjection })).toBe('')
     expect(value.sent).toHaveLength(2)
     await value.provider.close()
   })
@@ -500,7 +500,7 @@ describe('真实Provider到Canonical Harness组合', () => {
       : [{ type: 'message_start', message: { content: [] } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '完成' } }, { type: 'content_block_stop', index: 0 }, { type: 'message_stop' }].map(event => `data: ${JSON.stringify(event)}\n\n`).join('')
     const value = setup([script], { config, extraReminder: '本Run动态合成提醒' })
     const result = await collect(value.harness.start(identity)); expect(result.state.status).toBe('completed')
-    const projection = vi.mocked(value.context.finalization.complete).mock.calls[0]![0].projection as import('../../../src/agent/providers/contracts.js').ProviderProjection
+    const projection = vi.mocked(value.context.finalization.complete).mock.calls[0]![0].projection as import('@gugu/model-gateway/providers/contracts').ProviderProjection
     const rows = projection.wire.messages
     expect(projection.dynamicTailSize).toBe(1); expect(projection.wire.stableRowCount).toBe(rows.length - 1)
     expect(stableJson(rows.at(-1))).toContain('本Run动态合成提醒')
@@ -645,7 +645,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     expect(completion.requestSystemPrompt).toBe('固定人格')
     expect(completion.projection?.modelIdentity).toBe('model-a')
     expect(stableJson(completion)).not.toContain('api_key')
-    const projection = completion.projection as import('../../../src/agent/providers/contracts.js').ProviderProjection
+    const projection = completion.projection as import('@gugu/model-gateway/providers/contracts').ProviderProjection
     await expect(value.provider.completeBranch({ ...identity, ownerId: 'foreign-owner', modelIdentity: 'model-a', stableSystem: '固定人格', delta: '分支', tools: [], projection: projection as import('../../../src/agent/models.js').OpaqueProviderProjection<ProviderWire> })).rejects.toMatchObject({ code: 'input_rejected' })
     expect(value.sent).toHaveLength(1)
     await value.provider.close()

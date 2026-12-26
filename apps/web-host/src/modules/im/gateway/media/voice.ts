@@ -1,7 +1,7 @@
 import type { Block } from '@gugu/core/agent'
 import { adapterFor, capabilitySnapshot, MIMO_AUDIO_NATIVE_EXTS, ProviderError,
-  type AsrDependencies, type ProviderConfig, type ProviderTransport } from '@gugu/core/providers'
-import { createNodeProviderTransportFactory } from '@gugu/core/providers/node'
+  type AsrDependencies, type ProviderConfig, type ProviderTransport } from '@gugu/model-gateway/providers'
+import { createNodeProviderTransportFactory } from '@gugu/model-gateway/node'
 import type { ImAgentReconstructionResources } from '../agent/reconstruct.js'
 import type { ImAudioInput } from '../inbound/message.js'
 import type { createImVoiceSelection, ImVoiceSelection } from './config.js'

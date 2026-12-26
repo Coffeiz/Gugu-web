@@ -1,4 +1,4 @@
-import { withChatReasoning } from '@gugu/core/providers'
+import { withChatReasoning } from '@gugu/model-gateway/providers'
 import { immediateImCommandReply, normalizeImWorkspaceArgument } from '@gugu/core/im/shortcut'
 import { runDesktopWorkspaceExtra, type DesktopWorkspaceCommands } from './workspace-command.js'
 import { cleanGreeting } from '@gugu/core/agent'

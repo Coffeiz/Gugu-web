@@ -1,5 +1,5 @@
-import type { ProviderTransport } from '@gugu/core/providers'
-import { NodeProviderTransport } from '@gugu/core/providers/node'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
+import { NodeProviderTransport } from '@gugu/model-gateway/node'
 import { createQqFaceResolver, createQqInboundPreparation } from '@gugu/gateway/qq'
 import type { ImAttachmentScope } from '../../inbound/attachments.js'
 import type { RedisCommandClient } from '../../../../../workers/redis-stream-queue.js'

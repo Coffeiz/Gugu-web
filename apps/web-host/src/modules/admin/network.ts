@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks'
 
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
-import { isPublicAddress } from '@gugu/core/providers/node'
+import { isPublicAddress } from '@gugu/model-gateway/node'
 
 import { createSafeEgressProbe,SafeEgressProbeError } from '@gugu/core/preferences/safe-egress-probe'
 
@@ -14,7 +14,7 @@ import { decryptEncryptedString } from '../../adapters/security/encrypted-string
 
 import { safeEgressRequest } from '../../adapters/network/safe-egress-proxy.js'
 
-import { environmentCa } from '@gugu/core/providers/node'
+import { environmentCa } from '@gugu/model-gateway/node'
 
 import { parseQueryBoolean } from '../../http/query-boolean.js'
 

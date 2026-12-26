@@ -25,7 +25,7 @@ import { z } from 'zod'
 
 import { activeVoiceTestSettings,createAdminVoiceConnectionTest,createAdminVoiceProbe,resolveVoicePresetTest,VoicePresetTestError } from '@gugu/core/agent/config/voice-test'
 
-import { DEEPSEEK_ASR_MODEL, deepseekAsrEndpoint } from '@gugu/core/providers'
+import { DEEPSEEK_ASR_MODEL, deepseekAsrEndpoint } from '@gugu/model-gateway/providers'
 
 export { createAdminVoiceProbe } from '@gugu/core/agent/config/voice-test'
 

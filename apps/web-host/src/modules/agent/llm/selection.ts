@@ -1,4 +1,4 @@
-import type { ProviderConfig } from '@gugu/core/providers'
+import type { ProviderConfig } from '@gugu/model-gateway/providers'
 
 export interface ModelPreset extends ProviderConfig { readonly id: string }
 export class ModelPresetUnavailable extends Error {}

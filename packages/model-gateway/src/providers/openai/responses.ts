@@ -1,6 +1,6 @@
 import { supportsCrossRunProviderReasoning } from '../cross-run-reasoning.js'
-import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../context/history/image-replay.js'
-import { isContextOverflowError } from '../../context/budget.js'
+import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../projection.js'
+import { isContextOverflowError } from '../../overflow.js'
 import { observe } from '../values.js'
 import type { CanonicalMessage, Json, ProviderEvent, ToolCall } from '../../models.js'
 import type { JsonObject, ProjectionOptions, ProtocolDriver, ProviderConfig, ProviderDriverDependencies, ProviderInvocation, ProviderPolicy, ResponsesInputCapabilities } from '../contracts.js'

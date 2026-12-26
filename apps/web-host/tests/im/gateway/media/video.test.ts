@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto'
 import {test} from 'node:test'
 import {createImVideoRuntime} from '../../../../src/modules/im/gateway/media/video-runtime.js'
 import {ImVideoCleanupError} from '../../../../src/modules/im/gateway/media/video.js'
-import type {ProviderConfig,ProviderTransport} from '@gugu/core/providers'
+import type {ProviderConfig,ProviderTransport} from '@gugu/model-gateway/providers'
 import type {ImVideoInput} from '../../../../src/modules/im/gateway/inbound/message.js'
 const config:ProviderConfig={provider:'minimax',model:'MiniMax-M3',api_format:'anthropic',video:true,api_key:'synthetic-key',base_url:'https://video.example.test/anthropic'}
 const probe={duration:10,width:16,height:16,bitRate:1,codec:'h264',fps:10}

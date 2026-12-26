@@ -1,5 +1,5 @@
 import { classifyProviderError, ProviderError, throwIfCancelled } from '../errors.js'
-import { strip } from '../../../shared/values.js'
+import { strip } from '../../strip.js'
 import type { ProviderConfig } from '../contracts.js'
 import { byteSource, multipartBody, VendorMediaError } from '../media.js'
 import { endpoint, requestJson } from '../http.js'

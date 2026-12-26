@@ -1,6 +1,6 @@
 import type { SqlDataRuntime } from '@gugu/core/data'
 import type { AgentObservationPort, CanonicalRunPreparationPorts, ContextSourceSelection, RunIdentity } from '@gugu/core/agent'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import type { Pool } from 'pg'
 import type { AgentDispatchLease } from '../run/dispatch.js'

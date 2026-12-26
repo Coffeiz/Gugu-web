@@ -2,7 +2,7 @@ import { combineAccountModels, hostModelCatalog } from '@gugu/core/byok/contract
 import { createHash } from 'node:crypto'
 import { bindRemoteSession } from '@gugu/auth/client'
 import type { RemoteSession } from '@gugu/auth/contracts'
-import { desktopByokEndpoints, desktopByokInferenceRoot, desktopByokModelPath, desktopByokModelSchema, desktopByokModelIdPattern } from '@gugu/core/byok/desktop-inference'
+import { desktopByokEndpoints, desktopByokInferenceRoot, desktopByokModelPath, desktopByokModelSchema, desktopByokModelIdPattern } from '@gugu/model-gateway/desktop-inference'
 import { createRemoteByokClient, RemoteByokError } from '@gugu/core/byok/client'
 import { DesktopError } from '../core-host.js'
 

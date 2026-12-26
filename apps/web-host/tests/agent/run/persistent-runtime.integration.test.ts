@@ -38,7 +38,7 @@ import { projectAgentRunEvent } from '../../../src/modules/agent/run/events.js'
 import { consumeInteractionAction } from '@gugu/core/agent/interactions/consume-action'
 import { createAgentChatService, createAgentInteractionDescription, createAgentRunner, processOneInteraction, stableJson,
   type AgentRunnerPorts, type CanonicalContextPorts, type RunIdentity } from '@gugu/core/agent'
-import { ProviderStreamSanitizer, stripThinking } from '@gugu/core/providers'
+import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import { createPersistentAgentRuntime } from '../../../src/modules/agent/run/runtime.js'
 import { createRedisAgentCancellationCommands, createRedisFilesystemAuthorizationCommands } from '../../../src/adapters/cache/redis-events.js'
 import { createRedisLiveSubscription } from '../../../src/adapters/cache/redis-live-subscription.js'

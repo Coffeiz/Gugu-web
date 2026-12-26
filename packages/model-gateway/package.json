@@ -7,7 +7,21 @@
     "node": ">=26.13.0 <27"
   },
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./models": "./dist/models.js",
+    "./overflow": "./dist/overflow.js",
+    "./redaction": "./dist/redaction.js",
+    "./projection": "./dist/projection.js",
+    "./strip": "./dist/strip.js",
+    "./providers/*": "./dist/providers/*.js",
+    "./providers": "./dist/providers/index.js",
+    "./node": "./dist/providers/transport/node.js",
+    "./media-probe": "./dist/providers/media-probe.js",
+    "./providerlist": "./dist/providers/providerlist/update.js",
+    "./image-generation": "./dist/providers/minimax/image-generation.js",
+    "./selection": "./dist/selection.js",
+    "./desktop-inference": "./dist/desktop-inference.js",
+    "./relay": "./dist/relay.js"
   },
   "files": [
     "dist"
@@ -18,7 +32,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@gugu/core": "workspace:*"
+    "@gugu/sandbox": "workspace:*",
+    "image-size": "2.0.4",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.6",

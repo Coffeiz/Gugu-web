@@ -1,6 +1,6 @@
-import type { JsonObject, ProviderConfig, ProviderDriverDependencies, ProviderHttpRequest, ProviderHttpResponse, ProviderInvocation, ProviderPolicy } from '../../../src/agent/providers/contracts.js'
+import type { JsonObject, ProviderConfig, ProviderDriverDependencies, ProviderHttpRequest, ProviderHttpResponse, ProviderInvocation, ProviderPolicy } from '@gugu/model-gateway/providers/contracts'
 import { createHash } from 'node:crypto'
-import { record } from '../../../src/agent/providers/values.js'
+import { record } from '@gugu/model-gateway/providers/values'
 
 const encoder = new TextEncoder()
 export function fakeResponse(value: unknown, options: { status?: number; headers?: Record<string, string>; raw?: string; chunks?: Uint8Array[] } = {}): ProviderHttpResponse & { closed: boolean; chunksRead: number } {

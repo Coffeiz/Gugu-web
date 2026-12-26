@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { bindRemoteSession, createRemoteAuthClient } from '@gugu/auth/client'
 import type { RemoteCreditBalances, RemoteSession } from '@gugu/auth/contracts'
-import { chatReasoningOptions, type ProviderConfig } from '@gugu/core/providers'
+import { chatReasoningOptions, type ProviderConfig } from '@gugu/model-gateway/providers'
 import { cloudModelPresetId, cloudSearchUrl, cloudObjectUploadUrl, cloudVideoUploadUrl, desktopCloudInferencePath } from '@gugu/core/desktop/model-transport'
 import { DesktopError } from '../../core-host.js'
 

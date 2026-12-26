@@ -1,6 +1,6 @@
 import type { CanonicalMessage, Json } from '../../models.js'
-import { renderCanonicalEvents, toolResultIsError } from '../../context/history/canonical-history.js'
-import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../context/history/image-replay.js'
+import { renderCanonicalEvents, toolResultIsError } from '../../projection.js'
+import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../projection.js'
 import type { JsonObject, ProjectionOptions, ProviderConfig, ProviderPolicy, WireTransformStage } from '../contracts.js'
 import { ProviderError } from '../errors.js'
 import { array, clone, object, record, text } from '../values.js'

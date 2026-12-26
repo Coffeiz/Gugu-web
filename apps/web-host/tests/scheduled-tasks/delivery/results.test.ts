@@ -9,7 +9,7 @@ import { createPostgresScheduledTaskTestEmailDelivery } from '../../../src/modul
 import { createScheduledTaskFeishuDelivery } from '../../../src/modules/scheduled-tasks/delivery/feishu.js'
 import { createScheduledTaskWechatDelivery } from '../../../src/modules/scheduled-tasks/delivery/wechat.js'
 import { createScheduledTaskQqDelivery } from '../../../src/modules/scheduled-tasks/delivery/qq.js'
-import type { ProviderHttpRequest } from '@gugu/core/providers'
+import type { ProviderHttpRequest } from '@gugu/model-gateway/providers'
 import { signedUserToken } from '../../helpers/auth.js'
 import { decryptEncryptedString, encryptEncryptedString } from '../../../src/adapters/security/encrypted-string.js'
 

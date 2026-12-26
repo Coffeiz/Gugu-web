@@ -8,7 +8,7 @@ import { createBuiltinSkillDefinitions, createSkillRegistry } from '@gugu/core/s
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { createCanonicalSourceLoader, stableJson } from '@gugu/core/agent'
 import type { CanonicalContextPorts, CanonicalRunContext, AgentRunnerPorts, RunCheckpoint, RunEvent } from '@gugu/core/agent'
-import { ProviderStreamSanitizer, stripThinking } from '@gugu/core/providers'
+import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import { createAgentRuntime } from '@gugu/core/agent'
 import { createAgentToolRegistry } from '../../../../src/modules/agent/tools/registry.js'
 import { agentContextAccessScope } from '../../../../src/modules/agent/llm/access.js'

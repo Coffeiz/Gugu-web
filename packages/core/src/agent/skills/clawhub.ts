@@ -1,5 +1,5 @@
 import { createMcpSafeFetch } from '../../mcp/safe-fetch.js'
-import type { ProviderTransport } from '../providers/contracts.js'
+import type { ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 import { z } from 'zod'
 import { CoreError } from '../../contracts/index.js'
 

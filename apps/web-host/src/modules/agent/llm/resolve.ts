@@ -1,4 +1,4 @@
-import type { ProviderConfig } from '@gugu/core/providers'
+import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import type { EffectiveModelConfiguration } from './files.js'
 import type { ModelSettingsSnapshot } from './selection.js'
 

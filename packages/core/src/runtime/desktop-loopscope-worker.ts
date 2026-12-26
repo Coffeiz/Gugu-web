@@ -1,6 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { createLoopScopeTrace } from '@gugu/loopscope'
-import { createNodeProviderTransport } from '../agent/providers/transport/node.js'
+import { createNodeProviderTransport } from '@gugu/model-gateway/providers/transport/node'
 import type { AgentObservation } from '../agent/observation.js'
 
 type SessionMetadata = { title?: string; imPlatform?: string }

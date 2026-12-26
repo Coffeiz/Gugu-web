@@ -77,7 +77,6 @@
     "./im/attention/dev-sandbox": "./dist/im/attention/dev-sandbox.js",
     "./models/seedream": "./dist/agent/providers/volcengine/models.js",
     "./byok/contracts": "./dist/byok/contracts.js",
-    "./byok/desktop-inference": "./dist/byok/desktop-inference.js",
     "./byok/client": "./dist/byok/client.js",
     "./byok/embedding-rebuild-status": "./dist/byok/embedding-rebuild-status.js",
     "./byok/vector-rebuild": "./dist/byok/vector-rebuild.js",
@@ -253,6 +252,7 @@
     "migrate": "node dist/cli.js migrate"
   },
   "dependencies": {
+    "@gugu/model-gateway": "workspace:*",
     "@gugu/charts": "workspace:*",
     "@gugu/database": "workspace:*",
     "@gugu/email": "workspace:*",

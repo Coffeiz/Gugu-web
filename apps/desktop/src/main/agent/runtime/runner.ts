@@ -89,12 +89,12 @@ import { readSqliteOwnerStylePreferences } from '#core-source/agent/context/sqli
 import { createSqliteAgentSessionSource } from '#core-source/agent/context/sqlite-source.js'
 import type { RagQueryEmbeddingSettings } from '#core-source/agent/rag/query-embedding.js'
 import type { CanonicalRunContext, Json, RunIdentity } from '#core-source/agent/models.js'
-import type { ProviderConfig } from '#core-source/agent/providers/contracts.js'
-import { ProviderError, providerErrorMessage } from '#core-source/agent/providers/errors.js'
-import { supportsCrossRunProviderReasoning } from '#core-source/agent/providers/cross-run-reasoning.js'
-import { adapterFor } from '#core-source/agent/providers/registry.js'
-import { ProviderStreamSanitizer, stripThinking } from '#core-source/agent/providers/sanitize.js'
-import { createNodeProviderTransport, desktopTransportOptions, createNodeProviderTransportFactory, desktopModelTransportOptions, type NodeProviderTransportOptions, type ProxyEndpoint } from '#core-source/agent/providers/transport/node.js'
+import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
+import { ProviderError, providerErrorMessage } from '@gugu/model-gateway/providers/errors'
+import { supportsCrossRunProviderReasoning } from '@gugu/model-gateway/providers/cross-run-reasoning'
+import { adapterFor } from '@gugu/model-gateway/providers/registry'
+import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers/sanitize'
+import { createNodeProviderTransport, desktopTransportOptions, createNodeProviderTransportFactory, desktopModelTransportOptions, type NodeProviderTransportOptions, type ProxyEndpoint } from '@gugu/model-gateway/providers/transport/node'
 import {
   createSqliteAgentMemoryRagStorage, createSqliteAgentMemoryRagVectors,
   createSqliteMemorySearch, createSqliteRememberMemory, readSqliteAgentMemory,
@@ -131,7 +131,7 @@ import { createKnowledgeDeleteTool } from '#core-source/agent/tools/knowledge/in
 import { createOwnerToolRegistry } from '#core-source/agent/tools/owner.js'
 import { createToolRegistry } from '#core-source/agent/tools/registry.js'
 import { projectRecentAttachments, type RecentAttachmentRow } from '#core-source/agent/attachments/recent.js'
-import { readSearchResponse } from '#core-source/agent/providers/search.js'
+import { readSearchResponse } from '@gugu/model-gateway/providers/search'
 import { createWebSearchTool } from '#core-source/agent/tools/search/index.js'
 import { createSqliteAgentAdmission } from '#core-source/agent/run/sqlite-admission.js'
 import { createSqlAgentPendingQueue } from '#core-source/agent/sessions/pending-queue.js'

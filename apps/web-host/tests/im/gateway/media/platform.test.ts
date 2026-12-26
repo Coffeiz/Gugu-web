@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseQqMessage } from '@gugu/gateway/qq'
 import { createPlatformMedia, type PlatformAttachmentStore } from '../../../../src/modules/im/gateway/media/platform.js'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import { createTelegramBotApi } from '@gugu/gateway/telegram'
 import { normalizeTelegramMessage } from '@gugu/gateway/telegram'
 

@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {test} from 'node:test'
 import {stableJson,type CanonicalContextPorts,type RunIdentity} from '@gugu/core/agent'
-import {ProviderStreamSanitizer,stripThinking} from '@gugu/core/providers'
+import {ProviderStreamSanitizer,stripThinking} from '@gugu/model-gateway/providers'
 import {createImProductionFixture} from '../production.fixtures.js'
 import {createConfiguredImAgentProviderBinding} from '../../../../src/modules/im/gateway/agent/provider.js'
 import {createPostgresImAccess} from '../../../../src/modules/im/gateway/inbound/access.js'
@@ -45,7 +45,7 @@ test('正式配置/Access/PG/Harness/checkpoint→独立反思在重启后按权
   }
   const readRoute:ImReflectionServiceOptions['readRoute']=id=>route(f.pool,id)
   let calls=0
-  const provider={transport:{async request(request:import('@gugu/core/providers').ProviderHttpRequest){
+  const provider={transport:{async request(request:import('@gugu/model-gateway/providers').ProviderHttpRequest){
    calls++;const body=request.body as Record<string,unknown>
    const output=body.stream===true?'data: {"choices":[{"delta":{"content":"合成成员回答"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2}}\n\ndata: [DONE]\n\n'
     :JSON.stringify({choices:[{message:{content:JSON.stringify({profile_add:[{type:'note',text:'合成成员喜好'}],summary:'合成成员范围总结'})},finish_reason:'stop'}],usage:{prompt_tokens:4,completion_tokens:2}})

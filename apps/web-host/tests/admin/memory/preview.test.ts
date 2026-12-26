@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
-import type { ProviderHttpRequest, ProviderTransport } from '@gugu/core/providers'
+import type { ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers'
 import { createRedisLeaseCommands, createRedisValueReader } from '../../../src/adapters/cache/redis-events.js'
 import {
   createImMemoryMaintenancePreviewStarter, createImMemoryMaintenancePreviewState, createImMemoryMaintenancePreviewWorker, IM_MEMORY_MODEL_PREVIEW_LOCK_KEY,

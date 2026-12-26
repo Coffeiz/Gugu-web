@@ -1,6 +1,6 @@
 import { createClawHubDownload, createUserSkillDocument, stageSkillPackage } from '@gugu/core/skills'
-import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/core/providers/node'
-import type { ProxyEndpoint } from '@gugu/core/providers/node'
+import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/model-gateway/node'
+import type { ProxyEndpoint } from '@gugu/model-gateway/node'
 import { randomUUID } from 'node:crypto'
 import { DesktopError } from '../core-host.js'
 

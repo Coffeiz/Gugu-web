@@ -1,5 +1,5 @@
-import { classifyProviderError } from '../agent/providers/errors.js'
-import { createNodeProviderTransport, desktopTransportOptions } from '../agent/providers/transport/node.js'
+import { classifyProviderError } from '@gugu/model-gateway/providers/errors'
+import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 import { normalizeMcpSlots, validateMcpCredentialValues } from './server-config.js'
 import { filterMcpConnectionTools } from './test-connection.js'
 import { createMcpHttpClient } from './sdk-client.js'

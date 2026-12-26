@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { Open } from 'unzipper'
 import { CoreError } from '../../contracts/index.js'
 import { createMcpSafeFetch } from '../../mcp/safe-fetch.js'
-import type { ProviderTransport } from '../providers/contracts.js'
+import type { ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 import { parseSkillDocument, SKILL_ENTRY_FILE } from './bundle.js'
 
 const maxArchiveBytes = 10 * 1024 * 1024

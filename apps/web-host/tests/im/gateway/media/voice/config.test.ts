@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import type { Pool } from 'pg'
-import { transcribeCompatibleAsr } from '@gugu/core/providers'
+import { transcribeCompatibleAsr } from '@gugu/model-gateway/providers'
 import { createImVoiceSelection,resolveImVoiceSettings } from '../../../../../src/modules/im/gateway/media/config.js'
 
 const owner='00000000-0000-4000-8000-000000000041',other='00000000-0000-4000-8000-000000000042'

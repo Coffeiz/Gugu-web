@@ -4,7 +4,7 @@ import { configuredResponsesInput, createPolicy, DEFAULT_CAPABILITIES, DEFAULT_R
 import type { JsonObject, ProtocolDriver, ProviderConfig, ProviderDriverDependencies, ProviderHttpRequest, ProviderInvocation, ReasoningCapabilities } from '../contracts.js'
 import { classifyProviderError, ProviderError } from '../errors.js'
 import { endpoint, requestEvents, requestJson } from '../http.js'
-import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../context/history/image-replay.js'
+import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../projection.js'
 import { mergeOpenaiSystemMessages, prepareOpenAiCache, projectOpenai, sanitizeOpenaiToolHistory, transformOpenaiWireHistory } from './history.js'
 import { array, clone, finite, record, reportUsage, text } from '../values.js'
 

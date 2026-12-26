@@ -1,5 +1,5 @@
-import type { ProviderHttpResponse } from '../../providers/contracts.js'
-import { ProviderError } from '../../providers/errors.js'
+import type { ProviderHttpResponse } from '@gugu/model-gateway/providers/contracts'
+import { ProviderError } from '@gugu/model-gateway/providers/errors'
 
 const extensions = new Map([
   ['image/jpeg', 'jpg'], ['image/jpg', 'jpg'], ['image/png', 'png'],

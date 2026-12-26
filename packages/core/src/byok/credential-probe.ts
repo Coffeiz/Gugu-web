@@ -1,8 +1,8 @@
-import { isOpenAiFileAsr, transcribeOpenAiAsr } from '../agent/providers/openai/asr.js'
+import { isOpenAiFileAsr, transcribeOpenAiAsr } from '@gugu/model-gateway/providers/openai/asr'
 import { createHash } from 'node:crypto'
 import { dashscopeAsrServiceForModel, deepResearchProbe, listProviderModels, normalizedApiKey, providerDiagnosticRequest, similarImageProbe, transcribeDashscopeAsr, transcribeDeepSeekAsr, transcribeMiniMax, type AsrDependencies, type CompatibleAsrDependencies, type ProviderConfig, type ProviderHttpResponse, type ProviderTransport } from '../agent/providers/index.js'
-import { createNodeProviderProbeTransport } from '../agent/providers/transport/node.js'
-import { imageGenerationDestination } from '../agent/providers/media/image-destination.js'
+import { createNodeProviderProbeTransport } from '@gugu/model-gateway/providers/transport/node'
+import { imageGenerationDestination } from '@gugu/model-gateway/providers/media/image-destination'
 import { redactToolError } from '../agent/core.js'
 
 export interface CredentialProbeInput {

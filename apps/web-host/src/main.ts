@@ -1,4 +1,4 @@
-import { startProviderList } from '@gugu/core/providers/providerlist'
+import { startProviderList } from '@gugu/model-gateway/providerlist'
 import { configureDiagnosticLog, createLogWriter, createWebRuntimeLog, webLogFile } from './shared/log-files.js'
 import { timestampConsole } from './shared/logging.js'
 import { pathToFileURL } from 'node:url'

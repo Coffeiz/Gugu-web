@@ -236,6 +236,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@gugu/model-gateway':
+        specifier: workspace:*
+        version: link:../../packages/model-gateway
       '@gugu/email':
         specifier: workspace:*
         version: link:../../packages/email
@@ -881,6 +884,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@gugu/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
       '@gugu/charts':
         specifier: workspace:*
         version: link:../charts
@@ -1127,9 +1133,15 @@ importers:
 
   packages/model-gateway:
     dependencies:
-      '@gugu/core':
+      '@gugu/sandbox':
         specifier: workspace:*
-        version: link:../core
+        version: link:../sandbox
+      image-size:
+        specifier: 2.0.4
+        version: 2.0.4
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 26.6.6

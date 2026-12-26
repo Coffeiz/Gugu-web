@@ -5,7 +5,7 @@ import { blocks,copy } from '../context/history/canonical-history.js'
 import type { BranchPorts } from '../ports.js'
 import { recordAgentObservation, type AgentObservationPort } from '../observation.js'
 import { isContextOverflowError } from '../context/budget.js'
-import { ProviderError } from '../providers/errors.js'
+import { ProviderError } from '@gugu/model-gateway/providers/errors'
 
 /** 群聊owner长期记忆只能看到owner原文与本Run私人工具结果，不能吸收群聊助手回复。 */
 export function buildOwnerReflectionInput(input: {

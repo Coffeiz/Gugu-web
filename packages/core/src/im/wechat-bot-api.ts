@@ -1,6 +1,6 @@
 import { createCipheriv, createHash, randomBytes } from 'node:crypto'
-import type { JsonObject, ProviderTransport } from '../agent/providers/contracts.js'
-import { ProviderError } from '../agent/providers/errors.js'
+import type { JsonObject, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
+import { ProviderError } from '@gugu/model-gateway/providers/errors'
 
 export const wechatOrigin = 'https://ilinkai.weixin.qq.com'
 export const wechatAttachmentLimit = 30 * 1024 * 1024

@@ -1,5 +1,5 @@
 import { sanitizeEmailHtml } from '@gugu/core/email/smtp-test'
-import { resolvePinnedTarget } from '@gugu/core/providers/node'
+import { resolvePinnedTarget } from '@gugu/model-gateway/node'
 import { createCachedMailService } from '@gugu/email/cached-service'
 import { createMailReadCache } from '@gugu/email/read-cache'
 import { createMailTransport } from '@gugu/email/transport'

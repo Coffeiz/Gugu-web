@@ -1,4 +1,4 @@
-import {providerCapabilityPreview} from '../agent/providers/registry.js'
+import {providerCapabilityPreview} from '@gugu/model-gateway/providers/registry'
 
 export interface ProviderCapabilityPreviewInput{
  provider:string

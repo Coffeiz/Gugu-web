@@ -3,7 +3,7 @@ import test from 'node:test'
 import Fastify from 'fastify'
 import { adminSearchTestSettings, createAdminSearchTest } from '../../../src/modules/admin/search.js'
 import { createAdminSearchProbe, registerAdminSearchTestRoute } from '../../../src/modules/admin/search.js'
-import type { ProviderHttpRequest, ProviderTransport } from '@gugu/core/providers'
+import type { ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers'
 
 test('搜索测试配置按配置优先级读取环境基础值并由 override 文件覆盖', () => {
   const environment = {

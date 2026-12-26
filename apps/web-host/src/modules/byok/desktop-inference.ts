@@ -1,46 +1,23 @@
-import { modelPayload } from '@gugu/model-gateway'
+import { platformModelWire, relayModelRequest } from '@gugu/model-gateway/relay'
 import { preferredPreset } from './preference.js'
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import type { Pool } from 'pg'
 import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
-import { capabilitySnapshot, normalizedApiKey, providerSelection, type JsonObject, type ProviderConfig, type ProviderTransport } from '@gugu/core/providers'
-import { desktopByokEndpoints, desktopByokModelSchema, desktopByokRefPattern, desktopPlatformRefPattern } from '@gugu/core/byok/desktop-inference'
+import { capabilitySnapshot, normalizedApiKey, providerSelection, type JsonObject, type ProviderConfig, type ProviderTransport } from '@gugu/model-gateway/providers'
+import { desktopByokEndpoints, desktopByokModelSchema, desktopByokRefPattern, desktopPlatformRefPattern } from '@gugu/model-gateway/desktop-inference'
 import { resolveByokLlmAsync } from '../agent/llm/byok.js'
 import { readPostgresLlmCredentialSnapshot, type ByokCredential } from './store.js'
 import { ByokDisabled } from '@gugu/core/agent/config'
 import type { createDesktopPlatformModel } from './desktop-platform-model.js'
-import { platformModelWire } from './desktop-platform-wire.js'
-import { createDesktopPlatformUsage, recordDesktopPlatformUsage } from './desktop-platform-usage.js'
+import { createRelayUsage } from '@gugu/model-gateway'
+import { recordDesktopPlatformUsage } from './desktop-platform-usage.js'
 import { withPostgresTransaction } from '../../adapters/database/postgres-transaction.js'
 
 class DesktopModelUnavailable extends Error {
   readonly statusCode = 409
   constructor() { super('账号模型不可用，请在模型配置中检查当前选择') }
 }
-
-// 不向桌面转发上游意外回显的鉴权值，匹配跨响应块的内容。
-async function* rejectEchoedKey(body: AsyncIterable<Uint8Array>, key: string) {
-  if (!key) { yield* body; return }
-  const candidates = [Buffer.from(key), Buffer.from(JSON.stringify(key).slice(1, -1))]
-  let tail = Buffer.alloc(0)
-  for await (const chunk of body) {
-    const bytes = tail.length ? Buffer.concat([tail, chunk]) : Buffer.from(chunk)
-    if (candidates.some(value => bytes.includes(value))) throw new DesktopModelUnavailable()
-    let end = bytes.length
-    for (const candidate of candidates) {
-      const start = Math.max(0, bytes.length - candidate.length + 1)
-      for (let i = start; i < end; i++) {
-        if (bytes[i] === candidate[0] && bytes.subarray(i).equals(candidate.subarray(0, bytes.length - i))) end = i
-      }
-    }
-    if (end) yield bytes.subarray(0, end)
-    tail = bytes.subarray(end)
-  }
-  if (tail.length) yield tail
-}
-
-const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options: {
   secret: string
@@ -129,21 +106,13 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
       try {
         signal.throwIfAborted()
         if (path !== desktopByokEndpoints[metadata.api_format]) throw new DesktopModelUnavailable()
-        const wire = platform ? platformModelWire(metadata.api_format, body, owner, metadata.max_tokens) : body
+        const wire = platformModelWire(metadata.api_format, body, owner, metadata.max_tokens)
         transport = platform ? platform.createTransport(config, signal) : options.createTransport(signal)
-        const outbound = selected.driver.buildRequest({
-          config, policy: selected.policy, signal,
-          scope: { ownerId: owner, sessionId: 'desktop-inference', runId: ref, round: 0, modelIdentity: ref, accessScopeHash: '' },
-          purpose: 'standalone', history: [{ role: 'user', content: '请求协议探针' }], system: '', tools: [],
-        }, { transport, digest }, wire.stream === true)
-        const response = await transport.request({
-          ...outbound, allowLocal: Boolean(platform && outbound.allowLocal), timeoutMs: 120_000,
-          body: modelPayload(wire, config.model, platform ? metadata.api_format : undefined),
-        }, signal)
-        const clean = rejectEchoedKey(response.body, config.api_key ?? '')
+        const response = await relayModelRequest(selected, transport, owner, ref, wire, signal, Boolean(platform))
+        const clean = response.body
         const source = { model: metadata.model, provider: metadata.provider }
         async function* trackedBody() {
-          const parser = createDesktopPlatformUsage(metadata.api_format, response.headers['content-type']?.split(';')[0]?.trim() ?? '')
+          const parser = createRelayUsage(metadata.api_format, response.headers['content-type']?.split(';')[0]?.trim() ?? '')
           let length = 0
           try {
             for await (const chunk of clean) {
@@ -153,12 +122,14 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
             }
           } finally {
             const usage = parser.finish()
-            if (usage?.contextInput != null) await recordDesktopPlatformUsage(pool, owner, source, usage)
+            if (usage.input !== null && usage.output !== null) await recordDesktopPlatformUsage(pool, owner, source, {
+              ...usage, input: usage.input, output: usage.output, contextInput: usage.input + usage.cacheRead + usage.cacheWrite,
+            })
             else if (length > 0) {
               // 上游未报用量时对已执行的请求计入估算，与实际报告值分开统计。
               await recordDesktopPlatformUsage(pool, owner, source, {
-                input: usage?.input || Math.min(metadata.context_tokens, Math.ceil(Buffer.byteLength(JSON.stringify(wire)) / 3)),
-                output: usage?.output || Math.min(metadata.max_tokens, Math.ceil(length / 3)),
+                input: usage.input ?? Math.min(metadata.context_tokens, Math.ceil(Buffer.byteLength(JSON.stringify(wire)) / 3)),
+                output: usage.output ?? Math.min(metadata.max_tokens, Math.ceil(length / 3)),
                 cacheRead: usage?.cacheRead ?? 0, cacheWrite: usage?.cacheWrite ?? 0, contextInput: null,
               }, true)
             }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import test from 'node:test'
 import Fastify from 'fastify'
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 import {registerLoopScopeProxyRoutes} from '../../../../src/modules/loopscope/proxy.js'
 
 test('LoopScope只读代理先鉴权，保留重复query和安全响应头且不跟随重定向',async()=>{

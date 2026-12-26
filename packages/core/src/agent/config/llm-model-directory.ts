@@ -1,7 +1,7 @@
-import type {ProviderConfig,ProviderHttpRequest,ProviderTransport} from '../providers/contracts.js'
-import {providerDiagnosticRequest} from '../providers/diagnostics.js'
-import {arkImageModelIds} from '../providers/volcengine/model-list.js'
-import {adapterFor} from '../providers/registry.js'
+import type {ProviderConfig,ProviderHttpRequest,ProviderTransport} from '@gugu/model-gateway/providers/contracts'
+import {providerDiagnosticRequest} from '@gugu/model-gateway/providers/diagnostics'
+import {arkImageModelIds} from '@gugu/model-gateway/providers/volcengine/model-list'
+import {adapterFor} from '@gugu/model-gateway/providers/registry'
 
 export interface LlmModelDirectoryInput {provider?:string;base_url?:string;api_key?:string;api_format?:string}
 export class LlmModelDirectoryError extends Error {

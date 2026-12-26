@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { ProviderConfig } from '@gugu/core/providers'
+import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import { resolveHostEffectiveModelConfiguration } from '../../src/modules/agent/llm/resolve.js'
 
 const platformModel: ProviderConfig = {

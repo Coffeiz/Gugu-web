@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ProviderError } from '@gugu/core/providers'
-import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers'
-import { NodeProviderTransport } from '@gugu/core/providers/node'
+import { ProviderError } from '@gugu/model-gateway/providers'
+import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/model-gateway/providers'
+import { NodeProviderTransport } from '@gugu/model-gateway/node'
 import { createILinkClient, ILinkApiError, validateILinkBaseUrl } from '@gugu/gateway/wechat'
 
 const token = 'synthetic-wechat-token', contextToken = 'synthetic-context-token'

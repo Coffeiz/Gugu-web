@@ -1,4 +1,4 @@
-import type { ProviderHttpResponse, ProviderTransport } from '../../providers/contracts.js'
+import type { ProviderHttpResponse, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 
 /** 宿主决定代理和公网校验。网页读取和流式下载只负责各自的传输生命周期。 */
 export function createAgentWebEgress(createTransport: (signal: AbortSignal, useProxy?: boolean) => ProviderTransport) {

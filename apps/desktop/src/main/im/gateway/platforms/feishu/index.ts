@@ -16,7 +16,7 @@ import type { safeStorage } from 'electron'
 import { DesktopError } from '../../../../core-host.js'
 import { transcribeDesktopImFile, type DesktopImVoice } from '../../inbound/voice.js'
 import { createHash } from 'node:crypto'
-import type { NodeProviderTransportOptions } from '@gugu/core/providers/node'
+import type { NodeProviderTransportOptions } from '@gugu/model-gateway/node'
 import { FeishuMediaIngressError, parseFeishuEvent, processFeishuMedia, readFeishuQuote } from '@gugu/gateway/feishu'
 import { createGatewaySupervisor, createImGroupAttentionGate, readImReceivedMessage, type ImGroupAttentionHistory,
   type ImPendingAskStore, IM_MEDIA_BATCH_BYTES, IM_MEDIA_MAX_FILES, IM_MEDIA_MAX_FILE_BYTES } from '@gugu/gateway'

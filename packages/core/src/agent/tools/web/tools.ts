@@ -1,10 +1,10 @@
 import { attachmentFolderPathSchema } from '../files/index.js'
 import { z } from 'zod'
-import { ProviderError } from '../../providers/errors.js'
-import { retryClock } from '../../providers/retry.js'
+import { ProviderError } from '@gugu/model-gateway/providers/errors'
+import { retryClock } from '@gugu/model-gateway/providers/retry'
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 import type { ToolCall, ToolResult } from '../../models.js'
-import type { ProviderHttpResponse } from '../../providers/contracts.js'
+import type { ProviderHttpResponse } from '@gugu/model-gateway/providers/contracts'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
 
 const proxyParameter = { type: 'boolean',

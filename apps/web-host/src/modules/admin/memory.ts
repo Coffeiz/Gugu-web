@@ -6,7 +6,7 @@ import { deduplicateGroupEventMemory,groupDailyDatesPreserved,normalizeGroupEven
 
 import type { ImMaintenanceCursor } from '@gugu/core/im-memory-maintenance-source'
 
-import type { ProviderConfig } from '@gugu/core/providers'
+import type { ProviderConfig } from '@gugu/model-gateway/providers'
 
 import { imMemoryMaintenanceScopeFileKey } from './memory-apply.js'
 

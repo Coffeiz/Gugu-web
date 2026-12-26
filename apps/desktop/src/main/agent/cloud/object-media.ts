@@ -1,8 +1,8 @@
 import type { FileHandle } from 'node:fs/promises'
-import { requestJson } from '#core-source/agent/providers/http.js'
-import { ProviderError } from '#core-source/agent/providers/errors.js'
-import type { ProviderConfig, ProviderTransportFactory } from '#core-source/agent/providers/contracts.js'
-import { createNodeProviderTransport } from '#core-source/agent/providers/transport/node.js'
+import { requestJson } from '@gugu/model-gateway/providers/http'
+import { ProviderError } from '@gugu/model-gateway/providers/errors'
+import type { ProviderConfig, ProviderTransportFactory } from '@gugu/model-gateway/providers/contracts'
+import { createNodeProviderTransport } from '@gugu/model-gateway/providers/transport/node'
 import { cloudObjectUploadUrl } from '#core-source/runtime/desktop-model-transport.js'
 import type { Block } from '#core-source/agent/models.js'
 

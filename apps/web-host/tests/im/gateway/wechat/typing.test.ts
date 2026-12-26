@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { RunEvent } from '@gugu/core/agent'
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import { createILinkClient } from '@gugu/gateway/wechat'
 import { createWechatTypingIndicator, createWechatTypingTicketCache, WECHAT_TICKET_TTL_MS } from '@gugu/gateway/wechat'
 import { createWechatSender } from '@gugu/gateway/wechat'

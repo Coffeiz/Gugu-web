@@ -1,3 +1,4 @@
+import type { ProviderProtocol } from './providers/contracts.js'
 function asObject(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -19,8 +20,8 @@ export function createUsageCollector(format: string) {
     observe(payload: unknown) {
       const event = asObject(payload)
       const usage = asObject(event.usage ?? asObject(event.message).usage ?? asObject(event.response).usage)
-      input = count(usage.input_tokens, usage.prompt_tokens, input)
-      output = count(usage.output_tokens, usage.completion_tokens, output)
+      input = count(format === 'ollama' ? event.prompt_eval_count : undefined, usage.input_tokens, usage.prompt_tokens, input)
+      output = count(format === 'ollama' ? event.eval_count : undefined, usage.output_tokens, usage.completion_tokens, output)
       read = count(usage.cache_read_input_tokens, usage.prompt_cache_hit_tokens,
         asObject(usage.input_tokens_details).cached_tokens, asObject(usage.prompt_tokens_details).cached_tokens,
         usage.cached_tokens, read)
@@ -69,5 +70,43 @@ export function createSseObserver(observe: (value: unknown) => void, done?: () =
     for (const value of lines) line(value)
     if (pending.length > maxFrame) { oversized = true; pending = '' }
     if (!bytes) { if (pending) line(pending); line('') }
+  }
+}
+
+/** 每次请求独享一个解析器。只采信上游累计帧，缺报与零值分开保留。 */
+export function createRelayUsage(protocol: ProviderProtocol, mediaType: string) {
+  const usage = createUsageCollector(protocol)
+  const sse = mediaType === 'text/event-stream' ? createSseObserver(usage.observe) : null
+  const decoder = new TextDecoder()
+  let pending = ''
+  let overflow = false
+  let finished = false
+  function consume(value: string) {
+    if (!overflow && value.length <= 4194304) {
+      try { usage.observe(JSON.parse(value)) } catch { /* 不完整帧不计入报告值 */ }
+    }
+    overflow = false
+  }
+  return {
+    push(chunk: Uint8Array) {
+      if (finished) return
+      if (sse) return sse(chunk)
+      pending += decoder.decode(chunk, { stream: true })
+      if (mediaType !== 'application/json') {
+        const lines = pending.split('\n')
+        pending = lines.pop() ?? ''
+        for (const line of lines) consume(line)
+      }
+      if (pending.length > 4194304) { pending = ''; overflow = true }
+    },
+    finish() {
+      if (!finished) {
+        finished = true
+        if (sse) sse()
+        else consume(pending + decoder.decode())
+      }
+      const [input, output, cacheRead, cacheWrite] = usage.values()
+      return { input, output, cacheRead: cacheRead ?? 0, cacheWrite: cacheWrite ?? 0 }
+    },
   }
 }

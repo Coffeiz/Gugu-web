@@ -1,22 +1,14 @@
-import { chatReasoningOptions } from '@gugu/core/providers'
+import { chatReasoningOptions } from '@gugu/model-gateway/providers'
 import { preferredPreset } from './preference.js'
 import type { Pool } from 'pg'
-import { z } from 'zod'
+import { modelChoiceOf, presetRef, type Capability } from '@gugu/model-gateway/selection'
+export { capability, presetRef, modelChoice, modelIdPattern, modelChoiceOf } from '@gugu/model-gateway/selection'
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
 import { resolvePlatformModelSettings } from '../agent/llm/platform.js'
 import { resolveImVoiceSettings } from '../im/gateway/media/config.js'
 import { readImagePresets } from '../agent/tools/image-presets.js'
 import { supportsConfiguredVoiceModel } from '@gugu/core/agent/config/voice-availability'
 import { withPostgresTransaction } from '../../adapters/database/postgres-transaction.js'
-
-export const capability = z.enum(['llm','speech_to_text','image_generation'])
-type Capability = z.infer<typeof capability>
-export const presetRef = z.string().regex(/^preset:[A-Za-z0-9_-]{1,128}$/)
-export const modelChoice = z.union([presetRef, z.number().int().positive().max(2147483647)]).nullable()
-export const modelIdPattern = /^(platform|preset:[A-Za-z0-9_-]{1,128}|[1-9][0-9]{0,15})$/
-export function modelChoiceOf(id?: string | null) {
-  return id == null ? undefined : id === 'platform' ? null : id.startsWith('preset:') ? presetRef.parse(id) : Number(id)
-}
 
 // 后台唤醒和跨会话投递同样尊重目标会话的独立选择。
 export async function sessionModelChoice(pool: Pick<Pool, 'query'>, identity: { ownerId: string; sessionId: string }) {

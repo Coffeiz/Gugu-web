@@ -1,6 +1,6 @@
 import { readOwnedCredential, type OwnedCredential } from '../store.js'
 import { createHash } from 'node:crypto'
-import { listProviderModels } from '@gugu/core/providers'
+import { listProviderModels } from '@gugu/model-gateway/providers'
 import { modelTransport, providerNetwork } from '@gugu/model-gateway'
 import { stableJson } from '@gugu/core/agent'
 import type { Kysely } from 'kysely'

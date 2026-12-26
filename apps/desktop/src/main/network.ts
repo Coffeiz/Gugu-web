@@ -1,4 +1,4 @@
-import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/core/providers/node'
+import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/model-gateway/node'
 
 /** 桌面自托管连接允许用户指定局域网服务器，并共用桌面 DNS 策略。 */
 export const directDesktopFetch: typeof fetch = async (input, init) => {

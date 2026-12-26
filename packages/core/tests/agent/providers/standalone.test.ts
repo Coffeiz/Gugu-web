@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { completeStandaloneText } from '../../../src/agent/providers/standalone.js'
+import { completeStandaloneText } from '@gugu/model-gateway/providers/standalone'
 import { fakeDependencies, fakeResponse, requestJsonBody } from './fixtures.js'
 
 describe('Provider standalone completion', () => {

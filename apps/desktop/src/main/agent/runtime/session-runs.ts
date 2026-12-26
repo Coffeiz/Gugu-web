@@ -11,7 +11,7 @@ import { InteractionTextError } from '#core-source/agent/interactions/consume-te
 import { createSubagentDeliveryStore } from '#core-source/agent/subagent/delivery-store.js'
 import { settleCancelledSqliteSubagentWait, settleClosedSqliteInteraction, settleStoppedSqliteAgentRun } from '#core-source/agent/run/sqlite-recovery.js'
 import type { SqlDataRuntime } from '#core-source/data/runtime.js'
-import type { ProviderConfig } from '#core-source/agent/providers/contracts.js'
+import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
 import type { RagQueryEmbeddingSettings } from '#core-source/agent/rag/query-embedding.js'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '#core-source/agent/models.js'
 import type { createSqliteAgentRuntime } from '#core-source/agent/run/sqlite-runtime.js'

@@ -41,7 +41,7 @@ import { createDesktopRuntimeLog, desktopLogSinks } from '../../src/main/log/ind
 import { desktopLogHandlers } from '../../src/main/log/read.ts'
 import { request } from 'node:http'
 import { randomUUID } from 'node:crypto'
-import { createNodeProviderTransport, desktopTransportOptions, proxyFor, proxyOptionsFromEnvironment } from '@gugu/core/providers/node'
+import { createNodeProviderTransport, desktopTransportOptions, proxyFor, proxyOptionsFromEnvironment } from '@gugu/model-gateway/node'
 import { desktopFiles } from '../../src/main/files/ipc.ts'
 import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
 import { servePreviewFile } from '../../src/main/files/preview.ts'

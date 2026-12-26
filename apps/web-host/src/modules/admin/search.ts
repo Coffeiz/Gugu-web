@@ -4,11 +4,11 @@ import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
 import { z } from 'zod'
 
-import { deepResearchProbe,similarImageProbe } from '@gugu/core/providers'
+import { deepResearchProbe,similarImageProbe } from '@gugu/model-gateway/providers'
 
-import type { ProviderTransport } from '@gugu/core/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers'
 
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 
 import { redactToolError } from '@gugu/core/agent'
 
