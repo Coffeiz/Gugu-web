@@ -900,6 +900,7 @@ export const agentApi = {
     const params = new URLSearchParams({ source: 'timeline', message_id: String(source.messageId), timeline_index: String(source.index) })
     return get<{ toolInput?: unknown; toolResult?: unknown }>(`/agent/sessions/${sessionId}/tool-event-details?${params.toString()}`)
   },
+  backgroundTask: (id: number, query: Record<string, unknown>) => post<unknown>(`/agent/sessions/${id}/background-task`, query),
   getSubagentSnapshot: (sessionId: number, runId: string, childId: string) => {
     const query = new URLSearchParams({ run_id: runId, child_id: childId })
     return get<unknown>(`/agent/sessions/${sessionId}/subagent-snapshot?${query}`)

@@ -1,6 +1,6 @@
 # PRD：后台 Shell 长任务、GuguChat 状态呈现与死任务退出机制
 
-> 状态：🔲 待评审。现有 [Shell 工具](../../packages/core/src/agent/tools/shell/index.ts) 是同步调用，尚缺后台任务标识、停止操作和聊天任务条。
+> 状态：已完成（三期）。macOS 桌面与 Linux Web Host 已验收，Windows 实机未测。
 > 最近更新：2026-12-26
 
 - **日期**：2026-12-23
@@ -24,9 +24,9 @@
 ## 2. 目标与非目标
 
 ### 目标
-- **异步后台执行**：复用现有 `shell` 安全策略与确认门，支持 `background: true` 立即返回 `task_id`，结束时通过 `agent_inbox` 自动唤醒原 Run。
+- **异步后台执行**：复用现有 `shell` 安全策略与确认门，支持 `background: true` 立即返回 `task_id`，显式等待后通过 `agent_inbox` 唤醒原会话。
 - **双端共享契约**：在 `packages/core` 维护统一的工具契约、任务状态机、摘要投影和存储端口，Web Host 与桌面端各自提供进程宿主适配器。
-- **GuguChat 统一可视化**：在聊天输入框上方提供轻量的「后台任务条」（可折叠/展开抽屉），在消息流中复用类似 `GuguChatSubagentStatus` 的内联卡片，支持一键查看日志与停止任务。
+- **GuguChat 统一可视化**：右上角管理活跃任务，在原工具结果中回看输出。
 - **可靠的死任务退出机制**：通过多层看门狗（硬上限、静默无输出检测、心跳/PID 存活核对、重启恢复、人工终止）确保任何任务都不会无限 `running`。
 
 ### 非目标
@@ -85,9 +85,9 @@ stateDiagram-v2
 - 复用 `packages/core/src/agent/runner/loop.ts` 现有的 `agent_inbox` / `agent_wait` 机制。
 - 当任务进入终态时，宿主在事务中完成：
   1. 原子更新任务表为终态（仅 `WHERE status IN ('queued', 'running')`）。
-  2. 投递一条结构化完成事件到 `agent_inbox`（含 `task_id`、`status`、`termination_reason`、`exit_code`、`elapsed_ms`、尾部安全摘要）。
-  3. 触发当前 Run 唤醒（若 Run 正在 `agent_wait` 等待则立即恢复）。
-- 若宿主在投递前重启：启动恢复扫描发现终态但尚未投递的任务，补投一次（幂等键：`bg_task_done:${task_id}`）。
+  2. 投递一条结构化完成事件到 `agent_inbox`（含 `task_id`、`status`、`termination_reason`、`exit_code`、`elapsed_ms`）。
+- 桌面与 Web 主会话中，空参数 `agent_wait({})` 为当前 Run 的后台 Shell 登记等待，工具批次结束即释放前台。完成回执仅在原用户、原会话消费。若用户正在交流，复用会话调度，空闲后再按需启动新 Run。未显式等待的任务不主动创建新 Run。
+- 若宿主在提交前重启，恢复扫描将心跳过期的活跃任务标记为中断并在同一事务投递回执（幂等键：`bg_task_done:${task_id}`）。
 
 ---
 
@@ -124,46 +124,19 @@ Web Host 和桌面端都调用 `packages/core` 的同一份判定函数。Core �
 
 ## 5. GuguChat 前端显示方案（共享 UI 层）
 
-参考现有 `GuguChatSubagentStatus.vue`（消息流内联状态）和 `GuguChatComposer.vue` 上方区域（贴近用户视线、不打断阅读），采用 **「输入框上方任务条 + 消息流内联卡片 + 日志抽屉」** 三位一体设计，并严格复用项目 design token 与加载/弹窗规范：
+### 5.1 活跃任务
 
-### 5.1 输入框上方：后台任务条（主入口，类似 Pin 条）
-- **位置**：位于 `GuguChatComposer.vue` 上方，与当前会话绑定。
-- **显隐规则**：
-  - 有 `running` 任务时常驻显示（单行紧凑条，不遮挡消息流）。
-  - 仅剩刚结束的终态任务时，保留可关闭的摘要条（点击「收起」或切换会话后自动收起，历史仍可在卡片/任务列表查看）。
-  - 没有活跃任务时完全隐藏，零视觉噪声。
-- **单行内容**（1 个任务时）：
-  - 左侧：状态指示点 / 轻微呼吸图标（遵循 `prefers-reduced-motion`）
-  - 中间：`description`（如「构建桌面验证版 DMG」）+ 已运行时间（`02:15`，每秒轻更新）+ 状态文案（「运行中」 / 「已卡住终止」 / 「已完成」）
-  - 右侧：两个轻量操作按钮 —— 「日志」、「停止」
-- **多任务折叠**（≥2 个任务时）：
-  - 默认单行汇总：「2 个后台任务运行中 · 最长 05:12」+「展开」按钮。
-  - 展开后按行展示每个任务（名称、状态、耗时、日志、停止），最大高度 `180px` 内部滚动，避免挤占聊天区域。
+桌面和 Web Host 共用右上角 Pin 旁的终端按钮，使用无数字角标的图标。面板固定在按钮下方，仅内部列表滚动。没有活跃任务时移除入口。点击后按任务列出名称、进度、耗时和停止按钮。悬停和展开复用设计令牌，尊重减少动效设置。停止需经过统一确认，取消确认不发请求。
 
-### 5.2 消息流内联卡片（参考 `GuguChatSubagentStatus.vue`）
-- 在 `shell(background: true)` 的工具行/气泡位置，展示轻量的后台任务卡片：
-  - 初始态：图标 + 操作目的 + 「已转入后台运行」+「查看日志」
-  - 终态（任务完成后原地更新）：图标 + 状态徽章（已完成 / 失败 / 超时 / 停滞中止 / 已取消 / 已中断）+ 耗时 + 退出码 + 简短摘要 +「查看日志」
-- 状态与上方任务条保持同源响应式数据，不重复轮询。
+### 5.2 输出与历史
 
-### 5.3 任务日志查看（抽屉 / 弹层）
-- 点击「日志」打开右侧/居中弹层：
-  - 顶部展示任务状态、耗时、退出码、终止原因、`stdout / stderr / 全部` 切换。
-  - 主体使用等宽字体展示脱敏日志，支持「滚动到底部」和「刷新」（仅针对运行中任务做受控增量拉取，不刷爆接口）。
-  - 底部在运行中时提供「停止任务」按钮。
-
-### 5.4 危险操作确认规范
-- 点击「停止」按钮时，统一调用 `useConfirmDialog` / `confirmDialog`（禁止原生 `window.confirm`），文案走 i18n（zh-CN / en / ja），确认后调用取消接口并展示按钮忙碌态，成功/失败用 `AppToast` 提示。
-- 取消确认路径不得发送终止请求。
-
-### 5.5 异常与空态提示
-- 终态异常（如 `stalled` / `timed_out` / `interrupted`）使用统一的柔和语义色提示条（`var(--status-danger)` / `var(--status-warning)`），明确告知终止原因（例如「长时间无输出，多次检测未发现进程活动，已自动停止」）并提供「查看日志」入口，不显示裸红字。
+点击任务就地展开合并输出，仅在展开时刷新。用户向上阅读时保持滚动位置。任务结束后移出列表。按会话、Run 和工具调用 ID 关联原 Shell 工具行，复用其状态、耗时、输入与结果样式，运行期间仅显示输入，实时输出只在右上角按需查看。任务结束后，展开原工具行时一次展示保留的完整输出。终止原因作为结果标题旁的辅助说明。切换会话时丢弃过期响应。停止、超时、停滞、宿主中断都保留结果。
 
 ---
 
 ## 6. 数据契约与持久化
 
-第一期计划按[双库迁移规范](../../packages/database/README.md)在桌面 SQLite 和 Web Host PostgreSQL 新增 `agent_background_tasks`。创建任务时将两个实际生效的秒数写入该任务行，后续策略调整仅影响新任务。两列保存策略快照，运行中的计时、采样基线和连续计数保留在内存中。
+已按[双库迁移规范](../../packages/database/README.md)在桌面 SQLite 和 Web Host PostgreSQL 新增 `agent_background_tasks`。创建任务时将两个实际生效的秒数写入该任务行，后续策略调整仅影响新任务。两列保存策略快照，运行中的计时、采样基线和连续计数保留在内存中。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -173,21 +146,23 @@ Web Host 和桌面端都调用 `packages/core` 的同一份判定函数。Core �
 | `run_id` | `text` | 启动时的 Run ID（用于 `agent_inbox` 唤醒） |
 | `tool_call_id` | `text` | 原始工具调用 ID |
 | `description` | `text` | 脱敏简短目的（非完整命令原文） |
+| `slot` | `integer null` | 活动槽位，用户内唯一，进入终态时释放 |
+| `heartbeat_at` | `bigint` | 宿主心跳时间，时间字段均为毫秒 |
 | `scope` | `text` | `sandbox` / `system` |
 | `status` | `text` | `queued` / `running` / `succeeded` / `failed` / `timed_out` / `stalled` / `cancelled` / `interrupted` |
 | `termination_reason` | `text null` | 终态原因编码（如 `idle_timeout`、`max_runtime`、`host_restart`） |
 | `pid` | `integer null` | 进程组 leader PID（仅宿主内部回收用，不暴露前端） |
 | `exit_code` | `integer null` | 退出码 |
 | `signal` | `text null` | 终止信号 |
-| `log_ref` | `text` | 受限任务目录内的相对日志标识（不返回宿主机绝对路径） |
+| `log_ref` | `text` | 加密日志快照，密文只供 Core 解密，不随状态接口下发 |
 | `log_bytes` | `integer` | 当前日志字节数 |
-| `truncated` | `boolean` | 日志是否已截断 |
+| `truncated` | `integer` | 日志是否已截断 |
 | `max_runtime_seconds` | `integer NOT NULL` | 总时长上限，取经校验的工具参数或默认值 3600 秒 |
 | `idle_timeout_seconds` | `integer NOT NULL` | Core 内部静默采样阈值，第一期为 600 秒 |
-| `started_at` | `timestamp null` | 进程组成功启动时间，未启动时为空 |
-| `last_output_at` | `timestamp null` | 最近一次收到输出的时间 |
-| `finished_at` | `timestamp null` | 进入终态的时间 |
-| `inbox_delivered` | `boolean` | 完成事件是否已投递 `agent_inbox` |
+| `started_at` | `bigint null` | 进程组成功启动时间，未启动时为空 |
+| `last_output_at` | `bigint null` | 最近一次收到输出的时间 |
+| `finished_at` | `bigint null` | 进入终态的时间 |
+| `inbox_delivered` | `integer` | 完成事件是否已投递 `agent_inbox` |
 
 ---
 
@@ -195,9 +170,9 @@ Web Host 和桌面端都调用 `packages/core` 的同一份判定函数。Core �
 
 - **禁止绕过确认**：`shell(background: true)` 与同步 `shell` 共用同一份策略与确认门。
 - **owner 隔离**：所有读取、日志、取消接口必须基于可信 `ownerId` 校验归属，防止跨用户猜测 `task_id`。
-- **日志脱敏**：可见日志、前端卡片和事件推送不得包含完整环境变量、Token、API Key、真实用户路径或聊天正文；任务名只使用经校验的 `description`。
+- **日志脱敏**：授权用户查看前台和后台 Shell 输出时保留实际路径，过滤常见凭据。诊断日志和事件不得记录命令正文、真实路径或凭据；任务名只使用经校验的 `description`。
 - **错误映射**：底层进程异常统一经 Core/Host 错误映射，不将原始异常抛入常规日志或用户响应。
-- **并发限额**：默认单用户并发上限（桌面 `3` 个，Web Host `3` 个，可配置），超限返回明确可读错误，不排队挤爆资源。
+- **并发限额**：默认单用户并发上限（桌面和 Web Host 统一为 `3` 个，按用户跨会话计数），超限返回明确可读错误，不排队挤爆资源。
 
 ---
 
@@ -217,12 +192,12 @@ Web Host 和桌面端都调用 `packages/core` 的同一份判定函数。Core �
    - 模拟子进程再拉起孙进程 → `cancel` 后整组均被回收，无孤儿进程。
    - 模拟宿主重启时库中遗留 `running` 且 PID 不存在 → 启动对账标记 `interrupted` 并补投完成事件。
 3. **前端组件集成测试（`apps/ui`）**
-   - 输入框上方任务条在 0 / 1 / ≥2 个任务时的显隐、折叠与展开。
+   - 右上角入口在 0 / 1 / ≥2 个任务时的显隐、折叠与展开。
    - 点击「停止」弹出统一 `ConfirmDialog`，取消时不发起请求，确认后进入终态并弹出提示。
-   - 日志抽屉切换 `stdout`/`stderr`、截断标识与异常终态提示展示。
+   - 就地展开合并输出、截断标识与异常终态提示展示。
 4. **关键路径回归**
    - `shell(background: true)` 确认门未放行时不得拉起进程。
-   - 任务结束后确实唤醒 `agent_wait` 中的原 Run 继续汇报。
+   - 等待期间可发送新消息并收到回复，任务结束后由原会话消费一次回执。
 
 ---
 
@@ -234,8 +209,18 @@ Web Host 和桌面端都调用 `packages/core` 的同一份判定函数。Core �
   - 非交互 stdin、Stall Watchdog、Hard Cap、进程组回收、重启对账、`agent_inbox` 唤醒。
   - Core 统一执行静默与活跃度判定。桌面端和 Web Host 接入进程组 CPU、I/O 和子进程采样，完成采样受限及双端一致性回归后验收。
 - **第二期（GuguChat 前端完整体验）**
-  - 输入框上方后台任务条（支持单/多任务折叠）。
-  - 消息流内联状态卡片（与 `GuguChatSubagentStatus` 视觉对齐）。
-  - 日志查看抽屉 + `ConfirmDialog` 停止确认 + i18n（zh-CN / en / ja）。
+  - 右上角活跃任务列表。
+  - 原工具行显示持久化结果。
+  - 行内输出 + `ConfirmDialog` 停止确认 + i18n（zh-CN / en / ja）。
 - **第三期（可选增强）**
   - 基于输出正则的简单阶段进度提示（如构建百分比/步骤名）。
+
+## 10. 实现和验收记录
+
+- `0085_background_shell` 创建任务表。后续并发唯一约束在独立迁移 `0086_background_slots` 中添加，并刷新 SQLite 和 PostgreSQL 表定义指纹。已应用的迁移须保持校验和稳定。存量活动行也占用限额。
+- 任务状态与回执原子提交。每 30 秒续心跳，超过 90 秒未续约的孤立任务按中断处理。完成日志采用随任务加密存储的方案，限制原始输出大小，删除会话时回收任务记录。进程意外丢失时未提交的内存输出无法恢复。
+- 右上角入口与原工具行共享会话状态。按实际输出识别百分比。未输出进度时只显示状态与耗时。
+- 已验证三任务并行、超限拒绝、单独取消、日志读取、过期心跳对账、收件箱隔离、桌面旧库迁移和 Linux 隔离执行。模型调用验证使用合成命令。静默策略采用受控时钟验证。
+- 与目标的差异包括 Linux 原生系统服务提供 5 秒退出宽限，其他执行后端沿用各自的受控终止机制。尚未统一验证各后端的宽限时长。跨宿主进程转发取消不在当前单进程任务管理器的能力内。
+- `0087_shell_background_waits` 通过任务主键登记显式等待，随任务级联清理。等待登记与前台终态同事务提交，覆盖完成先于登记的竞态。
+- 桌面用真实模型生成受约束的工具调用，验证启动后台命令、查询时间、登记等待、期间继续对话及回执续跑。Linux Web Host 在隔离环境重放模型生成的调用并调整命令时长，验证释放前台时进程仍在运行，完成后自动查询任务并消费回执。最终回复使用合成数据。
