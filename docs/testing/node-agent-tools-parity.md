@@ -275,7 +275,7 @@ Web RAG/Run 端口回归在测试环境中 **7/7 通过**，包含新增“Host 
 ## 架构退役与重设计
 
 - Linux/NAS 2.0 OSS/S3 在线存储、直传/预签名及对象搬移实现退役；上述文件工具保留业务用途，但需改用 Local 与明确授权边界，不能把整类工具退役。旧 OSS 数据盘点、导出、迁移完整性与恢复验收仍必须保留。
-- 旧的沙盒容器管理已退役。`shell` 由 Linux Bubblewrap 执行，按只读 Debian 根、目录描述符、网络命名空间、资源限额以及命令、PTY、代理和标准流实测判定可用。见[运行环境迁移](../prds/%5B已完成%5DPRD-SANDBOX-2-Linux沙盒运行环境迁移.md)。
+- 旧的沙盒容器管理已退役。`shell` 由 Linux Bubblewrap 执行，按只读 Debian 根、目录描述符、网络命名空间、资源限额以及命令、PTY、代理和标准流实测判定可用。见[运行环境迁移](../prds/completed/%5B已完成%5DPRD-SANDBOX-2-Linux沙盒运行环境迁移.md)。
 - DB↔FS 双向对账不迁为常规能力；旧数据一次性诊断/恢复与配额账本核对另列，不混入普通 Agent 文件工具。
 - RAG 改为复用 1.7.7 TypeScript 引擎；Python/Cython 仅作迁移行为基准，不另造 TS 算法副本。
 

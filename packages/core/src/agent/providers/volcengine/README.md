@@ -8,4 +8,4 @@
 - 「获取列表」调用方舟 `GET /api/v3/models`，只展示账号实际返回的生图模型。5.0-lite 与 4.5 已于 2026-11-24 关停，若列表仍返回则标记已下线。 [方舟下线公告](https://console.volcengine.com/ark/region:cn-beijing/docs/model-deprecation-notice)
 - 当前每次请求生成一张图片，结果由宿主通过安全出口下载并交付到当前会话。顶层和图片项中的方舟错误码映射为脱敏错误。网络中断及服务端错误导致提交状态无法确认时禁止自动重发。提示词、图片数据、凭据和临时下载链接不进入常规日志。
 
-[火山方舟生图接入 PRD](../../../../../../docs/prds/%5B已完成%5DPRD-MEDIA-2-Agent生图工具接入火山方舟.md) · [共享媒体生成工具](../../tools/media-generation/README.md) · [火山方舟官方生图 API](https://console.volcengine.com/ark/region:cn-beijing/docs/image-generation-api) · [方舟错误码](https://console.volcengine.com/ark/region:cn-beijing/docs/error-codes)
+[火山方舟生图接入 PRD](../../../../../../docs/prds/completed/%5B已完成%5DPRD-MEDIA-2-Agent生图工具接入火山方舟.md) · [共享媒体生成工具](../../tools/media-generation/README.md) · [火山方舟官方生图 API](https://console.volcengine.com/ark/region:cn-beijing/docs/image-generation-api) · [方舟错误码](https://console.volcengine.com/ark/region:cn-beijing/docs/error-codes)

@@ -6,7 +6,7 @@
 > 创建：2026-10-02
 > 最近更新：2026-10-02
 > 关联模块：`backend/agent/providers/`、`backend/agent/errors.py`、`backend/agent/run/`、`backend/agent/context/`、`backend/app/models/`、`backend/app/api/v1/agent.py`、`frontend/src/components/common/gugu-chat/`
-> 背景参考：`docs/prds/PRD-LLM-29-统一Canonical消息区域与持久化增量.md`、MiniMax Speech-to-Text 错误码文档、MiniMax 文本模型错误码文档
+> 背景参考：`docs/prds/completed/[已完成]PRD-LLM-29-统一Canonical消息区域与持久化增量.md`、MiniMax Speech-to-Text 错误码文档、MiniMax 文本模型错误码文档
 
 ## 0. 代码调查结论
 

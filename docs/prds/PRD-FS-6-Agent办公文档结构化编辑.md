@@ -6,7 +6,7 @@
 > 创建：2026-10-03
 > 最近更新：2026-10-04
 > 关联模块：`backend/agent/tools/files/`、`backend/app/core/doctext.py`、`backend/app/services/storage/file_service/`、`backend/app/services/files/`
-> 背景参考：`docs/prds/[已完成]PRD-FS-3-文件事实源与双向同步.md`、`docs/prds/[已完成]PRD-FS-4-顶层Workspace文件库空间.md`、`docs/prds/PRD-LLM-16-工具Schema语义显式化与注入优化.md`
+> 背景参考：`docs/prds/completed/[已完成]PRD-FS-3-文件事实源与双向同步.md`、`docs/prds/completed/[已完成]PRD-FS-4-顶层Workspace文件库空间.md`、`docs/prds/completed/[已完成]PRD-LLM-16-工具Schema语义显式化与注入优化.md`
 
 ## 0. 实际状态
 
