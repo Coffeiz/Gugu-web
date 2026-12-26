@@ -954,7 +954,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           const finals = queuedFinals ?? (state.acceptsSubagentFinals ? await ports.store.readSubagentFinals?.(identity) : undefined) ?? []
           queuedFinals = undefined
           // 已登记的回执由宿主按会话鉴权。后续禁用等待工具也必须消费，避免反复唤醒。
-          const messages = queuedInbox ?? ((state.acceptsSubagentFinals || ports.acceptsAgentInbox || ports.store.hasPendingShell ? await ports.store.readAgentInbox?.(identity) : undefined) ?? [])
+          const messages = queuedInbox ?? ((state.acceptsSubagentFinals || ports.acceptsAgentInbox || ports.store.readBackgroundWaitTarget ? await ports.store.readAgentInbox?.(identity) : undefined) ?? [])
           queuedInbox = undefined
           if ((finals.length || messages.length) && !ports.context.appendReminder)
             throw new AgentRunError('invalid_state', '运行不支持追加消息')

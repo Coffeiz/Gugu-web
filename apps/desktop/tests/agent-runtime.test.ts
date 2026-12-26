@@ -852,7 +852,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const shellReply = (requests.at(-1)?.messages as Array<{ tool_call_id?: string; content?: string }>)
       .find(message => message.tool_call_id === 'synthetic-scheduled-shell')
     expect(JSON.stringify(shellReply?.content)).toContain('合成联网成功')
-    expect(JSON.stringify(shellReply?.content)).toContain('退出码')
+    expect(JSON.stringify(shellReply?.content)).toContain('[exit_code]0')
     expect((await runs.runScheduledInstruction(shellTask, true, async () => {})).status).toBe('success')
     expect(JSON.stringify(requests.at(-1)?.tools)).toContain('"name":"shell"')
     await createDesktopAppearanceService(preferences).update(ownerId, { automaticModeEnabled: false })
