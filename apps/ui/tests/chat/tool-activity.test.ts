@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { shellTasks } from '@/components/common/gugu-chat/messages/tools/background'
+import { backgroundRequest, provideShellTasks, shellTasks } from '@/components/common/gugu-chat/messages/tools/background'
 import BackgroundTasks from '@/components/common/gugu-chat/messages/tools/BackgroundTasks.vue'
 import { expect, it, vi } from 'vitest'
 import { encodeFileReferenceId } from '@gugu/core/file-reference'
@@ -856,4 +856,30 @@ it('展开历史 Shell 时等末页到齐再展示详情，收起后丢弃迟到
     await vi.waitFor(() => expect(host.querySelectorAll('pre')).toHaveLength(2))
     expect(host.querySelectorAll('pre')[1]?.textContent).toBe('首行末行')
   } finally { app.unmount() }
+})
+
+it('空闲会话首次加载任务失败后退避重试，卸载后停止轮询', async () => {
+  vi.useFakeTimers()
+  const request = vi.fn().mockRejectedValueOnce(new Error('合成断线')).mockResolvedValue({
+    items: [{ task_id: 'active', status: 'running' }],
+  })
+  const host = document.createElement('div')
+  const app = createApp({
+    setup() {
+      provideShellTasks({ sessionId: 1, streaming: false, messages: [] })
+      return () => h(BackgroundTasks, { sessionId: 1, confirmStop: async () => false })
+    },
+  })
+  app.provide(backgroundRequest, request)
+  try {
+    app.use(i18n).use(createPinia()).mount(host)
+    await vi.advanceTimersByTimeAsync(1050)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('button')).not.toBeNull()
+    app.unmount()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(request).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
 })

@@ -34,7 +34,7 @@ export async function readShellOutput(request: Request, sessionId: number, task:
   // 右上角只读最新一页。历史结果拼好后一次渲染，避免分页导致消息高度反复变化。
   while (!disposed()) {
     const result = await request(sessionId, {
-      action: 'logs', task_id: task.task_id, tail_chars: 20000,
+      action: 'logs', task_id: task.task_id, tail_chars: live ? 20000 : 256 * 1024,
       ...(live ? {} : { offset }),
     })
     if (disposed()) return
@@ -61,6 +61,7 @@ export function provideShellTasks(props: {
   const items = ref<Task[]>([])
   let timer: ReturnType<typeof setTimeout> | undefined
   let epoch = 0
+  let failures = 0
   const live = computed(() => items.value.some(active))
   const tick = ref(0)
   let received = 0
@@ -100,8 +101,15 @@ export function provideShellTasks(props: {
       } while (true)
       received = tick.value = performance.now()
       items.value = [...rows.values()]
+      failures = 0
+    } catch (error) {
+      if (revision === epoch) failures++
+      throw error
     } finally {
-      if (revision === epoch && (live.value || props.streaming)) timer = setTimeout(update, live.value ? 1500 : 5000)
+      if (revision === epoch && (failures || live.value || props.streaming)) {
+        const retry = 1000 * 2 ** Math.min(failures - 1, 5)
+        timer = setTimeout(update, failures ? retry : live.value ? 1500 : 5000)
+      }
     }
   }
   function update() {
@@ -110,6 +118,7 @@ export function provideShellTasks(props: {
   watch(
     () => [props.sessionId, props.pinAccountKey, props.previewOnly],
     () => {
+      failures = 0
       items.value = []
       update()
     },
