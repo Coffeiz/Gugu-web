@@ -21,7 +21,10 @@ header.mail-pane-toolbar > .search-input {
   height: var(--toolbar-compact-control-height);
   min-height: var(--toolbar-compact-control-height);
 }
-header.mail-pane-toolbar > .icon-btn {
+header.mail-pane-toolbar > :is(.icon-btn, .app-action-button.toolbar-icon-action) {
   width: var(--toolbar-compact-control-height);
   height: var(--toolbar-compact-control-height);
+}
+header.mail-pane-toolbar > .toolbar-icon-action {
+  padding-inline: 0;
 }

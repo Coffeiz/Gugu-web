@@ -634,7 +634,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
         <header class="mail-pane-toolbar">
           <h2>{{ $t('pageUi.mail') }}</h2>
           <RefreshButton v-if="accounts.length" :title="$t('pageUi.refreshMail')" :loading="loading" :disabled="busy" @click="refreshMailbox" />
-          <ActionButton v-if="senders.length" fit type="button" :aria-label="$t('pageUi.compose')" :title="$t('pageUi.compose')"
+          <ActionButton v-if="senders.length" fit class="toolbar-icon-action" type="button" :aria-label="$t('pageUi.compose')" :title="$t('pageUi.compose')"
             :disabled="busy" @click="startCompose()"><PhPencilSimpleLine :size="16" /></ActionButton>
         </header>
         <div class="mail-pane-scroll scroll-surface">
