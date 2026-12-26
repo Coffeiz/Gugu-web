@@ -283,6 +283,7 @@ export type SubagentFinal = { childId: string; deliveryRunId?: string } & import
 export interface RunStore<C> {
   readSteeredInput?(identity: RunIdentity): Promise<readonly { key: number; text: string; attachments: readonly unknown[]; references: readonly unknown[] }[]>
   readAgentInbox?(identity: RunIdentity): Promise<readonly { id: string; message: string }[]>
+  hasPendingShell?(identity: RunIdentity): Promise<boolean>
   hasPendingSubagents?(identity: RunIdentity, excluded?: readonly string[]): Promise<boolean>
   /** 仅在宿主已接通后台等待唤醒时提供。 */
   readBackgroundWaitTarget?(identity: RunIdentity, childId: string): Promise<{

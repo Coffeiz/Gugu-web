@@ -678,6 +678,12 @@ try {
                 throw error
               }
               break
+            case 'agent.sessions.backgroundTask': {
+              const id = safeInteger(job.params.id)
+              if (!agentRuns?.backgroundTask) throw new CoreError('invalid_request', '后台任务不可用')
+              result = await agentRuns.backgroundTask(id, job.params.query)
+              break
+            }
             case 'agent.sessions.subagentSnapshot': {
               const id = safeInteger(job.params.id)
               if (typeof job.params.runId !== 'string' || !/^[A-Za-z0-9:_-]{1,128}$/u.test(job.params.runId) || typeof job.params.childId !== 'string'

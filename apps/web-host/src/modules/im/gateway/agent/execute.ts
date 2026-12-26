@@ -6,7 +6,7 @@ import {
   type ExecutionRequest, type ExecutionGrant,
 } from '@gugu/sandbox/contracts'
 import type { ImActor } from '@gugu/core/im/access'
-import { runWhileAuthorized } from '@gugu/sandbox/linux/authorization'
+import { runWhileAuthorized } from '@gugu/sandbox/authorization'
 import type { AgentShellSnapshot } from '../../../agent/tools/shell/sandbox.js'
 import { executeBubblewrapShell, type ShellMountPlan } from '../../../terminals/sandbox/bubblewrap.js'
 

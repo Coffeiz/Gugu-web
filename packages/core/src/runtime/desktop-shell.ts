@@ -1,3 +1,4 @@
+import { runWhileAuthorized } from '@gugu/sandbox/authorization'
 import { randomUUID } from 'node:crypto'
 import { createHostShellGrants, evaluateSandboxShell, sandboxExecutionPlan } from '../agent/security/shell-policy.js'
 import { isIsolatedWorkspaceWrite } from '../agent/security/workspace-write.js'
@@ -49,6 +50,8 @@ export async function createDesktopShellTool(
   permissionIdentity?: import('../agent/models.js').RunIdentity,
   moveToTrash?: (target: Awaited<ReturnType<typeof desktopTrashTarget>>, cwd: string, workspace: string | undefined, signal: AbortSignal) => Promise<unknown>,
   readExecutionMode?: () => Promise<DesktopShellMode>,
+  background?: import('../agent/tools/shell/tasks.js').BackgroundShell,
+  currentAccess?: () => Promise<DesktopHostAccess>,
 ) {
   const platform = desktopShellPlatform()
   if (!platform) return undefined
@@ -75,6 +78,7 @@ export async function createDesktopShellTool(
     const system = execution?.mode === 'local'
     // 本机模式的绝对目录由用户授权覆盖。只有默认或相对目录需要解析会话工作区。
     const deletion = parseDesktopTrashCommand(input.command)
+    if (input.background && deletion.kind === 'trash') return fail('移入废纸篓请使用同步 Shell')
     const workspace = system && isAbsolute(workdir) && deletion.kind !== 'trash' ? undefined : readSharedWorkspace
     const sharedRoot = await workspace?.().catch(() => null)
     if (workspace && !sharedRoot) return fail('会话绑定的工作区已失效')
@@ -101,6 +105,7 @@ export async function createDesktopShellTool(
     if (!decision.allowed) return fail(decision.reason)
     let trash: Awaited<ReturnType<typeof desktopTrashTarget>>[] | undefined
     const trashCwd = directory
+    if (deletion.kind === 'trash' && input.background) return fail('移入废纸篓请使用同步模式')
     if (deletion.kind === 'trash') {
       if (!moveToTrash) return fail('当前执行范围不可移入系统废纸篓')
       if (!trashCwd)
@@ -169,6 +174,18 @@ export async function createDesktopShellTool(
         } }
     }
 
+    const dispatch = (execute: (signal: AbortSignal, seconds: number) => Promise<ToolResult>) => {
+      if (!input.background || !background) return execute(scope.signal,input.timeout)
+      scope.signal.throwIfAborted()
+      return background.launch(scope.identity,call.id,input,system ? 'system':'sandbox',async (signal,seconds) => {
+        const check = async () => !!currentAccess && digest(await currentAccess()) === digest(access)
+          && (!workspace || digest(await workspace()) === digest(sharedRoot))
+          && digest(await readExecutionMode?.() ?? null) === digest(execution ?? null)
+        if (!await check()) return fail('Shell 执行权限已变化')
+        const result = await runWhileAuthorized(check,live => execute(live,seconds),signal)
+        return result.authorized ? result.value : fail('Shell 执行权限已变化')
+      })
+    }
     if (hostCwd) {
       if (!await stillAuthorized()) return fail('Shell 执行权限已变化')
       if (confirmed) {
@@ -178,32 +195,35 @@ export async function createDesktopShellTool(
       } else if (!permitsLocal()) {
         return fail('宿主机 Shell 授权已过期')
       }
-      const value = await executeDesktopHostShell(input.command, hostCwd, input.timeout, input.max_output_chars, scope.signal)
-      const started = value.error_code !== 'shell_spawn_failed'
-      return { kind: 'completed', successful: value.ok, executed: started, mutated: started, value }
+      return dispatch(async (live, seconds) => {
+        const value = await executeDesktopHostShell(input.command, hostCwd, seconds, input.max_output_chars, live)
+        const started = value.error_code !== 'shell_spawn_failed'
+        return { kind: 'completed', successful: value.ok, executed: started, mutated: started, value }
+      })
     }
 
     const backend = await platform.createExecutor().catch(() => null)
     if (!backend) return fail('桌面原生隔离不可用')
-    const cwd = directory ?? await mkdtemp(join(await realpath(tmpdir()), 'gugu-agent-shell-'))
-    try {
-      if (!await stillAuthorized()) return fail('Shell 执行权限已变化')
-      if (confirmed && !await db.transaction().execute(tx => confirmation.claim(tx, confirmed, scope.signal)))
-        return fail('Shell 确认已使用或已失效')
-      const writable = plan.writable
-      return await executeDesktopSandboxShell(input, {
-        backend, platform, cwd, root: workspacePath ?? cwd, displayCwd: fromRoot || '.',
-        writable, destructive: decision.needsConfirmation,
-        confirmed: Boolean(confirmed) || access.automaticMode,
-        requestId: confirmed?.operationId, signal: scope.signal, persistent: Boolean(sharedRoot),
-      })
-    } finally {
-      if (!sharedRoot) await rm(cwd, { recursive: true, force: true }).catch(() => {})
-    }
+    if (!await stillAuthorized()) return fail('Shell 执行权限已变化')
+    if (confirmed && !await db.transaction().execute(tx => confirmation.claim(tx, confirmed, scope.signal)))
+      return fail('Shell 确认已使用或已失效')
+    return dispatch(async (live, seconds) => {
+      const cwd = directory ?? await mkdtemp(join(await realpath(tmpdir()), 'gugu-agent-shell-'))
+      try {
+        return await executeDesktopSandboxShell({ ...input, timeout: seconds }, {
+          backend, platform, cwd, root: workspacePath ?? cwd, displayCwd: fromRoot || '.',
+          writable: plan.writable, destructive: decision.needsConfirmation,
+          confirmed: Boolean(confirmed) || access.automaticMode,
+          requestId: confirmed?.operationId, signal: live, persistent: Boolean(sharedRoot),
+        })
+      } finally {
+        if (!sharedRoot) await rm(cwd, { recursive: true, force: true }).catch(() => {})
+      }
+    })
   }, '从当前会话工作区执行命令。省略 workdir 使用工作区根目录，指定 workdir 只会改变命令起始目录。'
     + '读取用户指定的绝对路径时，直接在命令中使用该路径。执行范围由当前会话决定，普通模式下本机执行首次需要用户确认，授权可在当前会话复用 30 分钟；自动批准模式跳过确认。'
     + '隔离模式下工作目录必须位于工作区内，且网络受限。未绑定工作区时隔离执行的临时目录在本次调用后销毁，跨调用保存请使用已绑定工作区。独立的删除命令按废纸篓规则处理。'
-    + (process.platform === 'win32' ? ' Windows 本机执行使用 PowerShell，隔离执行使用 CMD。' : ''))
+    + (process.platform === 'win32' ? ' Windows 本机执行使用 PowerShell，隔离执行使用 CMD。' : ''), !!background)
 }
 
 

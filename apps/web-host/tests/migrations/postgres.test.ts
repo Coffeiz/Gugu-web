@@ -168,3 +168,29 @@ test('PostgreSQL 从 0079 原位升级保留消息、序列和置顶外键', { s
     await admin.end()
   }
 })
+
+test('后台任务升级保留旧回执，重复启动校验槽位并拒绝列丢失', {
+  skip: !url && '需要隔离 PostgreSQL',
+}, async () => {
+  const schema = `background_${randomUUID().replaceAll('-', '')}`
+  const admin = new Pool({ connectionString: url })
+  const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
+  try {
+    await admin.query(`CREATE SCHEMA "${schema}"`)
+    await runPostgresMigrations(pool, 'apply', postgresMigrations.filter(item => item.revision < '0086'))
+    await pool.query(`INSERT INTO agent_background_tasks
+      (id,user_id,session_id,run_id,tool_call_id,description,scope,status,max_runtime_seconds,idle_timeout_seconds,created_at,heartbeat_at)
+      VALUES ('task','owner','session','run','call','合成任务','sandbox','succeeded',60,30,1,1)`)
+    assert.equal(await migratePostgres(pool, 'apply'), 'applied')
+    assert.equal(await migratePostgres(pool, 'apply'), 'unchanged')
+    assert.equal(await migratePostgres(pool, 'check'), 'applied')
+    assert.deepEqual((await pool.query('SELECT status,slot FROM agent_background_tasks')).rows,
+      [{ status: 'succeeded', slot: null }])
+    await pool.query('ALTER TABLE agent_background_tasks DROP COLUMN slot')
+    await assert.rejects(migratePostgres(pool, 'check'), { code: 'incompatible', revision: '0085_background_shell' })
+  } finally {
+    await pool.end()
+    try { await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`) }
+    finally { await admin.end() }
+  }
+})

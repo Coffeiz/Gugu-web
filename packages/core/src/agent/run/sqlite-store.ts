@@ -133,6 +133,12 @@ export function createSqliteAgentRunStore<C>(
     readSubagentFinals: deliveries.pending,
     ...(options.backgroundWaitEnabled ? { readBackgroundWaitTarget: deliveries.readBackgroundWaitTarget } : {}),
     readAgentInbox: inbox.pending,
+    async hasPendingShell(identity) {
+      const { rows } = await sql`SELECT 1 FROM agent_background_tasks
+        WHERE user_id=${identity.ownerId} AND session_id=${identity.sessionId} AND run_id=${identity.runId}
+          AND status IN ('running','queued') LIMIT 1`.execute(db)
+      return rows.length > 0
+    },
     readSteeredInput: identity => pendingQueue.readSteered(identity.ownerId, Number(identity.sessionId), identity.runId),
     isSubagentPending: deliveries.isPending,
     hasPendingSubagents: deliveries.hasPending,

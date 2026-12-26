@@ -6,6 +6,8 @@ import type { ToolDefinition, ToolScope } from '../contracts.js'
 const shellTimeout = { minimum: 0.1, maximum: 1800, default: 180 } as const
 
 const shellInput = z.object({
+  background: z.boolean().optional(),
+  max_runtime_seconds: z.number().int().positive().max(7200).optional(),
   command: z.string().trim().min(1).max(16_384).refine(value => !value.includes('\0')),
   description: z.string().refine(value => Boolean(shellOperationDescription({ description: value }))).transform(value => value.trim()).optional(),
   cwd: z.string().max(4096).default('.'),
@@ -26,7 +28,7 @@ const desktopShellInput = shellInput.omit({ cwd: true, scope: true }).extend({ w
 export type DesktopShellInput = z.output<typeof desktopShellInput>
 
 /** Host 必须校验可信执行范围和单次确认。模型只提供命令参数。 */
-export function createAgentShellTool(execute: AgentShellPort, description?: string, exposeScope = true, exposeOutput = false): ToolDefinition {
+export function createAgentShellTool(execute: AgentShellPort, description?: string, exposeScope = true, exposeOutput = false, supportsBackground = false): ToolDefinition {
   const inputSchema = exposeScope ? shellInput : shellInput.omit({ scope: true }).extend({
     scope: z.literal('sandbox').default('sandbox'),
   })
@@ -35,20 +37,25 @@ export function createAgentShellTool(execute: AgentShellPort, description?: stri
     { cwd: { type: 'string', maxLength: 4096, default: '.' },
       ...(exposeOutput ? { output_dir: { type: 'string' as const, maxLength: 100,
         description: '沙盒产物目录。指定 cwd 内不存在的单层目录名，创建后在其中运行脚本，生成的文件跨调用保留。仅此新目录可写。' } } : {}) },
-    exposeScope,
+    exposeScope, supportsBackground,
   )
 }
 
-export function createDesktopAgentShellTool(execute: ShellPort<DesktopShellInput>, description: string): ToolDefinition {
+export function createDesktopAgentShellTool(execute: ShellPort<DesktopShellInput>, description: string, supportsBackground = false): ToolDefinition {
   return defineShell(desktopShellInput, execute, description, {
     workdir: { type: 'string', maxLength: 4096, description: '可选。指定命令的起始目录；省略时使用当前会话工作区。读取指定绝对路径时无需填写。' },
-  }, false)
+  }, false, supportsBackground)
 }
 
 function defineShell<Input>(schema: z.ZodType<Input>, execute: ShellPort<Input>, description: string,
   directory: Record<string, { type: 'string'; maxLength: number; description?: string; default?: string }>,
   exposeScope: boolean,
+  background = false,
 ): ToolDefinition {
+  const validated = schema.refine(value => {
+    const args = value as {background?: boolean;max_runtime_seconds?: number}
+    return (!args.background || background) && (args.max_runtime_seconds === undefined || args.background === true)
+  })
   return {
     definition: { name: 'shell', schema: { type: 'function', function: {
       name: 'shell', description: description + readOnlyGuidance,
@@ -56,6 +63,10 @@ function defineShell<Input>(schema: z.ZodType<Input>, execute: ShellPort<Input>,
         command: { type: 'string', minLength: 1, maxLength: 16_384 },
         description: { type: 'string', minLength: 1, maxLength: MAX_SHELL_DESCRIPTION_LENGTH, description: '用用户的语言简短说明本次操作的目的。只写一行，不写命令、完整路径、凭据或其他敏感信息。' },
         ...directory,
+        ...(background ? {
+          background: { type:'boolean', description:'长任务设为 true，立即返回 task_id。用 background_task 查询，等待完成用 agent_wait({})，不要重复执行。' },
+          max_runtime_seconds: {type:'integer',minimum:1,maximum:7200,description:'仅后台任务可用，默认 3600 秒。后台忽略同步 timeout。'},
+        } : {}),
         timeout: { type: 'number', ...shellTimeout },
         max_output_chars: { type: 'integer', minimum: 1, maximum: 120_000, default: 12_000 },
         ...(exposeScope ? { scope: { type: 'string', enum: ['sandbox', 'system'], default: 'sandbox' } } : {}),
@@ -65,7 +76,7 @@ function defineShell<Input>(schema: z.ZodType<Input>, execute: ShellPort<Input>,
     destructive: true,
     requiresInteraction: true,
     confirmationReplay: true,
-    validate: input => schema.safeParse(input),
-    execute: (input, scope, call) => execute(schema.parse(input), scope, call),
+    validate: input => validated.safeParse(input),
+    execute: (input, scope, call) => execute(validated.parse(input), scope, call),
   }
 }

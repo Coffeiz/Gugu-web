@@ -1,3 +1,4 @@
+import { BackgroundShell, manageBackground } from '@gugu/core/agent'
 import { createWebReflection } from './reflection.js'
 import { filterConfiguredAgentTools } from '@gugu/core/agent'
 import { createWebOwnerTools } from './owner-tools.js'
@@ -206,6 +207,7 @@ export async function createAgentServices(options: AgentDependencies) {
   let imOwnerTools: ImOwnerToolFactory | undefined
   let scheduledAttempt: ReturnType<typeof createWebScheduledTaskAgentAttempt> | null = null
   let agentRunLifecycle: ReturnType<typeof createWebAgentRunLifecycle> | null = null
+  let background: BackgroundShell | undefined
   let readSubagentSnapshot: import('../modules/agent/chat/routes.js').AgentChatService['readSubagentSnapshot']
   let ownerReflectionWork: ReturnType<typeof createOwnerReflectionWork> | undefined
   let agentInteractionRespond: ReturnType<typeof createAgentInteractionRespondService> | null = null
@@ -306,7 +308,7 @@ export async function createAgentServices(options: AgentDependencies) {
           if (action === 'generate_image' || action === 'call_mcp_tool' || action === 'organize_mail' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
             || action === 'session_send' || action === 'permanent_delete'
             || action === 'delete_item' || action === 'restore_item'
-            || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell') {
+            || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell' || action === 'background_task') {
             if (!snapshot.displaySummary) throw new Error('操作确认摘要不可用')
             return { summary: snapshot.displaySummary, ...(action === 'send_email' && lease.input.source === 'web' && snapshot.emailCompose
               ? { emailCompose: snapshot.emailCompose } : {}) }
@@ -577,14 +579,18 @@ export async function createAgentServices(options: AgentDependencies) {
       if (!imAuthorized) diagnose('im_unauthorized')
       // 装配先于 Run 激活。执行仍须校验已激活的会话与当前 fencing lease。
       const shell = confirmation && bubblewrapRootfs && imAuthorized && await readShell(lease.identity, diagnose)
-        ? { rootfs: bubblewrapRootfs, confirmation, log: runtimeLog,
+        ? { rootfs: bubblewrapRootfs, confirmation, log: runtimeLog, background,
+          recheck: async (identity: RunIdentity) => !authorize || await authorize() ? readShell(identity) : null,
           claim: (reference: Parameters<typeof confirmation.claim>[1], signal: AbortSignal) =>
             core.db.transaction().execute(tx => confirmation.claim(tx, reference, signal)) }
         : undefined
       const deleteItem = allowsConfirmation && makeConfirmation(lease, 'delete_item', authorize)
       const restoreItem = allowsConfirmation && makeConfirmation(lease, 'restore_item', authorize)
       const purgeFile = allowsConfirmation && makeConfirmation(lease, 'permanent_delete', authorize)
-      return createOwnerFileTools({
+      const stop = shell ? makeConfirmation(lease,'background_task',authorize) : undefined
+      const backgroundTask = stop && background ? manageBackground(background,stop.gate,
+        (ref,signal) => core.db.transaction().execute(tx => stop.claim(tx,ref,signal))) : undefined
+      return { backgroundTask, ...createOwnerFileTools({
         shell, read, mounts: shellMounts, viewMedia: mediaTool(lease, binding.resolve, binding.selection.modelIdentity, authorize),
         ...(process.platform === 'linux' && deleteItem && restoreItem && purgeFile ? { trash: {
           pool, storageRoot: config.storageLocalPath,
@@ -609,7 +615,7 @@ export async function createAgentServices(options: AgentDependencies) {
           confirmations: { delete_item: deleteItem, restore_item: restoreItem, permanent_delete: purgeFile },
           claim: (gate, reference, signal) => core.db.transaction().execute(tx => gate.claim(tx, reference, signal)),
         } } : {}),
-      })
+      }) }
     }
     /** Web 与 IM 主人共用业务工具装配，只有宿主身份、交互和投递端口随会话变化。 */
     async function ownerRunTools(lease: AgentDispatchLease, timezone: string, binding: Pick<AgentRunBinding, 'resolve' | 'selection'>,
@@ -1033,6 +1039,8 @@ export async function createAgentServices(options: AgentDependencies) {
       wakeImSubagentParent?.()
       await subagentNotifications.publish(agentDispatchReadyChannel, '1')
     }
+    background = new BackgroundShell(core.db,config.secretKey,notifySubagent)
+    await background.startRecovery()
     const childStore = createPostgresAgentRunStore<CanonicalRunContext>(pool, config.secretKey, {
       async writeHistory() { throw new Error('子运行用量需在当前绑定的事务中写入') },
     })
@@ -1288,6 +1296,6 @@ export async function createAgentServices(options: AgentDependencies) {
       diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 凭据交互恢复唤醒失败'),
     })
   }
-  return { scheduledAttempt, agentRunLifecycle, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
+  return { scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
     agentRunLog: agentLog.log, imOwnerTools, registerImSubagentParentBinder }
 }

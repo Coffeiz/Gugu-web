@@ -235,9 +235,9 @@ it.each([false, true])('自动模式为 %s 时按审批策略执行并逐项回�
       value: { status: 'partial', movedToTrash: [expect.stringMatching(/local\.txt$/u)], failed: [expect.stringMatching(/external\.txt$/u)] } })
     if (result.kind !== 'completed') throw new Error('废纸篓操作尚未完成')
     const projected = formatToolResult('shell', JSON.stringify(result.value), true)
-    expect(projected).toContain('（shell） · 部分成功')
-    expect(projected).toContain('[已移入废纸篓]')
-    expect(projected).toContain('[未移入废纸篓]')
+    expect(projected).toContain('[tool_result]shell · partial')
+    expect(projected).toContain('[movedToTrash]')
+    expect(projected).toContain('[failed]')
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

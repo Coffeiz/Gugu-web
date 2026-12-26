@@ -6,6 +6,7 @@ import type { ToolDefinition, ToolScope } from '../contracts.js'
 const childId = z.string().regex(/^[0-9a-f]{8}$/u)
 const childInput = z.strictObject({ childId })
 export const waitInput = childInput.extend({ timeout: z.number().int().min(1).max(600).optional().describe('最多等待的秒数') })
+const inboxWaitInput = waitInput.partial({ childId: true }).refine(input => input.childId !== undefined || input.timeout === undefined)
 const inspectInput = z.union([z.strictObject({}), z.strictObject({ childId, round: z.number().int().min(1) }),
   z.strictObject({ childId, lastRounds: z.number().int().min(1).max(5).optional() })])
 const text = (limit: number) => z.string().trim().min(1).max(limit)
@@ -50,10 +51,10 @@ export function createSubagentServiceTools(service: ReturnType<typeof createSuba
       (input, scope, id) => input.action === 'spawn'
         ? service.spawn(scope.identity, id, input.agentId, { task: input.task, resourceRefs: input.resourceRefs, allowBackgroundReport: input.allowBackgroundReport }, scope.signal)
         : service.send(scope.identity, id, input.childId, input.message, scope.signal)),
-    tool('agent_wait', backgroundWait
-      ? '等待指定子 Agent。传入 childId，工具立即返回当前状态。若子任务尚未完成，当前 Run 会结束，完成或超时时会重新唤醒；超时后子任务继续。正文通过子任务结果回投。'
-      : '等待指定子 Agent 完成并返回状态。传入 childId，当前 Run 暂停并在完成或超时时恢复；超时后子任务继续。正文通过子任务结果回投。', waitInput, 'read',
-      (input, scope) => service.wait(scope.identity, input.childId, scope.signal)),
+    tool('agent_wait', '等待本轮后台 Shell 回执时传空对象 {}，恢复后核对任务 ID。' + (backgroundWait
+      ? '有运行中的后台 Shell 时，空参数登记等待并释放前台，回执到达后自动续跑。等待指定子 Agent。传入 childId，工具立即返回当前状态。若子任务尚未完成，当前 Run 会结束，完成或超时时会重新唤醒；超时后子任务继续。正文通过子任务结果回投。'
+      : '等待指定子 Agent 完成并返回状态。传入 childId，当前 Run 暂停并在完成或超时时恢复；超时后子任务继续。正文通过子任务结果回投。'), inboxWaitInput, 'read',
+      async (input, scope) => input.childId ? service.wait(scope.identity, input.childId, scope.signal) : { status: 'check_inbox' }),
     tool('agent_cancel', '请求取消指定子运行。', childInput, 'write',
       (input, scope) => service.cancel(scope.identity, input.childId)),
     tool('agent_inspect', '列出子运行，或查看指定子运行的当前活动。可用 round 精查单轮，或用 lastRounds 查看最近 1 至 5 轮。', inspectInput, 'read',

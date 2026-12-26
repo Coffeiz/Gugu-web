@@ -2140,3 +2140,81 @@ process.stdin.resume()
     await rm(directory, { recursive: true, force: true })
   }
 }, 45_000)
+
+it.runIf(process.platform === 'darwin').each(['等待回执', '前台收尾'])('后台任务阻止桌面热重载，%s后进程仍可正常交付', async mode => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-task-reload-'))
+  const path = join(directory, 'core.db')
+  await initializeSqlite(path)
+  const { runtime, ownerId } = await openSqliteRuntime(path)
+  const calls = [
+    { name: 'shell', input: { command: 'echo start; sleep 3; echo done', background: true } },
+    { name: 'call_tool', input: { tool_name: 'get_current_time', arguments: {} } },
+    ...(mode === '等待回执' ? [{ name: 'agent_wait', input: {} }] : []),
+  ]
+  let round = 0
+  const provider = createServer(async (request, response) => {
+    const chunks = []
+    for await (const chunk of request) chunks.push(chunk)
+    const body = JSON.parse(Buffer.concat(chunks).toString())
+    if (!body.stream) {
+      response.end(JSON.stringify({ choices: [{ message: { content: '合成标题' } }] }))
+      return
+    }
+    if (body.messages.at(-1)?.role === 'user' && JSON.stringify(body.messages.at(-1)).includes('合成后续提问')) {
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      response.end('data: {"choices":[{"delta":{"content":"合成后续回复"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+      return
+    }
+    const call = calls[round++]
+    const delta = call ? { tool_calls: [{ index: 0, id: 'probe-' + round, type: 'function',
+      function: { name: call.name, arguments: JSON.stringify(call.input) } }] } : { content: '已核对' }
+    response.writeHead(200, { 'content-type': 'text/event-stream' })
+    response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: call ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
+  })
+  await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve))
+  const address = provider.address()
+  if (!address || typeof address === 'string') throw new Error('合成模型未监听')
+  const config = {
+    provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
+    api_key: '', model: 'synthetic', context_tokens: 128000, max_tokens: 512, web_search_enabled: false,
+  }
+  const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+    if (method === 'agent.memory.resolveReflectionModel') return config
+    if (method === 'agent.tools.policy') return { disabledTools: [] }
+    if (method === 'agent.files.workspaceRoot') return { path: directory, identity: '合成工作区' }
+    if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+    if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
+    if (method.endsWith('.available')) return false
+    return null
+  })
+  try {
+    const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '后台测试'))
+    await createKyselyPreferenceDocumentStore(runtime.db, 'sqlite').write(ownerId, { automatic_mode_enabled: true })
+    const { run_id } = await runs.start(session.id, '合成测试', randomUUID(), config, undefined, true)
+    const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
+    const status = async () => (await read(session.id, run_id, 0)).status
+    const task = async () => (await sql<{status: string}>`SELECT status FROM agent_background_tasks WHERE run_id=${run_id}`.execute(runtime.db)).rows[0]?.status
+    await expect.poll(status, { timeout: 2500 }).toBe('completed')
+    await expect.poll(task).toBe('running')
+    if (mode === '等待回执') {
+      const { events } = await read(session.id, run_id, 0)
+      expect(events).toContainEqual(expect.objectContaining({ type: 'tool_done', name: 'agent_wait', status: 'success' }))
+      const followup = await runs.start(session.id, '合成后续提问', randomUUID(), config, undefined, true)
+      expect(followup.run_id).not.toBe(run_id)
+      await expect.poll(async () => (await read(session.id, followup.run_id, 0)).status).toBe('completed')
+      expect(await task()).toBe('running')
+    }
+    expect(runs.hasExecutingTasks()).toBe(true)
+    await expect.poll(task, { timeout: 7000 }).toBe('succeeded')
+    await expect.poll(status, { timeout: 4000 }).toBe('completed')
+    await expect.poll(() => runs.hasExecutingTasks()).toBe(false)
+    const { events } = await read(session.id, run_id, 0)
+    expect(events).toContainEqual(expect.objectContaining({ type: 'tool_done', name: 'get_current_time', status: 'success' }))
+    await expect.poll(() => round, { timeout: 4000 }).toBe(calls.length + 1)
+  } finally {
+    await runs.close()
+    await closeHttpServer(provider)
+    await runtime.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+}, 15000)

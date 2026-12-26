@@ -557,6 +557,8 @@ export function createDesktopSubagentWake(options: {
 
   return {
     scheduleSubagentWake, scheduleSubagentDeadline, scanBackgroundWaits,
+    // 回执已提交但父运行仍在重建时，也不能置换宿主。
+    hasPendingWake: () => subagentWakes.size > 0,
     async drain() { await Promise.allSettled([backgroundScan, ...subagentWakes.values()]) },
   }
 }

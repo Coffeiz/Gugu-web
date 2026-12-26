@@ -12,7 +12,7 @@ export function imOwnerPrivate(actor: Pick<ImActor, 'role' | 'chatType' | 'verif
 // 确认摘要可能包含私人数据，群聊仅使用已适配群内确认的操作。
 export function imOwnerCanConfirm(scope: Pick<ImActor, 'platform' | 'chatType'>, verifiedOwner: boolean, action: string): boolean {
   return verifiedOwner && scope.platform !== 'wechat' && (scope.chatType === 'c2c'
-    || scope.chatType === 'group' && (action === 'shell' || action === 'generate_image'))
+    || scope.chatType === 'group' && (action === 'shell' || action === 'background_task' || action === 'generate_image'))
 }
 
 export const imFilePathPermission = 'send_item:path'

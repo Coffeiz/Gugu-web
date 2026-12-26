@@ -1,6 +1,6 @@
 import { createSubagentDeliveryStore, markSubagentExecutionRunning, registerBackgroundWait } from '@gugu/core/agent'
 import type { Pool, PoolClient } from 'pg'
-import { createAgentInboxDecoder, type AgentInboxRow, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow, RunStoreRejected } from '@gugu/core/agent'
+import { createAgentInbox, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow, RunStoreRejected } from '@gugu/core/agent'
 import { createAgentRunCodec, assertRunEventTransition, assertRunIdentity as validateIdentity, sameRunIdentity as sameIdentity, assertRunCheckpoint as assertCheckpointIdentity } from '@gugu/core/agent/run/codec'
 import { compactToken, createAgentEventReplay, type TokenCursor } from '@gugu/core/agent/run/event-delta'
 import { withBorrowedAgentPostgres, withBorrowedPostgresQuery } from '@gugu/core/data'
@@ -145,7 +145,6 @@ export function createPostgresAgentRunStore<C>(
   const replay = createAgentEventReplay(16)
   let latest: { identity: RunIdentity; version: number; contextVersion?: number; checkpoint: WeakRef<RunCheckpoint<C>>; token?: TokenCursor } | undefined
   const pendingQueue = createPostgresAgentPendingQueue(pool, {})
-  const decodeInbox = createAgentInboxDecoder(secretKey)
   const encodeSubagentOutcome = createSubagentOutcomeEncoder(secretKey)
   const decodeSubagentOutcome = createSubagentOutcomeDecoder(secretKey)
   function remember(checkpoint: RunCheckpoint<C>, contextVersion?: number, token?: TokenCursor) {
@@ -184,6 +183,13 @@ export function createPostgresAgentRunStore<C>(
 
   return {
     readSteeredInput: identity => pendingQueue.readSteered(identity.ownerId, sessionNumber(identity.sessionId), identity.runId),
+    async hasPendingShell(identity) {
+      validateIdentity(identity)
+      const result = await pool.query(`SELECT 1 FROM agent_background_tasks
+        WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND status IN ('running','queued') LIMIT 1`,
+      [identity.ownerId, identity.sessionId, identity.runId])
+      return result.rowCount === 1
+    },
     async hasPendingSubagents(identity, excluded = []) {
       validateIdentity(identity)
       const result = await pool.query(`SELECT 1 FROM agent_subagent_deliveries
@@ -201,16 +207,10 @@ export function createPostgresAgentRunStore<C>(
     },
     async readAgentInbox(identity) {
       validateIdentity(identity)
-      const { rows } = await pool.query<AgentInboxRow & { recipient_run_id: string }>(`
-        SELECT message_id,sender_session_id,sender_run_id,recipient_run_id,nonce,payload
-        FROM agent_inbox_messages m WHERE owner_id=$1 AND recipient_session_id=$2 AND consumed_checkpoint_version IS NULL
-          AND (recipient_run_id=$3
-            OR (sender_session_id=recipient_session_id AND sender_run_id=recipient_run_id AND call_id LIKE 'background-wait:%')
-            OR EXISTS (SELECT 1 FROM agent_subagent_deliveries d
-            WHERE d.owner_id=m.owner_id AND d.parent_session_id=m.recipient_session_id
-              AND d.parent_run_id=m.recipient_run_id AND d.child_run_id=m.sender_run_id))
-        ORDER BY sequence LIMIT 16`, [identity.ownerId, identity.sessionId, identity.runId])
-      return rows.map(row => decodeInbox({ ...identity, runId: row.recipient_run_id }, row))
+      const client = await pool.connect()
+      try {
+        return await withBorrowedAgentPostgres(client, db => createAgentInbox(db, secretKey).pending(identity))
+      } finally { client.release() }
     },
     ...(options.backgroundWaitEnabled ? {
       async readBackgroundWaitTarget(identity: RunIdentity, childId: string) {

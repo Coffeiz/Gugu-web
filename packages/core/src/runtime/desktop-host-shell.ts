@@ -1,3 +1,4 @@
+import { shellActivity } from '@gugu/sandbox/activity'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
@@ -23,12 +24,15 @@ export async function executeDesktopHostShell(command: string, cwd: string, time
     }
       : { HOME: homedir(), PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8' },
   })
+  const observer = shellActivity.getStore()
+  observer?.start(child.pid)
   const outputs: Record<'stdout' | 'stderr', Buffer[]> = { stdout: [], stderr: [] }
   let budget = limit * 4
   let truncated = false
   let timedOut = false
   let stopping = false
   for (const stream of ['stdout', 'stderr'] as const) child[stream].on('data', (chunk: Buffer) => {
+    observer?.output(stream, chunk)
     const kept = chunk.subarray(0, budget)
     if (kept.length) outputs[stream].push(kept)
     budget -= kept.length

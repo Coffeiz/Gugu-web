@@ -1,3 +1,4 @@
+import { taskQuery, type BackgroundShell } from '@gugu/core/agent'
 import { modelChoice } from '../../byok/model-catalog.js'
 import { agentChatClientMessageIdSchema, agentChatLocaleSchema, agentChatRunIdSchema } from '@gugu/core/contracts'
 import { selectionSnapshotSchema } from '@gugu/core/agent'
@@ -34,6 +35,7 @@ export type { AgentChatEvent } from '@gugu/core/agent'
 
 /** Core 定义生命周期契约；HTTP route 仅提供认证后的输入适配。 */
 export type AgentChatService = CoreAgentChatService<AgentChatInput> & {
+  background?: BackgroundShell | undefined
   readSubagentSnapshot?(ownerId: string, sessionId: number, runId: string, childId: string): Promise<unknown>
 }
 
@@ -104,6 +106,15 @@ export function registerAgentChatRoutes(app: FastifyInstance, options: AgentChat
     if (!events) { connection.cleanup(); return reply.code(404).send({ detail: '对话不存在' }) }
     return stream(reply, events)
   })
+  const background = options.service.background
+  if (background) app.post<{ Params: { session_id: string } }>(
+    '/api/v1/agent/sessions/:session_id/background-task', { preHandler: options.requireUser }, async (request,reply) => {
+      const id = parseRequestInteger(request.params.session_id)
+      const query = taskQuery.safeParse(request.body)
+      if (!id || id < 1 || !query.success) return reply.code(422).send({detail:'后台任务参数无效'})
+      const result = await background.query({ownerId:options.userIdFromRequest(request),sessionId:String(id)},query.data)
+      return reply.header('Cache-Control','no-store').send(result)
+    })
   const readSubagentSnapshot = options.service.readSubagentSnapshot
   if (readSubagentSnapshot) {
     app.get<{ Params: { session_id: string }; Querystring: { run_id?: unknown; child_id?: unknown } }>(

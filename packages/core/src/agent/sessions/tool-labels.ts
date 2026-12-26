@@ -11,7 +11,7 @@ export const toolNames = {
     agent_wait_target: '等待 {target}',
     agent_inspect_target: '查看 {target} 活动',
     agent_cancel_target: '取消 {target}',
-    agent_wait: '等待子 Agent',
+    agent_wait: '等待任务回执',
     agent_inbox: '检查子 Agent 信箱',
     agent_inspect: '查看子 Agent 活动',
     agent_cancel: '取消子 Agent',
@@ -40,7 +40,7 @@ export const toolNames = {
     canvas_list: '列出思维画布', canvas_get: '读取思维画布', canvas_search: '搜索画布内容', canvas_focus_node: '定位画布卡片', canvas_search_placeable: '搜索可放置画布节点', canvas_create: '创建思维画布', canvas_delete: '删除思维画布', canvas_create_note: '创建画布便签', canvas_add_node: '放置画布节点', canvas_update_node: '调整画布节点', canvas_remove_node: '移除画布节点', canvas_update_note: '更新画布便签', canvas_connect: '连接画布节点', canvas_update_anchor: '调整画布连接点', canvas_disconnect: '断开画布连接', canvas_batch: '批量编排画布',
     note_search: '搜索笔记', note_get: '读取笔记', note_create: '记录笔记', note_update: '更新笔记', note_delete: '删除笔记', note_restore: '恢复笔记', note_undo: '撤销笔记记录',
     list_clients: '查询联系人', list_contacts: '查询联系人', create_client: '新建联系人', create_contact: '新建联系人', update_client: '更新联系人', update_contact: '更新联系人', delete_client: '删除联系人', delete_contact: '删除联系人', get_upcoming: '近期待办', get_dashboard_stats: '总览统计',
-    list_scheduled_tasks: '查看定时任务', create_scheduled_task: '新建定时任务', update_scheduled_task: '更新定时任务', delete_scheduled_task: '删除定时任务', list_trash: '查看回收站', restore_item: '还原回收项', permanent_delete: '永久删除', shell: '执行终端操作', web_download: '下载到文件库', http_get: '抓取网页', list_recent_attachments: '查最近暂存的附件',
+    list_scheduled_tasks: '查看定时任务', create_scheduled_task: '新建定时任务', update_scheduled_task: '更新定时任务', delete_scheduled_task: '删除定时任务', list_trash: '查看回收站', restore_item: '还原回收项', permanent_delete: '永久删除', background_task: '管理后台任务', shell: '执行终端操作', web_download: '下载到文件库', http_get: '抓取网页', list_recent_attachments: '查最近暂存的附件',
   },
   'ja-JP': {
     agent_message: 'サブエージェントに連絡',
@@ -48,7 +48,7 @@ export const toolNames = {
     agent_wait_target: '{target} を待機',
     agent_inspect_target: '{target} の活動を確認',
     agent_cancel_target: '{target} をキャンセル',
-    agent_wait: 'サブエージェントを待機',
+    agent_wait: 'タスクの結果を待機',
     agent_inbox: 'サブエージェントの受信箱を確認',
     agent_inspect: 'サブエージェントの活動を確認',
     agent_cancel: 'サブエージェントをキャンセル',
@@ -77,7 +77,7 @@ export const toolNames = {
     canvas_list: '思考キャンバス一覧', canvas_get: '思考キャンバスを読む', canvas_search: 'キャンバス内容を検索', canvas_focus_node: 'キャンバスカードを表示', canvas_search_placeable: '配置可能なノードを検索', canvas_create: '思考キャンバスを作成', canvas_delete: '思考キャンバスを削除', canvas_create_note: 'キャンバスノートを作成', canvas_add_node: 'キャンバスにノードを配置', canvas_update_node: 'キャンバスノードを調整', canvas_remove_node: 'キャンバスノードを削除', canvas_update_note: 'キャンバスノートを編集', canvas_connect: 'キャンバスノードを接続', canvas_update_anchor: 'キャンバス接続点を調整', canvas_disconnect: 'キャンバス接続を解除', canvas_batch: 'キャンバスを一括編成',
     note_search: 'ノートを検索', note_get: 'ノートを読む', note_create: 'ノートを記録', note_update: 'ノートを更新', note_delete: 'ノートを削除', note_restore: 'ノートを復元', note_undo: 'ノートの記録を取り消す',
     list_clients: '連絡先を検索', list_contacts: '連絡先を検索', create_client: '連絡先を作成', create_contact: '連絡先を作成', update_client: '連絡先を更新', update_contact: '連絡先を更新', delete_client: '連絡先を削除', delete_contact: '連絡先を削除', get_upcoming: '近日の予定', get_dashboard_stats: '概要統計',
-    list_scheduled_tasks: '定期タスクを表示', create_scheduled_task: '定期タスクを作成', update_scheduled_task: '定期タスクを更新', delete_scheduled_task: '定期タスクを削除', list_trash: 'ごみ箱を表示', restore_item: 'ごみ箱から復元', permanent_delete: '完全に削除', shell: 'ターミナル操作を実行', web_download: 'ファイル庫にダウンロード', http_get: 'ウェブから取得 / ページを読む', list_recent_attachments: '最近の一時添付を検索',
+    list_scheduled_tasks: '定期タスクを表示', create_scheduled_task: '定期タスクを作成', update_scheduled_task: '定期タスクを更新', delete_scheduled_task: '定期タスクを削除', list_trash: 'ごみ箱を表示', restore_item: 'ごみ箱から復元', permanent_delete: '完全に削除', background_task: 'バックグラウンドタスクを管理', shell: 'ターミナル操作を実行', web_download: 'ファイル庫にダウンロード', http_get: 'ウェブから取得 / ページを読む', list_recent_attachments: '最近の一時添付を検索',
   },
   'en-US': {
     agent_message: 'Contact subagent',
@@ -85,7 +85,7 @@ export const toolNames = {
     agent_wait_target: 'Wait for {target}',
     agent_inspect_target: 'Inspect {target} activity',
     agent_cancel_target: 'Cancel {target}',
-    agent_wait: 'Wait for subagent',
+    agent_wait: 'Wait for task result',
     agent_inbox: 'Check subagent inbox',
     agent_inspect: 'Inspect subagent activity',
     agent_cancel: 'Cancel subagent',
@@ -114,7 +114,7 @@ export const toolNames = {
     canvas_list: 'List canvases', canvas_get: 'Read canvas', canvas_search: 'Search canvas', canvas_focus_node: 'Locate canvas card', canvas_search_placeable: 'Search placeable nodes', canvas_create: 'Create canvas', canvas_delete: 'Delete canvas', canvas_create_note: 'Create canvas note', canvas_add_node: 'Place canvas node', canvas_update_node: 'Adjust canvas node', canvas_remove_node: 'Remove canvas node', canvas_update_note: 'Edit canvas note', canvas_connect: 'Connect canvas nodes', canvas_update_anchor: 'Adjust canvas anchor', canvas_disconnect: 'Disconnect canvas', canvas_batch: 'Arrange canvas in batch',
     note_search: 'Search notes', note_get: 'Read note', note_create: 'Record note', note_update: 'Update note', note_delete: 'Delete note', note_restore: 'Restore note', note_undo: 'Undo note creation',
     list_clients: 'Search contacts', list_contacts: 'Search contacts', create_client: 'Create contact', create_contact: 'Create contact', update_client: 'Update contact', update_contact: 'Update contact', delete_client: 'Delete contact', delete_contact: 'Delete contact', get_upcoming: 'Upcoming tasks', get_dashboard_stats: 'Dashboard stats',
-    list_scheduled_tasks: 'View scheduled tasks', create_scheduled_task: 'Create scheduled task', update_scheduled_task: 'Update scheduled task', delete_scheduled_task: 'Delete scheduled task', list_trash: 'View trash', restore_item: 'Restore from trash', permanent_delete: 'Delete permanently', shell: 'Run terminal operation', web_download: 'Download to files', http_get: 'Fetch web data / read page', list_recent_attachments: 'Find recent uploads',
+    list_scheduled_tasks: 'View scheduled tasks', create_scheduled_task: 'Create scheduled task', update_scheduled_task: 'Update scheduled task', delete_scheduled_task: 'Delete scheduled task', list_trash: 'View trash', restore_item: 'Restore from trash', permanent_delete: 'Delete permanently', background_task: 'Manage background task', shell: 'Run terminal operation', web_download: 'Download to files', http_get: 'Fetch web data / read page', list_recent_attachments: 'Find recent uploads',
   },
 } as const
 

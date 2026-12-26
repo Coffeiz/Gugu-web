@@ -1,3 +1,4 @@
+import { shellActivity } from '@gugu/sandbox/activity'
 import { runContainerSystemCommand } from '@gugu/sandbox/linux/command'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -31,18 +32,20 @@ export async function executeAgentSystemShell(input: {
   const runtime = `/run/user/${uid}`
   const env = { LANG: 'C', XDG_RUNTIME_DIR: runtime, DBUS_SESSION_BUS_ADDRESS: `unix:path=${runtime}/bus` }
 
+  const observer = shellActivity.getStore()
   const child = spawn('/usr/bin/systemd-run', [
     '--user', '--quiet', '--pipe', '--wait', '--collect', '--expand-environment=no', '--unit', unit,
-    '-p', 'KillMode=control-group', '-p', 'TimeoutStopSec=1s', '-p', 'TasksMax=64',
+    '-p', 'KillMode=control-group', '-p', observer ? 'TimeoutStopSec=5s' : 'TimeoutStopSec=1s', '-p', 'TasksMax=64',
     '-p', 'MemoryMax=268435456', '-p', 'CPUQuota=100%',
     '-p', `RuntimeMaxSec=${Math.ceil(input.timeout)}s`, '-p', `WorkingDirectory=${cwd.replaceAll('%', '%%')}`,
     '--', '/usr/bin/env', '-i', 'LANG=C.UTF-8', 'PATH=/usr/bin:/bin',
     '/bin/bash', '--noprofile', '--norc', '-c', input.command,
   ], { cwd: '/', env, stdio: ['ignore', 'pipe', 'pipe'] })
+  observer?.start(child.pid, unit)
   let stop: Promise<void> | undefined
   const stopUnit = () => {
     stop ??= new Promise<void>(done => {
-      const terminator = spawn('/usr/bin/systemctl', ['--user', 'stop', unit], { env, stdio: 'ignore', timeout: 3000 })
+      const terminator = spawn('/usr/bin/systemctl', ['--user', 'stop', unit], { env, stdio: 'ignore', timeout: observer ? 6500 : 3000 })
       terminator.once('error', () => done())
       terminator.once('close', () => done())
     })
@@ -59,6 +62,7 @@ export async function executeAgentSystemShell(input: {
   let truncated = false
   for (const stream of ['stdout', 'stderr'] as const) {
     child[stream].on('data', (bytes: Buffer) => {
+      observer?.output(stream, bytes)
       const kept = bytes.subarray(0, remaining)
       if (kept.length) buffers[stream].push(kept)
       remaining -= kept.length

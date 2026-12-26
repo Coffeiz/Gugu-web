@@ -53,6 +53,7 @@ export const DESKTOP_METHODS = [
   'agent.sessions.pins',
   'agent.sessions.messageLocation',
   'agent.sessions.toolDetails',
+  'agent.sessions.backgroundTask',
   'agent.sessions.subagentSnapshot',
   'agent.sessions.events',
   'agent.sessions.cancelRun',
@@ -488,6 +489,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'messageLocation'; messageId: number }
   | { action: 'history'; id: number; before?: number }
   | { action: 'toolDetails'; id: number; messageId: number; index: number }
+  | { action: 'backgroundTask'; id: number; query: Record<string, unknown> }
   | { action: 'subagentSnapshot'; id: number; runId: string; childId: string }
   | { action: 'resume'; id: number; runId: string; operationId: string }
   | { action: 'disconnect'; operationId: string }

@@ -1,4 +1,4 @@
-import { runWhileAuthorized } from '@gugu/sandbox/linux/authorization'
+import { runWhileAuthorized } from '@gugu/sandbox/authorization'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import { z } from 'zod'
 import { type TerminalCommandInput, createTerminalCommandService, type TerminalCommandPorts } from '@gugu/core/terminals/command'

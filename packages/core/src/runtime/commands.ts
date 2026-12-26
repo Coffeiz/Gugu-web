@@ -86,6 +86,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.sessions.pins': ['id', 'command'],
   'agent.sessions.history': ['id', 'before'],
   'agent.sessions.toolDetails': ['id', 'messageId', 'index'],
+  'agent.sessions.backgroundTask': ['id','query'],
   'agent.sessions.subagentSnapshot': ['id', 'runId', 'childId'],
   'agent.sessions.events': ['id', 'runId', 'after', 'stateOnly', 'imDelivery', 'imStream', 'imFeishuToolDetails'],
   'agent.memory.invalidateEmbedding': [],

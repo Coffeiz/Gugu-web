@@ -335,7 +335,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         && ports.store.readBackgroundWaitTarget && state.subagentWaitDeadline == null
         ? waitInput.safeParse(call.input) : null
       const target = wait?.success && await ports.store.readBackgroundWaitTarget?.(identity, wait.data.childId)
-      const backgroundWait = wait?.success && target ? {
+      const shellWait = call.name === 'agent_wait' && result.successful && ports.store.readBackgroundWaitTarget
+        && !call.parseError && call.input && typeof call.input === 'object' && !Array.isArray(call.input)
+        && !Object.keys(call.input).length && await ports.store.hasPendingShell?.(identity)
+      const backgroundWait = shellWait ? { shell: true as const, toolCallId: call.id } : wait?.success && target ? {
         toolCallId: call.id, childId: wait.data.childId, childParentRunId: target.parentRunId,
         deadlineMs: wait.data.timeout === undefined ? null : Date.parse(ports.clock.now()) + wait.data.timeout * 1000,
       } : null
@@ -477,16 +480,23 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               if (inline) yield await applyTool(call, cached)
               continue
             }
-            await commit({ status: 'waiting', subagentWaitChildId: childId,
-              subagentWaitDeadline: timeout === undefined ? null : Date.parse(ports.clock.now()) + timeout * 1000 })
+            yield (await commit({ status: 'waiting', subagentWaitChildId: childId,
+              subagentWaitDeadline: timeout === undefined ? null : Date.parse(ports.clock.now()) + timeout * 1000 },
+              'tool_call', { toolCallId: id, name: call.name, status: 'running' }))!
             return
           }
           if ((state.acceptsSubagentFinals || ports.acceptsAgentInbox) && call.name === 'agent_wait' && !call.parseError
             && input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).length === 0
             && !serialWaiting && !controller.signal.aborted && !state.inflightCall
-            && ports.store.readAgentInbox && !await agentInboxReady()) {
+            && ports.store.readAgentInbox
+            && (await ports.store.hasPendingShell?.(identity)
+              ? !ports.store.readBackgroundWaitTarget
+              : await ports.store.hasPendingSubagents?.(identity, state.backgroundSubagentIds))
+            && !await agentInboxReady()) {
             await checkCancellation()
-            await commit({ status: 'waiting', agentInboxWaiting: true })
+            // 等待意图与可见的工具开始事件一同落盘。此时尚未进入工具端口，不能登记 inflightCall。
+            yield (await commit({ status: 'waiting', agentInboxWaiting: true },
+              'tool_call', { toolCallId: id, name: call.name, status: 'running' }))!
             return
           }
           let result: ToolResult
@@ -495,7 +505,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           else if (state.inflightCall?.id === call.id)
             result = await ports.tools.reconcile(call, { ...identity, roundId: `${identity.runId}:${state.round}` })
           else {
-            yield (await commit({ inflightCall: call }, 'tool_call', { toolCallId: call.id, name: call.name, status: 'running' }))!
+            if (call.name === 'agent_wait' && toolStatuses.get(id) === 'running')
+              await commit({ inflightCall: call })
+            else
+              yield (await commit({ inflightCall: call }, 'tool_call', { toolCallId: call.id, name: call.name, status: 'running' }))!
             try {
               await checkCancellation()
               result = await executeTool(call, null)

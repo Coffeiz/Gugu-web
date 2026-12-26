@@ -45,6 +45,10 @@ export function definePostgresLogicalMigrations(items: readonly LogicalMigration
     ...(item.id === '0052_contact_address' ? { downstreamTriggers: installedContactSyncTriggers } : {}),
     ...([...item.tables ?? [], ...item.prerequisites ?? []].some(name => Object.hasOwn(sessionTables, name) || name === 'chat_attachments')
       ? { downstreamStages: [renameStage] } : {}),
+    // 0086 为 0085 管理的表增加并发槽位，提交迁移时同步更新已有结构指纹。
+    ...(item.id === '0085_background_shell' ? {
+      downstreamStages: [{ revision: '0086_background_slots', addedFields: ['agent_background_tasks.slot'] }],
+    } : {}),
     ...(item.id === sessionRevision ? { absentTables: Object.keys(sessionTables) } : {}),
     indexes: item.indexes, prerequisites: item.prerequisites,
   }))

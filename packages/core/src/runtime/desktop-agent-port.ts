@@ -14,6 +14,7 @@ export interface DesktopAgentRuntimePort {
   runScheduledInstruction(task: ScheduledTaskExecutionPlan, isTrial: boolean, assertLease: () => Promise<void>):
     Promise<{ text: string; status: 'success' | 'failed' }>
   listBuiltinTools(): Promise<Array<{ name: string; description: string; enabled: boolean }>>
+  backgroundTask?(sessionId: number, query: unknown): Promise<unknown>
   subagentSnapshot(sessionId: number, runId: string, childId: string): Promise<unknown>
   reconcileInterruptedRuns(): Promise<void>
   resumeReflections(): void

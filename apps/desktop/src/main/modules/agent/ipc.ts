@@ -316,6 +316,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           return host.request('agent.sessions.history', { id: command.id, ...('before' in command ? { before: command.before } : {}) })
         if (command.action === 'toolDetails' && 'id' in command && 'messageId' in command && 'index' in command)
           return host.request('agent.sessions.toolDetails', { id: command.id, messageId: command.messageId, index: command.index })
+        if (command.action === 'backgroundTask' && 'id' in command && 'query' in command)
+          return host.request('agent.sessions.backgroundTask', { id: command.id, query: command.query })
         if (command.action === 'subagentSnapshot' && 'id' in command && 'runId' in command && 'childId' in command)
           return host.request('agent.sessions.subagentSnapshot', { id: command.id, runId: command.runId, childId: command.childId })
         if (command.action === 'messages' && 'id' in command)

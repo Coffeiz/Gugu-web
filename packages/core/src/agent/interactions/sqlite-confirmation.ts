@@ -22,7 +22,7 @@ import type { AgentPromptSpec } from './prompt-description.js'
 export function createSqliteToolConfirmation(
   db: Kysely<Database>,
   authorize: (db: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) => Promise<boolean>,
-  action: 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | keyof typeof canvasConfirmationLabels,
+  action: 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'background_task' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | keyof typeof canvasConfirmationLabels,
   describeTarget?: (tx: Transaction<Database>, identity: RunIdentity, input: unknown,
     snapshot: { targetsDigest: string; versionsDigest: string }) => Promise<string | Pick<AgentPromptSpec, 'body' | 'context'>>,
 ) {
@@ -117,7 +117,11 @@ export function createSqliteToolConfirmation(
       const input = request.toolCall.input
       let summary: string
       let context: AgentPromptSpec['context'] = {}
-      if (action === 'shell') {
+      if (action === 'background_task') {
+        if (!input || typeof input !== 'object' || !('task_id' in input) || typeof input.task_id !== 'string')
+          throw new CoreError('invalid_request', '后台任务无效')
+        summary = '停止后台任务及其所有子进程：' + input.task_id
+      } else if (action === 'shell') {
         if (!input || typeof input !== 'object' || !('command' in input) || typeof input.command !== 'string')
           throw new CoreError('invalid_request', 'Shell 命令无效')
         const command = input.command.trim()

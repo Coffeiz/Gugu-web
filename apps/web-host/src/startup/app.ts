@@ -813,7 +813,7 @@ export async function createWebUiApp(
     now: Date.now,
   })
   const runAgent = createSerialWorker()
-  const { scheduledAttempt, agentRunLifecycle, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction, agentRunLog, imOwnerTools, registerImSubagentParentBinder } = await createAgentServices({
+  const { scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction, agentRunLog, imOwnerTools, registerImSubagentParentBinder } = await createAgentServices({
     config, pool, core, env, runAgent,
     publishPersonalMemoryChanged,
     publishPersonalHistoryChanged: owner => {
@@ -1052,7 +1052,7 @@ export async function createWebUiApp(
           && (user.securityVersion || 1) === expectedSecurityVersion)
       },
     },
-    ...(agentRunLifecycle ? { agentChat: { ...agentRunLifecycle.service, readSubagentSnapshot } } : {}),
+    ...(agentRunLifecycle ? { agentChat: { ...agentRunLifecycle.service, background, readSubagentSnapshot } } : {}),
     ...(agentInteractionRespond ? { agentInteractionRespond } : {}),
     ...(agentSecretInteraction ? { agentSecretInteraction } : {}),
     userAvatar: createPostgresUserAvatarOperations(pool, config.storageLocalPath),
@@ -1800,7 +1800,7 @@ export async function createWebUiApp(
     track: createTrackOperations(pool),
   })
   if (agentRunLifecycle)
-    app.addHook('preClose', async () => { await shutdownStep(runtimeLog, 'agent_runs', () => agentRunLifecycle.close()) })
+    app.addHook('preClose', async () => { await background?.close(); await shutdownStep(runtimeLog, 'agent_runs', () => agentRunLifecycle.close()) })
   if (!schedulerOnly) registerCalendarSchedulers(app, calendarSync, pool, runtimeLog)
   app.addHook('onClose', async () => {
     if (webPush) await shutdownStep(runtimeLog, 'web_push', () => webPush.close())

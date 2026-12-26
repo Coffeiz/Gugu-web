@@ -1,3 +1,4 @@
+import { clearSessionTasks } from './task-cleanup.js'
 import { randomUUID } from 'node:crypto'
 import { projectAgentHistoryPage } from './history-page.js'
 import { desktopDisplayMessage } from './data.js'
@@ -447,6 +448,7 @@ export async function renameDesktopAgentSession(tx: Transaction<Database>, owner
 export async function deleteDesktopAgentSession(tx: Transaction<Database>, owner: string, id: number): Promise<null> {
   const active = await createSqliteAgentAdmission(tx).active(owner, id)
   if (active?.identity) throw new CoreError('conflict', '请先停止会话中正在运行的任务')
+  await clearSessionTasks(tx, owner, id)
   const user = dataContext(owner).ownerId.replaceAll('-', '')
   const { rows } = await sql`
     DELETE FROM agent_sessions

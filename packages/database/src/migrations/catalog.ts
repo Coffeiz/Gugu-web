@@ -1,3 +1,6 @@
+import { shellBackgroundWaits } from './0087_shell_background_waits.js'
+import { backgroundSlots } from './0086_background_slots.js'
+import { backgroundShell } from './0085_background_shell.js'
 import { relayUsage } from './0084_relay_usage.js'
 import { userModelPresets } from './0083_user_model_presets.js'
 import { webChatAttachmentCleanup } from './0075_web_chat_attachment_cleanup.js'
@@ -52,4 +55,4 @@ import { workspaceLifecycle } from './0081_workspace_lifecycle.js'
 import { scheduledTaskLeases } from './0082_scheduled_task_leases.js'
 import { agentSessions } from './0080_agent_sessions.js'
 
-export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits, desktopCheckpointContext, postgresCheckpointContext, desktopProjectSync, desktopProjectSyncUnlink, desktopProjectSyncDirty, desktopProjectSyncDeleteTime, desktopWorkspaceSync, desktopCanvasSync, desktopTaskNoticeSync, desktopTaskNoticeFullContent, scheduledTaskModel, desktopSubagentExecutions, desktopChatAttachmentDirectory, webChatAttachmentCleanup, contactLinks, desktopContacts, conversationSessionSendReceipts, conversationMessageOrigin, agentSessions, workspaceLifecycle, scheduledTaskLeases, userModelPresets, relayUsage] as const
+export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits, desktopCheckpointContext, postgresCheckpointContext, desktopProjectSync, desktopProjectSyncUnlink, desktopProjectSyncDirty, desktopProjectSyncDeleteTime, desktopWorkspaceSync, desktopCanvasSync, desktopTaskNoticeSync, desktopTaskNoticeFullContent, scheduledTaskModel, desktopSubagentExecutions, desktopChatAttachmentDirectory, webChatAttachmentCleanup, contactLinks, desktopContacts, conversationSessionSendReceipts, conversationMessageOrigin, agentSessions, workspaceLifecycle, scheduledTaskLeases, userModelPresets, relayUsage, backgroundShell, backgroundSlots, shellBackgroundWaits] as const

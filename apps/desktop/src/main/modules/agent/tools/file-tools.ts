@@ -14,6 +14,7 @@ import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
 
 export async function createDesktopFileTools(options: {
   db: SqlDataRuntime['db']
+  background?: import('@gugu/core/agent').BackgroundShell
   interactive: boolean
   workspaceDirectoryId?: string
   authorizeTrash(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
@@ -159,7 +160,7 @@ export async function createDesktopFileTools(options: {
   }
   const shell = interactive ? await createDesktopShellTool(db, shellConfirmation, digest,
     async scope => await options.authorizeShell(scope.identity, scope.signal) ? readHostAccess(scope) : null,
-    readWorkspace, undefined, moveShellTargetToTrash, options.readShellMode) : undefined
+    readWorkspace, undefined, moveShellTargetToTrash, options.readShellMode, options.background, readDesktopShellPreferences) : undefined
   const presentFile: NonNullable<Parameters<typeof createOwnerToolRegistry>[0]['presentFile']> = {
     requiresHostConfirmation: true,
     async resolve(identity, selector, signal, { scope, call, batch }) {

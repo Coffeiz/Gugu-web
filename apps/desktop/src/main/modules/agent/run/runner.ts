@@ -1,3 +1,4 @@
+import { BackgroundShell, manageBackground, taskQuery } from '@gugu/core/agent'
 import type { AgentObservationPort, AgentProviderAuxiliaryPorts, CanonicalRunContext, Json, RunIdentity } from '@gugu/core/agent'
 import {
   agentPromptPreferenceFields, buildAgentStaticPrompt, canonicalAgentToolName, contextAccessScopeHash,
@@ -287,6 +288,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     resumeCheckpoint: (checkpoint, signal) => sessionRuns.resumeCheckpoint(checkpoint, signal),
   })
   const { scheduleSubagentWake, scheduleSubagentDeadline } = subagentWake
+  let background: BackgroundShell | undefined
+  const tasks = (secret: string) => background ??= new BackgroundShell(db,secret,scheduleSubagentWake)
   const subagentRuntime = createDesktopSubagentRuntime({
     db, ownerId, databasePath, signal: subagentWakeAbort.signal, running, runTasks,
     scheduleSubagentWake, agentWorkspaces, digest, runModel: (sessionId, runId) => sessionRuns.runModel(sessionId, runId),
@@ -765,9 +768,10 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       imConfirmation: Boolean(imSession),
       authorize: identity => imSession ? authorizeOwnerTool(identity, 'send_email') : authorize(identity),
     })
+    const stopConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'background_task')
     const { shell, deleteItem, presentFile, isHostFilePath, authorizeHostFile, shellConfirmation, deleteItemConfirmation,
       presentConfirmation, sendItemConfirmation, viewMediaConfirmation } = await createDesktopFileTools({
-      db, interactive, authorize, authorizeWrite, hostRequest, digest,
+      db, interactive, authorize, authorizeWrite, hostRequest, digest, background: tasks(secret),
       workspaceDirectoryId: effectiveShellWorkspaceId,
       readShellMode,
       authorizeShell: (identity, signal) => authorizeOwnerTool(identity, 'shell', signal),
@@ -857,7 +861,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       sendFile,
       sendItemCards: interactive && sceneAllowsTool(scene, 'send_item', 'app_card'),
       mcpManagement,
-      ...(shell ? { shell } : {}),
+      ...(shell ? { shell, backgroundTask: manageBackground(tasks(secret),stopConfirmation.gate,
+        (ref,signal) => db.transaction().execute(tx => stopConfirmation.claim(tx,ref,signal))) } : {}),
       ...(interactive ? { diskTrashTools: [deleteItem] } : {}),
       linkButtons,
       core, authorize, webSearch,
@@ -1153,7 +1158,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         if (name === 'generate_image') return imageConfirmation.describe(tx, identity, request)
         if (name === 'organize_mail') return mailConfirmation.describe(tx, identity, request)
         if (name === 'send_email' && emailConfirmation) return emailConfirmation.describe(tx, identity, request)
-        const handler = request.toolCall.name === 'shell' ? shellConfirmation
+        const handler = request.toolCall.name === 'background_task' ? stopConfirmation
+          : request.toolCall.name === 'shell' ? shellConfirmation
           : request.toolCall.name === 'delete_item' ? deleteItemConfirmation
           : request.toolCall.name === 'send_item' ? sendItemConfirmation
           : request.toolCall.name === 'open_item' ? presentConfirmation
@@ -1472,6 +1478,12 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   let closing: Promise<void> | undefined
   return {
     memoryHistory: createDesktopNativeMemoryHistory(core, ownerId),
+    async backgroundTask(sessionId: number, raw: unknown) {
+      const query = taskQuery.safeParse(raw)
+      if (!query.success) throw new CoreError('invalid_request','后台任务参数无效')
+      const manager = tasks(await loadSqliteAgentRunSecret(db,databasePath))
+      return manager.query({ownerId,sessionId:String(sessionId)},query.data)
+    },
     async subagentSnapshot(sessionId: number, runId: string, childId: string) {
       const secret = await loadSqliteAgentRunSecret(db, databasePath)
       return desktopSubagents(secret).snapshot({ ownerId, sessionId: String(sessionId), runId }, childId)
@@ -1489,6 +1501,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       return prepared.catalog
     },
     async reconcileInterruptedRuns() {
+      await tasks(await loadSqliteAgentRunSecret(db,databasePath)).startRecovery(ownerId)
       // 暂存回收独立于会话恢复，目录繁忙时留到下一次启动。
       void cleanupDesktopDownloadStaging(dirname(databasePath)).catch(() => undefined)
       const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
@@ -1530,7 +1543,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     resumeReflections,
     invalidateEmbedding: ragWorker.invalidateEmbedding,
     start: sessionRuns.start,
-    hasExecutingTasks: () => runTasks.size > 0,
+    hasExecutingTasks: () => runTasks.size > 0 || background?.hasLiveTasks() === true || subagentWake.hasPendingWake(),
     runModel: sessionRuns.runModel,
     respond: sessionRuns.respond,
     notifyCancel: sessionRuns.notifyCancel,
@@ -1539,7 +1552,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         subagentWakeAbort.abort()
         subagentRuntime.clearInteractionTimers()
         const results = await Promise.allSettled([
-          deliveryWorker.close(), stopRetention(), reflection.close(), ragWorker.close(),
+          background?.close(), deliveryWorker.close(), stopRetention(), reflection.close(), ragWorker.close(),
           drainAgentRuns([...runTasks], () => Promise.allSettled([...running.values()].map(run => run.cancel()))),
           subagentWake.drain(),
         ])

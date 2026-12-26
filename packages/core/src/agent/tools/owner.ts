@@ -70,6 +70,7 @@ export interface OwnerToolOptions {
   /** 只读 owner 文件必须由 Host 解析文件记录并使用 packages/fs 授权根打开。 */
   viewMedia?: ToolDefinition
   presentFile?: FilePresentationPort
+  backgroundTask?: import('./index.js').ToolDefinition
   shell?: import('./index.js').ToolDefinition
   saveAttachment?: ToolDefinition
   recentAttachments?: RecentAttachmentsPort
@@ -268,6 +269,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
   const registry: ReturnType<typeof createToolRegistry> = createToolRegistry({
     confirmationGatedDestructiveTool: options.shell,
     confirmationGatedDestructiveTools: [
+      ...(options.backgroundTask ? [options.backgroundTask] : []),
       ...(calendarDelete ? [calendarDelete] : []),
       ...(options.unpinMessage ? [options.unpinMessage] : []),
       ...(options.diskTrashTools?.filter(tool => tool.destructive) ?? []),
@@ -282,7 +284,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
       ...(options.sessions && options.sessionSend ? [createSessionSendTool(options.sessions, options.sessionSend)] : []),
     ],
     groups,
-    authorize: (identity, name) => options.authorize(identity, name as AuthorizedToolName | 'send_link_buttons' | 'ask_user' | 'restore_item' | 'session_search' | 'search_memory' | 'read_knowledge' | 'save_knowledge' | 'update_knowledge'),
+    authorize: (identity, name) => options.authorize(identity, name === 'background_task' ? 'shell' : name as AuthorizedToolName | 'send_link_buttons' | 'ask_user' | 'restore_item' | 'session_search' | 'search_memory' | 'read_knowledge' | 'save_knowledge' | 'update_knowledge'),
   })
   return Object.assign(registry, { definitions: groups.flatMap(group => group.tools) })
 }
