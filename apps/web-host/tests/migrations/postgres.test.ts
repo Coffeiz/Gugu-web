@@ -194,3 +194,31 @@ test('后台任务升级保留旧回执，重复启动校验槽位并拒绝列�
     finally { await admin.end() }
   }
 })
+
+test('工作区逻辑恢复压紧列号后仍识别原账本，真实列顺序变化仍被拒绝', { skip: !url }, async () => {
+  const schema = `restore_${randomUUID().replaceAll('-', '')}`
+  const admin = new Pool({ connectionString: url })
+  const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
+  const lifecycle = postgresMigrations.filter(item => item.revision === '0081_workspace_lifecycle')
+  const columns = 'id int, user_id int, name text, kind text, project_id int, directory_id int'
+  try {
+    await admin.query(`CREATE SCHEMA "${schema}"`)
+    await pool.query(`CREATE TABLE scheduled_tasks (workspace_id int, user_id int, enabled boolean);
+      CREATE TABLE workspaces (${columns}, enabled boolean, is_default boolean, created_at bigint)`)
+    assert.equal(await runPostgresMigrations(pool, 'apply', lifecycle), 'applied')
+    // 模拟 pg_restore 只重建可见列，保留迁移账本。
+    await pool.query(`DROP TABLE workspaces;
+      CREATE TABLE workspaces (${columns}, is_default boolean, created_at bigint)`)
+    assert.equal(await runPostgresMigrations(pool, 'check', lifecycle), 'applied')
+    assert.equal(await runPostgresMigrations(pool, 'apply', lifecycle), 'unchanged')
+    await pool.query(`DROP TABLE workspaces;
+      CREATE TABLE workspaces (${columns}, created_at bigint, is_default boolean)`)
+    await assert.rejects(runPostgresMigrations(pool, 'check', lifecycle), {
+      code: 'incompatible', revision: '0081_workspace_lifecycle',
+    })
+  } finally {
+    await pool.end()
+    try { await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`) }
+    finally { await admin.end() }
+  }
+})
