@@ -8,6 +8,18 @@ Gugu 2.0 is in beta.
 
 ## [Unreleased]
 
+### What's New
+
+#### Fixes
+
+- Open unsupported file formats (such as `.clip` and other unknown binary files) in your default system app instead of the text previewer. On the web, unsupported files download directly.
+
+### 更新内容
+
+#### 修复
+
+- 不支持预览的未知文件格式（如 `.clip` 等二进制文件）默认改用系统应用打开，不再误开文本预览器；Web 端改为直接下载。
+
 ## [2.0.0-beta.3] - 2026-12-26
 
 ### What's New
