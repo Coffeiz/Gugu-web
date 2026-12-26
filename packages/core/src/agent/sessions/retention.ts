@@ -1,4 +1,4 @@
-import { sql, type Kysely } from 'kysely'
+import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
 import { integer, uuid } from '../../data/codec.js'
 
@@ -6,9 +6,15 @@ const retain = 2000
 const batchSize = 500
 const pendingRunPrefix = 'im-pending:'
 
+/** 宿主在删除事务中登记回收任务，返回需要在提交后执行的操作。 */
+export interface SessionAttachmentCleanup<DB> {
+  stage(tx: Transaction<DB>, owner: string, storageKeys: readonly string[]): Promise<() => Promise<void>>
+  sweep(shouldStop: () => boolean): Promise<void>
+}
+
 /** 分批裁剪摘要覆盖范围内的历史，每批提交后才尝试回收不再被引用的附件。 */
 export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'postgres' | 'sqlite',
-  removeUnreferenced?: (ownerId: string, storageKey: string) => Promise<boolean>,
+  cleanup?: SessionAttachmentCleanup<DB>,
   ordinaryOnly = false) {
   return async (rawOwnerId: string, sessionId: number): Promise<void> => {
     const owner = dataContext(rawOwnerId).ownerId
@@ -16,7 +22,7 @@ export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'pos
     if (!Number.isSafeInteger(sessionId) || sessionId < 1) throw new TypeError('会话 ID 无效')
     let started = false
     for (;;) {
-      const keys = await db.transaction().execute(async tx => {
+      const afterCommit = await db.transaction().execute(async tx => {
         // 与 Run 获取会话执行状态及消息写入使用同一行锁。运行中的会话留给下次清理。
         const session = (await sql<{ baseline_message_seq: number | string }>`
           SELECT baseline_message_seq FROM agent_sessions
@@ -40,7 +46,7 @@ export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'pos
             AND (run_id IS NULL OR run_id NOT LIKE ${pendingRunPrefix + '%'})
             AND NOT EXISTS (SELECT 1 FROM agent_session_pins p
               WHERE p.session_id=${sessionId} AND p.message_id=agent_messages.id)
-            ${backend === 'sqlite' ? sql`AND NOT EXISTS (SELECT 1 FROM chat_attachments a
+            ${backend === 'sqlite' || !cleanup ? sql`AND NOT EXISTS (SELECT 1 FROM chat_attachments a
               WHERE a.user_id=${storedOwner} AND a.message_id=agent_messages.id)` : sql``}
             AND id NOT IN (SELECT id FROM agent_messages WHERE session_id=${sessionId}
               ORDER BY ${order} DESC,message_seq DESC LIMIT ${retain})
@@ -54,30 +60,31 @@ export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'pos
           return null
         }
         const ids = sql.join(rows.map(row => row.id))
-        // 桌面端保留含附件的原消息，Web 端提交后由存储服务核对引用再回收。
-        const removedAttachments = backend === 'postgres' ? (await sql<{ storage_key: string }>`
+        // 未装配回收端口时保留含附件的原消息，避免丢失最后一条存储引用。
+        const removedAttachments = backend === 'postgres' && cleanup ? (await sql<{ storage_key: string }>`
           DELETE FROM chat_attachments WHERE user_id=${storedOwner} AND message_id IN (${ids})
           RETURNING storage_key`.execute(tx)).rows : []
         // 增量重建不会再扫描被删除的消息，同一事务清除旧索引及正文。
         await sql`DELETE FROM knowledge_index_entries WHERE owner_user_id=${storedOwner}
           AND source_type='conversation' AND source_id IN (${sql.join(rows.map(row => String(row.id)))})`.execute(tx)
         await sql`DELETE FROM agent_messages WHERE session_id=${sessionId} AND id IN (${ids})`.execute(tx)
-        return [...new Set(removedAttachments.map(row => row.storage_key))]
+        if (removedAttachments.length && cleanup) return cleanup.stage(tx, owner, removedAttachments.map(row => row.storage_key))
+        return undefined
       })
-      if (keys === null) return
+      if (afterCommit === null) return
       started = true
-      if (removeUnreferenced) for (const key of keys) {
-        try { await removeUnreferenced(owner, key) } catch { /* 字节回收失败不影响已提交的消息清理。 */ }
-      }
+      await afterCommit?.()
     }
   }
 }
 
 /** 普通会话结束时按需清理，定期按主键分页补扫，IM 与子 Agent 由各自的生命周期负责。 */
 export function createSessionHistoryMaintenance<DB>(db: Kysely<DB>, backend: 'postgres' | 'sqlite',
-  removeUnreferenced?: (ownerId: string, storageKey: string) => Promise<boolean>) {
-  const trim = createSqlSessionHistoryTrimmer(db, backend, removeUnreferenced, true)
+  cleanup?: SessionAttachmentCleanup<DB>) {
+  const trim = createSqlSessionHistoryTrimmer(db, backend, cleanup, true)
   async function sweep(shouldStop: () => boolean = () => false) {
+    // 后续可能没有任何会话达到保留上限，仍须补扫先前的文件回收任务。
+    if (!shouldStop()) await cleanup?.sweep(shouldStop)
     let cursor = 0
     while (!shouldStop()) {
       const page = await sql<{ id: number; user_id: string }>`SELECT id,user_id FROM agent_sessions

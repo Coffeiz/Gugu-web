@@ -1,5 +1,5 @@
 import { createSessionHistoryMaintenance } from '@gugu/core/agent-sessions'
-import { createPostgresChatAttachmentDraftDeletePorts } from '../modules/agent/attachments/persistence.js'
+import { createSessionAttachmentCleanup } from '../modules/agent/attachments/retention.js'
 import { createBackgroundWorkerLifecycle } from '../workers/lifecycle.js'
 import { Pool } from 'pg'
 import { type SqlDataRuntime } from '@gugu/core/data'
@@ -38,7 +38,7 @@ export function createWebWorkers(options: {
     () => startSecurityRetentionWorker({ pool, onError: () => { console.error('安全事件过期清理失败') } }),
     () => startAgentRunRetentionWorker({ pool,
       sweepHistory: createSessionHistoryMaintenance(core.db, 'postgres',
-        createPostgresChatAttachmentDraftDeletePorts(pool, config.storageLocalPath).removeUnreferenced).sweep,
+        createSessionAttachmentCleanup(pool, config.storageLocalPath)).sweep,
       onError: () => { console.error('Agent 运行记录过期清理失败') } }),
     () => process.platform === 'linux' ? startDiskTrashRetentionWorker(pool, config.storageLocalPath,
       () => { console.error('磁盘回收站过期清理失败') }) : null,

@@ -1,5 +1,5 @@
 import { createSessionHistoryMaintenance } from '@gugu/core/agent-sessions'
-import { createPostgresChatAttachmentDraftDeletePorts } from '../attachments/persistence.js'
+import { createSessionAttachmentCleanup } from '../attachments/retention.js'
 import { sessionModelChoice } from '../../byok/model-catalog.js'
 import { withBorrowedAgentPostgres } from '@gugu/core/data'
 import { withPostgresTransaction } from '../../../adapters/database/postgres-transaction.js'
@@ -45,7 +45,7 @@ export function createWebAgentRunLifecycle(options: {
   if (!options.redisUrl.trim()) throw new TypeError('Web Agent 持久运行需要 Redis')
   if (!options.secretKey.trim()) throw new TypeError('Web Agent 持久运行密钥未配置')
   const history = options.db && options.storageRoot ? createSessionHistoryMaintenance(options.db, 'postgres',
-    createPostgresChatAttachmentDraftDeletePorts(options.pool, options.storageRoot).removeUnreferenced) : undefined
+    createSessionAttachmentCleanup(options.pool, options.storageRoot)) : undefined
   const redis = createRedisAgentCancellationCommands(options.redisUrl)
   const subscribe = createRedisLiveSubscription(options.redisUrl)
   const dispatch = createPostgresAgentDispatch(options.pool, options.secretKey, undefined, ['web'], { subagentWaits: Boolean(options.db) })

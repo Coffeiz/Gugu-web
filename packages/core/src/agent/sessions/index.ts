@@ -15,7 +15,7 @@ export * from './message-projection.js'
 export * from './state-labels.js'
 export { agentOwnerSessionKey, createSqlAgentGroupHistory, createSqlAgentOwnerSessionBindings } from './im-tools.js'
 export { createSqlImPushWriter, type ImPushPeer } from './im-push.js'
-export { createSqlSessionHistoryTrimmer, createSessionHistoryMaintenance } from './retention.js'
+export { createSqlSessionHistoryTrimmer, createSessionHistoryMaintenance, type SessionAttachmentCleanup } from './retention.js'
 
 export { createAgentSessionSearchPort, createCoreAgentSessionSearchPort } from './tool-search.js'
 export { createPostgresSubagentRetention } from '../subagent/retention.js'

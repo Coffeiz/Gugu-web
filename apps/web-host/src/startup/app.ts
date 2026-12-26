@@ -241,6 +241,7 @@ import { createKyselyScheduledTaskDeleteRuntime } from '@gugu/core/tasks/delete-
 import { createKyselyScheduledTaskReader, createScheduledTaskQueries } from '@gugu/core/tasks/list'
 import { createScheduledTaskDeliveryTargets } from '../modules/scheduled-tasks/delivery/targets.js'
 import { createPostgresScheduledTaskResultDelivery, createPostgresScheduledTaskTestDelivery } from '../modules/scheduled-tasks/delivery/results.js'
+import { createSessionAttachmentCleanup } from '../modules/agent/attachments/retention.js'
 import { createScheduledImPushHistory } from '../modules/scheduled-tasks/delivery/history.js'
 import { createWebScheduledAttachmentResources } from '../modules/scheduled-tasks/delivery/files.js'
 import { createScheduledTaskRunNowRuntime } from '../modules/scheduled-tasks/run/now.js'
@@ -870,7 +871,7 @@ export async function createWebUiApp(
     recordImPush: config.redisUrl ? createScheduledImPushHistory(core, {
       get: createRedisValueReader(config.redisUrl),
       eval: createRedisLeaseCommands(config.redisUrl).eval,
-    }, createPostgresChatAttachmentDraftDeletePorts(pool, config.storageLocalPath).removeUnreferenced) : undefined,
+    }, createSessionAttachmentCleanup(pool, config.storageLocalPath)) : undefined,
     feishu: createScheduledTaskFeishuDelivery(pool, {
       transport: feishuConnectOptions.transport,
       readAttachment: scheduledAttachments.read,
