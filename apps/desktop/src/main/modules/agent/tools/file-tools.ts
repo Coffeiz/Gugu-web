@@ -18,6 +18,7 @@ export async function createDesktopFileTools(options: {
   interactive: boolean
   workspaceDirectoryId?: string
   authorizeTrash(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
+  authorizeBackgroundShell?(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   authorizeShell(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   readShellMode?: () => Promise<import('@gugu/core/host/storage').DesktopShellMode>
   authorize: (identity: RunIdentity) => Promise<boolean>
@@ -160,7 +161,8 @@ export async function createDesktopFileTools(options: {
   }
   const shell = interactive ? await createDesktopShellTool(db, shellConfirmation, digest,
     async scope => await options.authorizeShell(scope.identity, scope.signal) ? readHostAccess(scope) : null,
-    readWorkspace, undefined, moveShellTargetToTrash, options.readShellMode, options.background, readDesktopShellPreferences) : undefined
+    readWorkspace, undefined, moveShellTargetToTrash, options.readShellMode, options.background,
+    async (identity, signal) => await options.authorizeBackgroundShell?.(identity, signal) ? readDesktopShellPreferences() : null) : undefined
   const presentFile: NonNullable<Parameters<typeof createOwnerToolRegistry>[0]['presentFile']> = {
     requiresHostConfirmation: true,
     async resolve(identity, selector, signal, { scope, call, batch }) {

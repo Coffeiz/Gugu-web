@@ -2151,6 +2151,7 @@ it.runIf(process.platform === 'darwin').each(['等待回执', '前台收尾'])('
     { name: 'call_tool', input: { tool_name: 'get_current_time', arguments: {} } },
     ...(mode === '等待回执' ? [{ name: 'agent_wait', input: {} }] : []),
   ]
+  let filterWait = false
   let round = 0
   const provider = createServer(async (request, response) => {
     const chunks = []
@@ -2180,7 +2181,7 @@ it.runIf(process.platform === 'darwin').each(['等待回执', '前台收尾'])('
   }
   const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
     if (method === 'agent.memory.resolveReflectionModel') return config
-    if (method === 'agent.tools.policy') return { disabledTools: [] }
+    if (method === 'agent.tools.policy') return { disabledTools: filterWait ? ['agent_wait', 'agent_inbox'] : [] }
     if (method === 'agent.files.workspaceRoot') return { path: directory, identity: '合成工作区' }
     if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
     if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -2199,6 +2200,7 @@ it.runIf(process.platform === 'darwin').each(['等待回执', '前台收尾'])('
     if (mode === '等待回执') {
       const { events } = await read(session.id, run_id, 0)
       expect(events).toContainEqual(expect.objectContaining({ type: 'tool_done', name: 'agent_wait', status: 'success' }))
+      filterWait = true
       const followup = await runs.start(session.id, '合成后续提问', randomUUID(), config, undefined, true)
       expect(followup.run_id).not.toBe(run_id)
       await expect.poll(async () => (await read(session.id, followup.run_id, 0)).status).toBe('completed')

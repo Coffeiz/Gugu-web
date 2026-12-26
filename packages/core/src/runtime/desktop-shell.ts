@@ -52,7 +52,7 @@ export async function createDesktopShellTool(
   moveToTrash?: (target: Awaited<ReturnType<typeof desktopTrashTarget>>, cwd: string, workspace: string | undefined, signal: AbortSignal) => Promise<unknown>,
   readExecutionMode?: () => Promise<DesktopShellMode>,
   background?: import('../agent/tools/shell/tasks.js').BackgroundShell,
-  currentAccess?: () => Promise<DesktopHostAccess>,
+  currentAccess?: (identity: import('../agent/models.js').RunIdentity, signal: AbortSignal) => Promise<DesktopHostAccess | null>,
 ) {
   const platform = desktopShellPlatform()
   if (!platform) return undefined
@@ -179,7 +179,7 @@ export async function createDesktopShellTool(
       if (!input.background || !background) return execute(scope.signal,input.timeout)
       scope.signal.throwIfAborted()
       return background.launch(scope.identity,call.id,input,system ? 'system':'sandbox',async (signal,seconds) => {
-        const check = async () => !!currentAccess && digest(await currentAccess()) === digest(access)
+        const check = async () => !!currentAccess && digest(await currentAccess(scope.identity, signal)) === digest(access)
           && (!workspace || digest(await workspace()) === digest(sharedRoot))
           && digest(await readExecutionMode?.() ?? null) === digest(execution ?? null)
         if (!await check()) return fail('Shell 执行权限已变化')

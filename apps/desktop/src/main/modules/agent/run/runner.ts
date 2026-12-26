@@ -774,6 +774,15 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       db, interactive, authorize, authorizeWrite, hostRequest, digest, background: tasks(secret),
       workspaceDirectoryId: effectiveShellWorkspaceId,
       readShellMode,
+      async authorizeBackgroundShell(identity, signal) {
+        if (identity.ownerId !== ownerId || identity.sessionId !== String(sessionId)
+          || !(await configuredAgentTools(['shell'], signal)).length) return false
+        if (!imSession) return true
+        if (!groupChat) return Boolean(await desktopPrivateImBinding(identity, signal))
+        // 按原发言事件复核，前台交给其他 Run 后不能改用新发言人的身份。
+        const receipt = await desktopImGroupRunEvent(db, identity) ?? await desktopImGroupRunEvent(db, identity, 'completed')
+        return !!receipt && await hostRequest('agent.im.authorizeGroupTool', { ...receipt, name: 'shell' }, signal) === true
+      },
       authorizeShell: (identity, signal) => authorizeOwnerTool(identity, 'shell', signal),
       authorizeTrash: (identity, signal) => authorizeOwnerTool(identity, 'delete_item', signal),
       readDesktopShellPreferences, resolveReferencedFile, moveShellTargetToTrash,

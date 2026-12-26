@@ -136,6 +136,7 @@ it.skipIf(process.platform !== 'darwin')(
     const access = async () => ({ automaticMode: true, shellEnabled: true, dangerousEnabled: true })
     const tasks = new BackgroundShell(db, 'test-secret', () => {})
     try {
+      let authorized = true
       const tool = await createDesktopShellTool(
         db,
         createSqliteToolConfirmation(db, async () => true, 'shell'),
@@ -146,7 +147,7 @@ it.skipIf(process.platform !== 'darwin')(
         undefined,
         undefined,
         tasks,
-        access,
+        async () => authorized ? access() : null,
       )
       expect(tool?.validate({ command: 'pwd', idle_timeout_seconds: 2 }).success).toBe(false)
       expect(tool?.validate({ command: 'pwd', background: true, max_runtime_seconds: 7201 }).success).toBe(false)
@@ -204,6 +205,12 @@ it.skipIf(process.platform !== 'darwin')(
       await expect
         .poll(() => Promise.all(ids.slice(1).map(state)), { timeout: 8000 })
         .toMatchObject([{ status: 'succeeded' }, { status: 'succeeded' }])
+      const revoked = await submit('revoked')
+      if (revoked.kind !== 'completed' || !revoked.successful) throw Error('启动失败')
+      const revokedId = (revoked.value as { task_id: string }).task_id
+      await expect.poll(() => state(revokedId)).toMatchObject({ status: 'running' })
+      authorized = false
+      await expect.poll(() => state(revokedId), { timeout: 4000 }).toMatchObject({ status: 'failed' })
     } finally {
       await tasks.close()
       await runtime.close()
